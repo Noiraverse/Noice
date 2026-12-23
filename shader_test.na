@@ -89,6 +89,15 @@ fn main()
   same(t, "the right one", color_at(window, 241, 90), "0 102 255")
   same(t, "nothing between them", color_at(window, 160, 90), "11 10 20")
   noice.show(window)
+  # A slanted edge has dots between the color of the mesh and the one behind it.
+  draw(window, flat, squares, noice.Spot(turn=0.5), [], view)
+  let between = 0
+  for x in 120..200
+    let red = int(split(color_at(window, x, 63))[0]) else 0
+    if red > 11 and red < 200
+      between += 1
+  same(t, "a smooth edge", text(between > 0), "true")
+  noice.show(window)
   # The color of a mesh of its own.
   let painted = works(t, window, "Dot vs(Corner c)\n{\n  return seen(c);\n}\nfloat4 ps(Dot p) : SV_Target\n{\n  return float4(p.color.rg, p.copy * 0.2, 1);\n}\n")
   draw(window, painted, squares, noice.Spot(color=noice.rgb(255, 51, 0)), [], view)

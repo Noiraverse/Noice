@@ -64,6 +64,9 @@ library "oleaut32.dll"
 # How far away each dot is, as a number with 32 bits.
 const depth_form = 60
 
+# SDL3's name for 4 samples in each dot, which smooth the edges of meshes. Every card with Direct3D 12 can do that.
+const samples = 2
+
 fn put_address(to: bytes, at: int, address: int)
   put_int32(to, at, bit_and(address, 4294967295))
   put_int32(to, at + 4, bit_and(shift_right(address, 32), 4294967295))
@@ -152,6 +155,7 @@ fn pipeline(device: int, corners: int, dots: int, solid: bool) -> int
   put_address(what, 0, corners)
   put_address(what, 8, dots)
   put_byte(what, 77, 1)
+  put_int32(what, 80, samples)
   if solid
     put_address(what, 16, buffer_at)
     put_int32(what, 24, 1)
@@ -376,15 +380,10 @@ fn fit_picture(window: Window) -> int
     drop_picture(window)
     # Red, green, blue and alpha with a byte each, for shaders to draw in.
     window.picture = sdl_create_texture(window.renderer, 376840196, 2, wide, high)
-    let what = bytes(36)
-    put_int32(what, 4, depth_form)
-    put_int32(what, 8, 4)
-    put_int32(what, 12, wide)
-    put_int32(what, 16, high)
-    put_int32(what, 20, 1)
-    put_int32(what, 24, 1)
-    window.depth = sdl_create_gpu_texture(window.device, what)
-    if not worked(window, window.picture != 0 and window.depth != 0)
+    # Shaders draw into `fine`, with all samples. Their average goes into the picture.
+    window.fine = sampled(window, 4, 2, wide, high)
+    window.depth = sampled(window, depth_form, 4, wide, high)
+    if not worked(window, window.picture != 0 and window.fine != 0 and window.depth != 0)
       return 0
     must(sdl_set_texture_blend_mode(window.picture, 0))
     window.picture_w = wide
@@ -393,12 +392,26 @@ fn fit_picture(window: Window) -> int
   worked(window, out != 0)
   return out
 
+fn sampled(window: Window, form: int, what_for: int, w: int, h: int) -> int
+  let what = bytes(36)
+  put_int32(what, 4, form)
+  put_int32(what, 8, what_for)
+  put_int32(what, 12, w)
+  put_int32(what, 16, h)
+  put_int32(what, 20, 1)
+  put_int32(what, 24, 1)
+  put_int32(what, 28, samples)
+  return sdl_create_gpu_texture(window.device, what)
+
 fn drop_picture(window: Window)
   if window.picture != 0
     sdl_destroy_texture(window.picture)
   if window.depth != 0
     sdl_release_gpu_texture(window.device, window.depth)
+  if window.fine != 0
+    sdl_release_gpu_texture(window.device, window.fine)
   window.picture = 0
+  window.fine = 0
   window.depth = 0
   window.picture_w = 0
 

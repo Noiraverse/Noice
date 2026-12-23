@@ -459,7 +459,7 @@ fn pixel_edit(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
 #   by_keys          whether Noice works out the typed letters from the keys, because the system doesn't send any
 #   lost             whether the graphics card was reset. `restart_card` helps then. Only windows for shaders have it
 #   the others       the graphics card, what shaders draw into and what they get. Only for shaders
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 picture=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   let handle = new_window(title, w, h, flags)
@@ -810,13 +810,16 @@ fn start_shaders(window: Window, view: View)
   if window.lost
     return
   let color = bytes(64)
-  put_address(color, 0, picture)
+  put_address(color, 0, window.fine)
   # Empty it first. The color behind everything is `night`.
   put_number(color, 16, shade(night(), 65536))
   put_number(color, 20, shade(night(), 256))
   put_number(color, 24, shade(night(), 1))
   put_number(color, 28, 1.0)
   put_int32(color, 32, 1)
+  # Put the average of the samples into the picture, and forget them.
+  put_int32(color, 36, 2)
+  put_address(color, 40, picture)
   let depth = bytes(32)
   put_address(depth, 0, window.depth)
   put_number(depth, 8, 1.0)
@@ -832,7 +835,6 @@ fn start_shaders(window: Window, view: View)
 
 # A solid shader draws `mesh` at `spot`. Others fill the window and don't look at the mesh, so they come first. A shader
 # can use up to 4 `pictures`, and gets white for those that are missing.
-# shortcut: the edges of meshes aren't smoothed. That needs a picture with several dots for each dot of the window.
 fn draw_shader(window: Window, shader: Shader, mesh: Mesh, spot: Spot, pictures: [Picture])
   if window.pass == 0 or shader.pipeline == 0
     return
