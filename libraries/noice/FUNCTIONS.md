@@ -401,7 +401,7 @@ theme.main = noice.rgb(47, 91, 208)
 noice.set_theme(ui, theme)
 ```
 
-Write with these colors too, so that the text fits every theme: `ui.back` is behind everything, `ui.front` is for text and `ui.quiet` for text that matters less. There are also `ui.panel`, `ui.raised`, `ui.edge`, `ui.main` and `ui.on_main`. `noice.night()` and `noice.cream()` in the examples below are `ui.back` and `ui.front` of the dark theme, and never change.
+Write with these colors too, so that the text fits every theme: `ui.back` is behind everything, `ui.front` is for text and `ui.quiet` for text that matters less. There are also `ui.panel`, `ui.raised`, `ui.edge`, `ui.rim` for the frame of what can be changed, `ui.main` and `ui.on_main`. `noice.night()` and `noice.cream()` in the examples below are `ui.back` and `ui.front` of the dark theme, and never change.
 
 Text and shapes. The numbers of a color go from 0 to 255. The number after a text's left is the top of its line:
 
@@ -798,7 +798,7 @@ To draw one mesh hundreds of times, give all the places, sizes and colors to `no
 
 Windows resets the graphics card when a shader keeps it busy for too long. `window.lost` is true then, and `noice.restart_card` starts again. The app does that by itself and says so.
 
-On Windows, shaders need a graphics card with Direct3D 12. The compiler for them is a part of Windows, so programs need no file for it. On Linux, they need a driver with Vulkan and the program `glslc`, which compiles the same shaders. On Ubuntu, `sudo apt install glslc mesa-vulkan-drivers` installs both. Without a graphics card, the processor draws them, which is slow. Programs without shaders need neither. The edges of meshes are smoothed, with 4 samples for each dot. A program that draws no meshes can turn that off with `window.smooth = false`, before it loads a shader. `noice.obj_corners` leaves out the materials in `.obj` files, and `noice.read_model` reads them.
+On Windows, shaders need a graphics card with Direct3D 12. The compiler for them is a part of Windows, so programs need no file for it. On Linux, they need a driver with Vulkan and the program `glslc`, which compiles the same shaders. On Ubuntu, `sudo apt install glslc mesa-vulkan-drivers` installs both. The people who get your program don't need `glslc` when it comes with its compiled shaders: call `noice.keep_shaders(window, "shaders")` before the first `load_shader`, start the program once on your computer so that it loads all of them, and hand on the folder `shaders` with it. Without a graphics card, the processor draws them, which is slow. Programs without shaders need neither. The edges of meshes are smoothed, with 4 samples for each dot. A program that draws no meshes can turn that off with `window.smooth = false`, before it loads a shader. `noice.obj_corners` leaves out the materials in `.obj` files, and `noice.read_model` reads them.
 
 ## Small widgets for menus of games
 

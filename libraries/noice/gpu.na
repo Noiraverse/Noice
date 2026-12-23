@@ -126,7 +126,7 @@ fn ask_object(object: int, which: int) -> int
 # `start` is the function that it begins with. Only Linux needs `size`.
 record Part code=0 size=0 start="" mistakes=""
 
-fn compiled(source: text, start: text, form: text) -> Part
+fn compiled(window: Window, source: text, start: text, form: text) -> Part
   if platform() == "windows"
     let code = bytes(8)
     let mistakes = bytes(8)
@@ -141,8 +141,61 @@ fn compiled(source: text, start: text, form: text) -> Part
       ask_object(said, 2)
     return out
   if platform() == "linux"
-    return compiled_by_glslc(source, start, form)
+    let name = shader_name(source, start, form)
+    let own = own_code(name)
+    if own != ""
+      let code = bytes(length(own))
+      for i in 0..length(own)
+        put_byte(code, i, own[i])
+      return Part(code=keep(code), size=length(own), start=start)
+    if window.shaders == ""
+      return compiled_by_glslc(source, start, form)
+    return kept_shader(window.shaders + "/" + name, source, start, form)
   return Part(mistakes="Shaders only work on Windows and Linux so far.")
+
+# The name of the file for a compiled shader. Another source has another name, so an old file is never taken for a new shader.
+fn shader_name(source: text, start: text, form: text) -> text
+  let a = 5381
+  let b = 52711
+  for part in [start, form, source]
+    for i in 0..length(part)
+      a = bit_and(a * 33 + part[i], 281474976710655)
+      b = bit_and(b * 31 + part[i] + 7, 281474976710655)
+  return f"{start}-{a}-{b}.spv"
+
+# The shaders of Noice itself are in the library, so what only draws shapes over shaders needs no compiler. After a change to
+# shapes.hlsl or boxes.hlsl, shader_test.na says that these don't fit any more, and how to make them again.
+fn own_code(name: text) -> text
+  if name == "vs-223975934468540-196504119720768.spv"
+    return embed("boxes-vs.spv")
+  if name == "ps-261642563342706-220372179880714.spv"
+    return embed("boxes-ps.spv")
+  if name == "vs-183943046579259-133272557935815.spv"
+    return embed("shapes-vs.spv")
+  if name == "ps-151236486209713-112832845369941.spv"
+    return embed("shapes-ps.spv")
+  return ""
+
+# From the folder of `keep_shaders`, or compiled and put there.
+fn kept_shader(file: text, source: text, start: text, form: text) -> Part
+  let size = bytes(8)
+  if exists(file)
+    let code = sdl_load_file(file, size)
+    let out = Part(code=code, size=address_in(size, 0), start=start)
+    if code != 0 and out.size % 4 == 0 and out.size > 0
+      return out
+    if code != 0
+      sdl_free(code)
+      if out.size == 5
+        # It has no such function.
+        return Part(mistakes="error X3501")
+  let out = compiled_by_glslc(source, start, form)
+  if out.mistakes == ""
+    sdl_save_file(file, out.code, out.size)
+  else if contains(out.mistakes, "X3501")
+    write_file(file, "X3501") else problem
+      return out
+  return out
 
 # glslc makes SPIR-V, which Vulkan takes, from the same HLSL.
 fn compiled_by_glslc(source: text, start: text, form: text) -> Part
@@ -167,7 +220,7 @@ fn compiled_by_glslc(source: text, start: text, form: text) -> Part
   for each in kept
     sdl_free(each)
   if process == 0
-    return Part(mistakes="Shaders need the program glslc, which isn't here. On Ubuntu, this installs it:\nsudo apt install glslc")
+    return Part(mistakes="Shaders need the program glslc, which isn't here. On Ubuntu, this installs it:\nsudo apt install glslc\nA program with noice.keep_shaders and its folder of compiled shaders runs without it.")
   let to = sdl_get_process_input(process)
   sdl_write_io(to, source, length(source))
   sdl_close_io(to)
@@ -868,8 +921,8 @@ fn corners_over(window: Window, ui: Ui, i: int)
 
 # The pipeline of one of Noice's own shaders, or 0.
 fn own_pipeline(window: Window, source: text) -> int
-  let corners = compiled(replace(source, "VALUES)", "b0, space1)"), "vs", "vs_5_1")
-  let dots = compiled(replace(source, "VALUES)", "b0, space3)"), "ps", "ps_5_1")
+  let corners = compiled(window, replace(source, "VALUES)", "b0, space1)"), "vs", "vs_5_1")
+  let dots = compiled(window, replace(source, "VALUES)", "b0, space3)"), "ps", "ps_5_1")
   if corners.mistakes + dots.mistakes != ""
     stop(corners.mistakes + dots.mistakes)
   return put_together(window, corners, dots, false, true)

@@ -24,6 +24,7 @@ fn main()
   make_double(window)
   window.kept = true
   let t = Test()
+  own_shaders(t, window)
   let none_yet = noice.Mesh()
   let spot = noice.Spot()
   let view = noice.View()
@@ -397,6 +398,39 @@ fn paintings(window: noice.Window, t: Test)
   noice.free_painting(window, painting)
   noice.free_painting(window, again)
   noice.free_painting(window, again)
+
+# The shaders of Noice itself come compiled for Linux. Those that don't are made here, and have to go into
+# libraries/noice as boxes-vs.spv, boxes-ps.spv, shapes-vs.spv and shapes-ps.spv, with their new names in gpu.na.
+fn own_shaders(t: Test, window: noice.Window)
+  if platform() != "linux"
+    return
+  let folder = "build/own_shaders"
+  let old = list_folder(folder) else []
+  for name in old
+    delete_file(folder + "/" + name)
+  noice.keep_shaders(window, folder)
+  let ui = noice.Ui()
+  noice.begin(ui, noice.Input())
+  noice.box(ui, 0.0, 0.0, 20.0, 20.0, 0)
+  noice.circle(ui, 60.0, 40.0, 10.0, 0)
+  noice.finish(ui)
+  noice.start_shaders(window, noice.View())
+  noice.draw_boxes(window, ui)
+  noice.finish_shaders(window)
+  noice.show(window)
+  let made = list_folder(folder) else []
+  same(t, "the compiled shaders of Noice", join(made, " "), "")
+  # The next one is kept, and the third one comes from the folder.
+  let source = "float4 ps(Dot p) : SV_Target\n{\n  return float4(0, 0, 1, 1);\n}\n"
+  for i in 0..2
+    let blue = works(t, window, source)
+    draw(window, blue, noice.Mesh(), noice.Spot(), [], noice.View())
+    same(t, "a kept shader", color_at(window, 20, 90), "0 0 255")
+    noice.show(window)
+    noice.free_shader(window, blue)
+  let kept = list_folder(folder) else []
+  same(t, "how many are kept", text(length(kept) - length(made)), "3")
+  window.shaders = ""
 
 fn one_box(window: noice.Window, ui: noice.Ui, canvas: noice.Canvas, left: number, color: int, back: int)
   noice.begin(ui, noice.Input())

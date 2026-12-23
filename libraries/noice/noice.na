@@ -161,6 +161,7 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   panel=1315615
   raised=2237233
   edge=3817293
+  rim=6844030
   quiet=9213347
   front=16052452
   main=16052452
@@ -514,7 +515,7 @@ fn start_off(ui: Ui, off: bool)
   if not off or ui.awake
     return
   # They don't get to know what the person did.
-  ui.awake = Awake(click=ui.click, ok=ui.ok, space=ui.space, left=ui.left, right=ui.right, step=ui.step, typed=ui.typed, key=ui.key, focus=ui.focus, over=ui.over, held=ui.held, front=ui.front, main=ui.main, raised=ui.raised, on_main=ui.on_main, depth=length(ui.offs))
+  ui.awake = Awake(click=ui.click, ok=ui.ok, space=ui.space, left=ui.left, right=ui.right, step=ui.step, typed=ui.typed, key=ui.key, focus=ui.focus, over=ui.over, held=ui.held, front=ui.front, main=ui.main, raised=ui.raised, on_main=ui.on_main, rim=ui.rim, depth=length(ui.offs))
   ui.click = false
   ui.ok = false
   ui.space = false
@@ -528,6 +529,7 @@ fn start_off(ui: Ui, off: bool)
   ui.held = -1
   ui.front = ui.quiet
   ui.main = ui.edge
+  ui.rim = ui.edge
   ui.raised = ui.panel
   ui.on_main = ui.quiet
 
@@ -559,9 +561,10 @@ fn end_off(ui: Ui)
     ui.main = was.main
     ui.raised = was.raised
     ui.on_main = was.on_main
+    ui.rim = was.rim
   ui.awake = none
 
-record Awake click=false ok=false space=false left=false right=false step=0 typed="" key="" focus=0 over=0 held=0 front=0 main=0 raised=0 on_main=0 depth=0
+record Awake click=false ok=false space=false left=false right=false step=0 typed="" key="" focus=0 over=0 held=0 front=0 main=0 raised=0 on_main=0 rim=0 depth=0
 
 # Marks the next text box in red when `wrong` is true, for example around a date that isn't one.
 fn wrong_next(ui: Ui, wrong: bool)
@@ -903,9 +906,10 @@ record Shapes source="" starts:[int] widths:[int] smooth:Font size=0.0 made=0
 #   back             behind everything
 #   panel, raised    behind text boxes and tables, and behind buttons and what is chosen
 #   edge             frames and lines
+#   rim              the frame of what can be changed, such as a text box. It has to be easy to see
 #   quiet, front     text that matters less, and other text
 #   main, on_main    the main button, ticks, sliders and the frame of what has the keys, and text on the main button
-record Theme back=723476 panel=1315615 raised=2237233 edge=3817293 quiet=9213347 front=16052452 main=16052452 on_main=723476
+record Theme back=723476 panel=1315615 raised=2237233 edge=3817293 rim=6844030 quiet=9213347 front=16052452 main=16052452 on_main=723476
 
 # The colors that widgets have without `set_theme`.
 fn dark_theme() -> Theme
@@ -913,7 +917,7 @@ fn dark_theme() -> Theme
 
 fn light_theme() -> Theme
   let ink = rgb(28, 27, 38)
-  return Theme(back=rgb(244, 243, 239), panel=rgb(255, 255, 255), raised=rgb(230, 229, 224), edge=rgb(196, 197, 203), quiet=rgb(92, 97, 110), front=ink, main=ink, on_main=rgb(255, 255, 255))
+  return Theme(back=rgb(244, 243, 239), panel=rgb(255, 255, 255), raised=rgb(230, 229, 224), edge=rgb(196, 197, 203), rim=rgb(136, 138, 146), quiet=rgb(92, 97, 110), front=ink, main=ink, on_main=rgb(255, 255, 255))
 
 # Whether the person chose a light look for apps in the settings of the system. It needs an open window.
 fn system_is_light() -> bool
@@ -924,6 +928,7 @@ fn set_theme(ui: Ui, theme: Theme)
   ui.panel = theme.panel
   ui.raised = theme.raised
   ui.edge = theme.edge
+  ui.rim = theme.rim
   ui.quiet = theme.quiet
   ui.front = theme.front
   ui.main = theme.main
@@ -1173,7 +1178,7 @@ fn pixel_button(ui: Ui, font: Shapes, what: text, look: Look, left: number, top:
 fn pixel_slider(ui: Ui, font: Shapes, what: text, value: number, low: number, high: number, left: number, top: number, w: number) -> number
   let me = put_widget(ui, a_slider, what, left, top, w, 26.0)
   let out = slid(ui, me, value, low, high, left + 4.0, w - 8.0)
-  let line = ui.edge
+  let line = ui.rim
   if ui.focus == me
     line = ui.main
   else if ui.over == me
@@ -1223,7 +1228,7 @@ fn line_color(ui: Ui, me: int) -> int
     return ui.main
   if ui.over == me
     return ui.quiet
-  return ui.edge
+  return ui.rim
 
 # One line of the text box with the focus: what is selected, the letters and the cursor. `start` is where the line begins in
 # the whole text.
@@ -1863,7 +1868,10 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
       table.aside -= ui.wheel_x * 48.0
       if ui.shift
         table.aside -= ui.wheel * 48.0
-  frame(ui, left, top, w, h, line_color(ui, me), ui.panel)
+  let around = line_color(ui, me)
+  if around == ui.rim
+    around = ui.edge
+  frame(ui, left, top, w, h, around, ui.panel)
   box(ui, left + 2.0, top + 2.0, w - 4.0, 22.0, ui.raised)
   # The names over the columns.
   if not ui.down and not ui.click
@@ -2997,7 +3005,7 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
 #   asks, closes     set `asks` to true while something isn't saved. The window then stays when the person closes it, and
 #                    `closes` is true for one frame, so that the program can ask first
 #   the others       the graphics card, what shaders draw into and what they get. Only for shaders
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false soon=0 script:Script timers:{int: int}
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false soon=0 script:Script shaders="" timers:{int: int}
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   let handle = new_window(title, w, h, flags)
@@ -3985,7 +3993,7 @@ record Spot x=0.0 y=0.0 z=0.0 size=1.0 turn=0.0 which=0 color=16777215
 
 # A window like that of `open_window`, which can draw shaders too. The edges of meshes are smooth. Shaders that fill the
 # window gain nothing from that, so a program without meshes can set `window.smooth` to false before it loads a shader.
-# On Linux, it needs the program glslc, which compiles the shaders. Macs can't draw shaders yet.
+# On Linux, it needs the program glslc, which compiles the shaders, or those of `keep_shaders`. Macs can't draw shaders yet.
 fn open_shader_window(title: text, w: int, h: int, flags: int) -> Window
   let out = Window(handle=new_window(title, w, h, flags), w=w, h=h, event=bytes(128), corners=bytes(192000))
   use_card(out)
@@ -4001,6 +4009,16 @@ fn restart_card(window: Window)
   leave_card(window)
   use_card(window)
 
+# Keeps compiled shaders in this folder, and takes them from there the next time. On Linux, where a compiler has to be
+# installed, a program that comes with this folder runs without one. Call it before the first `load_shader`, start the
+# program once so that all its shaders are loaded, and hand on the folder with it. Windows has its compiler and needs none.
+fn keep_shaders(window: Window, folder: text)
+  if platform() != "linux"
+    return
+  window.shaders = copy(folder)
+  if not exists(folder)
+    create_folder(folder)
+
 # `source` is HLSL with a function `ps`, which gives the color of a dot. With a function `vs` too, it draws a mesh, and
 # without one the whole window. shader.hlsl has what both can use.
 fn load_shader(window: Window, source: text) -> Shader
@@ -4011,15 +4029,15 @@ fn load_shader(window: Window, source: text) -> Shader
     return Shader(mistakes="The graphics card was reset.")
   let before = embed("shader.hlsl")
   let for_corners = replace(before, "VALUES)", "b0, space1)") + source
-  let dots = compiled(replace(before, "VALUES)", "b0, space3)") + source, "ps", "ps_5_1")
+  let dots = compiled(window, replace(before, "VALUES)", "b0, space3)") + source, "ps", "ps_5_1")
   if dots.mistakes != ""
     return Shader(mistakes=readable(dots.mistakes))
   let solid = true
-  let corners = compiled(for_corners, "vs", "vs_5_1")
+  let corners = compiled(window, for_corners, "vs", "vs_5_1")
   # The compiler's number for a function that isn't there.
   if contains(corners.mistakes, "X3501")
     solid = false
-    corners = compiled(for_corners, "noice_window", "vs_5_1")
+    corners = compiled(window, for_corners, "noice_window", "vs_5_1")
   if corners.mistakes != ""
     let_go(dots)
     return Shader(mistakes=readable(corners.mistakes))

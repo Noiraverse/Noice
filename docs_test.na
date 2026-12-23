@@ -1,0 +1,102 @@
+# Makes programs of all examples in README.md and FUNCTIONS.md, so that a build finds the ones that don't work any more:
+#
+#   noira build docs_test.na --out build/docs_test.exe
+#   build/docs_test.exe
+#   noira check docs_0.na
+#
+# docs_0.na has the pieces of "Every function" one after the other, and docs_1.na and so on are the whole programs. The
+# pieces count on names such as `app` and `window`, which this file gives them.
+
+fn main()
+  let docs = replace(read("libraries/noice/FUNCTIONS.md"), "\r", "")
+  let count = 1
+  for source in [docs, replace(read("README.md"), "\r", "")]
+    for piece in pieces(source)
+      if starts_with(piece, "use noice")
+        put(f"docs_{count}.na", piece)
+        count += 1
+  # Those that are made once come before the others, which use them.
+  let from = find(docs, "## Every function")
+  let every = slice(docs, from, find(docs, "\n## Trying a program\n"))
+  let once = ""
+  let rest = ""
+  for piece in pieces(every)
+    if starts_with(piece, "use noice")
+      continue
+    # `rows` is there already.
+    let what = piece
+    if starts_with(what, "let rows")
+      what = slice(what, 4, length(what))
+    if is_made_once(what)
+      once += indented(what, "  ")
+      continue
+    rest += "  if app.page < 5\n    noice.begin(ui, input)\n" + indented(what, "    ")
+    if not contains(what, "noice.show")
+      rest += "    noice.finish(ui)\n"
+  put("docs_0.na", before() + once + rest)
+
+fn is_made_once(piece: text) -> bool
+  for name in ["cat", "canvas", "speaker", "colors", "art", "parts", "tools"]
+    if starts_with(piece, "let " + name)
+      return true
+  return false
+
+# What is between two lines with ```.
+fn pieces(source: text) -> [text]
+  let out: [text] = []
+  let inside = false
+  let piece = ""
+  for line in lines(source)
+    if starts_with(line, "```")
+      if inside
+        push(out, piece)
+      inside = not inside
+      piece = ""
+    else if inside
+      piece += line + "\n"
+  return out
+
+fn indented(piece: text, by: text) -> text
+  let out = ""
+  for line in lines(piece)
+    if trim(line) != ""
+      out += by + line
+    out += "\n"
+  return out
+
+fn read(file: text) -> text
+  let out = read_file(file) else problem
+    print_error(problem.message)
+    exit(1)
+  return out
+
+fn put(file: text, what: text)
+  write_file(file, what) else problem
+    print_error(problem.message)
+    exit(1)
+
+# What stands before the pieces.
+fn before() -> text
+  let out: [text] = []
+  push(out, "use noice")
+  push(out, "")
+  push(out, "record App drags=false at=0.0 red=0.0 adds=false search=\"\" name=\"\" notes=\"Some\" sound=true page=0 size=0 color=0 volume=0.5 lives=3.0 open=true folder=0 offset=0.0 asks=false names_it=false full=false paint=16711680 opens=true saves=false said=\"\" wide=100.0 heat:[number]")
+  push(out, "")
+  push(out, "fn save(app: App)")
+  push(out, "  app.page = 0")
+  push(out, "")
+  push(out, "fn open_file(file: text)")
+  push(out, "  print(file)")
+  push(out, "")
+  push(out, "fn main()")
+  push(out, "  let window = noice.open_shader_window(\"Examples\", 640, 400, 32)")
+  push(out, "  let app = App()")
+  push(out, "  let ui = noice.Ui()")
+  push(out, "  let font = noice.pixel_letters(\"\")")
+  push(out, "  ui.font = font")
+  push(out, "  let input = noice.Input(w=640, h=400)")
+  push(out, "  let table = noice.Table()")
+  push(out, "  let files = noice.Files()")
+  push(out, "  let prices = noice.Table(edits=true)")
+  push(out, "  let rows = [[\"a\", \"b\"]]")
+  return join(out, "\n") + "\n"

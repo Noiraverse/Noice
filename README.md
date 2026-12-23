@@ -165,7 +165,7 @@ With [Noira](https://github.com/Noiraverse/Noira) 0.2.22 or later, and SDL3 in `
 noira build tests.na --out build/tests.exe
 ```
 
-Then run `build/tests.exe`. `noira test tests.na` runs the tests of the newer widgets, the `.obj` reader and the shapes. `sound_test.na` plays sounds, and with `SDL_AUDIO_DRIVER=dummy` nobody hears them. `window_test.na` does the same in a real window, and `shader_test.na` tests the shaders there.
+Then run `build/tests.exe`. `noira test tests.na` runs the tests of the newer widgets, the `.obj` reader and the shapes. `sound_test.na` plays sounds, and with `SDL_AUDIO_DRIVER=dummy` nobody hears them. `window_test.na` does the same in a real window, and `shader_test.na` tests the shaders there. `docs_test.na` makes programs of all examples in the docs, so that a build finds those that don't work any more.
 
 ## Sponsor
 
