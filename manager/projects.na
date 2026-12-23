@@ -21,4 +21,4 @@ fn main()
     if length(m.jobs) > 0
       longest = 100
     open = turn(window, m, font, ui, input, longest)
-  win_SDL_Quit()
+  sdl_quit()

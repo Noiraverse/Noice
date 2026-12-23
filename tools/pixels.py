@@ -2,7 +2,7 @@
 
     python tools/pixels.py ark-pixel-12px-proportional-latin.otf NoirEngine/assets/logo/noirengine_logo.png
 
-Needs Pillow. Each line of source/letters.txt and trial/art.txt is `number width boxes`. A box is four characters: its
+Needs Pillow. Each line of source/letters.txt and manager/art.txt is `number width boxes`. A box is four characters: its
 left, top, width and height, each plus 35. The font is Ark Pixel, and source/letters-license.txt is its license.
 """
 import sys
@@ -85,6 +85,6 @@ def art(logo_file):
     return out
 
 
-for name, lines in [("source/letters.txt", letters(sys.argv[1])), ("trial/art.txt", art(sys.argv[2]))]:
+for name, lines in [("source/letters.txt", letters(sys.argv[1])), ("manager/art.txt", art(sys.argv[2]))]:
     (HERE / name).write_text("\n".join(lines) + "\n", encoding="ascii", newline="\n")
     print(name, len(lines), "lines")
