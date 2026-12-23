@@ -4,7 +4,7 @@
 
 An open-source, AI-first graphics and GUI framework for games and apps, made for [Noira](https://github.com/Noiraverse/Noira) and inspired by Qt. Designed for less code, fast drawing and the same look on every system.
 
-**Status:** early, and there is nothing to install. The button, the slider, the list and the text box work and have tests. They draw into a window through SDL3, on Windows. Linux and Macs are paused. The first real program is [NoirEngine's project manager](https://github.com/Noiraverse/NoirEngine/tree/main/manager). On Windows, it also draws with shaders, in 2D and 3D. Noice needs Noira 0.2.5 or later.
+**Status:** early, and there is nothing to install. The button, the slider, the list and the text box work and have tests. They draw into a window through SDL3, on Windows and Linux. Macs are paused. The first real program is [NoirEngine's project manager](https://github.com/Noiraverse/NoirEngine/tree/main/manager). It also draws with shaders, in 2D and 3D. Noice needs Noira 0.2.5 or later.
 
 ## What it looks like
 
@@ -56,7 +56,7 @@ float4 ps(Dot p) : SV_Target
 | `mouse`, `down` | Where the mouse is, in dots from the top left, and 1 while its button is down |
 | `p.position.xy` | The dot that `ps` gives a color to |
 | `p.at` | The same place from 0 to 1, or the place on a picture in 3D |
-| `pictures`, `smooth` | Up to 4 pictures, as in `pictures[0].Sample(smooth, p.at)` |
+| `picture0` to `picture3`, `smooth` | Up to 4 pictures, as in `picture0.Sample(smooth, p.at)` |
 | `eye`, `camera` | Where the camera is, and the matrix that turns a place in space into one on the screen |
 | `which` | The number of the mesh, from 0 |
 | `p.color` | The color of the mesh, which is white unless the program gives one |
@@ -95,7 +95,7 @@ To draw one mesh hundreds of times, give all the places, sizes and colors to `no
 
 Windows resets the graphics card when a shader keeps it busy for too long. `window.lost` is true then, and `noice.restart_card` starts again. The app does that by itself and says so.
 
-Shaders only work on Windows, with a graphics card that has Direct3D 12. The compiler for them is a part of Windows, so programs need no file for it. The edges of meshes are smoothed, with 4 samples for each dot. A program that draws no meshes can turn that off with `window.smooth = false`, before it loads a shader. The materials in `.obj` files don't count.
+On Windows, shaders need a graphics card with Direct3D 12. The compiler for them is a part of Windows, so programs need no file for it. On Linux, they need a driver with Vulkan and the program `glslc`, which compiles the same shaders. On Ubuntu, `sudo apt install glslc mesa-vulkan-drivers` installs both. Without a graphics card, the processor draws them, which is slow. Programs without shaders need neither. The edges of meshes are smoothed, with 4 samples for each dot. A program that draws no meshes can turn that off with `window.smooth = false`, before it loads a shader. The materials in `.obj` files don't count.
 
 ## The first version
 
@@ -107,7 +107,7 @@ It will have what the menus of [NoirEngine](https://github.com/Noiraverse/NoirEn
 - a button, a slider and a list, which also work without a mouse
 - a text box, for the project manager
 
-It works on Windows with Intel and AMD processors. Linux and Macs are paused: their code is still here, and version 0.0.16 passed its tests on both, but nobody tests newer versions there for now. In WSL, SDL3 can't turn on typing, so Noice works out the letters from the keys. That leaves out input methods such as Telex. Anything else waits until a game or an app needs it.
+It works on Windows and Linux with Intel and AMD processors. On Linux, it is tested with Ubuntu 26.04 in WSL, where the processor draws the shaders, and not yet with a graphics card. Macs are paused: their code is still here, and version 0.0.16 passed its tests there, but nobody tests newer versions for now. In WSL, SDL3 can't turn on typing, so Noice works out the letters from the keys. That leaves out input methods such as Telex. Anything else waits until a game or an app needs it.
 
 ## Tests
 

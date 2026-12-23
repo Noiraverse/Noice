@@ -1,4 +1,5 @@
-# Draws with shaders in a real window and looks at the colors that came out. It needs a screen and Direct3D 12.
+# Draws with shaders in a real window and looks at the colors that came out. It needs a screen, and
+# Direct3D 12 or Vulkan.
 use noice
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
@@ -54,7 +55,10 @@ fn main()
   noice.show(window)
 
   # Mistakes keep their line.
-  same(t, "a mistake in ps", noice.load_shader(window, "float4 ps(Dot p) : SV_Target\n{\n  return colour;\n}\n").mistakes, "Line 3: undeclared identifier 'colour'\nLine 3: 'ps': function must return a value")
+  let wrong = "Line 3: undeclared identifier 'colour'\nLine 3: 'ps': function must return a value"
+  if platform() == "linux"
+    wrong = "Line 3: 'colour' : unknown variable\nLine 3: 'return' : type does not match, or is not convertible to, the function's return type"
+  same(t, "a mistake in ps", noice.load_shader(window, "float4 ps(Dot p) : SV_Target\n{\n  return colour;\n}\n").mistakes, wrong)
   let vs = noice.load_shader(window, "float4 ps(Dot p) : SV_Target\n{\n  return 1;\n}\nDot vs(Corner c)\n{\n  return seen(c.place);\n}\n")
   same(t, "a mistake in vs", slice(vs.mistakes, 0, 7), "Line 7:")
   same(t, "no ps", text(contains(noice.load_shader(window, "").mistakes, "ps")), "true")
@@ -121,7 +125,7 @@ fn main()
   let cat = noice.load_shader_picture(window, "samples/cat.png") else problem
     print_error(problem.message)
     exit(1)
-  let shown = works(t, window, "float4 ps(Dot p) : SV_Target\n{\n  return p.at.x < 0.5 ? pictures[0].Load(int3(p.at * 96, 0)) : pictures[1].Sample(smooth, p.at);\n}\n")
+  let shown = works(t, window, "float4 ps(Dot p) : SV_Target\n{\n  return p.at.x < 0.5 ? picture0.Load(int3(p.at * 96, 0)) : picture1.Sample(smooth, p.at);\n}\n")
   let cats = [cat]
   draw(window, shown, none_yet, spot, cats, view)
   same(t, "a missing picture is white", color_at(window, 300, 90), "255 255 255")
@@ -131,19 +135,24 @@ fn main()
     same(t, "a picture that isn't there", text(contains(problem.message, "samples/none.png")), "true")
 
   # Saving a file often doesn't use up anything.
-  for i in 0..200
+  let often = 200
+  if platform() == "linux"
+    # glslc is a program that starts for each, which takes longer.
+    often = 20
+  for i in 0..often
     let again = noice.load_shader(window, "float4 ps(Dot p) : SV_Target\n{\n  return " + text(i) + ";\n}\n")
     same(t, "again", again.mistakes, "")
     noice.free_shader(window, again)
 
-  # The graphics card is gone, and comes back.
-  lose_card()
-  let tries = 0
-  while not window.lost and tries < 10
-    draw(window, halves, none_yet, spot, [], view)
-    noice.show(window)
-    tries += 1
-  same(t, "a lost graphics card is noticed", text(window.lost), "true")
+  # The graphics card is gone, and comes back. Only Windows has a way to try that.
+  if platform() == "windows"
+    lose_card()
+    let tries = 0
+    while not window.lost and tries < 10
+      draw(window, halves, none_yet, spot, [], view)
+      noice.show(window)
+      tries += 1
+    same(t, "a lost graphics card is noticed", text(window.lost), "true")
   # Nothing of this may stop the program.
   noice.load_mesh(window, noice.cube())
   noice.move_copies(window, copies, [noice.Spot()])

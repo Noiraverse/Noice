@@ -17,8 +17,11 @@ cbuffer Values : register(VALUES)
 // Only for vs: the place, the size, the turn and the color of each copy.
 ByteAddressBuffer copies : register(t0, space0);
 
-// Only for ps: pictures[0].Sample(smooth, p.at)
-Texture2D pictures[4] : register(t0, space2);
+// Only for ps: picture0.Sample(smooth, p.at). They aren't a list, because Vulkan would want that in another way.
+Texture2D picture0 : register(t0, space2);
+Texture2D picture1 : register(t1, space2);
+Texture2D picture2 : register(t2, space2);
+Texture2D picture3 : register(t3, space2);
 SamplerState smooth : register(s0, space2);
 
 struct Corner

@@ -15,7 +15,7 @@ Dot vs(Corner c)
 
 float4 ps(Dot p) : SV_Target
 {
-  float3 color = pictures[0].Sample(smooth, p.at).rgb;
+  float3 color = picture0.Sample(smooth, p.at).rgb;
   if (which == 1 || which == 2)
     color = p.at.x < 0.5 ? float3(0.4, 0.26, 0.15) : float3(0.2, 0.55, 0.25);
   if (which == 3)

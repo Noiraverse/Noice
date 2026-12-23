@@ -626,7 +626,7 @@ record Spot x=0.0 y=0.0 z=0.0 size=1.0 turn=0.0 which=0 color=16777215
 
 # A window like that of `open_window`, which can draw shaders too. The edges of meshes are smooth. Shaders that fill the
 # window gain nothing from that, so a program without meshes can set `window.smooth` to false before it loads a shader.
-# shortcut: only Windows, because the compiler for shaders is a part of it. Elsewhere, shaders have to be compiled before.
+# On Linux, it needs the program glslc, which compiles the shaders. Macs can't draw shaders yet.
 fn open_shader_window(title: text, w: int, h: int, flags: int) -> Window
   let out = Window(handle=new_window(title, w, h, flags), w=w, h=h, event=bytes(128), corners=bytes(192000))
   use_card(out)

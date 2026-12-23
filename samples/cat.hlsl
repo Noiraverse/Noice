@@ -12,7 +12,7 @@ Dot vs(Corner c)
 
 float4 ps(Dot p) : SV_Target
 {
-  float4 cat = pictures[0].Sample(smooth, p.at);
+  float4 cat = picture0.Sample(smooth, p.at);
   float3 color = lerp(float3(0.2, 0.22, 0.3), cat.rgb, cat.a);
   float light = 0.45 + 0.55 * saturate(dot(normalize(p.normal), normalize(float3(0.4, 0.8, 0.6))));
   return float4(color * light, 1);

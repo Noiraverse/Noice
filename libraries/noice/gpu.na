@@ -1,4 +1,5 @@
-# What shaders need of the graphics card: SDL3's GPU functions, and the shader compiler that is a part of Windows.
+# What shaders need of the graphics card: SDL3's GPU functions, and the shader compiler, which is a part
+# of Windows and the program glslc on Linux.
 use noice
 use tools
 
@@ -52,6 +53,17 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_destroy_texture(texture: int) = "SDL_DestroyTexture"
   fn sdl_set_texture_blend_mode(texture: int, how: int32) -> bool = "SDL_SetTextureBlendMode"
   fn sdl_get_texture_properties(texture: int) -> int32 = "SDL_GetTextureProperties"
+  fn sdl_create_properties() -> int32 = "SDL_CreateProperties"
+  fn sdl_destroy_properties(properties: int32) = "SDL_DestroyProperties"
+  fn sdl_set_pointer_property(properties: int32, name: text, value: int) -> bool = "SDL_SetPointerProperty"
+  fn sdl_set_number_property(properties: int32, name: text, value: int) -> bool = "SDL_SetNumberProperty"
+  fn sdl_set_boolean_property(properties: int32, name: text, value: bool) -> bool = "SDL_SetBooleanProperty"
+  fn sdl_create_process(properties: int32) -> int = "SDL_CreateProcessWithProperties"
+  fn sdl_get_process_input(process: int) -> int = "SDL_GetProcessInput"
+  fn sdl_write_io(stream: int, what: text, size: int) -> int = "SDL_WriteIO"
+  fn sdl_close_io(stream: int) -> bool = "SDL_CloseIO"
+  fn sdl_read_process(process: int, size: bytes, ended: bytes) -> int = "SDL_ReadProcess"
+  fn sdl_destroy_process(process: int) = "SDL_DestroyProcess"
   fn sdl_get_pointer_property(properties: int32, name: text, otherwise: int) -> int = "SDL_GetPointerProperty"
 
 library "d3dcompiler_47.dll"
@@ -85,6 +97,12 @@ fn keep(what: bytes) -> int
   must(out != 0)
   return sdl_memcpy(out, what, length(what))
 
+fn keep_text(what: text) -> int
+  let out = bytes(length(what) + 1)
+  for i in 0..length(what)
+    put_byte(out, i, what[i])
+  return keep(out)
+
 # What an object of D3DCompile holds. Its functions are 8 bytes each: 2 is Release, 3 is GetBufferPointer and 4 is
 # GetBufferSize. In the call, 4 is the usual way to call functions in Windows, and 21 is a whole number with 64 bits.
 fn ask(object: int, which: int) -> int
@@ -93,14 +111,15 @@ fn ask(object: int, which: int) -> int
   return address_in(out, 8)
 
 # One of the two parts of a shader. `mistakes` is empty when it worked, and `code` is the address of an object then.
-record Part code=0 mistakes=""
+# `start` is the function that it begins with. Only Linux needs `size`.
+record Part code=0 size=0 start="" mistakes=""
 
 fn compiled(source: text, start: text, form: text) -> Part
   if platform() == "windows"
     let code = bytes(8)
     let mistakes = bytes(8)
     let result = d3d_compile(source, length(source), "shader", 0, 0, start, form, 0, 0, code, mistakes)
-    let out = Part(code=address_in(code, 0))
+    let out = Part(code=address_in(code, 0), start=start)
     let said = address_in(mistakes, 0)
     if out.code == 0
       out.mistakes = "The shader can't be compiled: " + text(result)
@@ -109,34 +128,93 @@ fn compiled(source: text, start: text, form: text) -> Part
     if said != 0
       ask(said, 2)
     return out
-  return Part(mistakes="Shaders only work on Windows so far.")
+  if platform() == "linux"
+    return compiled_by_glslc(source, start, form)
+  return Part(mistakes="Shaders only work on Windows and Linux so far.")
+
+# glslc makes SPIR-V, which Vulkan takes, from the same HLSL.
+fn compiled_by_glslc(source: text, start: text, form: text) -> Part
+  let stage = "vert"
+  if find(form, "ps") == 0
+    stage = "frag"
+  let words = ["glslc", "-x", "hlsl", "-w", "-fshader-stage=" + stage, "-fentry-point=" + start, "-fauto-combined-image-sampler", "-o", "-", "-"]
+  let list = bytes(8 * length(words) + 8)
+  let kept: [int] = []
+  for i in 0..length(words)
+    push(kept, keep_text(words[i]))
+    put_address(list, 8 * i, kept[i])
+  push(kept, keep(list))
+  let how = sdl_create_properties()
+  must(sdl_set_pointer_property(how, "SDL.process.create.args", kept[length(words)]))
+  # 2 is for a pipe to this program. Mistakes come out where the code does.
+  must(sdl_set_number_property(how, "SDL.process.create.stdin_option", 2))
+  must(sdl_set_number_property(how, "SDL.process.create.stdout_option", 2))
+  must(sdl_set_boolean_property(how, "SDL.process.create.stderr_to_stdout", true))
+  let process = sdl_create_process(how)
+  sdl_destroy_properties(how)
+  for each in kept
+    sdl_free(each)
+  if process == 0
+    return Part(mistakes="Shaders need the program glslc, which isn't here. On Ubuntu, this installs it:\nsudo apt install glslc")
+  let to = sdl_get_process_input(process)
+  sdl_write_io(to, source, length(source))
+  sdl_close_io(to)
+  let size = bytes(8)
+  let ended = bytes(4)
+  let got = sdl_read_process(process, size, ended)
+  sdl_destroy_process(process)
+  let out = Part(code=got, size=address_in(size, 0), start=start)
+  if got == 0
+    out.mistakes = "glslc gave no answer: " + sdl_get_error()
+  else if get_int32(ended, 0) != 0
+    out.mistakes = text_at(got)
+  else if not has_function(out)
+    # The words of D3DCompile for it.
+    out.mistakes = "error X3501: '" + start + "': entrypoint not found"
+  if out.mistakes != ""
+    let_go(out)
+  return out
+
+# glslc doesn't mind when the function isn't there, and makes a shader that does nothing. What a real one gives back is
+# called @entryPointOutput in it.
+fn has_function(part: Part) -> bool
+  let code = bytes(part.size)
+  sdl_memcpy_from(code, part.code, part.size)
+  for i in 0..part.size // 4
+    # The bytes of @ent.
+    if get_int32(code, i * 4) == 1953391936
+      return true
+  return false
 
 fn let_go(part: Part)
   if platform() == "windows"
     if part.code != 0
       ask(part.code, 2)
+  if platform() == "linux"
+    sdl_free(part.code)
 
 # `stage` is 0 for the corners and 1 for the dots. 0 when the graphics card doesn't take it.
 fn on_card(device: int, part: Part, stage: int) -> int
+  let what = bytes(56)
+  # The code, and the form that D3DCompile or glslc makes.
   if platform() == "windows"
-    let start = bytes(3)
-    put_byte(start, 0, 118 - stage * 6)
-    put_byte(start, 1, 115)
-    let name = keep(start)
-    let what = bytes(56)
     put_address(what, 0, ask(part.code, 4))
     put_address(what, 8, ask(part.code, 3))
-    put_address(what, 16, name)
-    # The form that D3DCompile makes, the stage, 4 pictures for the dots, the copies for the corners, and one block of values.
     put_int32(what, 24, 4)
-    put_int32(what, 28, stage)
-    put_int32(what, 32, stage * 4)
-    put_int32(what, 40, 1 - stage)
-    put_int32(what, 44, 1)
-    let out = sdl_create_gpu_shader(device, what)
-    sdl_free(name)
-    return out
-  return 0
+  else
+    put_address(what, 0, part.size)
+    put_address(what, 8, part.code)
+    put_int32(what, 24, 2)
+  let name = keep_text(part.start)
+  put_address(what, 16, name)
+  # The stage, 4 pictures for the dots, the copies for the corners, and one block of values.
+  put_int32(what, 28, stage)
+  put_int32(what, 32, stage * 4)
+  put_int32(what, 40, 1 - stage)
+  put_int32(what, 44, 1)
+  let out = sdl_create_gpu_shader(device, what)
+  sdl_free(name)
+  return out
 
 # Puts both parts together. A solid takes corners from a mesh, and hides what is behind it.
 fn pipeline(window: Window, corners: int, dots: int, solid: bool) -> int
@@ -184,6 +262,11 @@ fn pipeline(window: Window, corners: int, dots: int, solid: bool) -> int
 fn readable(said: text) -> text
   let out: [text] = []
   for line in lines(said)
+    # glslc writes <stdin>:3: error: and then what is wrong.
+    let after_line = find(line, ": error: ")
+    if find(line, "<stdin>:") == 0 and after_line > 0
+      push(out, "Line " + slice(line, 8, after_line) + ": " + slice(line, after_line + 9, length(line)))
+      continue
     let end = find(line, "): error ")
     if end < 0
       if find(line, "error ") == 0
@@ -258,8 +341,13 @@ fn use_card(window: Window)
   window.lost = false
   window.fence = 0
   window.ahead = 0
-  # The two forms of shaders for Direct3D 12: 4 is for those of programs, and 8 for those of SDL3 itself.
-  window.device = sdl_create_gpu_device(12, false, 0)
+  # The two forms of shaders for Direct3D 12: 4 is for those of programs, and 8 for those of SDL3 itself. 2 is SPIR-V.
+  let forms = 12
+  if platform() == "linux"
+    forms = 2
+  window.device = sdl_create_gpu_device(forms, false, 0)
+  if window.device == 0 and platform() == "linux"
+    stop("This program needs a graphics driver with Vulkan, and SDL3 found none here. On Ubuntu, this installs one:\nsudo apt install mesa-vulkan-drivers\n\nSDL3: " + sdl_get_error())
   if window.device == 0
     stop("This program needs Windows and a graphics card with Direct3D 12, and SDL3 found none here. A newer driver for the graphics card may help.\n\nSDL3: " + sdl_get_error())
   window.renderer = sdl_create_gpu_renderer(window.device, window.handle)
