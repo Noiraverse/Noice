@@ -89,7 +89,7 @@ noira build tasks.na --window --out tasks.exe
 
 ## What there is
 
-[FUNCTIONS.md](https://github.com/Noiraverse/Noice/blob/main/FUNCTIONS.md) has an example for each of these. Read the sections that your program needs. All names start with `noice.`, as in `noice.button`.
+[FUNCTIONS.md](https://github.com/Noiraverse/Noice/blob/main/libraries/noice/FUNCTIONS.md) has an example for each of these. `noi add noice` puts it next to the library, in `libraries/noice`. Read the sections that your program needs. All names start with `noice.`, as in `noice.button`.
 
 | For | Names |
 |---|---|
@@ -104,7 +104,36 @@ noira build tasks.na --window --out tasks.exe
 | Sound | `open_speaker`, `load_sound`, `make_sound`, `play_sound`, `repeat_sound` |
 | The window | `fill_window`, `set_title`, `set_icon`, `set_full`, `set_pointer`, `save_window`, `copy_text`, `open_link`, and `other_input` for a second window |
 | Themes | `dark_theme`, `light_theme`, `system_is_light`, `set_theme` |
+| Trying a program without a person | `describe`, `act`, and `NOICE_SCRIPT` below |
 | Shaders and 3D | `open_shader_window`, `load_shader`, `load_mesh`, `read_model`, `start_shaders`, `start_part`, `draw_shader`, `draw_copies` |
+
+## Try an app without looking at it
+
+An AI that writes an app can also use it. Write what a person would do into a file:
+
+```
+show
+click What is to do?
+type Buy milk
+click Add
+expect 1 tasks, saved
+save after.png
+```
+
+Then start the app with the name of that file in `NOICE_SCRIPT`. It needs no change for that, and no screen:
+
+```
+NOICE_SCRIPT=steps.txt ./tasks
+```
+
+`show` prints everything on the screen as text, and `save` makes a picture of it:
+
+```
+text box "What is to do?" at 10,10 314x26, has the keys
+button "Add" at 330,10 80x26
+```
+
+The app ends after the last step, or with the exit code 1 when something isn't there. In PowerShell, `$env:NOICE_SCRIPT = "steps.txt"` comes first. [All steps](https://github.com/Noiraverse/Noice/blob/main/libraries/noice/FUNCTIONS.md#trying-a-program), and how tests use them.
 
 ## Examples
 

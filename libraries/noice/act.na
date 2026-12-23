@@ -1,0 +1,377 @@
+# What is on the screen as text, and an `Input` made from a line such as "click Add". So a program can be tried without
+# anyone who sees it or works its mouse.
+use noice
+
+library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
+  fn sdl_get_scancode_from_name(name: text) -> int32 = "SDL_GetScancodeFromName"
+  fn sdl_get_scancode_name(which: int32) -> text = "SDL_GetScancodeName"
+
+# A widget, or a text with -1 as its `kind`. `widget` is its number, and for a text how many widgets came before it. `inner`
+# is for a text in a widget, such as an item of a choice.
+record Said kind=0 name="" value="" left=0.0 top=0.0 w=0.0 h=0.0 widget=0 off=false keys=false behind=false inner=false
+
+# In the order of their numbers in who.na.
+const kind_names = "area,button,slider,choice,check,text box,text area,tabs,number box,dropdown,menu,item,fold,table,color picker"
+
+fn say_widget(ui: Ui, kind: int, name: text, left: number, top: number, w: number, h: number)
+  let off = false
+  if ui.awake
+    off = true
+  let called = copy(name)
+  let count = length(ui.said)
+  if called == "" and count > 0 and ui.said[count - 1].kind < 0 and not ui.said[count - 1].inner
+    # A text box has no name. The text right before it usually says what it is for.
+    called = copy(ui.said[count - 1].name)
+  push(ui.said, Said(kind=kind, name=called, left=left, top=top, w=w, h=h, widget=ui.count, off=off))
+
+# What the last widget has in it, such as the text of a text box.
+fn say_value(ui: Ui, value: text)
+  let i = length(ui.said) - 1
+  while i >= 0
+    if ui.said[i].kind >= 0
+      ui.said[i].value = copy(value)
+      return
+    i -= 1
+
+# A better name for the last widget.
+fn say_name(ui: Ui, name: text)
+  let i = length(ui.said) - 1
+  if ui.tells and i >= 0 and name != ""
+    ui.said[i].name = copy(name)
+
+fn say_off(ui: Ui)
+  if ui.tells and length(ui.said) > 0
+    ui.said[length(ui.said) - 1].off = true
+
+fn say_text(ui: Ui, what: text, left: number, top: number, w: number, h: number)
+  if trim(what) == ""
+    return
+  let cut = length(ui.clip) - 4
+  if cut >= 0 and (left >= ui.clip[cut + 2] or left + w <= ui.clip[cut])
+    return
+  let inner = false
+  let i = length(ui.said) - 1
+  while i >= 0 and ui.said[i].kind < 0
+    i -= 1
+  if i >= 0
+    # The name of a button isn't said twice.
+    let last = ui.said[i]
+    let x = left + w / 2.0
+    let y = top + h / 2.0
+    inner = x >= last.left and x <= last.left + last.w and y >= last.top and y <= last.top + last.h
+    let whole = last.kind == a_button or last.kind == a_slider or last.kind == a_check or last.kind == an_edit or last.kind == an_area or last.kind == a_number or last.kind == a_dropdown or last.kind == a_menu or last.kind == an_item or last.kind == a_fold
+    if whole and inner
+      return
+  push(ui.said, Said(kind=-1, name=copy(what), left=left, top=top, w=w, h=h, widget=ui.count, inner=inner))
+
+# At the end of a frame, when it's known which widget has the keys and where a dialog begins.
+fn end_said(ui: Ui)
+  for each in ui.said
+    each.keys = each.kind >= 0 and each.widget == ui.focus
+    each.behind = each.widget < ui.modal
+
+fn said_line(each: Said) -> text
+  let out = "text"
+  if each.kind >= 0
+    out = copy(split(kind_names, ",")[each.kind])
+  if each.name != ""
+    out += " \"" + each.name + "\""
+  if each.value != ""
+    out += " = \"" + each.value + "\""
+  out = f"{out} at {int(each.left)},{int(each.top)} {int(each.w)}x{int(each.h)}"
+  if each.keys
+    out += ", has the keys"
+  if each.off
+    out += ", off"
+  return out
+
+fn described(said: [Said]) -> text
+  let out: [text] = []
+  let away = 0
+  let behind = 0
+  let i = 0
+  while i < length(said)
+    let each = said[i]
+    i += 1
+    if each.behind
+      behind += 1
+      continue
+    if each.w < 0.0
+      away += 1
+      continue
+    if each.kind >= 0
+      push(out, said_line(each))
+      continue
+    # The cells of a row in a table are one line.
+    let row = Said(kind=-1, name=copy(each.name), left=each.left, top=each.top, w=each.w, h=each.h)
+    while i < length(said) and said[i].kind < 0 and said[i].top == row.top and said[i].left > row.left and not said[i].behind
+      row.name += " | " + said[i].name
+      row.w = said[i].left + said[i].w - row.left
+      i += 1
+    push(out, said_line(row))
+  if away > 0
+    push(out, f"({away} more are scrolled out of sight)")
+  if behind > 0
+    push(out, f"({behind} more are behind the dialog)")
+  return join(out, "\n")
+
+# Stands for a text that is no number.
+const none_said = -987654321.5
+
+# Two numbers such as "120,40", or an empty list.
+fn two_numbers(what: text) -> [number]
+  let parts = split(what, ",")
+  if length(parts) != 2
+    return []
+  let out: [number] = []
+  for part_of in parts
+    let n = number(trim(part_of)) else none_said
+    if n == none_said
+      return []
+    push(out, n)
+  return out
+
+# The middle of what `what` names: "Add", "Delete #2" for the second one of several, or a place such as "120,40".
+fn place_said(said: [Said], what: text) -> [number]
+  let place = two_numbers(what)
+  if length(place) == 2
+    return place
+  let name = copy(what)
+  let which = 0
+  let at = find(what, " #")
+  if at > 0
+    let n = int(slice(what, at + 2, length(what))) else 0
+    if n > 0
+      which = n
+      name = slice(what, 0, at)
+  # First a widget with this name, then a text, then either with this as a part of it.
+  for round in 0..4
+    let found: [int] = []
+    for i, each in said
+      if each.behind or (each.kind < 0) != (round % 2 == 1)
+        continue
+      if each.name == name or round >= 2 and (contains(each.name, name) or contains(each.value, name))
+        push(found, i)
+    if length(found) == 0
+      continue
+    if length(found) > 1 and which == 0
+      give_up(f"{length(found)} on the screen say \"{name}\". Write \"{name} #1\" for the first one, and so on.", said)
+    if which > length(found)
+      give_up(f"only {length(found)} on the screen say \"{name}\".", said)
+    let it = said[found[max(which - 1, 0)]]
+    if it.w < 0.0
+      give_up(f"\"{name}\" is scrolled out of sight. Move the mouse over its list and scroll first.", said)
+    if it.off
+      give_up(f"\"{name}\" is turned off.", said)
+    return [it.left + it.w / 2.0, it.top + it.h / 2.0]
+  give_up(f"nothing on the screen says \"{name}\".", said)
+  return [0.0, 0.0]
+
+fn is_said(said: [Said], what: text) -> bool
+  for each in said
+    if each.w >= 0.0 and not each.behind and (contains(each.name, what) or contains(each.value, what))
+      return true
+  return false
+
+fn give_up(what: text, said: [Said])
+  let shown = described(said)
+  if shown == ""
+    shown = "Nothing. A test needs noice.Ui(tells=true), and a frame before its first step."
+  print_error(what + "\nWhat is there:\n" + shown)
+  exit(1)
+
+# The number of a key of SDL3, by the name that `Input.key` has.
+fn key_number(name: text, said: [Said]) -> int
+  let known = copy(name)
+  if lower(name) == "enter"
+    known = "Return"
+  else if lower(name) == "esc"
+    known = "Escape"
+  let out = sdl_get_scancode_from_name(known)
+  if out == 0
+    give_up(f"there is no key \"{name}\". Some names are Enter, Escape, Tab, Space, Left, Backspace, F1 and Ctrl+S.", said)
+  return out
+
+# Puts one step into `input`, for one frame. An empty one only lets go of what the last one pressed.
+fn act_on(said: [Said], input: Input, step: text)
+  let line = trim(step)
+  let what = line
+  let rest = ""
+  let at = find(line, " ")
+  if at >= 0
+    what = slice(line, 0, at)
+    rest = trim(slice(line, at + 1, length(line)))
+  forget_input(input)
+  if input.tapped >= 0
+    let_up(input, input.tapped)
+    input.tapped = -1
+  input.ctrl = false
+  input.shift = false
+  input.alt = false
+  input.right_down = false
+  if input.brief or what == "release" and input.down
+    input.brief = false
+    input.down = false
+    input.let_go = true
+  if what == "" or what == "release"
+    return
+  if what == "click" or what == "double" or what == "press" or what == "right" or what == "move"
+    let place = place_said(said, rest)
+    input.outside = false
+    input.x = place[0]
+    input.y = place[1]
+    push(input.trail, place[0])
+    push(input.trail, place[1])
+    if what == "right"
+      input.right_click = true
+      input.right_down = true
+    else if what != "move"
+      input.let_go = false
+      input.down = true
+      input.click = true
+      input.clicks = 1
+      input.brief = what != "press"
+      if what == "double"
+        input.clicks = 2
+  else if what == "type"
+    # The spaces at its end count.
+    input.typed = slice(step, find(step, "type") + 5, length(step))
+  else if what == "scroll"
+    input.wheel = number(rest) else 0.0
+    if input.wheel == 0.0
+      give_up("\"scroll\" needs a number, such as \"scroll -3\" to go down.", said)
+  else if what == "key" or what == "down"
+    let held = 0
+    let name = copy(rest)
+    while find(name, "+") > 0
+      let first = lower(slice(name, 0, find(name, "+")))
+      name = slice(name, find(name, "+") + 1, length(name))
+      if first == "ctrl"
+        held += 64
+      else if first == "shift"
+        held += 1
+      else if first == "alt"
+        held += 256
+      else
+        give_up(f"\"{rest}\" isn't a key. Ctrl, Shift and Alt go before a \"+\".", said)
+    let which = key_number(name, said)
+    note_held(input, held)
+    input.key = sdl_get_scancode_name(which)
+    input.keys[which] = input.key
+    if what == "key"
+      input.tapped = which
+    if not input.ctrl and not input.alt
+      if length(input.key) == 1
+        input.typed = pick_text(input.shift, input.key, lower(input.key))
+      else if input.key == "Space"
+        input.typed = " "
+    take_key(input, which, held)
+  else if what == "up"
+    let_up(input, key_number(rest, said))
+  else
+    give_up(f"\"{what}\" isn't a step. There are click, double, right, press, move, release, type, key, down, up and scroll, and in a script also drag, wait, show, save, expect, missing, size and close.", said)
+
+fn pick_text(yes: bool, a: text, b: text) -> text
+  if yes
+    return copy(a)
+  return copy(b)
+
+# Reads the script that the environment variable NOICE_SCRIPT names. It has one step on each line.
+fn read_script(window: Window)
+  let file = environment("NOICE_SCRIPT")
+  if file == ""
+    return
+  let steps = lines(read_file(file)) else problem
+    print_error("can't read NOICE_SCRIPT: " + problem.message)
+    exit(1)
+  let script = Script(rest=2)
+  for step in steps
+    let line = trim(step)
+    if starts_with(line, "drag ")
+      let ends = split(slice(line, 5, length(line)), " to ")
+      if length(ends) != 2
+        print_error("\"drag\" needs two places, such as \"drag 10,20 to 200,20\"")
+        exit(1)
+      push(script.steps, "press " + ends[0])
+      push(script.steps, "move " + ends[1])
+      push(script.steps, "release")
+    else if line != "" and not starts_with(line, "#")
+      push(script.steps, copy(step))
+  window.script = script
+  # So that `save` can read the picture back.
+  window.kept = true
+
+# The steps of a script, which one comes now, and how many frames to let go by first. `until` is the end of a "wait".
+record Script steps:[text] next=0 rest=0 until=0 saves="" closed=false said:[Said]
+
+# In place of what the person does. False when the script closes the window.
+fn next_step(window: Window, script: Script, input: Input) -> bool
+  input.tells = true
+  # Nothing that really happens counts, but SDL3 has to keep going.
+  while sdl_poll_event(window.event)
+    window.busy = true
+  window.busy = true
+  if script.rest > 0
+    script.rest -= 1
+    act_on([], input, "")
+    script.said = []
+    return true
+  while clock() >= script.until
+    if script.next >= length(script.steps)
+      if script.closed
+        exit(0)
+      script.closed = true
+      script.rest = 2
+      return false
+    let step = script.steps[script.next]
+    script.next += 1
+    print("> " + step)
+    let line = trim(step)
+    let what = line
+    let rest = ""
+    let at = find(line, " ")
+    if at >= 0
+      what = slice(line, 0, at)
+      rest = trim(slice(line, at + 1, length(line)))
+    if what == "show"
+      print(described(script.said))
+    else if what == "expect"
+      if not is_said(script.said, rest)
+        give_up(f"nothing on the screen says \"{rest}\".", script.said)
+    else if what == "missing"
+      if is_said(script.said, rest)
+        give_up(f"\"{rest}\" is on the screen.", script.said)
+    else if what == "wait"
+      let much = int(rest) else 0
+      script.until = clock() + much * 1000
+    else if what == "save"
+      script.saves = rest
+      script.rest = 1
+      script.said = []
+      act_on([], input, "")
+      return true
+    else if what == "size"
+      let size = two_numbers(replace(rest, " ", ","))
+      if length(size) != 2
+        give_up("\"size\" needs two numbers, such as \"size 800 600\".", script.said)
+      sdl_set_window_size(window.handle, int(size[0]) * 2, int(size[1]) * 2)
+      script.rest = 3
+    else if what == "close"
+      script.rest = 2
+      return false
+    else
+      act_on(script.said, input, step)
+      script.said = []
+      # One frame to let go, and one that shows what came of it.
+      script.rest = 2
+      if what == "press" or what == "move" or what == "down"
+        script.rest = 0
+      return true
+    if script.rest > 0
+      act_on([], input, "")
+      script.said = []
+      return true
+  act_on([], input, "")
+  script.said = []
+  sdl_wait_event_timeout(window.event, 10)
+  return true

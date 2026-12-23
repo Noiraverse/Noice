@@ -7,6 +7,7 @@
 use pixel
 use window
 use tools
+use act
 use who
 use edit
 use shapes
@@ -53,7 +54,7 @@ use gpu
 #   composing, composed          the letters that an input method still works on, such as one for Vietnamese or Japanese,
 #                                and how many bytes of them are before its cursor. Text boxes show them. They come in `typed`
 #                                when they are done
-record Input x=0.0 y=0.0 click=false down=false ok=false up=false under=false left=false right=false space=false escape=false next=0 jump=0 wheel=0.0 typed="" key="" again=false ctrl=false shift=false alt=false clicks=0 let_go=false right_click=false right_down=false middle_click=false middle_down=false wheel_x=0.0 stick_x=0.0 stick_y=0.0 look_x=0.0 look_y=0.0 pull_left=0.0 pull_right=0.0 w=0 h=0 scale=0.0 keys:{int: text} trail:[number] composing="" composed=0 outside=false
+record Input x=0.0 y=0.0 click=false down=false ok=false up=false under=false left=false right=false space=false escape=false next=0 jump=0 wheel=0.0 typed="" key="" again=false ctrl=false shift=false alt=false clicks=0 let_go=false right_click=false right_down=false middle_click=false middle_down=false wheel_x=0.0 stick_x=0.0 stick_y=0.0 look_x=0.0 look_y=0.0 pull_left=0.0 pull_right=0.0 w=0 h=0 scale=0.0 keys:{int: text} trail:[number] composing="" composed=0 outside=false tells=false tapped=-1 brief=false
 
 # Whether a key or a button of a gamepad is down, for moving something as long as it is. The names are those of `key`:
 # the letters and digits, "Space", "Return", "Escape", "Tab", "Left", "Right", "Up", "Down", "Left Shift", "Left Ctrl",
@@ -213,6 +214,9 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   # Whether each `start_off` that is open turns something off, and what `end_off` puts back. The text box that is wrong.
   offs:[bool]
   awake:Awake
+  # What is on the screen, for `describe` and `act`. Only while `tells` is true, because it takes time.
+  tells=false
+  said:[Said]
   wrong=-1
   # How far the mouse moved the dialog, and where it holds it.
   moved_x=0.0
@@ -391,6 +395,9 @@ fn begin(ui: Ui, input: Input)
   ui.scale = input.scale
   ui.frame += 1
   ui.soon = 0
+  ui.tells = ui.tells or input.tells
+  if length(ui.said) > 0
+    ui.said = []
   empty(ui.corners)
   while length(ui.pictures) > 0
     pop(ui.pictures)
@@ -478,6 +485,8 @@ fn finish(ui: Ui)
   ui.sought = ui.focus != before and (ui.step != 0 or ui.next != 0)
   if ui.held >= ui.count
     ui.held = -1
+  if ui.tells
+    end_said(ui)
   let old = take ui.last
   ui.last = take ui.places
   ui.places = old
@@ -649,6 +658,8 @@ fn slid(ui: Ui, me: int, value: number, low: number, high: number, left: number,
   if ui.stepping > 0.0 and out != value
     out = between(low + round((out - low) / ui.stepping) * ui.stepping, low, high)
   ui.stepping = 0.0
+  if ui.tells
+    say_value(ui, text(round(out * 1000.0) / 1000.0))
   return out
 
 # How far one press of an arrow moves the next slider, such as 1.0 for a number from 0 to 255. The mouse stops at these
@@ -679,6 +690,7 @@ fn choice(ui: Ui, items: [text], chosen: int) -> int
   if ui.focus == me and ui.step != 0 and out + ui.step >= 0 and out + ui.step < count
     out += ui.step
     ui.step = 0
+  say_item(ui, items, out)
   for i in 0..count
     let color = small_color(ui, i == out)
     let row = top + number(i) * h
@@ -805,6 +817,8 @@ fn write_centered(ui: Ui, what: text, x: number, y: number, size: number, color:
   let font = dots()
   let left = x - number(letters(what) * 6 - 1) * size / 2.0
   let top = y - 3.5 * size
+  if ui.tells
+    say_text(ui, what, left, top, (x - left) * 2.0, 7.0 * size)
   for i in 0..length(what)
     let c = what[i]
     # The other bytes of a letter that isn't in ASCII.
@@ -850,6 +864,8 @@ fn put_widget(ui: Ui, kind: int, what: text, left: number, top: number, w: numbe
   push(ui.places, from_y)
   push(ui.places, wide)
   push(ui.places, high)
+  if ui.tells
+    say_widget(ui, kind, what, from_x, from_y, wide, high)
   let area = length(ui.around) - 2
   if area >= 0
     push(ui.spots, ui.around[area])
@@ -1001,6 +1017,8 @@ fn put_text(ui: Ui, font: Shapes, what: text, left: number, top: number, size: n
     # A large font starts above.
     if top - max(font.size - 13.0, 0.0) * size > ui.clip[at + 3] or top + (20.0 + font.size / 3.0) * size < ui.clip[at + 1]
       return
+  if ui.tells
+    say_text(ui, what, left, top, width_of(font, what) * size, 16.0 * size)
   if font.smooth
     # Where the pixel letters stand too.
     write_font(ui, font.smooth, what, left, top + 13.0 * size, font.size * size, color)
@@ -1124,6 +1142,8 @@ record Look icon=0 main=false off=false
 # 26 high. Its frame is lighter while it has the focus or the mouse is over it.
 fn pixel_button(ui: Ui, font: Shapes, what: text, look: Look, left: number, top: number, w: number) -> bool
   let me = put_widget(ui, a_button, what, left, top, w, 26.0)
+  if look.off
+    say_off(ui)
   if hidden(ui)
     return not look.off and pressed(ui, me)
   let line = ui.edge
@@ -1170,6 +1190,8 @@ fn pixel_slider(ui: Ui, font: Shapes, what: text, value: number, low: number, hi
 fn pixel_edit(ui: Ui, font: Shapes, value: text, left: number, top: number, w: number) -> text
   let me = put_widget(ui, an_edit, "", left, top, w, 26.0)
   let out = edit_text(ui, me, value, false)
+  if ui.tells
+    say_value(ui, out)
   frame(ui, left, top, w, 26.0, line_color(ui, me), ui.panel)
   if ui.over == me
     ui.pointer = Pointer.text
@@ -1234,6 +1256,8 @@ fn write_edited(ui: Ui, font: Shapes, line: text, start: int, x: number, y: numb
 fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: number, h: number) -> text
   let me = put_widget(ui, an_area, "", left, top, w, h)
   let real = edit_text(ui, me, value, true)
+  if ui.tells
+    say_value(ui, real)
   let out = with_composing(ui, me, real)
   let x = left + 10.0
   let y = top + 6.0
@@ -1303,11 +1327,22 @@ fn pixel_check(ui: Ui, font: Shapes, what: text, value: bool, left: number, top:
   let out = value
   if pressed(ui, me)
     out = not value
+  if ui.tells
+    say_value(ui, on_or_off(out))
   frame(ui, left, top + 1.0, 16.0, 16.0, line_color(ui, me), ui.panel)
   if out
     box(ui, left + 5.0, top + 6.0, 6.0, 6.0, ui.main)
   put_text(ui, font, what, left + 24.0, top + 2.0, 1.0, ui.front)
   return out
+
+fn on_or_off(value: bool) -> text
+  if value
+    return "on"
+  return "off"
+
+fn say_item(ui: Ui, items: [text], chosen: int)
+  if ui.tells and chosen >= 0 and chosen < length(items)
+    say_value(ui, items[chosen])
 
 # One of several items, each on a line of 22. Gives back which one, counted from 0. The arrows go through the items first,
 # and then on to the next widget.
@@ -1323,6 +1358,7 @@ fn pixel_choice(ui: Ui, font: Shapes, items: [text], chosen: int, left: number, 
   if ui.focus == me and ui.step != 0 and out + ui.step >= 0 and out + ui.step < count
     out += ui.step
     ui.step = 0
+  say_item(ui, items, out)
   for i in 0..count
     let y = top + number(i) * 22.0
     let line = ui.edge
@@ -1362,6 +1398,7 @@ fn pixel_tabs(ui: Ui, font: Shapes, names: [text], chosen: int, left: number, to
     x += w
   if ui.click and under >= 0
     out = under
+  say_item(ui, names, out)
   box(ui, left, top + 24.0, wide, 2.0, ui.edge)
   x = left
   for i, name in names
@@ -1469,6 +1506,8 @@ fn pixel_number(ui: Ui, font: Shapes, what: text, value: number, low: number, hi
   if typing
     ui.types = true
     shown = ui.number_text
+  if ui.tells
+    say_value(ui, shown)
   let x = floor(left + w - 39.0 - width_of(font, shown) / 2.0)
   put_text(ui, font, shown, x, top + 6.0, 1.0, ui.front)
   if typing
@@ -1488,6 +1527,7 @@ fn pixel_dropdown(ui: Ui, font: Shapes, items: [text], chosen: int, left: number
     ui.pick = clamp(chosen, 0, count - 1)
     ui.first = 0
     empty(ui.cover)
+  say_item(ui, items, out)
   frame(ui, left, top, w, 26.0, line_color(ui, me), ui.raised)
   if out >= 0 and out < count
     put_text(ui, font, start_of(font, items[out], w - 38.0), left + 10.0, top + 6.0, 1.0, ui.front)
@@ -1607,6 +1647,8 @@ fn pixel_context(ui: Ui, font: Shapes, items: [text], left: number, top: number,
 # One row of a list, 22 high. Gives back whether it was pressed. `chosen` marks it.
 fn pixel_item(ui: Ui, font: Shapes, what: text, chosen: bool, left: number, top: number, w: number) -> bool
   let me = put_widget(ui, an_item, what, left, top, w, 22.0)
+  if ui.tells and chosen
+    say_value(ui, "chosen")
   if hidden(ui)
     return pressed(ui, me)
   row_back(ui, me, chosen, left, top, w)
@@ -1625,6 +1667,8 @@ fn pixel_fold(ui: Ui, font: Shapes, what: text, open: bool, left: number, top: n
     out = not open
   else if ui.focus == me and ui.left != ui.right
     out = ui.right
+  if ui.tells
+    say_value(ui, on_or_off(out))
   if hidden(ui)
     return out
   row_back(ui, me, false, left, top, w)
@@ -2296,6 +2340,7 @@ fn edit(ui: Ui, value: text, hint: text) -> text
   let font = font_of(ui)
   let at = find_place(ui, 160.0, 26.0, ui.gap)
   let out = pixel_edit(ui, font, value, at[0], at[1], at[2])
+  say_name(ui, hint)
   if out == ""
     put_text(ui, font, start_of(font, hint, at[2] - 24.0), at[0] + 12.0, at[1] + 6.0, 1.0, ui.quiet)
   return out
@@ -2637,7 +2682,7 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
 #   asks, closes     set `asks` to true while something isn't saved. The window then stays when the person closes it, and
 #                    `closes` is true for one frame, so that the program can ask first
 #   the others       the graphics card, what shaders draw into and what they get. Only for shaders
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false soon=0
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false soon=0 script:Script
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   let handle = new_window(title, w, h, flags)
@@ -2645,6 +2690,7 @@ fn open_window(title: text, w: int, h: int, flags: int) -> Window
   ready(out)
   says_letters("C.UTF-8")
   out.by_keys = not sdl_start_text_input(handle)
+  read_script(out)
   return out
 
 fn new_window(title: text, w: int, h: int, flags: int) -> int
@@ -2654,12 +2700,20 @@ fn new_window(title: text, w: int, h: int, flags: int) -> int
   # The first window ends the program, also while others are open.
   sdl_set_hint("SDL_QUIT_ON_LAST_WINDOW_CLOSE", "0")
   # Video and gamepads.
+  let shown = flags
+  if environment("NOICE_SCRIPT") != ""
+    # Nobody has to see or hear a program that a script works.
+    sdl_set_hint("SDL_AUDIO_DRIVER", "dummy")
+    if platform() == "windows"
+      shown = bit_or(flags, 8)
+    else if environment("SDL_VIDEO_DRIVER") == ""
+      sdl_set_hint("SDL_VIDEO_DRIVER", "offscreen")
   must(sdl_init(8224))
   let size = first_size(w, h)
   if is_plain(title)
     # Tools that look for a window by its title only know it in the old way.
     says_letters("C")
-  let handle = sdl_create_window(title, w * size, h * size, flags)
+  let handle = sdl_create_window(title, w * size, h * size, shown)
   must(handle != 0)
   return handle
 
@@ -2719,6 +2773,28 @@ fn stop(what: text)
     sdl_show_simple_message_box(16, "This program has to stop", what, 0)
   exit(1)
 
+# What the last frame of `ui` shows, one line for each widget and each text: its kind, its name, what is in it and where it
+# is. It needs `noice.Ui(tells=true)`.
+#
+#   text box "Name" = "Mai" at 20,20 160x26, has the keys
+#   button "Save" at 20,60 80x26, off
+fn describe(ui: Ui) -> text
+  return described(ui.said)
+
+# Does one step in a test, in place of a person: it puts the step into `input` for the next `begin`. Widgets are found by
+# their name in the last frame, so `ui` has to be a `noice.Ui(tells=true)`. The program ends when nothing has that name.
+#
+#   noice.act(ui, input, "click Add")
+#
+# click, double, right, press, move    a name, "Delete #2" for the second one of several, or a place such as "120,40"
+# release                              the button that `press` holds down
+# type                                 the text after it, into what has the keys
+# key, down, up                        a key such as Enter or Ctrl+S. `down` holds it until `up`
+# scroll                               how far the wheel turns where the mouse is, below 0 to go down
+# ""                                   nothing, for one more frame
+fn act(ui: Ui, input: Input, step: text)
+  act_on(ui.said, input, step)
+
 fn forget_input(input: Input)
   input.click = false
   input.ok = false
@@ -2754,6 +2830,8 @@ fn next_input(window: Window, input: Input, longest: int) -> bool
   window.woke = false
   window.typed_in = window.types
   window.types = false
+  if window.script
+    return next_step(window, window.script, input)
   let e = window.event
   let wait = longest
   if window.soon > 0
@@ -2890,6 +2968,10 @@ fn to_renderer(window: Window)
 fn draw_boxes(window: Window, ui: Ui)
   if ui.soon > 0 and (window.soon == 0 or ui.soon < window.soon)
     window.soon = ui.soon
+  if window.script
+    let script = window.script
+    for each in ui.said
+      push(script.said, copy(each))
   if window.lost
     return
   if ui.types
@@ -3123,6 +3205,13 @@ fn open_link(address: text) -> bool
 fn show(window: Window)
   if window.lost
     return
+  if window.script
+    let script = window.script
+    if script.saves != ""
+      save_window(window, script.saves) else problem
+        print_error(problem.message)
+        exit(1)
+      script.saves = ""
   if window.kept
     look(window)
   if window.commands != 0
@@ -3505,6 +3594,7 @@ fn open_shader_window(title: text, w: int, h: int, flags: int) -> Window
   use_card(out)
   says_letters("C.UTF-8")
   out.by_keys = not sdl_start_text_input(out.handle)
+  read_script(out)
   return out
 
 # Windows resets the graphics card when a shader keeps it busy for too long, and `window.lost` is true then. This starts

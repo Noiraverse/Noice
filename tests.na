@@ -1714,3 +1714,48 @@ fn test_progress_of_nothing()
   noice.begin(ui, noice.Input())
   noice.pixel_progress(ui, font, "Loading", 0.0 / 0.0, 0.0, 0.0, 200.0)
   noice.finish(ui)
+
+record Shop name="" size=0 bought=false off=false volume=0.5 asks=false
+
+fn shop(ui: noice.Ui, input: noice.Input, font: noice.Shapes, d: Shop)
+  noice.begin(ui, input)
+  noice.write(ui, font, "Name", 10.0, 10.0, 1.0, 0)
+  d.name = noice.pixel_edit(ui, font, d.name, 60.0, 10.0, 100.0)
+  d.size = noice.pixel_dropdown(ui, font, ["Small", "Large", "Huge"], d.size, 10.0, 40.0, 100.0)
+  d.volume = noice.pixel_slider(ui, font, "Volume", d.volume, 0.0, 1.0, 10.0, 70.0, 108.0)
+  if noice.pixel_button(ui, font, "Buy", noice.Look(off=d.name == ""), 10.0, 100.0, 60.0)
+    d.asks = true
+  noice.pixel_button(ui, font, "Delete", noice.Look(), 80.0, 100.0, 60.0)
+  noice.pixel_button(ui, font, "Delete", noice.Look(), 150.0, 100.0, 60.0)
+  if d.asks
+    let answer = noice.pixel_ask(ui, font, "Buy it?", "It costs much.", ["Yes", "No"])
+    if answer >= 0
+      d.asks = false
+      d.bought = answer == 0
+  noice.finish(ui)
+
+# A test finds widgets by their names, and an AI reads what is on the screen.
+fn test_acting()
+  let ui = noice.Ui(tells=true)
+  let input = noice.Input(w=400, h=300)
+  let font = noice.pixel_letters("")
+  let d = Shop()
+  shop(ui, input, font, d)
+  let rows = lines(noice.describe(ui))
+  expect(rows[0] == "text \"Name\" at 10,10 27x16")
+  expect(rows[1] == "text box \"Name\" at 60,10 100x26, has the keys")
+  expect(rows[2] == "dropdown = \"Small\" at 10,40 100x26")
+  expect(rows[4] == "button \"Buy\" at 10,100 60x26, off")
+  for step in ["click Name", "type Tea ", "", "click Small", "", "click Huge", "", "press 14,83", "move 64,83", "release", "click Buy", "", ""]
+    noice.act(ui, input, step)
+    shop(ui, input, font, d)
+  expect(d.name == "Tea ")
+  expect(d.size == 2)
+  expect(abs(d.volume - 0.5) < 0.01)
+  expect(d.asks and contains(noice.describe(ui), "text \"It costs much.\""))
+  expect(contains(noice.describe(ui), "more are behind the dialog)") and not contains(noice.describe(ui), "Volume"))
+  for step in ["click Yes", "", "click Delete #2", "", "click Name", "key Ctrl+A", "key Shift+B", "key C", "key Backspace"]
+    noice.act(ui, input, step)
+    shop(ui, input, font, d)
+  expect(d.bought and not d.asks)
+  expect(d.name == "B")

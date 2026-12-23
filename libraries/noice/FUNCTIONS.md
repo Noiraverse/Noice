@@ -1,10 +1,11 @@
 # All functions of Noice
 
-[README.md](README.md) has a small app to begin with. Here is an example for everything else. Each section stands on its own.
+[README.md](https://github.com/Noiraverse/Noice/blob/main/README.md) has a small app to begin with. Here is an example for everything else. Each section stands on its own.
 
 - [Every function](#every-function): a program that all examples go into
 - [Widgets that find their own place](#widgets-that-find-their-own-place): layouts, the shortest way to an app
 - [Widgets at places of your own](#widgets-at-places-of-your-own): also dialogs, files, themes, text, shapes, pictures, the window, sounds and shaders
+- [Trying a program](#trying-a-program) without a person: what is on the screen as text, and clicks by name
 - [Widgets](#widgets), [shapes and smooth letters](#shapes-and-smooth-letters), and [shaders](#shaders), with pictures of them
 
 ## Every function
@@ -556,6 +557,56 @@ for i in 0..length(meshes)
 ```
 
 `noice.free_shader`, `noice.free_mesh`, `noice.free_copies`, `noice.free_picture` and `noice.free_canvas` free what isn't needed any more, as in `noice.free_mesh(window, ball)`. Shaders and meshes can't be used after `noice.close_window`.
+
+## Trying a program
+
+A script does what a person would do. The environment variable `NOICE_SCRIPT` names it, and any program with `next_frame` or `next_input` follows it, without a change and without showing its window. Each step has its own line, and lines with `#` are for notes:
+
+| Step | What it does |
+|---|---|
+| `show` | Prints what is on the screen: each widget with its name, what is in it, its place and its size, and each text |
+| `save after.png` | Saves the window as a picture |
+| `click Add` | Clicks the widget or the text with this name. A part of the name is enough when nothing else has it |
+| `click Delete #2` | The second one of several with the same name |
+| `click 120,40` | A place in the window |
+| `double`, `right`, `move` | The same with a double click, with the right button, and without a click |
+| `press`, `move`, `release` | Holds the left button down in between. `drag 10,20 to 200,20` is all three |
+| `type Buy milk` | Types into the text box that has the keys |
+| `key Enter`, `key Ctrl+S` | Presses a key |
+| `down W`, `up W` | Holds a key, for games |
+| `scroll -3` | Turns the wheel where the mouse is, below 0 to go down |
+| `wait 500` | Lets milliseconds go by, for something that loads or moves |
+| `size 800 600` | Makes the window another size |
+| `expect Saved`, `missing Error` | Ends the program with the exit code 1 when this text isn't on the screen, or when it is |
+| `close` | Closes the window as a person would. The end of the script does it too |
+
+A widget without a name, such as a `pixel_edit`, has the name of the text right before it. In a dialog, only what is in the dialog can be clicked.
+
+Tests do the same without a window. `noice.act` puts one step into an `Input`, and `noice.describe` gives the text that `show` prints. Both need `tells=true`, and one frame before the first step:
+
+```
+use noice
+
+fn page(ui: noice.Ui, input: noice.Input, font: noice.Shapes, name: text) -> text
+  noice.begin(ui, input)
+  let out = noice.pixel_edit(ui, font, name, 20.0, 20.0, 160.0)
+  if noice.pixel_button(ui, font, "Clear", noice.Look(), 190.0, 20.0, 60.0)
+    out = ""
+  noice.finish(ui)
+  return out
+
+fn test_clear()
+  let ui = noice.Ui(tells=true)
+  let input = noice.Input()
+  let font = noice.pixel_letters("")
+  let name = page(ui, input, font, "Mai")
+  noice.act(ui, input, "click Clear")
+  name = page(ui, input, font, name)
+  expect(name == "")
+  print(noice.describe(ui))
+```
+
+`noira test main.na` runs all functions that begin with `test_`.
 
 ## Widgets
 
