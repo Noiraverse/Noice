@@ -1824,8 +1824,8 @@ fn pixel_dropdown(ui: Ui, font: Shapes, items: [text], chosen: int, left: number
   frame(ui, left, top, w, box_high(font), line_color(ui, me), ui.raised)
   if out >= 0 and out < count
     put_text(ui, font, start_of(font, items[out], w - 38.0), left + 10.0, top + 6.0, 1.0, ui.front)
-  for i in 0..3
-    box(ui, left + w - 19.0 + number(i), top + 11.0 + floor(taller(font) / 2.0) + number(i), 7.0 - number(i) * 2.0, 1.0, ui.quiet)
+  let size = 4.0 + floor(taller(font) / 6.0)
+  point_down(ui, left + w - 15.0 - size, top + floor((box_high(font) - size) / 2.0), size)
   if ui.open != me
     return out
   ui.shown = true
@@ -2248,12 +2248,19 @@ fn draw_entry(ui: Ui, font: Shapes, tree: Tree, which: int, under: bool, left: n
 
 # The small arrow of what folds open.
 fn fold_mark(ui: Ui, font: Shapes, open: bool, left: number, top: number)
-  let middle = top + floor(taller(font) / 2.0)
-  for i in 0..4
-    if open
-      box(ui, left + 6.0 + number(i), middle + 9.0 + number(i), 7.0 - number(i) * 2.0, 1.0, ui.quiet)
-    else
-      box(ui, left + 8.0 + number(i), middle + 7.0 + number(i), 1.0, 7.0 - number(i) * 2.0, ui.quiet)
+  let more = floor(taller(font) / 6.0)
+  let size = 4.0 + more
+  let middle = top + floor(taller(font) / 2.0) - floor(more / 2.0)
+  if open
+    point_down(ui, left + 6.0 - more, middle + 9.0, size)
+    return
+  for i in 0..int(size)
+    box(ui, left + 8.0 - more + number(i), middle + 7.0 - more + number(i) + floor(more / 2.0), 1.0, size * 2.0 - 1.0 - number(i) * 2.0, ui.quiet)
+
+# A small triangle, `size` high, that says that something opens downward.
+fn point_down(ui: Ui, left: number, top: number, size: number)
+  for i in 0..int(size)
+    box(ui, left + number(i), top + number(i), size * 2.0 - 1.0 - number(i) * 2.0, 1.0, ui.quiet)
 
 # What the keys do in a tree. True when they opened an entry that is no folder.
 fn keys_in_tree(ui: Ui, tree: Tree, step: int, high: int) -> bool

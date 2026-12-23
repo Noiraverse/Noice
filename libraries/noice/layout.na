@@ -55,6 +55,9 @@ record Level
   named=0.0
   second=0.0
   paired=false
+  # How many widgets it has, and whether the next one is a box alone with its label, which takes the room that is left.
+  count=0
+  grows=false
   # The rows like that in a column, and how wide their labels are.
   pairs:[int]
   names:[number]
@@ -66,7 +69,8 @@ record Level
 # What a level needs: `fixed` is the height of all that has one, with the gaps, and `mins` the least for each of the others.
 # In a row, `mins` has a number for each line, below 0 when nothing in it takes the height that is left, and `across` and
 # `wides` are the same for the widths. `wide` says that it wants more than the usual width in a row. `flat` is how wide it is by
-# itself. `column` is how wide the label at the start of a row gets, to be as wide as those of the rows around it, or 0.
+# itself. `column` is how wide the label at the start of a row gets, to be as wide as those of the rows around it, or 0, and `alone`
+# whether that row has only a box to fill in after its label.
 # `foot` and `foot_high` are the row of buttons at the end of a dialog, or -1.
 record Room
   fixed=0.0
@@ -77,12 +81,16 @@ record Room
   wide=false
   flat=0.0
   column=0.0
+  alone=false
   foot=-1
   foot_high=0.0
 
 # The least that a table, a list or a text area gets.
 const least_wide = 120.0
 const least_high = 80.0
+
+# A box to fill in after its label gets no wider than this, because very long lines are hard to read.
+const most_wide = 320.0
 
 # A line of text that waits for the end of its row. `told` is its place in what `describe` says, or -1.
 record Late what="" left=0.0 top=0.0 size=1.0 color=0 told=-1
@@ -183,6 +191,10 @@ fn measure(ui: Ui, level: Level)
       room.foot_high = level.foot_high
       ui.unsettled = ui.unsettled or level.scrolls
   if level.row
+    let single = level.paired and level.count == 2 and level.line == 0
+    if room.alone != single
+      room.alone = single
+      ui.unsettled = true
     # No gap after the last one.
     level.across -= level.gap
     if level.line > 0 or level.line_tall
@@ -246,6 +258,7 @@ fn after_label(ui: Ui)
   let level = ui.levels[length(ui.levels) - 1]
   if level.named > 0.0 and level.line == 0 and level.at == level.second
     level.paired = true
+    level.grows = level.room < length(ui.rooms) and ui.rooms[level.room].alone
 
 # How wide the place of a label is.
 fn label_wide(ui: Ui, wide: number) -> number
@@ -450,6 +463,7 @@ fn find_place(ui: Ui, w: number, h: number, gap: number) -> [number]
 fn spot_for(ui: Ui, w: number, h: number, gap: number, takes_w: bool, takes_h: bool, least_w: number, least_h: number) -> [number]
   let level = ui.levels[length(ui.levels) - 1]
   let part = next_part(level)
+  level.count += 1
   level.wide = level.wide or takes_w and takes_h
   let left = level.left
   let top = level.top
@@ -504,6 +518,9 @@ fn wide_in(ui: Ui, level: Level, w: number, takes: bool, least: number) -> numbe
   let left = level.w - level.at
   if not takes
     let out = min(w, max(level.w, 1.0))
+    if level.grows
+      level.grows = false
+      return max(out, min(left, most_wide))
     if out > left + 0.5 and level.at > 0.0 and not level.given
       next_line(ui, level)
     return out
