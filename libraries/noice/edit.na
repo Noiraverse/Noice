@@ -27,8 +27,11 @@ fn edit_text(ui: Ui, me: int, value: text, many: bool) -> text
   ui.mark = letter_start(value, ui.mark)
   let out = value
   let typed = ui.typed
+  let picked = slice(value, min(ui.cursor, ui.mark), max(ui.cursor, ui.mark))
+  # The keys from before Ctrl+C and Ctrl+X, which many people still use. Shift+Delete takes it away like Delete.
+  if picked != "" and (ui.ctrl and ui.key == "Insert" or ui.shift and ui.key == "Delete")
+    ui.copied = picked
   if ui.ctrl
-    let picked = slice(value, min(ui.cursor, ui.mark), max(ui.cursor, ui.mark))
     if ui.key == "A"
       ui.mark = 0
       ui.cursor = length(value)
@@ -100,10 +103,17 @@ fn with_typed(ui: Ui, value: text, typed: text, many: bool) -> text
       if picked
         changed = true
       else if c == 8 and before != ""
-        before = slice(before, 0, last_letter(before))
+        if ui.ctrl and ui.key == "Backspace"
+          before = slice(before, 0, word_before(before, length(before)))
+        else
+          # An accent goes alone, and an emoji of several signs as a whole.
+          before = slice(before, 0, joined_start(before, last_letter(before)))
         changed = true
       else if c == 127 and after != ""
-        after = slice(after, bytes_at(after, 0), length(after))
+        if ui.ctrl and ui.key == "Delete"
+          after = slice(after, word_after(after, 0), length(after))
+        else
+          after = slice(after, bytes_at(after, 0), length(after))
         changed = true
       picked = false
     else if c >= 32 or many and c == 10

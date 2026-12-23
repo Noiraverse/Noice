@@ -13,7 +13,64 @@ fn whole_letter(what: text, at: int) -> int
   let i = at
   while i > 0 and i < length(what) and (what[i] >= 128 and what[i] < 192 or is_accent(what, i))
     i -= 1
-  return i
+  return joined_start(what, i)
+
+# Emoji of several signs, such as a flag, a family, or a hand with the color of its skin, are one letter for a person.
+# Where the one ends that starts at `start` and whose first sign ends at `end`.
+fn joined_end(what: text, start: int, end: int) -> int
+  let out = end
+  if is_flag_half(what, start) and is_flag_half(what, out)
+    out += 4
+  while out < length(what)
+    let c = what[out]
+    if c != 226 and c != 239 and c != 240 and c != 243
+      return out
+    let more = joined_at(what, out)
+    if more == 0
+      return out
+    out += more
+  return out
+
+# How many bytes at `i` belong to the sign before them: a sign for how it looks, a color of skin, the frame of a key, a
+# letter for a part of a country, or another emoji after the sign that joins two. 0 for anything else.
+fn joined_at(what: text, i: int) -> int
+  if i + 2 >= length(what)
+    return 0
+  let a = what[i]
+  let b = what[i + 1]
+  let c = what[i + 2]
+  if a == 239 and b == 184 and c >= 128 and c < 144 or a == 226 and b == 131 and c == 163
+    return 3
+  if a == 240 and b == 159 and c == 143 and i + 3 < length(what) and what[i + 3] >= 187
+    return 4
+  if a == 243 and b == 160
+    return min(4, length(what) - i)
+  if a == 226 and b == 128 and c == 141 and i + 3 < length(what) and (what[i + 3] == 226 or what[i + 3] == 240)
+    let next = i + 4
+    while next < length(what) and what[next] >= 128 and what[next] < 192
+      next += 1
+    return next - i
+  return 0
+
+fn is_flag_half(what: text, i: int) -> bool
+  return i + 3 < length(what) and what[i] == 240 and what[i + 1] == 159 and what[i + 2] == 135 and what[i + 3] >= 166
+
+# The start of the emoji that the sign at `at` belongs to, or `at`.
+fn joined_start(what: text, at: int) -> int
+  let i = at
+  while i > 0 and i < length(what) and (is_flag_half(what, i) or joined_at(what, i) > 0 or i >= 3 and joined_at(what, i - 3) > 3)
+    i -= 1
+    while i > 0 and what[i] >= 128 and what[i] < 192
+      i -= 1
+  if i == at
+    return at
+  # From there forward, because only the first half of a flag tells which the second one is.
+  while i < at
+    let next = i + bytes_at(what, i)
+    if next > at
+      return i
+    i = next
+  return at
 
 # The letter with the accent on it as one letter. An accent that doesn't go with it is left out.
 fn with_accent(letter: int, accent: int) -> int

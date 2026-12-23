@@ -375,7 +375,7 @@ fn read_script(window: Window)
 
 # The steps of a script, which one comes now, and how many frames to let go by first. `until` is the end of a "wait", `skips`
 # how much of a "skip" is left, and `skipped` how far the clock of Noice is ahead, in microseconds.
-record Script steps:[text] next=0 rest=0 until=0 skips=0 skipped=0 saves="" closed=false said:[Said]
+record Script steps:[text] next=0 rest=0 until=0 skips=0 skipped=0 saves="" closed=false frames=0 said:[Said]
 
 # In place of what the person does. False when the script closes the window.
 fn next_step(window: Window, script: Script, input: Input) -> bool

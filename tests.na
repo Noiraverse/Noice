@@ -2040,3 +2040,54 @@ fn test_values_twice()
   for i in 0..3
     noice.add_values(chart, "a", [number(i)])
   expect(length(chart.series) == 1 and chart.series[0].values == [2.0])
+
+fn typed_into(ui: noice.Ui, input: noice.Input, font: noice.Shapes, what: text, steps: [text]) -> text
+  let out = what
+  for step in steps
+    noice.act(ui, input, step)
+    noice.begin(ui, input)
+    out = noice.pixel_area(ui, font, out, 0.0, 0.0, 300.0, 200.0)
+    noice.finish(ui)
+    noice.act(ui, input, "")
+    noice.begin(ui, input)
+    out = noice.pixel_area(ui, font, out, 0.0, 0.0, 300.0, 200.0)
+    noice.finish(ui)
+  return out
+
+fn test_words_and_columns()
+  let ui = noice.Ui(tells=true, follow=false)
+  let input = noice.Input()
+  let font = noice.pixel_letters("")
+  expect(typed_into(ui, input, font, "one two", ["", "key Ctrl+Backspace"]) == "one ")
+  expect(typed_into(ui, input, font, "one two", ["key Ctrl+Home", "key Ctrl+Delete"]) == "two")
+  expect(typed_into(ui, input, font, "abcdef\na\nabcdef", ["key Ctrl+End", "key Up", "key Up", "type X"]) == "abcdefX\na\nabcdef")
+  expect(typed_into(ui, input, font, "abcdef\na\nabcdef", ["key Ctrl+End", "key Up", "key Left", "key Up", "type X"]) == "Xabcdef\na\nabcdef")
+  ui.copied = ""
+  expect(typed_into(ui, input, font, "abc", ["key Ctrl+A", "key Shift+Delete"]) == "")
+
+# Going right, going left and taking away stop at the same places, whatever the signs are.
+fn test_emoji_of_several_signs()
+  let signs = ["a", "é", "é", "🇻🇳", "👨‍👩‍👧", "👋🏽", "❤️", "1️⃣", "日", " "]
+  let ui = noice.Ui(tells=true, follow=false)
+  let input = noice.Input()
+  let font = noice.pixel_letters("")
+  for round in 0..40
+    let what = ""
+    let count = 1 + round % 7
+    for i in 0..count
+      what += signs[(round * 7 + i * (round % 5 + 1)) % length(signs)]
+    let steps = ["key Ctrl+End"]
+    for i in 0..count
+      push(steps, "key Left")
+    push(steps, "type X")
+    expect(typed_into(ui, input, font, what, steps) == "X" + what)
+    steps = ["key Ctrl+Home"]
+    for i in 0..count
+      push(steps, "key Right")
+    push(steps, "type X")
+    expect(typed_into(ui, input, font, what, steps) == what + "X")
+    if not contains(what, "́")
+      steps = ["key Ctrl+End"]
+      for i in 0..count
+        push(steps, "key Backspace")
+      expect(typed_into(ui, input, font, what, steps) == "")
