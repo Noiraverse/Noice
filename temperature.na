@@ -1,0 +1,27 @@
+# The second of the 7GUIs: two text boxes, where each works out the other.
+use noice
+
+fn main()
+  let window = noice.open_app("Temperature", 360, 46)
+  let ui = noice.Ui()
+  let celsius = ""
+  let fahrenheit = ""
+  while noice.next_frame(window, ui, [26.0])
+    noice.start_row(ui, [0.0, 70.0, 0.0, 80.0])
+    let c = noice.edit(ui, celsius, "")
+    noice.words(ui, "Celsius =", ui.front)
+    let f = noice.edit(ui, fahrenheit, "")
+    noice.words(ui, "Fahrenheit", ui.front)
+    noice.end_row(ui)
+    if c != celsius
+      fahrenheit = converted(c, 0.0, 1.8, 32.0, f)
+    else if f != fahrenheit
+      c = converted(f, -32.0, 1.0 / 1.8, 0.0, c)
+      fahrenheit = f
+    celsius = c
+
+# What isn't a number changes nothing.
+fn converted(from: text, before: number, times: number, after: number, old: text) -> text
+  let n = number(from) else problem
+    return old
+  return text(round(((n + before) * times + after) * 100.0) / 100.0)

@@ -1,0 +1,43 @@
+# The third of the 7GUIs: a flight can only be booked when its dates make sense.
+use noice
+
+fn main()
+  let window = noice.open_app("Flights", 260, 150)
+  let ui = noice.Ui()
+  let kind = 0
+  let start = "24.12.2026"
+  let back = "24.12.2026"
+  let booked = ""
+  while noice.next_frame(window, ui, [])
+    kind = noice.dropdown(ui, ["one-way flight", "return flight"], kind)
+    noice.wrong_next(ui, day_of(start) == 0)
+    start = noice.edit(ui, start, "Day.Month.Year")
+    noice.start_off(ui, kind == 0)
+    noice.wrong_next(ui, kind == 1 and day_of(back) == 0)
+    back = noice.edit(ui, back, "Day.Month.Year")
+    noice.end_off(ui)
+    noice.start_off(ui, day_of(start) == 0 or kind == 1 and day_of(back) < day_of(start))
+    if noice.main_button(ui, "Book")
+      booked = f"You have booked a one-way flight on {start}."
+      if kind == 1
+        booked = f"You have booked a return flight from {start} to {back}."
+    noice.end_off(ui)
+    if booked != "" and noice.ask(ui, "Booked", booked, ["OK"]) >= 0
+      booked = ""
+
+# The date as a number that is larger for later dates, or 0 when there is no such day.
+fn day_of(date: text) -> int
+  let parts = split(date, ".")
+  if length(parts) != 3
+    return 0
+  let day = int(parts[0]) else 0
+  let month = int(parts[1]) else 0
+  let year = int(parts[2]) else 0
+  if month < 1 or month > 12 or year < 1 or day < 1
+    return 0
+  let days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]
+  if month == 2 and year % 4 == 0 and (year % 100 != 0 or year % 400 == 0)
+    days = 29
+  if day > days
+    return 0
+  return (year * 100 + month) * 100 + day

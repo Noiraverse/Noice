@@ -195,6 +195,16 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   placed:[number]
   lists:{int: number}
   tall:{int: number}
+  # Whether each `start_off` that is open turns something off, and what `end_off` puts back. The text box that is wrong.
+  offs:[bool]
+  awake:Awake
+  wrong=-1
+  # How far the mouse moved the dialog, and where it holds it.
+  moved_x=0.0
+  moved_y=0.0
+  grabbed=false
+  grab_x=0.0
+  grab_y=0.0
 
 # What the mouse pointer looks like. `cross` is for aiming, `hand` for links, `wide` and `high` for changing a size.
 enum Pointer arrow text wait cross hand move wide high refused
@@ -419,6 +429,9 @@ fn begin(ui: Ui, input: Input)
   start_known(ui)
 
 fn finish(ui: Ui)
+  if length(ui.offs) > 0
+    stop("noice.end_off is missing before noice.finish")
+  ui.wrong = -1
   if length(ui.levels) > 0
     stop("noice.end_layout is missing before noice.finish")
   for x in ui.top_boxes
@@ -468,6 +481,68 @@ fn focus_on(ui: Ui, which: int)
 # Whether Enter was pressed in the last widget, for example in a text box. Call it right after that widget.
 fn entered(ui: Ui) -> bool
   return ui.ok and ui.count > 0 and ui.focus == ui.count - 1
+
+# When `off` is true, the widgets up to `end_off` are gray and nothing works in them. A button to save is off while there
+# is nothing to save, for example. Both calls always come, and `off` says whether they do anything.
+fn start_off(ui: Ui, off: bool)
+  push(ui.offs, off)
+  if not off or ui.awake
+    return
+  # They don't get to know what the person did.
+  ui.awake = Awake(click=ui.click, ok=ui.ok, space=ui.space, left=ui.left, right=ui.right, step=ui.step, typed=ui.typed, key=ui.key, focus=ui.focus, over=ui.over, held=ui.held, front=ui.front, main=ui.main, raised=ui.raised, on_main=ui.on_main, depth=length(ui.offs))
+  ui.click = false
+  ui.ok = false
+  ui.space = false
+  ui.left = false
+  ui.right = false
+  ui.step = 0
+  ui.typed = ""
+  ui.key = ""
+  ui.focus = -1
+  ui.over = -1
+  ui.held = -1
+  ui.front = ui.quiet
+  ui.main = ui.edge
+  ui.raised = ui.panel
+  ui.on_main = ui.quiet
+
+fn end_off(ui: Ui)
+  if length(ui.offs) == 0
+    stop("noice.end_off comes after noice.start_off")
+  let depth = length(ui.offs)
+  pop(ui.offs)
+  if ui.awake
+    let was = ui.awake
+    if was.depth != depth
+      return
+    ui.click = was.click
+    ui.ok = was.ok
+    ui.space = was.space
+    ui.left = was.left
+    ui.right = was.right
+    ui.step = was.step
+    ui.typed = was.typed
+    ui.key = was.key
+    # One of them can have moved to another place among the widgets.
+    if ui.focus < 0
+      ui.focus = was.focus
+    if ui.over < 0
+      ui.over = was.over
+    if ui.held < 0
+      ui.held = was.held
+    ui.front = was.front
+    ui.main = was.main
+    ui.raised = was.raised
+    ui.on_main = was.on_main
+  ui.awake = none
+
+record Awake click=false ok=false space=false left=false right=false step=0 typed="" key="" focus=0 over=0 held=0 front=0 main=0 raised=0 on_main=0 depth=0
+
+# Marks the next text box in red when `wrong` is true, for example around a date that isn't one.
+fn wrong_next(ui: Ui, wrong: bool)
+  ui.wrong = -1
+  if wrong
+    ui.wrong = ui.count
 
 # A name for the widgets from here on, up to the next `set_name` or `finish`. Noice recognizes a widget in the next frame by
 # its kind and its text, so two buttons "Delete" in two rows look the same to it, and so do two text boxes. Give each row a
@@ -1092,6 +1167,8 @@ fn pixel_edit(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
 
 # The color of a frame, which shows the focus and the mouse.
 fn line_color(ui: Ui, me: int) -> int
+  if ui.wrong == me
+    return rgb(226, 72, 72)
   if ui.focus == me
     return ui.main
   if ui.over == me
@@ -1497,6 +1574,13 @@ fn row_back(ui: Ui, me: int, chosen: bool, left: number, top: number, w: number)
 #   several      set it to let the person mark several rows: with Ctrl or Shift and a click or the arrows, or Ctrl+A for all
 #   marked       the marked rows, as their places in `rows`, the smallest first. Empty it when the program removes rows
 #   top          so many of the first rows stay above the others, however the table is sorted, such as folders above files
+#   still        so many of the first columns stay where they are when it scrolls sideways
+#   edits        set it to let the person change cells, as in a spreadsheet: with a double click, Enter or just by typing.
+#                The names don't sort then. The table is true when a cell was changed: `rows[table.chosen][table.column]`
+#                should get `table.text`
+#   column       the column of the marked cell, only with `edits`
+#   begins, text `begins` is true in the frame in which the person begins to change a cell. The program can put another text
+#                into `text` then than the cell shows, such as a formula
 record Table chosen=-1 sort=-1 down=false offset=0.0 aside=0.0 widths:[number] order:[int] several=false marked:[int] top=0
   # For sorting only when something changed, the line between two columns that the mouse drags, and whether the person made
   # the columns wider than the table.
@@ -1511,6 +1595,17 @@ record Table chosen=-1 sort=-1 down=false offset=0.0 aside=0.0 widths:[number] o
   sorted_top=0
   # Whether to scroll to the chosen row in the next frame.
   finds=false
+  still=0
+  edits=false
+  column=0
+  begins=false
+  text=""
+  # Whether the text box over a cell is there, and since when, and the cell that is marked in the next frame, or -1.
+  editing=false
+  fresh=false
+  next_row=-1
+  next_column=0
+  typed=""
 
 # A table with a name over each column. A click on a name sorts by that column, and one more the other way around. Numbers
 # are sorted as numbers, also inside of a text, and so are sizes such as 3 KB and 2 MB. The lines between the names can be moved, and the arrows, Page Up and Down, Home and End go through
@@ -1527,7 +1622,13 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
     table.sort = -1
   if table.chosen >= count
     table.chosen = -1
+  if table.next_row >= 0
+    table.chosen = min(table.next_row, count - 1)
+    table.column = table.next_column
+    table.next_row = -1
+  table.column = clamp(table.column, min(table.still, length(names) - 1), max(length(names) - 1, 0))
   keep_marks(table, count)
+  table.begins = false
   let out = false
   let all = 0.0
   for wide in table.widths
@@ -1547,22 +1648,25 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
     table.drag = -1
   let on_names = ui.over == me and ui.mouse_y < top + 26.0
   table.aside = side_bar(ui, me, ui.count > ui.modal, left + 4.0, top + h - 8.0, room, table.aside, all)
-  let x = left + 2.0 - table.aside
+  let x = left + 2.0
   let named = -1
   let last = length(names) - 1
   for i in 0..length(names)
+    if i == table.still
+      # The mouse doesn't find what is under the columns that stay.
+      x -= table.aside
     let end = x + table.widths[i]
     if (i < last or foot > 0.0) and (on_names and abs(ui.mouse_x - end) < 4.0 and table.drag < 0 or table.drag == i)
       ui.pointer = Pointer.wide
       named = -2
       if ui.click
         table.drag = i
-    else if on_names and named == -1 and ui.mouse_x >= x and ui.mouse_x < end
+    else if on_names and named == -1 and ui.mouse_x >= x and ui.mouse_x < end and (i < table.still or ui.mouse_x >= left + 2.0 + still_width(table))
       named = i
     if table.drag == i
       move_line(table, i, floor(ui.mouse_x - x), room)
     x += table.widths[i]
-  if ui.click and named >= 0 and table.drag < 0
+  if ui.click and named >= 0 and table.drag < 0 and not table.edits
     table.down = table.sort == named and not table.down
     table.sort = named
   sort_table(table, rows)
@@ -1582,7 +1686,17 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
     if under >= count
       under = -1
   # The right button marks it too, so that a `pixel_context` after the table knows the row.
-  if (ui.click or ui.right_click) and under >= 0
+  if (ui.click or ui.right_click) and under >= 0 and table.edits
+    let column = column_at(table, ui.mouse_x - left - 2.0)
+    if table.editing
+      # First the program gets what was typed.
+      table.next_row = table.order[under]
+      table.next_column = column
+    else
+      table.begins = ui.click and ui.clicks == 2 and table.chosen == table.order[under] and table.column == column
+      table.chosen = table.order[under]
+      table.column = max(column, table.still)
+  else if (ui.click or ui.right_click) and under >= 0
     let row = table.order[under]
     if not ui.right_click or not contains(table.marked, row)
       mark_row(table, row, ui.shift and ui.click, ui.ctrl and ui.click)
@@ -1611,45 +1725,180 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
       table.marked = []
       for i in 0..count
         push(table.marked, i)
-    if ui.ok and table.chosen >= 0
+    if table.edits
+      out = keys_in_cells(ui, table, length(names))
+      show_column(table, room)
+    else if ui.ok and table.chosen >= 0
       out = true
   table.offset = clamp(table.offset, 0.0, max(0.0, inside_h - high))
-  start_clip(ui, left + 2.0, top + 2.0, room, h - 4.0)
-  x = left + 2.0 - table.aside
-  for i, name in names
-    let color = ui.quiet
-    if i == named or i == table.sort
-      color = ui.front
-    let wide = table.widths[i]
-    put_text(ui, font, start_of(font, name, wide - 26.0), x + 8.0, top + 6.0, 1.0, color)
-    if i == table.sort
-      for k in 0..4
-        let line = top + 11.0 + number(k)
-        if not table.down
-          line = top + 14.0 - number(k)
-        box(ui, x + wide - 14.0 + number(k), line, 7.0 - number(k) * 2.0, 1.0, ui.main)
-    if i > 0
-      box(ui, x, top + 6.0, 1.0, 14.0, ui.edge)
-    x += wide
-  end_clip(ui)
+  if table.begins
+    table.editing = true
+    table.fresh = true
+    table.text = cell(rows[table.chosen], table.column)
+  let still = still_width(table)
+  # Those that scroll sideways first, and then the ones that stay.
+  for part in 0..2
+    let from = table.still
+    let to = length(names)
+    x = left + 2.0 + still
+    let wide = room - still
+    if part == 1
+      from = 0
+      to = min(table.still, length(names))
+      x = left + 2.0
+      wide = still
+    if from >= to
+      continue
+    start_clip(ui, x, top + 2.0, wide, h - 4.0)
+    if part == 0
+      x -= table.aside
+    for i in from..to
+      table_name(ui, font, table, i, names[i], i == named or i == table.sort, x, top)
+      x += table.widths[i]
+    end_clip(ui)
   start_clip(ui, left + 2.0, y, room, high)
   let first = int(table.offset / 22.0)
-  for i in first..min(count, first + int(high / 22.0) + 2)
+  let end = min(count, first + int(high / 22.0) + 2)
+  for i in first..end
     let line = y + number(i) * 22.0 - table.offset
     let which = table.order[i]
-    let color = ui.quiet
-    if which == table.chosen and not table.several or contains(table.marked, which)
+    if table.edits
+      if which == table.chosen
+        frame(ui, left + 2.0 + column_left(table, table.column), line, table.widths[table.column], 22.0, line_color(ui, me), ui.raised)
+    else if which == table.chosen and not table.several or contains(table.marked, which)
       box(ui, left + 2.0, line, w - 12.0, 22.0, ui.edge)
-      color = ui.front
     else if i == under
       box(ui, left + 2.0, line, w - 12.0, 22.0, ui.raised)
-      color = ui.front
-    x = left + 2.0 - table.aside
-    for k in 0..length(names)
-      put_text(ui, font, start_of(font, cell(rows[which], k), table.widths[k] - 12.0), x + 8.0, line + 4.0, 1.0, color)
-      x += table.widths[k]
   end_clip(ui)
+  for part in 0..2
+    let from = table.still
+    let to = length(names)
+    let begin_x = left + 2.0 + still
+    let wide = room - still
+    if part == 1
+      from = 0
+      to = min(table.still, length(names))
+      begin_x = left + 2.0
+      wide = still
+    if from >= to
+      continue
+    start_clip(ui, begin_x, y, wide, high)
+    if part == 0
+      begin_x -= table.aside
+    else if table.edits
+      box(ui, begin_x, y, wide - 1.0, high, ui.panel)
+    for i in first..end
+      let which = table.order[i]
+      let color = ui.quiet
+      if which == table.chosen and not table.several or contains(table.marked, which) or i == under or table.edits and part == 0
+        color = ui.front
+      x = begin_x
+      for k in from..to
+        # Columns outside of the table cost nothing.
+        if x < left + w and x + table.widths[k] > left
+          let what = cell(rows[which], k)
+          if what != ""
+            put_text(ui, font, start_of(font, what, table.widths[k] - 12.0), x + 8.0, y + number(i) * 22.0 - table.offset + 4.0, 1.0, color)
+        x += table.widths[k]
+    end_clip(ui)
+  if table.editing and not table.begins and table.chosen >= 0
+    start_clip(ui, left + 2.0 + still, y, room - still, high)
+    let done = edit_cell(ui, font, table, me, left + 2.0 + column_left(table, table.column), y + number(find(table.order, table.chosen)) * 22.0 - table.offset - 2.0, count)
+    end_clip(ui)
+    return done
   return out
+
+fn table_name(ui: Ui, font: Shapes, table: Table, i: int, name: text, bright: bool, x: number, top: number)
+  let color = ui.quiet
+  if bright
+    color = ui.front
+  let wide = table.widths[i]
+  put_text(ui, font, start_of(font, name, wide - 26.0), x + 8.0, top + 6.0, 1.0, color)
+  if i == table.sort
+    for k in 0..4
+      let line = top + 11.0 + number(k)
+      if not table.down
+        line = top + 14.0 - number(k)
+      box(ui, x + wide - 14.0 + number(k), line, 7.0 - number(k) * 2.0, 1.0, ui.main)
+  if i > 0
+    box(ui, x, top + 6.0, 1.0, 14.0, ui.edge)
+
+fn still_width(table: Table) -> number
+  let out = 0.0
+  for i in 0..min(table.still, length(table.widths))
+    out += table.widths[i]
+  return out
+
+# Where a column begins, from the left of the table.
+fn column_left(table: Table, column: int) -> number
+  let out = 0.0
+  for i in 0..column
+    out += table.widths[i]
+  if column >= table.still
+    out -= table.aside
+  return out
+
+fn column_at(table: Table, x: number) -> int
+  let out = 0
+  for i in 0..length(table.widths)
+    let begins = column_left(table, i)
+    if x >= begins and (i < table.still or x >= still_width(table))
+      out = i
+  return out
+
+# Scrolls sideways until the whole marked cell can be seen.
+fn show_column(table: Table, room: number)
+  let before = column_left(table, table.column) + table.aside - still_width(table)
+  if table.column != table.next_column
+    table.aside = max(clamp(table.aside, before + table.widths[table.column] - (room - still_width(table)), before), 0.0)
+    table.next_column = table.column
+
+# What the keys do in the marked cell. True when they emptied it.
+fn keys_in_cells(ui: Ui, table: Table, columns: int) -> bool
+  if ui.left and table.column > table.still
+    table.column -= 1
+  if ui.right and table.column < columns - 1
+    table.column += 1
+  if table.chosen < 0
+    return false
+  if ui.ok
+    table.begins = true
+    ui.ok = false
+  else if ui.typed != "" and not ui.ctrl
+    if ui.typed[0] == 8 or ui.typed[0] == 127
+      table.text = ""
+      return true
+    table.begins = true
+    table.typed = ui.typed
+    ui.typed = ""
+  return false
+
+# The text box over the marked cell. True when the person is done with it, with Enter or by going somewhere else.
+fn edit_cell(ui: Ui, font: Shapes, table: Table, me: int, left: number, top: number, count: int) -> bool
+  if table.fresh
+    table.fresh = false
+    focus_next(ui)
+    if table.typed != ""
+      # Typing takes the place of what was there.
+      table.text = table.typed
+      table.typed = ""
+  table.text = pixel_edit(ui, font, table.text, left, top, max(table.widths[table.column], 80.0))
+  let enter = entered(ui)
+  if ui.escape
+    table.editing = false
+    ui.escape = false
+    ui.focus = me
+    return false
+  if not enter and ui.focus == ui.count - 1
+    return false
+  table.editing = false
+  if enter
+    ui.ok = false
+    ui.focus = me
+    if table.next_row < 0
+      table.next_row = min(table.chosen + 1, count - 1)
+      table.next_column = table.column
+  return true
 
 # Like `scroll_bar`, along the bottom.
 fn side_bar(ui: Ui, me: int, free: bool, left: number, top: number, w: number, offset: number, inside: number) -> number
@@ -1867,14 +2116,24 @@ fn page(ui: Ui, margin: number) -> [number]
 
 # `place` is a left, top, width and height, as `page` and `start_dialog` give them.
 fn start_layout(ui: Ui, place: [number], parts: [number])
-  if length(ui.levels) > 0
+  if length(ui.levels) > 0 and ui.dialog < 0
     stop("noice.start_layout inside of another one: use noice.start_row and noice.start_column there")
   open_level(ui, false, place, parts)
+  ui.levels[length(ui.levels) - 1].whole = true
 
 fn end_layout(ui: Ui)
-  if length(ui.levels) != 1
+  let count = length(ui.levels)
+  if count == 0 or not ui.levels[count - 1].whole
     stop("noice.end_layout comes after noice.start_layout, and after the end of each row, column and list in it")
   all_used(pop(ui.levels))
+
+# A dialog of your own with a layout in it, until `end_form`. `wide` and `high` are how large the whole dialog is. It can come
+# inside of another layout, after all other widgets.
+fn start_form(ui: Ui, title: text, wide: number, high: number)
+  start_layout(ui, start_dialog(ui, font_of(ui), title, wide, high), [])
+
+fn end_form(ui: Ui)
+  end_layout(ui)
 
 # What comes next goes from left to right, until `end_row`. `parts` are widths here.
 fn start_row(ui: Ui, parts: [number])
@@ -1947,7 +2206,11 @@ fn write_rows(ui: Ui, font: Shapes, rows: [text], at: [number], color: int)
     let row = rows[i]
     if i == most - 1 and i < length(rows) - 1
       row = start_of(font, row + " " + rows[i + 1], at[2])
-    put_text(ui, font, row, at[0], at[1] + 1.0 + number(i) * 16.0, 1.0, color)
+    let down = 1.0
+    if length(rows) == 1 and at[3] <= 40.0
+      # In the middle, on one line with the text of a button beside it.
+      down += max(floor((at[3] - 16.0) / 2.0), 0.0)
+    put_text(ui, font, row, at[0], at[1] + down + number(i) * 16.0, 1.0, color)
 
 # A text box. `hint` is shown while it is empty.
 fn edit(ui: Ui, value: text, hint: text) -> text
@@ -2237,6 +2500,9 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
   if ui.modal < 0 or ui.answered or ui.titled != titled
     ui.titled = titled
     ui.answered = false
+    ui.moved_x = 0.0
+    ui.moved_y = 0.0
+    ui.grabbed = false
     focus_on(ui, ui.count)
     # What opened it doesn't press something in it.
     ui.click = false
@@ -2248,6 +2514,21 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
     ui.next = 0
   let left = max(0.0, floor((number(ui.w) - w) / 2.0))
   let top = max(0.0, floor((number(ui.h) - h) / 2.0))
+  # The mouse can move it by its title, for example away from what it is about.
+  if ui.click and not ui.covered and inside([left + ui.moved_x, top + ui.moved_y, w, 30.0], ui.mouse_x, ui.mouse_y)
+    ui.grabbed = true
+    ui.grab_x = ui.mouse_x - ui.moved_x
+    ui.grab_y = ui.mouse_y - ui.moved_y
+  if ui.grabbed and ui.down
+    ui.moved_x = floor(ui.mouse_x - ui.grab_x)
+    ui.moved_y = floor(ui.mouse_y - ui.grab_y)
+  else
+    ui.grabbed = false
+  # All of it stays in the window.
+  ui.moved_x = clamp(ui.moved_x, -left, max(number(ui.w) - w - left, 0.0))
+  ui.moved_y = clamp(ui.moved_y, -top, max(number(ui.h) - h - top, 0.0))
+  left += ui.moved_x
+  top += ui.moved_y
   box(ui, left + 4.0, top + 4.0, w, h, ui.back)
   frame(ui, left, top, w, h, ui.quiet, ui.panel)
   put_text(ui, font, start_of(font, title, w - 32.0), left + 16.0, top + 10.0, 1.0, ui.front)
@@ -2268,8 +2549,13 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
 #   again            whether the next call doesn't wait
 #   least_w, least_h  how small the person can make it, after `set_smallest`
 #   canvases, before the pictures of all canvases, and what `finish_canvas` puts back. Empty while nothing draws into one
+#   input, wait      only for `next_frame`: what the person did, and how many milliseconds a frame waits for something to
+#                    happen. A program that moves by itself needs 15 or so
+#   quits            set it to true to end the loop of `next_frame`
+#   asks, closes     set `asks` to true while something isn't saved. The window then stays when the person closes it, and
+#                    `closes` is true for one frame, so that the program can ask first
 #   the others       the graphics card, what shaders draw into and what they get. Only for shaders
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   let handle = new_window(title, w, h, flags)
@@ -2456,6 +2742,49 @@ fn other_input(first: Window, window: Window, input: Input) -> bool
 
 fn is_open(window: Window) -> bool
   return window.handle != 0
+
+# The shortest way to a program: a loop that does everything but the widgets. The layout fills the window, and `parts` are as
+# in `start_layout`. `w` and `h` of `open_app` are how large the window opens.
+#
+#   let window = noice.open_app("Counter", 240, 80)
+#   let ui = noice.Ui()
+#   let count = 0
+#   while noice.next_frame(window, ui, [])
+#     noice.words(ui, f"{count}", ui.front)
+#     if noice.button(ui, "Count")
+#       count += 1
+fn open_app(title: text, w: int, h: int) -> Window
+  let out = open_window(title, w, h, 32)
+  out.first_w = w
+  out.first_h = h
+  out.input = Input(x=-1.0, y=-1.0)
+  return out
+
+# Shows the frame before, waits for the next one and starts its layout. False when the person closed the window, and when the
+# program set `window.quits`. The window is gone then. What the person did is in `ui` and in `window.input`.
+fn next_frame(window: Window, ui: Ui, parts: [number]) -> bool
+  if window.began
+    end_layout(ui)
+    finish(ui)
+    clear(window, ui.back)
+    draw_boxes(window, ui)
+    show(window)
+    set_pointer(window, ui.pointer)
+  if window.input
+    let input = window.input
+    window.closes = not window.quits and not next_input(window, input, window.wait)
+    window.began = not window.quits and (window.asks or not window.closes)
+    if window.began
+      fit_window(window, window.first_w, window.first_h)
+      if not ui.font
+        ui.font = pixel_letters("")
+      begin(ui, input)
+      start_layout(ui, page(ui, 10.0), parts)
+      return true
+    close_window(window)
+    return false
+  stop("noice.next_frame needs a window of noice.open_app")
+  return false
 
 fn clear(window: Window, back: int)
   if window.device != 0 and not is_there(window)

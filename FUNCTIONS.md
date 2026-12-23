@@ -37,6 +37,39 @@ fn main()
 
 `next_input` waits up to 200 milliseconds for something to happen, so the program does nothing while nobody uses it. After a click or a key, the next call doesn't wait, because the frame after it often looks different. `window.busy` is false once nothing happened for that long, which is a good moment to save. A game that always moves passes 0. The 32 lets the person change the size of the window, and 0 keeps it fixed.
 
+### The frame
+
+`noice.open_app` and `noice.next_frame` do all of this in two lines, with a layout that fills the window. They are enough for most programs with widgets:
+
+```
+use noice
+
+fn main()
+  let window = noice.open_app("My app", 640, 400)
+  let ui = noice.Ui()
+  let clicks = 0
+  let saved = true
+  let asks = false
+  while noice.next_frame(window, ui, [])
+    if noice.main_button(ui, f"Clicked {clicks} times")
+      clicks += 1
+      saved = false
+    if noice.button(ui, "Save")
+      saved = true
+    window.asks = not saved
+    if window.closes
+      asks = true
+    if asks
+      let answer = noice.ask(ui, "Leave without saving?", "The clicks are lost then.", ["Leave", "Stay"])
+      if answer >= 0
+        asks = false
+      window.quits = answer == 0
+```
+
+`next_frame` waits up to `window.wait` milliseconds, which is 500 unless the program sets it. `window.quits = true` ends the loop. While `window.asks` is true, the window stays when the person closes it, and `window.closes` is true for one frame, which is the moment to ask with a dialog. For letters of your own, set `ui.font` before the loop. What the mouse and the keys did is in `ui`: `ui.key`, `ui.ctrl`, `ui.click`, `ui.mouse_x` and so on. `window.input` has the rest, such as the sticks of a gamepad.
+
+Colors, pictures, shapes and everything else below work with this loop too. It opens and closes the layout by itself, so leave out `start_layout` and `end_layout` then. A loop of your own is for shaders and for several windows.
+
 ### Widgets that find their own place
 
 Between `start_layout` and `end_layout`, widgets go one under the other, and the program works out no places. It needs `ui.font = font`, once before the loop. This is a page with settings:
@@ -95,7 +128,30 @@ if app.asks
     app.asks = false
 ```
 
-`start_column` puts parts under each other inside of a row, and `end_column` ends it: `noice.start_column(ui, [170.0, 0.0])`. `noice.tabs(ui, ["One", "Two"], app.page)` and `noice.table(ui, table, ["Name", "Size"], rows)` work the same way. `words_right` ends at the right edge of its part. The program stops with a message when more or fewer things come than there are parts. When a part has nothing in it for now, call `noice.skip(ui)` for it, for example in an `else`. `noice.next_place(ui, 0.0, 0.0)` takes the next part and gives back left, top, width and height, so your own drawings can stand in a layout too. `app.paint = noice.color_box(ui, app.paint)` picks a color. `noice.line_chart(ui, series, labels)` and `noice.bar_chart(ui, series, labels)` fill their part, and `noice.Series` is explained in the next section. A dialog can have a layout: `noice.start_layout(ui, noice.start_dialog(ui, font, "A new name", 240.0, 110.0), [])`.
+`start_column` puts parts under each other inside of a row, and `end_column` ends it: `noice.start_column(ui, [170.0, 0.0])`. `noice.tabs(ui, ["One", "Two"], app.page)` and `noice.table(ui, table, ["Name", "Size"], rows)` work the same way. `words_right` ends at the right edge of its part. The program stops with a message when more or fewer things come than there are parts. When a part has nothing in it for now, call `noice.skip(ui)` for it, for example in an `else`. `noice.next_place(ui, 0.0, 0.0)` takes the next part and gives back left, top, width and height, so your own drawings can stand in a layout too. `app.paint = noice.color_box(ui, app.paint)` picks a color. `noice.line_chart(ui, series, labels)` and `noice.bar_chart(ui, series, labels)` fill their part, and `noice.Series` is explained in the next section. 
+A dialog of your own has a layout in it too. The two numbers are how large it is. The person can move it by its title:
+
+```
+if app.names_it
+  noice.start_form(ui, "A new name", 240.0, 120.0)
+  app.name = noice.edit(ui, app.name, "Name")
+  if noice.main_button(ui, "Done") or ui.escape
+    app.names_it = false
+  noice.end_form(ui)
+```
+
+`start_off` turns all widgets up to `end_off` off while its condition is true: they are gray, and nothing works in them. `wrong_next` marks the next text box in red:
+
+```
+noice.start_layout(ui, noice.page(ui, 10.0), [])
+noice.wrong_next(ui, contains(app.name, "/"))
+app.name = noice.edit(ui, app.name, "Name of the file")
+noice.start_off(ui, app.name == "" or contains(app.name, "/"))
+if noice.main_button(ui, "Save")
+  save(app)
+noice.end_off(ui)
+noice.end_layout(ui)
+```
 
 ### Widgets at places of your own
 
@@ -189,6 +245,13 @@ if input.key == "Delete"
     remove(rows, i)
   table.marked = []
   table.chosen = -1
+```
+
+With `noice.Table(edits=true)`, the person can change the cells, as in a spreadsheet: with a double click, Enter, or just by typing. The table is true when a cell was changed. `table.begins` is true when the person begins, and the program can put another text into `table.text` then, such as the formula behind a number. `still=1` keeps the first column in place when the others scroll sideways:
+
+```
+if noice.pixel_table(ui, font, prices, ["What", "Price"], rows, 20.0, 220.0, 300.0, 120.0)
+  rows[prices.chosen][prices.column] = prices.text
 ```
 
 A color picker gives back the color, which is the same kind of number that `noice.rgb` makes. The four numbers are left, top, width and height:

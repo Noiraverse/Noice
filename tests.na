@@ -1503,3 +1503,71 @@ fn test_two_windows()
   noice.show(first)
   expect(noice.next_input(first, input, 0))
   noice.close_window(first)
+
+fn test_off()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let text = "a"
+  let pressed = 0
+  let front = ui.front
+  for i, off in [true, true, false, false]
+    # The first frame of each two only shows where they are.
+    let input = noice.Input(x=50.0, y=50.0, click=i % 2 == 1)
+    noice.begin(ui, input)
+    noice.start_off(ui, off)
+    if noice.pixel_button(ui, font, "Go", noice.Look(), 0.0, 40.0, 100.0)
+      pressed += 1
+    noice.start_off(ui, false)
+    noice.end_off(ui)
+    expect((ui.front == front) != off)
+    noice.end_off(ui)
+    expect(ui.front == front and ui.click == input.click)
+    noice.finish(ui)
+    expect(pressed == i // 3)
+  # A text box that is off keeps its text while it has the keys.
+  for off in [true, false]
+    noice.begin(ui, noice.Input(typed="b"))
+    noice.start_off(ui, off)
+    noice.focus_next(ui)
+    text = noice.pixel_edit(ui, font, text, 0.0, 0.0, 100.0)
+    noice.end_off(ui)
+    noice.finish(ui)
+    if off
+      expect(text == "a")
+  noice.begin(ui, noice.Input(typed="b"))
+  text = noice.pixel_edit(ui, font, text, 0.0, 0.0, 100.0)
+  noice.finish(ui)
+  expect(text == "ab" or text == "abb")
+
+fn test_table_with_cells()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let table = noice.Table(edits=true, still=1, chosen=0, column=1)
+  let rows = [["1", "a", "b"], ["2", "c", "d"]]
+  let changes = ""
+  # Type into the first cell, go right and change that one, empty it, and leave the last one as it is.
+  for input in [noice.Input(), noice.Input(typed="x"), noice.Input(), noice.Input(typed="y"), noice.Input(ok=true), noice.Input(right=true), noice.Input(ok=true), noice.Input(), noice.Input(typed="!"), noice.Input(ok=true), noice.Input(), noice.Input(typed=from_bytes([8])), noice.Input(ok=true), noice.Input(), noice.Input(typed="z"), noice.Input(escape=true), noice.Input()]
+    noice.begin(ui, input)
+    if noice.pixel_table(ui, font, table, ["", "A", "B"], rows, 0.0, 0.0, 400.0, 200.0)
+      rows[table.chosen][table.column] = table.text
+      changes += f"{table.chosen} {table.column} {table.text}, "
+    noice.finish(ui)
+  expect(changes == "0 1 xy, 1 2 d!, 1 2 , ")
+  expect(rows == [["1", "xy", "b"], ["2", "c", ""]])
+
+fn test_a_dialog_moves()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let at = [0.0]
+  for input in [noice.Input(), noice.Input(x=150.0, y=60.0), noice.Input(x=150.0, y=60.0, click=true, down=true), noice.Input(x=170.0, y=50.0, down=true), noice.Input(x=900.0, y=50.0, down=true), noice.Input(x=0.0, y=0.0)]
+    input.w = 400
+    input.h = 200
+    noice.begin(ui, input)
+    noice.pixel_button(ui, font, "Behind", noice.Look(), 0.0, 0.0, 100.0)
+    let now = noice.start_dialog(ui, font, "Move me", 200.0, 100.0)
+    if input.x == 170.0
+      expect(now[0] == 136.0 and now[1] == 72.0)
+    at = copy(now)
+    noice.finish(ui)
+  # It can't leave the window, and stays where it is let go.
+  expect(at[0] == 216.0 and at[1] == 72.0)

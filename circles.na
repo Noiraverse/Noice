@@ -1,0 +1,77 @@
+# The sixth of the 7GUIs: a click draws a circle, the right button changes one, and every step can be undone.
+use noice
+
+record Circle x=0.0 y=0.0 size=20.0
+
+# All circles as they were after a step.
+record Step circles:[Circle]
+
+fn main()
+  let window = noice.open_app("Circles", 480, 320)
+  let ui = noice.Ui()
+  let circles: [Circle] = []
+  let steps = [Step()]
+  let at = 0
+  let chosen = -1
+  let resizes = false
+  while noice.next_frame(window, ui, [26.0, 0.0])
+    noice.start_row(ui, [0.0, 80.0, 80.0, 0.0])
+    noice.skip(ui)
+    let to = at
+    noice.start_off(ui, at == 0)
+    if noice.button(ui, "Undo")
+      to -= 1
+    noice.end_off(ui)
+    noice.start_off(ui, at == length(steps) - 1)
+    if noice.button(ui, "Redo")
+      to += 1
+    noice.end_off(ui)
+    noice.skip(ui)
+    noice.end_row(ui)
+    if to != at
+      at = to
+      circles = copy(steps[at].circles)
+
+    let area = noice.next_place(ui, 0.0, 0.0)
+    let me = noice.place(ui, area[0], area[1], area[2], area[3])
+    let x = ui.mouse_x - area[0]
+    let y = ui.mouse_y - area[1]
+    if ui.over == me
+      chosen = nearest(circles, x, y)
+      if ui.click and chosen < 0
+        push(circles, Circle(x=x, y=y))
+        at = keep_step(steps, at, circles)
+    noice.start_clip(ui, area[0], area[1], area[2], area[3])
+    noice.box(ui, area[0], area[1], area[2], area[3], ui.panel)
+    for i, circle in circles
+      if i == chosen
+        noice.circle(ui, area[0] + circle.x, area[1] + circle.y, circle.size, ui.edge)
+      noice.circle_line(ui, area[0] + circle.x, area[1] + circle.y, circle.size, 1.5, ui.front)
+    noice.end_clip(ui)
+    if chosen >= 0 and noice.context(ui, ["Adjust diameter.."]) == 0
+      resizes = true
+    if resizes
+      noice.start_form(ui, "Adjust the diameter", 260.0, 116.0)
+      circles[chosen].size = noice.slider(ui, f"Diameter: {int(circles[chosen].size * 2.0)}", circles[chosen].size, 4.0, 100.0)
+      if noice.main_button(ui, "Done") or ui.escape
+        resizes = false
+        at = keep_step(steps, at, circles)
+      noice.end_form(ui)
+
+# The circle whose middle is nearest, if the mouse is in it, or -1.
+fn nearest(circles: [Circle], x: number, y: number) -> int
+  let out = -1
+  let least = 0.0
+  for i, circle in circles
+    let far = sqrt((circle.x - x) * (circle.x - x) + (circle.y - y) * (circle.y - y))
+    if far < circle.size and (out < 0 or far < least)
+      out = i
+      least = far
+  return out
+
+# A new step takes the place of those that were undone.
+fn keep_step(steps: [Step], at: int, circles: [Circle]) -> int
+  while length(steps) > at + 1
+    pop(steps)
+  push(steps, Step(circles=copy(circles)))
+  return at + 1

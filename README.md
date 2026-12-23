@@ -18,27 +18,16 @@ record Task what="" done=false
 record App tasks:[Task] new="" said=""
 
 fn main()
-  let window = noice.open_window("Tasks", 420, 360, 32)
+  let window = noice.open_app("Tasks", 420, 360)
   noice.set_smallest(window, 300, 200)
   let ui = noice.Ui()
-  ui.font = noice.pixel_letters("")
-  let input = noice.Input(x=-1.0, y=-1.0)
   let app = App()
   load(app)
-  while noice.next_input(window, input, 500)
-    noice.fit_window(window, 420, 360)
-    noice.begin(ui, input)
+  # From top to bottom: a row, a list that gets the room that is left, and a line of text.
+  while noice.next_frame(window, ui, [26.0, 0.0, 16.0])
     page(ui, app)
-    noice.finish(ui)
-    noice.clear(window, ui.back)
-    noice.draw_boxes(window, ui)
-    noice.show(window)
-    noice.set_pointer(window, ui.pointer)
-  noice.close_window(window)
 
 fn page(ui: noice.Ui, app: App)
-  # From top to bottom: a row, a list that gets the room that is left, and a line of text.
-  noice.start_layout(ui, noice.page(ui, 10.0), [26.0, 0.0, 16.0])
   noice.start_row(ui, [0.0, 80.0])
   app.new = noice.edit(ui, app.new, "What is to do?")
   let enter = noice.entered(ui)
@@ -66,7 +55,6 @@ fn page(ui: noice.Ui, app: App)
     remove(app.tasks, gone)
     save(app)
   noice.words(ui, app.said, ui.quiet)
-  noice.end_layout(ui)
 
 fn load(app: App)
   let source = read_file("tasks.txt") else ""
@@ -93,11 +81,11 @@ fn save(app: App)
 noira build tasks.na --window --out tasks.exe
 ```
 
-- **Every frame, the program asks for each widget and gets the answer right away.** `begin` takes what the mouse and the keys did, and `finish` ends the frame. A widget that changes something gives back the new value.
+- **Every frame, the program asks for each widget and gets the answer right away.** `next_frame` shows the last frame and waits for the next one, until the person closes the window. A widget that changes something gives back the new value.
 - **A layout finds the places.** The list at its end says how high each part is, or how wide in a row. Parts with 0 share what is left, and with `[]` everything gets the size that it needs.
-- **`next_input` waits** up to 500 milliseconds for something to happen, so the program does nothing while nobody uses it. A game that always moves passes 0.
+- **`window.wait` is 500**: for so many milliseconds, a frame waits for something to happen, so the program does nothing while nobody uses it. Set it to 15 or so when something moves by itself. `window.quits = true` ends the loop.
 - **`ui.back`, `ui.front` and `ui.quiet`** are colors of the theme, and `noice.rgb(220, 60, 60)` makes others.
-- **A shortcut** is `if input.ctrl and input.key == "S" and ui.modal < 0`. The last part keeps it quiet while a dialog is open.
+- **A shortcut** is `if ui.ctrl and ui.key == "S" and ui.modal < 0`. The last part keeps it quiet while a dialog is open.
 
 ## What there is
 
@@ -105,15 +93,16 @@ noira build tasks.na --window --out tasks.exe
 
 | For | Names |
 |---|---|
+| The frame | `open_app`, `next_frame`. For a loop of your own: `open_window`, `next_input`, `fit_window`, `begin`, `finish`, `clear`, `draw_boxes`, `show` |
 | Layouts | `start_layout`, `page`, `start_row`, `start_column`, `start_list`, `skip`, `next_place` |
 | Widgets in a layout | `button`, `main_button`, `label`, `words`, `words_right`, `edit`, `area`, `check`, `choice`, `dropdown`, `slider`, `number_box`, `progress`, `tabs`, `item`, `fold`, `table`, `color_box`, `line_chart`, `bar_chart`, `menu`, `context`, `hint` |
-| Dialogs | `ask`, `start_dialog`, `ask_open`, `ask_save`, `ask_folder` |
+| Dialogs | `ask`, `start_form`, `start_dialog`, `ask_open`, `ask_save`, `ask_folder` |
 | Widgets at places of your own | `pixel_button`, `pixel_edit` and so on, `start_scroll`, and `place` for a widget that you draw yourself |
-| Keys, names and steps | `focus_next`, `entered`, `set_name`, `step_next`, `is_held` |
+| Keys, names and states | `focus_next`, `entered`, `set_name`, `step_next`, `start_off` to turn widgets off, `wrong_next` to mark a text box in red, `is_held` |
 | Text and shapes | `write`, `wrapped`, `width_of`, `box`, `round_box`, `line`, `lines_through`, `bend`, `polygon`, `circle`, `arc`, `start_clip`, `smooth_letters` |
 | Pictures | `load_picture` for PNG, JPEG and BMP files, `picture`, `new_canvas` to draw into, `new_painting` to set dots |
 | Sound | `open_speaker`, `load_sound`, `make_sound`, `play_sound`, `repeat_sound` |
-| The window | `open_window`, `fit_window`, `fill_window`, `set_title`, `set_icon`, `set_full`, `set_pointer`, `save_window`, `copy_text`, `open_link`, and `other_input` for a second window |
+| The window | `fill_window`, `set_title`, `set_icon`, `set_full`, `set_pointer`, `save_window`, `copy_text`, `open_link`, and `other_input` for a second window |
 | Themes | `dark_theme`, `light_theme`, `system_is_light`, `set_theme` |
 | Shaders and 3D | `open_shader_window`, `load_shader`, `load_mesh`, `read_model`, `start_shaders`, `start_part`, `draw_shader`, `draw_copies` |
 
@@ -125,6 +114,7 @@ noira build tasks.na --window --out tasks.exe
 
 - [notes.na](https://github.com/Noiraverse/Noice/blob/main/notes.na) finds, writes and saves notes.
 - [paint.na](https://github.com/Noiraverse/Noice/blob/main/paint.na) is a paint program with colors, undo and files.
+- [cells.na](https://github.com/Noiraverse/Noice/blob/main/cells.na) is a small spreadsheet, the last of the [7GUIs](https://7guis.github.io/7guis/tasks). The others are [counter.na](https://github.com/Noiraverse/Noice/blob/main/counter.na), [temperature.na](https://github.com/Noiraverse/Noice/blob/main/temperature.na), [flights.na](https://github.com/Noiraverse/Noice/blob/main/flights.na), [timer.na](https://github.com/Noiraverse/Noice/blob/main/timer.na), [names.na](https://github.com/Noiraverse/Noice/blob/main/names.na) and [circles.na](https://github.com/Noiraverse/Noice/blob/main/circles.na). They have 11 to 127 lines of code.
 - [files.na](https://github.com/Noiraverse/Noice/blob/main/files.na) has menus, a table, a list that folds open, sounds and file dialogs.
 - [widgets.na](https://github.com/Noiraverse/Noice/blob/main/widgets.na) shows widgets at places of their own, and [drawing.na](https://github.com/Noiraverse/Noice/blob/main/drawing.na) shapes and smooth letters.
 - [main.na](https://github.com/Noiraverse/Noice/blob/main/main.na) is the menu of a game.

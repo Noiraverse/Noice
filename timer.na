@@ -1,0 +1,19 @@
+# The fourth of the 7GUIs: a clock that runs while its slider moves.
+use noice
+
+fn main()
+  let window = noice.open_app("Timer", 280, 130)
+  let ui = noice.Ui()
+  window.wait = 30
+  let passed = 0.0
+  let length = 10.0
+  let last = clock()
+  while noice.next_frame(window, ui, [])
+    let now = clock()
+    passed = min(passed + number(now - last) / 1000000.0, max(length, passed))
+    last = now
+    noice.progress(ui, "Elapsed time", min(passed / length, 1.0))
+    noice.words(ui, f"{round(passed * 10.0) / 10.0} s", ui.front)
+    length = noice.slider(ui, f"Duration: {round(length * 10.0) / 10.0} s", length, 0.1, 30.0)
+    if noice.button(ui, "Reset")
+      passed = 0.0

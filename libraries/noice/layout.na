@@ -6,7 +6,7 @@ use tools
 # way. `parts` are the sizes that the program wants, and `next` the one that comes next. `list` is the number of the
 # list that it is in, or -1. A width or height of 0 grows with
 # what is in it.
-record Level row=false left=0.0 top=0.0 w=0.0 h=0.0 at=0.0 cross=0.0 gap=0.0 next=0 list=-1 parts:[number]
+record Level row=false left=0.0 top=0.0 w=0.0 h=0.0 at=0.0 cross=0.0 gap=0.0 next=0 list=-1 whole=false parts:[number]
 
 fn open_level(ui: Ui, row: bool, place: [number], parts: [number])
   let out = Level(row=row, left=place[0], top=place[1], w=place[2], h=place[3], gap=ui.gap)

@@ -1,0 +1,147 @@
+# The last of the 7GUIs: a small spreadsheet. A cell can have a text, a number, or a formula such as `=add(A1, 2)`,
+# `=mul(A1, sub(B2, 3))` or `=sum(A1:B9)`. There are add, sub, mul, div, mod, sum and prod.
+use noice
+
+const columns = 26
+const count = 100
+
+# `source` is what the person wrote, and `needs` has the cells in its formula. Cells are counted row by row.
+record Cell source="" value=0.0 wrong=false needs:[int]
+
+# A formula while it is read, `at` this letter.
+record Reader source="" at=0 needs:[int]
+
+fn main()
+  let window = noice.open_app("Cells", 640, 400)
+  let ui = noice.Ui()
+  let table = noice.Table(edits=true, still=1, chosen=0, column=1)
+  let cells: [Cell] = []
+  let rows: [[text]] = []
+  let names = [""]
+  for i in 0..columns
+    push(names, from_bytes([65 + i]))
+    push(table.widths, 80.0)
+  push(table.widths, 40.0)
+  reverse(table.widths)
+  for y in 0..count
+    let row = [f"{y}"]
+    for x in 0..columns
+      push(row, "")
+      push(cells, Cell())
+    push(rows, row)
+  while noice.next_frame(window, ui, [])
+    let changed = noice.table(ui, table, names, rows)
+    let at = table.chosen * columns + table.column - 1
+    if table.begins
+      table.text = cells[at].source
+    if changed
+      cells[at].source = trim(table.text)
+      update(cells, rows, at)
+
+# Works out a cell again, and then those that need it, as long as something changes.
+fn update(cells: [Cell], rows: [[text]], first: int)
+  let next = [first]
+  let steps = 0
+  while length(next) > 0
+    let at = remove(next, 0)
+    let cell = cells[at]
+    let old = rows[at // columns][at % columns + 1]
+    steps += 1
+    # A cell that needs itself would go on forever.
+    let shown = "loop"
+    cell.wrong = true
+    if steps < 10000
+      shown = worked_out(cells, cell)
+    rows[at // columns][at % columns + 1] = shown
+    if shown != old or at == first and steps == 1
+      for i, other in cells
+        if contains(other.needs, at) and not contains(next, i)
+          push(next, i)
+
+# What the cell shows. Its value is 0 for a text.
+fn worked_out(cells: [Cell], cell: Cell) -> text
+  cell.needs = []
+  cell.value = 0.0
+  cell.wrong = false
+  if not starts_with(cell.source, "=")
+    cell.value = number(cell.source) else 0.0
+    return cell.source
+  let reader = Reader(source=replace(lower(cell.source), " ", ""), at=1)
+  # Wrong until it is worked out to the end.
+  cell.wrong = true
+  let value = formula(cells, reader) else 0.0 / 0.0
+  cell.needs = copy(reader.needs)
+  if value != value or reader.at < length(reader.source)
+    return "wrong"
+  cell.wrong = false
+  cell.value = value
+  return text(value)
+
+# A number, a cell, or a function with more of these in it.
+fn formula(cells: [Cell], reader: Reader) -> number or mistake
+  let word = next_word(reader)
+  if not next_is(reader, "(")
+    if word != "" and word[0] >= 97
+      return try value_of(cells, reader, try cell_at(word))
+    return try number(word)
+  let values: [number] = []
+  while not next_is(reader, ")")
+    let start = reader.at
+    let from = next_word(reader)
+    if next_is(reader, ":")
+      let a = try cell_at(from)
+      let b = try cell_at(next_word(reader))
+      for y in a // columns..b // columns + 1
+        for x in a % columns..b % columns + 1
+          push(values, try value_of(cells, reader, y * columns + x))
+    else
+      reader.at = start
+      push(values, try formula(cells, reader))
+    next_is(reader, ",")
+  let out = 0.0
+  if word == "prod"
+    out = 1.0
+  if word == "sum" or word == "prod"
+    for value in values
+      if word == "sum"
+        out += value
+      else
+        out *= value
+    return out
+  if length(values) != 2
+    fail "it needs two numbers"
+  if word == "add"
+    return values[0] + values[1]
+  if word == "sub"
+    return values[0] - values[1]
+  if word == "mul"
+    return values[0] * values[1]
+  if word == "div"
+    return values[0] / values[1]
+  if word == "mod"
+    return values[0] % values[1]
+  fail "there is no such function"
+
+fn next_word(reader: Reader) -> text
+  let from = reader.at
+  while reader.at < length(reader.source) and not contains("(),:", slice(reader.source, reader.at, reader.at + 1))
+    reader.at += 1
+  return slice(reader.source, from, reader.at)
+
+fn next_is(reader: Reader, what: text) -> bool
+  let out = slice(reader.source, reader.at, min(reader.at + 1, length(reader.source))) == what
+  if out
+    reader.at += 1
+  return out
+
+fn cell_at(name: text) -> int or mistake
+  let row = try int(slice(name, 1, length(name)))
+  if name[0] < 97 or name[0] > 122 or row < 0 or row >= count
+    fail "there is no such cell"
+  return row * columns + name[0] - 97
+
+fn value_of(cells: [Cell], reader: Reader, at: int) -> number or mistake
+  push(reader.needs, at)
+  if cells[at].wrong
+    fail "a cell in it is wrong"
+  return cells[at].value

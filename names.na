@@ -1,0 +1,44 @@
+# The fifth of the 7GUIs: a list of names to filter, add to, change and delete from.
+use noice
+
+record Name first="" last=""
+
+fn main()
+  let window = noice.open_app("Names", 400, 260)
+  let ui = noice.Ui()
+  let names = [Name(first="Hans", last="Emil"), Name(first="Max", last="Mustermann"), Name(first="Roman", last="Tisch")]
+  let chosen = -1
+  let filter = ""
+  let first = ""
+  let last = ""
+  while noice.next_frame(window, ui, [26.0, 0.0, 26.0])
+    filter = noice.edit(ui, filter, "Filter by the start of the surname")
+    noice.start_row(ui, [0.0, 160.0])
+    noice.start_list(ui)
+    for i, name in names
+      if starts_with(lower(name.last), lower(filter))
+        if noice.item(ui, f"{name.last}, {name.first}", i == chosen)
+          chosen = i
+          first = name.first
+          last = name.last
+      else if i == chosen
+        chosen = -1
+    noice.end_list(ui)
+    noice.start_column(ui, [])
+    noice.words(ui, "Name", ui.quiet)
+    first = noice.edit(ui, first, "")
+    noice.words(ui, "Surname", ui.quiet)
+    last = noice.edit(ui, last, "")
+    noice.end_column(ui)
+    noice.end_row(ui)
+    noice.start_row(ui, [80.0, 80.0, 80.0])
+    if noice.button(ui, "Create")
+      push(names, Name(first=first, last=last))
+    noice.start_off(ui, chosen < 0)
+    if noice.button(ui, "Update")
+      names[chosen] = Name(first=first, last=last)
+    if noice.button(ui, "Delete")
+      remove(names, chosen)
+      chosen = -1
+    noice.end_off(ui)
+    noice.end_row(ui)
