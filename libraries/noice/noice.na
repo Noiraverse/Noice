@@ -1702,7 +1702,7 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
       mark_row(table, row, ui.shift and ui.click, ui.ctrl and ui.click)
     table.chosen = row
     out = ui.click and ui.clicks == 2 and not ui.ctrl and not ui.shift
-  if ui.focus == me and count > 0
+  if ui.focus == me and count > 0 and not table.editing
     let at = find(table.order, table.chosen)
     let to = at
     if ui.key == "PageDown"
