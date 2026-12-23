@@ -7,6 +7,7 @@
 use pixel
 use window
 use tools
+use who
 use edit
 use shapes
 use font
@@ -134,6 +135,38 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   tints:{int: [number]}
   hex=""
   hex_of=-1
+  # How the widgets of the last frame are found again. `was_` is what `focus` and the like were when this frame began, as
+  # places in the frame before. `next_known` is the widget of that frame that should come now, `new_ids` counts the new ones,
+  # and `scope` is the name of `set_name`.
+  was_focus=-1
+  was_over=-1
+  was_held=-1
+  was_open=-1
+  was_typing=-1
+  was_tip=-1
+  next_known=0
+  new_ids=0
+  scope=0
+  # Where the focus and a drag go when it's only a guess, how many guesses there are, and whether no key was pressed.
+  guess_focus=-1
+  guess_held=-1
+  guesses=0
+  calm=true
+  # For each widget the number of its kind and text, the same without digits, that of its kind, and one that stays for as long as the widget is there.
+  keys:[int]
+  softs:[int]
+  kinds:[int]
+  ids:[int]
+  last_keys:[int]
+  last_softs:[int]
+  last_kinds:[int]
+  last_ids:[int]
+  # The focus as the last frame left it: when it is another one now, the program has set it. The widget that had it before a
+  # dialog, and whether something was pressed in this frame and in the last one.
+  kept_focus=-1
+  id_before=-1
+  did_press=false
+  had_press=false
   # What is being laid out, the place of the last widget, and how far each list is scrolled and how high it is.
   font:Shapes
   levels:[Level]
@@ -310,6 +343,10 @@ fn begin(ui: Ui, input: Input)
     ui.focus = ui.over
   ui.mouse_x = input.x
   ui.mouse_y = input.y
+  if follows or input.click
+    if ui.focus == ui.over
+      ui.kept_focus = ui.focus
+  start_known(ui)
 
 fn finish(ui: Ui)
   if length(ui.levels) > 0
@@ -323,11 +360,15 @@ fn finish(ui: Ui)
     pop(ui.top_colors)
   if ui.copied != ""
     copy_text(ui.copied)
+  end_known(ui)
   # A dropdown that isn't there any more.
   if not ui.shown
     ui.open = -1
   if ui.dialog < 0 and ui.modal >= 0
-    ui.focus = ui.focus_before
+    let at = place_of_id(ui, ui.id_before)
+    if at < 0
+      at = ui.focus_before
+    ui.focus = at
   ui.modal = ui.dialog
   let before = ui.focus
   let low = max(ui.modal, 0)
@@ -344,10 +385,23 @@ fn finish(ui: Ui)
   let old_spots = take ui.last_spots
   ui.last_spots = take ui.spots
   ui.spots = old_spots
+  keep_known(ui)
 
 # Gives the keys to the next widget, for example to a text box that just appeared. Call it once, right before that widget.
 fn focus_next(ui: Ui)
-  ui.focus = ui.count
+  focus_on(ui, ui.count)
+
+fn focus_on(ui: Ui, which: int)
+  ui.focus = which
+  ui.was_focus = -1
+
+# A name for the widgets from here on, up to the next `set_name` or `finish`. Noice recognizes a widget in the next frame by
+# its kind and its text, so two buttons "Delete" in two rows look the same to it, and so do two text boxes. Give each row a
+# name that stays, such as the number of its task, when rows can come and go. `""` ends it.
+fn set_name(ui: Ui, name: text)
+  ui.scope = 0
+  if name != ""
+    ui.scope = key_of_text(1, name)
 
 fn inside(area: [number], x: number, y: number) -> bool
   return x >= area[0] and x < area[0] + area[2] and y >= area[1] and y < area[1] + area[3]
@@ -360,7 +414,7 @@ fn button(ui: Ui, label: text) -> bool
   let h = 14.0
   let left = ui.x - w / 2.0
   let top = ui.y
-  let me = place(ui, left, top, w, h)
+  let me = put_widget(ui, a_button, label, left, top, w, h)
   let color = small_color(ui, ui.focus == me)
   box(ui, left, top, w, h, color)
   write_centered(ui, label, ui.x, top + h / 2.0, 1.0, small_front(ui, rgb(255, 255, 255)))
@@ -383,7 +437,9 @@ fn small_front(ui: Ui, otherwise: int) -> int
   return otherwise
 
 fn pressed(ui: Ui, me: int) -> bool
-  return ui.click and ui.over == me or (ui.ok or ui.space) and ui.focus == me
+  let out = ui.click and ui.over == me or (ui.ok or ui.space) and ui.focus == me
+  ui.did_press = ui.did_press or out
+  return out
 
 # The text of a text box that a program draws itself, with what the person typed, selected, copied or took back. The
 # cursor is at `ui.cursor`, and the other end of what is selected at `ui.mark`.
@@ -400,7 +456,7 @@ fn slider(ui: Ui, label: text, value: number, low: number, high: number) -> numb
   let left = ui.x - w / 2.0
   write_centered(ui, label, ui.x, ui.y + 3.5, 1.0, small_front(ui, rgb(255, 255, 255)))
   let top = ui.y + 10.0
-  let me = place(ui, left, top, w, h)
+  let me = put_widget(ui, a_slider, label, left, top, w, h)
   let out = slid(ui, me, value, low, high, left, w)
   let at = way_along(out, low, high)
   box(ui, left, top + h / 2.0 - 1.0, w, 2.0, small_color(ui, false))
@@ -438,7 +494,7 @@ fn choice(ui: Ui, items: [text], chosen: int) -> int
   let left = ui.x - w / 2.0
   let top = ui.y
   let count = length(items)
-  let me = place(ui, left, top, w, h * number(count))
+  let me = put_widget(ui, a_choice, "", left, top, w, h * number(count))
   let out = chosen
   if count > 0 and ui.click and ui.over == me
     out = smaller(int((ui.mouse_y - top) / h), count - 1)
@@ -556,6 +612,11 @@ fn write_centered(ui: Ui, what: text, x: number, y: number, size: number, color:
 
 # Adds a widget and gives back its number. The next one goes under it.
 fn place(ui: Ui, left: number, top: number, w: number, h: number) -> int
+  return put_widget(ui, a_place, "", left, top, w, h)
+
+# The same for a widget that has a kind and a text, so that it is recognized in the next frame.
+fn put_widget(ui: Ui, kind: int, what: text, left: number, top: number, w: number, h: number) -> int
+  meet(ui, kind, what, left, top, w, h)
   let from_x = left
   let from_y = top
   let wide = w
@@ -795,7 +856,7 @@ record Look icon=0 main=false off=false
 
 # 26 high. Its frame is lighter while it has the focus or the mouse is over it.
 fn pixel_button(ui: Ui, font: Shapes, what: text, look: Look, left: number, top: number, w: number) -> bool
-  let me = place(ui, left, top, w, 26.0)
+  let me = put_widget(ui, a_button, what, left, top, w, 26.0)
   if hidden(ui)
     return not look.off and pressed(ui, me)
   let line = ui.edge
@@ -822,7 +883,7 @@ fn pixel_button(ui: Ui, font: Shapes, what: text, look: Look, left: number, top:
 
 # A slider, 26 high, with its name in it. Gives the value back, with what the person changed.
 fn pixel_slider(ui: Ui, font: Shapes, what: text, value: number, low: number, high: number, left: number, top: number, w: number) -> number
-  let me = place(ui, left, top, w, 26.0)
+  let me = put_widget(ui, a_slider, what, left, top, w, 26.0)
   let out = slid(ui, me, value, low, high, left + 4.0, w - 8.0)
   let line = ui.edge
   if ui.focus == me
@@ -840,7 +901,7 @@ fn pixel_slider(ui: Ui, font: Shapes, what: text, value: number, low: number, hi
 # A text box, 26 high. Gives the text back, with what was typed. The mouse and Shift with the arrows select, Ctrl+A selects
 # all of it, Ctrl+C, X and V copy, cut and paste, and Ctrl+Z and Y go back and forward.
 fn pixel_edit(ui: Ui, font: Shapes, value: text, left: number, top: number, w: number) -> text
-  let me = place(ui, left, top, w, 26.0)
+  let me = put_widget(ui, an_edit, "", left, top, w, 26.0)
   let out = edit_text(ui, me, value, false)
   frame(ui, left, top, w, 26.0, line_color(ui, me), ui.panel)
   if ui.over == me
@@ -892,7 +953,7 @@ fn write_edited(ui: Ui, font: Shapes, line: text, start: int, x: number, y: numb
 # A text box with several lines, which breaks long ones. Enter starts a new line, and Tab goes on to the next widget.
 # shortcut: up and down don't remember how far to the right the cursor was before a short line.
 fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: number, h: number) -> text
-  let me = place(ui, left, top, w, h)
+  let me = put_widget(ui, an_area, "", left, top, w, h)
   let out = edit_text(ui, me, value, true)
   let x = left + 10.0
   let y = top + 6.0
@@ -900,7 +961,7 @@ fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
   let high = h - 12.0
   let starts = line_starts(font, out, room)
   let inside = number(length(starts)) * 16.0
-  let offset = get(ui.scrolled, me, 0.0)
+  let offset = get(ui.scrolled, ui.ids[me], 0.0)
   if ui.over == me
     ui.pointer = Pointer.text
     offset -= ui.wheel * 48.0
@@ -934,7 +995,7 @@ fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
       let at = number(line_of(starts, ui.cursor)) * 16.0
       offset = clamp(offset, at + 16.0 - high, at)
   offset = clamp(offset, 0.0, max(0.0, inside - high))
-  ui.scrolled[me] = offset
+  ui.scrolled[ui.ids[me]] = offset
   start_clip(ui, x - 2.0, y, room + 6.0, high)
   let first = int(offset / 16.0)
   for i in first..min(length(starts), first + int(high / 16.0) + 2)
@@ -956,7 +1017,7 @@ fn wrapped(font: Shapes, what: text, room: number) -> [text]
 
 # A box that can be ticked, 18 high. Gives back whether it is.
 fn pixel_check(ui: Ui, font: Shapes, what: text, value: bool, left: number, top: number) -> bool
-  let me = place(ui, left, top, 24.0 + width_of(font, what), 18.0)
+  let me = put_widget(ui, a_check, what, left, top, 24.0 + width_of(font, what), 18.0)
   let out = value
   if pressed(ui, me)
     out = not value
@@ -970,7 +1031,7 @@ fn pixel_check(ui: Ui, font: Shapes, what: text, value: bool, left: number, top:
 # and then on to the next widget.
 fn pixel_choice(ui: Ui, font: Shapes, items: [text], chosen: int, left: number, top: number, w: number) -> int
   let count = length(items)
-  let me = place(ui, left, top, w, 22.0 * number(count))
+  let me = put_widget(ui, a_choice, "", left, top, w, 22.0 * number(count))
   let out = chosen
   let under = int(floor((ui.mouse_y - top) / 22.0))
   if ui.over != me or under >= count
@@ -1002,7 +1063,7 @@ fn pixel_tabs(ui: Ui, font: Shapes, names: [text], chosen: int, left: number, to
   let wide = 0.0
   for name in names
     wide += width_of(font, name) + 24.0
-  let me = place(ui, left, top, wide, 26.0)
+  let me = put_widget(ui, a_tab, "", left, top, wide, 26.0)
   let out = chosen
   if ui.focus == me and ui.left != ui.right
     if ui.left
@@ -1048,7 +1109,7 @@ fn pixel_progress(ui: Ui, font: Shapes, what: text, done: number, left: number, 
 # A number that goes up and down by `step`, 26 high, with its name in it. The left and right arrows change it, and so do
 # clicks on - and +.
 fn pixel_number(ui: Ui, font: Shapes, what: text, value: number, low: number, high: number, step: number, left: number, top: number, w: number) -> number
-  let me = place(ui, left, top, w, 26.0)
+  let me = put_widget(ui, a_number, what, left, top, w, 26.0)
   let way = 0.0
   let over_less = ui.over == me and ui.mouse_x >= left + w - 78.0 and ui.mouse_x < left + w - 54.0
   let over_more = ui.over == me and ui.mouse_x >= left + w - 24.0
@@ -1084,7 +1145,7 @@ fn pixel_number(ui: Ui, font: Shapes, what: text, value: number, low: number, hi
 # A button that opens a list of items over everything else, 26 high. Gives back which one is chosen, counted from 0, or -1
 # for none so far. Enter, the space bar or a click open it and choose, and Escape or a click elsewhere closes it.
 fn pixel_dropdown(ui: Ui, font: Shapes, items: [text], chosen: int, left: number, top: number, w: number) -> int
-  let me = place(ui, left, top, w, 26.0)
+  let me = put_widget(ui, a_dropdown, "", left, top, w, 26.0)
   let count = length(items)
   let out = chosen
   if ui.open == me
@@ -1170,7 +1231,7 @@ fn work_dropdown(ui: Ui, me: int, count: int, chosen: int) -> int
 #     quits = true
 fn pixel_menu(ui: Ui, font: Shapes, name: text, items: [text], left: number, top: number) -> int
   let w = width_of(font, name) + 20.0
-  let me = place(ui, left, top, w, 26.0)
+  let me = put_widget(ui, a_menu, name, left, top, w, 26.0)
   let out = -1
   let near = ui.open >= 0 and ui.open != me and ui.bar_top == top
   if near and (ui.moved and inside([left, top, w, 26.0], ui.mouse_x, ui.mouse_y) or ui.right and ui.open == me - 1 or ui.left and ui.open == me + 1)
@@ -1178,7 +1239,7 @@ fn pixel_menu(ui: Ui, font: Shapes, name: text, items: [text], left: number, top
     empty(ui.top_boxes)
     ui.top_colors = []
     open_menu(ui, me, items, ui.left or ui.right)
-    ui.focus = me
+    focus_on(ui, me)
     ui.left = false
     ui.right = false
   else if not ui.covered and ui.open < 0 and pressed(ui, me)
@@ -1212,7 +1273,7 @@ fn pixel_context(ui: Ui, font: Shapes, items: [text], left: number, top: number,
 
 # One row of a list, 22 high. Gives back whether it was pressed. `chosen` marks it.
 fn pixel_item(ui: Ui, font: Shapes, what: text, chosen: bool, left: number, top: number, w: number) -> bool
-  let me = place(ui, left, top, w, 22.0)
+  let me = put_widget(ui, an_item, what, left, top, w, 22.0)
   if hidden(ui)
     return pressed(ui, me)
   row_back(ui, me, chosen, left, top, w)
@@ -1225,7 +1286,7 @@ fn pixel_item(ui: Ui, font: Shapes, what: text, chosen: bool, left: number, top:
 # A row that folds open, 22 high, for parts of a page and for trees. Gives back whether it is open. The program draws what
 # is in it only then, and starts it further to the right. The right arrow opens it and the left one closes it.
 fn pixel_fold(ui: Ui, font: Shapes, what: text, open: bool, left: number, top: number, w: number) -> bool
-  let me = place(ui, left, top, w, 22.0)
+  let me = put_widget(ui, a_fold, what, left, top, w, 22.0)
   let out = open
   if pressed(ui, me)
     out = not open
@@ -1281,7 +1342,7 @@ record Table chosen=-1 sort=-1 down=false offset=0.0 aside=0.0 widths:[number] o
 #   if noice.pixel_table(ui, font, table, ["Name", "Size"], [["cat.png", "812"], ["dog.png", "96"]], 10.0, 10.0, 300.0, 200.0)
 #     open(files[table.chosen])
 fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]], left: number, top: number, w: number, h: number) -> bool
-  let me = place(ui, left, top, w, h)
+  let me = put_widget(ui, a_table, "", left, top, w, h)
   let count = length(rows)
   let room = w - 12.0
   fit_columns(font, table, names, rows, room)
@@ -1453,7 +1514,7 @@ fn pixel_color(ui: Ui, font: Shapes, color: int, left: number, top: number, w: n
   let old = copy(tint)
   let high = h - 32.0
   let wide = w - 26.0
-  place(ui, left, top, wide, high)
+  put_widget(ui, a_color, "", left, top, wide, high)
   if ui.click and ui.over == me
     ui.held = me
   if ui.held == me
@@ -1468,7 +1529,7 @@ fn pixel_color(ui: Ui, font: Shapes, color: int, left: number, top: number, w: n
       if to != tint[2]
         ui.step = 0
       tint[2] = to
-  let bar = place(ui, left + w - 20.0, top, 20.0, high)
+  let bar = put_widget(ui, a_color, "", left + w - 20.0, top, 20.0, high)
   if ui.click and ui.over == bar
     ui.held = bar
   if ui.held == bar
@@ -1991,12 +2052,15 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
   ui.dialog = ui.count
   if ui.modal < 0
     ui.focus_before = ui.focus
+    ui.id_before = -1
+    if ui.focus >= 0 and ui.focus < length(ui.ids)
+      ui.id_before = ui.ids[ui.focus]
   # Another dialog than in the last frame, also when it begins at the same widget.
   let titled = without_digits(title)
-  if ui.modal != ui.count or ui.answered or ui.titled != titled
+  if ui.modal < 0 or ui.answered or ui.titled != titled
     ui.titled = titled
     ui.answered = false
-    ui.focus = ui.count
+    focus_on(ui, ui.count)
     # What opened it doesn't press something in it.
     ui.click = false
     ui.ok = false

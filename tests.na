@@ -1165,3 +1165,107 @@ fn test_two_questions()
   asks(ui, font, "Loading 5%", noice.Input())
   asks(ui, font, "Loading 9%", noice.Input(right=true))
   expect(asks(ui, font, "Loading 10%", noice.Input(ok=true)) == 1)
+
+# Buttons with these texts, one under the other. Each is 26 high, and gives back which was pressed, or "".
+fn buttons(ui: noice.Ui, font: noice.Shapes, texts: [text], input: noice.Input) -> text
+  noice.begin(ui, input)
+  let out = ""
+  for i, what in texts
+    if noice.pixel_button(ui, font, what, noice.Look(), 0.0, number(i) * 30.0, 100.0)
+      out = f"{i} {what}"
+  noice.finish(ui)
+  return out
+
+fn point(y: number, click: bool) -> noice.Input
+  return noice.Input(x=5.0, y=y, click=click)
+
+# A widget stays the same one when others come or go before it.
+fn test_widgets_that_come_and_go()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  buttons(ui, font, ["A", "KEEP"], noice.Input(x=-1.0, y=-1.0))
+  # The click was meant for what was there before.
+  expect(buttons(ui, font, ["A", "NEW", "KEEP"], point(35.0, true)) == "2 KEEP")
+  expect(ui.focus == 2)
+  buttons(ui, font, ["A", "NEW", "KEEP"], noice.Input(x=5.0, y=35.0))
+  # Its widget is gone, so nothing is pressed, and the same for Enter.
+  expect(buttons(ui, font, ["A", "KEEP"], point(35.0, true)) == "")
+  buttons(ui, font, ["A", "B", "C"], noice.Input())
+  ui.focus = 1
+  buttons(ui, font, ["A", "B", "C"], noice.Input(x=5.0, y=35.0))
+  expect(buttons(ui, font, ["B", "C"], noice.Input(x=5.0, y=35.0, ok=true)) == "0 B" and ui.focus == 0)
+  expect(buttons(ui, font, ["C"], noice.Input(x=5.0, y=35.0, ok=true)) == "")
+  # Another text in the same place, as after "Play": the focus stays, but what was meant for the old text does nothing.
+  buttons(ui, font, ["A", "Play"], noice.Input(x=5.0, y=35.0))
+  expect(buttons(ui, font, ["A", "Play"], point(35.0, true)) == "1 Play")
+  expect(buttons(ui, font, ["A", "Pause"], point(35.0, true)) == "" and ui.focus == 1)
+  expect(buttons(ui, font, ["A", "Pause"], point(35.0, true)) == "1 Pause")
+
+# Rows whose buttons all have the same text.
+fn test_rows_with_the_same_text()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  buttons(ui, font, ["Delete", "Delete", "Delete"], noice.Input(x=5.0, y=5.0))
+  expect(buttons(ui, font, ["Delete", "Delete", "Delete"], point(5.0, true)) == "0 Delete")
+  # The first row is gone, and a second click comes right away.
+  expect(buttons(ui, font, ["Delete", "Delete"], point(5.0, true)) == "")
+  expect(buttons(ui, font, ["Delete", "Delete"], noice.Input(x=5.0, y=5.0, ok=true)) == "0 Delete")
+  expect(buttons(ui, font, ["Delete"], noice.Input(x=5.0, y=5.0, ok=true)) == "")
+
+# With names, a row that goes away for another reason doesn't matter either, and text boxes know which one they are.
+fn named_boxes(ui: noice.Ui, font: noice.Shapes, rows: [text], input: noice.Input) -> [text]
+  noice.begin(ui, input)
+  let out: [text] = []
+  for i, row in rows
+    noice.set_name(ui, row)
+    push(out, noice.pixel_edit(ui, font, row, 0.0, number(i) * 30.0, 100.0))
+  noice.finish(ui)
+  return out
+
+fn test_names()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  named_boxes(ui, font, ["one", "two", "three"], noice.Input(x=-1.0, y=-1.0))
+  named_boxes(ui, font, ["one", "two", "three"], noice.Input(x=5.0, y=35.0, click=true))
+  named_boxes(ui, font, ["one", "two", "three"], noice.Input(x=5.0, y=35.0, jump=-1))
+  named_boxes(ui, font, ["one", "two", "three"], noice.Input(x=5.0, y=35.0, right=true))
+  expect(ui.typing == 1 and ui.cursor == 1)
+  expect(named_boxes(ui, font, ["two", "three"], noice.Input(x=5.0, y=35.0, typed="x")) == ["txwo", "three"])
+  expect(ui.typing == 0 and ui.focus == 0)
+
+# From a report: the cursor of one text box isn't that of the next one in its place.
+fn test_another_text_box()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  for what in ["ab", "", "a longer text"]
+    noice.begin(ui, noice.Input())
+    if what == ""
+      noice.button(ui, "NO TEXT BOX")
+    else
+      noice.pixel_edit(ui, font, what, 0.0, 0.0, 100.0)
+    noice.finish(ui)
+  expect(ui.cursor == 13)
+
+# The small buttons, whose places the program moves.
+fn test_moved_buttons()
+  let ui = noice.Ui()
+  noice.begin(ui, noice.Input())
+  noice.button(ui, "KEEP")
+  noice.finish(ui)
+  noice.begin(ui, noice.Input(x=0.0, y=5.0, click=true))
+  ui.y = 100.0
+  expect(not noice.button(ui, "ERASE"))
+  noice.finish(ui)
+
+# A slider that is dragged stays in the hand when a widget appears before it, or when its text shows its value.
+fn test_dragging()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let value = 0.0
+  for i in 0..6
+    noice.begin(ui, noice.Input(x=10.0 * number(i) + 5.0, y=45.0, click=i == 1, down=i > 0))
+    if i > 2
+      noice.pixel_button(ui, font, "NEW", noice.Look(), 0.0, 0.0, 50.0)
+    value = noice.pixel_slider(ui, font, f"Speed: {value}", value, 0.0, 100.0, 0.0, 40.0, 100.0)
+    noice.finish(ui)
+  expect(ui.held == 1 and value > 45.0)

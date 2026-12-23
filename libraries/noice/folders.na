@@ -299,7 +299,7 @@ fn file_dialog(ui: Ui, files: Files, title: text, ends: [text], goal: int) -> in
     if files.asked
       # Enter once too often must not lose a file, so the keys begin on Cancel.
       files.asked = false
-      ui.focus = first + 1
+      focus_on(ui, first + 1)
     if answer >= 0
       files.replaces = false
       files.fresh = true

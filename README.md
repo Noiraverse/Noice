@@ -264,6 +264,16 @@ if app.search == ""
   noice.write(ui, font, "Search", 32.0, 66.0, 1.0, noice.slate())
 ```
 
+Widgets can come and go from one frame to the next. Noice recognizes each by its kind and its text, so the focus and a click stay with the right one. When it isn't sure, nothing is pressed. Widgets without a text of their own, such as text boxes, or rows that all have a button "Delete", need a name when rows can come and go. It counts for all widgets up to the next name:
+
+```
+for i, task in ["Buy milk", "Call An"]
+  noice.set_name(ui, task)
+  if noice.pixel_button(ui, font, "Delete", noice.Look(), 20.0, 40.0 + number(i) * 30.0, 80.0)
+    save(app)
+noice.set_name(ui, "")
+```
+
 Menus give back which item was chosen in this frame, counted from 0, or -1. What comes after `\t` is at the right, and `-` is a line, which counts too. `pixel_context` is a menu for a right click in an area:
 
 ```
