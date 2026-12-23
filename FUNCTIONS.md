@@ -441,13 +441,18 @@ noice.draw_boxes(window, ui)
 noice.show(window)
 ```
 
-`noice.read_obj` reads an .obj file with the colors of its .mtl file. It gives back one part for each material, with `material`, `color`, `corners` and `picture`, which is the file of its picture or "". Load them once, before the loop:
+`noice.read_model` reads an .obj file with the colors of its .mtl file, or a .gltf or .glb file, which Blender and most other programs for 3D write. It gives back one part for each material, with `material`, `color`, `corners` and a picture for `noice.load_part_picture`. That one is white when the part has none. `noice.fit_model` makes the model as large as `noice.cube()` and moves it into the middle. Models stand still, because the movements in a file don't count. Load them once, before the loop:
 
 ```
+let parts = try noice.read_model("samples/tree.obj")
+noice.fit_model(parts)
+let look = noice.load_shader(window, "Dot vs(Corner c) { return seen(c); } float4 ps(Dot p) : SV_Target { return float4(picture0.Sample(smooth, p.at).rgb * p.color * (0.6 + 0.4 * p.normal.y), 1); }")
 let meshes: [noice.Mesh] = []
+let pictures: [noice.Picture] = []
 let spots: [noice.Spot] = []
-for part in try noice.read_obj("samples/tree.obj")
+for part in parts
   push(meshes, noice.load_mesh(window, part.corners))
+  push(pictures, try noice.load_part_picture(window, part))
   push(spots, noice.Spot(color=part.color))
 ```
 
@@ -455,7 +460,7 @@ And in each frame, between `start_shaders` and `finish_shaders`:
 
 ```
 for i in 0..length(meshes)
-  noice.draw_shader(window, light, meshes[i], spots[i], [])
+  noice.draw_shader(window, look, meshes[i], spots[i], [copy(pictures[i])])
 ```
 
 `noice.free_shader`, `noice.free_mesh`, `noice.free_copies`, `noice.free_picture` and `noice.free_canvas` free what isn't needed any more, as in `noice.free_mesh(window, ball)`. Shaders and meshes can't be used after `noice.close_window`.
@@ -558,7 +563,7 @@ Lines like these at the start tell the app which pictures and meshes to use, fro
 // mesh: tree.obj 1.9 -1 -1.6 0.8 40
 ```
 
-Pictures are PNG or BMP files. A mesh is `cube`, `ball`, `ring` or an `.obj` file, which most programs for 3D can write. The numbers are its x, y and z, its size, and how many degrees it is turned. You can leave out those at the end. This is [samples/scene.hlsl](https://github.com/Noiraverse/Noice/blob/main/samples/scene.hlsl), with five meshes:
+Pictures are PNG, JPEG or BMP files. A mesh is `cube`, `ball`, `ring` or an `.obj`, `.gltf` or `.glb` file, which most programs for 3D can write. The numbers are its x, y and z, its size, and how many degrees it is turned. You can leave out those at the end. This is [samples/scene.hlsl](https://github.com/Noiraverse/Noice/blob/main/samples/scene.hlsl), with five meshes:
 
 <p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/shader_scene.png" alt="The shader app with a scene: two trees, a yellow ball and a blue ring on a floor of bricks" width="640"></p>
 
@@ -579,7 +584,7 @@ To draw one mesh hundreds of times, give all the places, sizes and colors to `no
 
 Windows resets the graphics card when a shader keeps it busy for too long. `window.lost` is true then, and `noice.restart_card` starts again. The app does that by itself and says so.
 
-On Windows, shaders need a graphics card with Direct3D 12. The compiler for them is a part of Windows, so programs need no file for it. On Linux, they need a driver with Vulkan and the program `glslc`, which compiles the same shaders. On Ubuntu, `sudo apt install glslc mesa-vulkan-drivers` installs both. Without a graphics card, the processor draws them, which is slow. Programs without shaders need neither. The edges of meshes are smoothed, with 4 samples for each dot. A program that draws no meshes can turn that off with `window.smooth = false`, before it loads a shader. `noice.obj_corners` leaves out the materials in `.obj` files, and `noice.read_obj` reads them.
+On Windows, shaders need a graphics card with Direct3D 12. The compiler for them is a part of Windows, so programs need no file for it. On Linux, they need a driver with Vulkan and the program `glslc`, which compiles the same shaders. On Ubuntu, `sudo apt install glslc mesa-vulkan-drivers` installs both. Without a graphics card, the processor draws them, which is slow. Programs without shaders need neither. The edges of meshes are smoothed, with 4 samples for each dot. A program that draws no meshes can turn that off with `window.smooth = false`, before it loads a shader. `noice.obj_corners` leaves out the materials in `.obj` files, and `noice.read_model` reads them.
 
 ## Small widgets for menus of games
 

@@ -9,7 +9,6 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_malloc(size: int) -> int = "SDL_malloc"
   fn sdl_memcpy(to: int, from: bytes, size: int) -> int = "SDL_memcpy"
   fn sdl_memcpy_from(to: bytes, from: int, size: int) -> int = "SDL_memcpy"
-  fn sdl_load_surface(file: text) -> int = "SDL_LoadSurface"
   fn sdl_create_surface(w: int32, h: int32, form: int32) -> int = "SDL_CreateSurface"
   fn sdl_create_surface_from(w: int32, h: int32, form: int32, dots: bytes, row: int32) -> int = "SDL_CreateSurfaceFrom"
   fn sdl_set_window_icon(window: int, surface: int) -> bool = "SDL_SetWindowIcon"
@@ -54,6 +53,7 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_get_render_output_size(renderer: int, w: bytes, h: bytes) -> bool = "SDL_GetRenderOutputSize"
   fn sdl_render_coordinates_to_window(renderer: int, x: number, y: number, window_x: bytes, window_y: bytes) -> bool = "SDL_RenderCoordinatesToWindow"
   fn sdl_get_window_pixel_density(window: int) -> number = "SDL_GetWindowPixelDensity"
+  fn sdl_load_surface(file: text) -> int = "SDL_LoadSurface"
   fn sdl_create_texture(renderer: int, form: int32, access: int32, w: int32, h: int32) -> int = "SDL_CreateTexture"
   fn sdl_create_texture_with_properties(renderer: int, how: int32) -> int = "SDL_CreateTextureWithProperties"
   fn sdl_destroy_texture(texture: int) = "SDL_DestroyTexture"
@@ -915,6 +915,50 @@ fn hand_painting(window: Window, painting: Painting)
   handed_in(window, commands)
   if through != 0
     sdl_release_gpu_transfer_buffer(window.device, through)
+
+# A picture file as a surface of SDL3, which the caller ends.
+fn open_surface(file: text) -> int or mistake
+  let data = try read_file(file)
+  if is_jpeg(data)
+    let jpeg = jpeg_surface(data) else problem
+      fail "can't read the picture " + file + ": " + problem.message
+    return jpeg
+  let out = sdl_load_surface(file)
+  if out == 0
+    fail "can't read the picture " + file + ": " + sdl_get_error()
+  return out
+
+# The same for a picture that is in the memory already.
+fn surface_in(data: text) -> int or mistake
+  if is_jpeg(data)
+    return try jpeg_surface(data)
+  # Bytes, because a text with zeros in it can't go to a library.
+  let all = bytes(length(data))
+  for i in 0..length(data)
+    put_byte(all, i, data[i])
+  let out = sdl_load_surface_io(sdl_io_from_const_mem(all, length(data)), true)
+  if out == 0
+    fail sdl_get_error()
+  return out
+
+fn is_jpeg(data: text) -> bool
+  return length(data) > 2 and data[0] == 255 and data[1] == 216
+
+fn jpeg_surface(data: text) -> int or mistake
+  let jpeg = try read_jpeg(data)
+  let dots = colors_of(jpeg)
+  let w = jpeg.w
+  let h = jpeg.h
+  if jpeg.way > 4
+    w = jpeg.h
+    h = jpeg.w
+  # A surface of its own, because the first one only borrows the dots.
+  let borrowed = sdl_create_surface_from(w, h, 376840196, dots, w * 4)
+  let out = sdl_convert_surface(borrowed, 376840196)
+  sdl_destroy_surface(borrowed)
+  if out == 0
+    fail sdl_get_error()
+  return out
 
 # The dots of a surface, which ends here, or none of them when SDL3 can't read it. 8 more bytes at the end are its size.
 fn dots_of(surface: int) -> bytes

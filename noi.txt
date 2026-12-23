@@ -1,6 +1,6 @@
 noira 0.2.22
   windows 4ae02e4a94d7b5a033d420936bab2a3a8301a224f5b398f0dabb663b62bb28de
 kind lib
-files libraries/noice: noice.na pixel.na window.na tools.na who.na edit.na accents.na obj.na shapes.na font.na cff.na lists.na layout.na chart.na folders.na sound.na vorbis.na gpu.na shader.hlsl boxes.hlsl shapes.hlsl letters.txt letters-license.txt
+files libraries/noice: noice.na pixel.na window.na tools.na who.na edit.na accents.na obj.na json.na gltf.na jpeg.na shapes.na font.na cff.na lists.na layout.na chart.na folders.na sound.na vorbis.na gpu.na shader.hlsl boxes.hlsl shapes.hlsl letters.txt letters-license.txt
 library SDL3 3.4.22
   windows 274a51d063f1e66dc4a529af80e52e5f9de382be3f045b84f0560d76b277f417 SDL3.dll LICENSE.txt as SDL3-license.txt from https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22-win32-x64.zip

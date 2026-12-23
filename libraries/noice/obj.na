@@ -6,9 +6,9 @@ use tools
 record Model places:[number] normals:[number] spots:[number]
 
 # One part for each material that has sides. `files` gets the names of the .mtl files.
-fn obj_parts(source: text, files: [text]) -> [ObjPart] or mistake
+fn obj_parts(source: text, files: [text]) -> [ModelPart] or mistake
   let model = Model()
-  let parts = [ObjPart()]
+  let parts = [ModelPart()]
   let known: {text: int} = {"": 0}
   let now = 0
   let rows = lines(source)
@@ -32,14 +32,14 @@ fn obj_parts(source: text, files: [text]) -> [ObjPart] or mistake
       let name = rest_of(words)
       if not contains(known, name)
         known[name] = length(parts)
-        push(parts, ObjPart(material=copy(name)))
+        push(parts, ModelPart(material=copy(name)))
       now = known[name]
     else if words[0] == "mtllib"
       push(files, rest_of(words))
     else
       add_obj_line(model, parts[now].corners, words) else problem
         fail "line " + text(first) + " of the mesh: " + problem.message
-  let out: [ObjPart] = []
+  let out: [ModelPart] = []
   for part in parts
     if length(part.corners) > 0
       push(out, copy(part))
@@ -197,7 +197,7 @@ fn can_cut(flat: [number], left: [int], a: int, b: int, c: int) -> bool
       return false
   return true
 
-fn obj_with_colors(file: text) -> [ObjPart] or mistake
+fn obj_with_colors(file: text) -> [ModelPart] or mistake
   let names: [text] = []
   let out = try obj_parts(try read_file(file), names)
   let folder = slice(file, 0, max(last_slash(replace(file, "\\", "/")), -1) + 1)
@@ -207,7 +207,7 @@ fn obj_with_colors(file: text) -> [ObjPart] or mistake
   return out
 
 # Kd is the color of a material, from 0 to 1, and map_Kd its picture. What it doesn't know, it leaves out.
-fn add_colors(parts: [ObjPart], folder: text, source: text)
+fn add_colors(parts: [ModelPart], folder: text, source: text)
   let name = ""
   for row in lines(source)
     let words = split(row)

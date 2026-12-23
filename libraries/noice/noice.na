@@ -17,6 +17,9 @@ use chart
 use folders
 use accents
 use obj
+use json
+use gltf
+use jpeg
 use sound
 use vorbis
 use gpu
@@ -2449,11 +2452,9 @@ fn draw_corners(window: Window, ui: Ui, i: int)
     worked(window, sdl_render_geometry(window.renderer, picture, window.corners, count, 0, 0))
     first += count
 
-# A PNG on the graphics card, made `w` by `h` large.
+# A PNG, JPEG or BMP on the graphics card, made `w` by `h` large.
 fn load_picture(window: Window, file: text, w: int, h: int) -> int or mistake
-  let from = sdl_load_png(file)
-  if from == 0
-    fail "can't read the picture " + file + ": " + sdl_get_error()
+  let from = try open_surface(file)
   # Halves first, because one large step would skip most dots. 1 mixes the dots.
   for size in [4, 2, 1]
     let smaller_one = sdl_scale_surface(from, w * size, h * size, 1)
@@ -2517,9 +2518,7 @@ fn set_title(window: Window, title: text)
 
 # The picture for the window in its corner and in the bar of the system, from a PNG file. 64 by 64 dots are enough.
 fn set_icon(window: Window, file: text) or mistake
-  let icon = sdl_load_png(file)
-  if icon == 0
-    fail "can't read the picture " + file + ": " + sdl_get_error()
+  let icon = try open_surface(file)
   let worked_out = sdl_set_window_icon(window.handle, icon)
   sdl_destroy_surface(icon)
   if not worked_out
@@ -2713,13 +2712,13 @@ fn update_painting(window: Window, painting: Painting)
   hand_painting(window, painting)
 
 fn load_painting(window: Window, file: text) -> Painting or mistake
-  let from = sdl_load_surface(file)
-  if from == 0
-    fail "can't read the picture " + file + ": " + sdl_get_error()
+  let from = try open_surface(file)
   let dots = dots_of(from)
   let end = length(dots) - 8
   if end <= 0
     fail "can't read the picture " + file + ": " + sdl_get_error()
+  if get_int32(dots, end) > 16384 or get_int32(dots, end + 4) > 16384
+    fail "the picture " + file + " is larger than 16384 dots"
   let out = new_painting(window, get_int32(dots, end), get_int32(dots, end + 4))
   for i in 0..out.w * out.h
     put_int32(out.dots, i * 4, get_int32(dots, i * 4))
@@ -3037,11 +3036,19 @@ fn free_copies(window: Window, copies: Copies)
   copies.count = 0
   copies.most = 0
 
-# A PNG or BMP file for shaders.
+# A PNG, JPEG or BMP file for shaders.
 fn load_shader_picture(window: Window, file: text) -> Picture or mistake
-  let surface = sdl_load_surface(file)
-  if surface == 0
-    fail "can't read the picture " + file + ": " + sdl_get_error()
+  return try picture_on_shaders(window, try open_surface(file), file)
+
+# The picture of a part of a model, or a white one when it has none.
+fn load_part_picture(window: Window, part: ModelPart) -> Picture or mistake
+  if part.data != ""
+    return try picture_on_shaders(window, try surface_in(part.data), "in the model")
+  if part.picture != ""
+    return try load_shader_picture(window, part.picture)
+  return Picture()
+
+fn picture_on_shaders(window: Window, surface: int, file: text) -> Picture or mistake
   let about = bytes(32)
   sdl_memcpy_from(about, surface, 32)
   # The largest that Direct3D 12 takes.
@@ -3281,7 +3288,7 @@ fn corner_of(out: [number], at: [number], normal: [number], u: number, v: number
   push(out, v)
 
 # The corners for `load_mesh` from the text of an .obj file, which most programs for 3D can write. Its materials don't
-# count here, but in `read_obj`. Sides without directions of their own get flat ones.
+# count here, but in `read_model`. Sides without directions of their own get flat ones.
 fn obj_corners(source: text) -> [number] or mistake
   let out: [number] = []
   for part in try obj_parts(source, [])
@@ -3289,11 +3296,39 @@ fn obj_corners(source: text) -> [number] or mistake
       push(out, n)
   return out
 
-# A part of a model that has one material: its corners for `load_mesh`, its color for a `Spot`, and the file of its picture
-# for `load_shader_picture`, or "".
-record ObjPart material="" color=16777215 picture="" corners:[number]
+# A part of a model that has one material: its corners for `load_mesh`, its color for a `Spot`, and its picture, which
+# `load_part_picture` loads. The picture is a file, or `data` when it is inside of the model's own file.
+record ModelPart material="" color=16777215 picture="" data="" corners:[number]
 
-# An .obj file, with one part for each material in it. The colors and pictures come from the .mtl files that it names. A part
-# is white without one, for example when its .mtl file is missing.
-fn read_obj(file: text) -> [ObjPart] or mistake
-  return try obj_with_colors(file)
+# A model from an .obj, .gltf or .glb file, with one part for each material in it. The colors of an .obj file come from the
+# .mtl files that it names. A part is white without one.
+# shortcut: a model stands still, because its bones and movements don't count.
+fn read_model(file: text) -> [ModelPart] or mistake
+  if ends_with(lower(file), ".obj")
+    return try obj_with_colors(file)
+  if ends_with(lower(file), ".gltf") or ends_with(lower(file), ".glb")
+    return try read_gltf(file)
+  fail "a model needs to be an .obj, .gltf or .glb file"
+
+# Moves a model into the middle, and makes it as large as `cube` and `ball` are: from -1 to 1 where it is longest. Files
+# differ a lot in how large their models are, so without this, one may be too small to see or all around the camera.
+fn fit_model(parts: [ModelPart])
+  let least = [0.0, 0.0, 0.0]
+  let most = [0.0, 0.0, 0.0]
+  let first = true
+  for part in parts
+    for i in 0..length(part.corners) // 8
+      for k in 0..3
+        let n = part.corners[i * 8 + k]
+        if first or n < least[k]
+          least[k] = n
+        if first or n > most[k]
+          most[k] = n
+      first = false
+  let longest = max(most[0] - least[0], max(most[1] - least[1], most[2] - least[2]))
+  if longest <= 0.0
+    return
+  for part in parts
+    for i in 0..length(part.corners) // 8
+      for k in 0..3
+        part.corners[i * 8 + k] = (part.corners[i * 8 + k] - (least[k] + most[k]) / 2.0) * 2.0 / longest

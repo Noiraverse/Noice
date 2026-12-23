@@ -115,7 +115,7 @@ noira build tasks.na --window --out tasks.exe
 | Sound | `open_speaker`, `load_sound`, `make_sound`, `play_sound`, `repeat_sound` |
 | The window | `open_window`, `fit_window`, `fill_window`, `set_title`, `set_icon`, `set_full`, `set_pointer`, `save_window`, `copy_text`, `open_link` |
 | Themes | `dark_theme`, `light_theme`, `system_is_light`, `set_theme` |
-| Shaders and 3D | `open_shader_window`, `load_shader`, `load_mesh`, `read_obj`, `start_shaders`, `start_part`, `draw_shader`, `draw_copies` |
+| Shaders and 3D | `open_shader_window`, `load_shader`, `load_mesh`, `read_model`, `start_shaders`, `start_part`, `draw_shader`, `draw_copies` |
 
 ## Examples
 

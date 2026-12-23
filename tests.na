@@ -1377,7 +1377,7 @@ fn test_materials()
   create_folder("build")
   try write_file("build/two.obj", "mtllib two colors.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\nusemtl dark red\nf 1 2 3\nf 3 2 1\nusemtl none\nf 1 2 3\n")
   try write_file("build/two colors.mtl", "newmtl dark red\nKa 1 1 1\nKd 0.4 0 0.2\nmap_Kd -s 1 1 1 bricks.png\n")
-  let parts = try noice.read_obj("build/two.obj")
+  let parts = try noice.read_model("build/two.obj")
   expect(length(parts) == 3)
   expect(parts[0].color == noice.rgb(255, 255, 255) and length(parts[0].corners) == 24)
   expect(parts[1].material == "dark red" and parts[1].color == noice.rgb(102, 0, 51) and length(parts[1].corners) == 48)
@@ -1445,3 +1445,41 @@ fn test_entered()
     noice.pixel_button(ui, font, "Add", noice.Look(), 0.0, 40.0, 100.0)
     expect(not noice.entered(ui))
     noice.finish(ui)
+
+fn test_gltf_and_jpg()
+  create_folder("build")
+  let source = "{\"asset\":{\"version\":\"2.0\"},\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"translation\":[10,0,0],\"scale\":[-2,2,2],\"children\":[1]},{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":1,\"material\":0}]}],\"materials\":[{\"name\":\"red half\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[1,0.5,0,1],\"baseColorTexture\":{\"index\":0}}}],\"textures\":[{\"source\":0}],\"images\":[{\"uri\":\"data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wgARCAARABgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAWAQEBAQAAAAAAAAAAAAAAAAAHCAb/2gAMAwEAAhADEAAAAYkZtqlxRwHUCcXyXFHAf//EABQQAQAAAAAAAAAAAAAAAAAAADD/2gAIAQEAAQUCH//EABQRAQAAAAAAAAAAAAAAAAAAACD/2gAIAQMBAT8BH//EABQRAQAAAAAAAAAAAAAAAAAAACD/2gAIAQIBAT8BH//EABQQAQAAAAAAAAAAAAAAAAAAADD/2gAIAQEABj8CH//EABQQAQAAAAAAAAAAAAAAAAAAADD/2gAIAQEAAT8hH//aAAwDAQACAAMAAAAQ9/8Af//EABQRAQAAAAAAAAAAAAAAAAAAACD/2gAIAQMBAT8QH//EABQRAQAAAAAAAAAAAAAAAAAAACD/2gAIAQIBAT8QH//EABQQAQAAAAAAAAAAAAAAAAAAADD/2gAIAQEAAT8QH//Z\"}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":1,\"componentType\":5121,\"count\":3,\"type\":\"SCALAR\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":3}],\"buffers\":[{\"byteLength\":39,\"uri\":\"data:;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAEC\"}]}"
+  try write_file("build/one.gltf", source)
+  let parts = try noice.read_model("build/one.gltf")
+  expect(length(parts) == 1 and parts[0].material == "red half" and parts[0].color == noice.rgb(255, 188, 0))
+  # It is mirrored, so the corners go the other way around, and the side still looks to the front.
+  expect(length(parts[0].corners) == 24 and parts[0].corners[5] == 1.0)
+  noice.fit_model(parts)
+  let left = 0.0
+  let right = 0.0
+  for i in 0..3
+    left = min(left, parts[0].corners[i * 8])
+    right = max(right, parts[0].corners[i * 8])
+  expect(left == -1.0 and right == 1.0)
+  try write_file("build/one.jpg", parts[0].data)
+  let window = noice.open_window("Pictures", 64, 64, 0)
+  let art = try noice.load_painting(window, "build/one.jpg")
+  expect(art.w == 24 and art.h == 17)
+  let red = noice.dot_at(art, 2, 14)
+  let blue = noice.dot_at(art, 22, 2)
+  expect(red // 65536 > 190 and red % 256 < 50 and blue // 65536 < 50 and blue % 256 > 190)
+  noice.free_painting(window, art)
+  try write_file("build/one.jpg", slice(parts[0].data, 0, 100))
+  expect(starts_with(picture_mistake(window, "build/one.jpg"), "can't read the picture build/one.jpg: this .jpg"))
+  try write_file("build/one.gltf", replace(source, "\"count\":3,\"type\":\"SCALAR\"", "\"count\":4,\"type\":\"SCALAR\""))
+  expect(model_mistake("build/one.gltf") == "this file has fewer numbers than it says")
+
+fn picture_mistake(window: noice.Window, file: text) -> text
+  noice.load_picture(window, file, 8, 8) else problem
+    return problem.message
+  return ""
+
+fn model_mistake(file: text) -> text
+  noice.read_model(file) else problem
+    return problem.message
+  return ""

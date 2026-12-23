@@ -213,7 +213,11 @@ fn corners_of(folder: text, name: text) -> [number] or mistake
     return noice.ball()
   if name == "ring"
     return noice.ring()
-  return try noice.obj_corners(read_file(folder + name))
+  let out: [number] = []
+  for part in try noice.read_model(folder + name)
+    for n in part.corners
+      push(out, n)
+  return out
 
 fn plan_of(source: text) -> Plan or mistake
   let out = Plan()
@@ -235,8 +239,8 @@ fn add_to_plan(plan: Plan, row: text, line: int) or mistake
     let words = split(slice(row, 8, length(row)))
     if length(words) == 0 or length(words) > 6
       fail "a mesh needs a file or cube, ball or ring, and up to 5 numbers"
-    if not is_shape(words[0]) and not ends_with(lower(words[0]), ".obj")
-      fail words[0] + " is no .obj file, and not cube, ball or ring"
+    if not is_shape(words[0]) and not ends_with(lower(words[0]), ".obj") and not ends_with(lower(words[0]), ".gltf") and not ends_with(lower(words[0]), ".glb")
+      fail words[0] + " is no .obj, .gltf or .glb file, and not cube, ball or ring"
     let numbers = [0.0, 0.0, 0.0, 1.0, 0.0]
     for i in 1..length(words)
       numbers[i - 1] = try number(words[i])
@@ -401,7 +405,7 @@ fn plan_mistake(source: text) -> text
   return ""
 
 fn test_plan_mistakes()
-  expect(starts_with(plan_mistake("\n// mesh: cub"), "Line 2: cub is no .obj file"))
+  expect(starts_with(plan_mistake("\n// mesh: cub"), "Line 2: cub is no .obj, .gltf or .glb file"))
   expect(starts_with(plan_mistake("// mesh:"), "Line 1: "))
   expect(starts_with(plan_mistake("// mesh: cube 1 x"), "Line 1: "))
   expect(starts_with(plan_mistake("// picture:"), "Line 1: "))
