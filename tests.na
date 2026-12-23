@@ -2760,6 +2760,190 @@ fn test_even_rows()
       push(chosen, each.name)
   expect(chosen == ["582", "585"])
 
+fn tree_frame(ui: noice.Ui, input: noice.Input, tree: noice.Tree) -> bool
+  noice.begin(ui, input)
+  let out = noice.pixel_tree(ui, noice.pixel_letters(""), tree, 0.0, 0.0, 200.0, 114.0)
+  noice.finish(ui)
+  return out
+
+# Plays steps, and says whether one of them opened an entry.
+fn tree_steps(ui: noice.Ui, input: noice.Input, tree: noice.Tree, steps: [text]) -> bool
+  let out = false
+  for step in steps
+    noice.act(ui, input, step)
+    out = tree_frame(ui, input, tree) or out
+    noice.act(ui, input, "")
+    out = tree_frame(ui, input, tree) or out
+  return out
+
+fn tree_names(tree: noice.Tree) -> text
+  let out: [text] = []
+  for which in tree.rows
+    push(out, tree.names[which])
+  return join(out, " ")
+
+# Pets has Cats with Tom and Kit, and Dogs with nothing. Then comes Notes.
+fn pets(tree: noice.Tree)
+  let top = noice.add_folder(tree, -1, "Pets")
+  let cats = noice.add_folder(tree, top, "Cats")
+  noice.add_folder(tree, top, "Dogs")
+  noice.add_entry(tree, -1, "Notes")
+  noice.add_entry(tree, cats, "Tom")
+  noice.add_entry(tree, cats, "Kit")
+
+fn test_tree_keys_and_mouse()
+  let ui = noice.Ui(follow=false, tells=true)
+  let input = noice.Input()
+  let tree = noice.Tree()
+  tree_frame(ui, input, tree)
+  tree_steps(ui, input, tree, ["key Down", "key Right", "key Enter", "key x"])
+  expect(tree.chosen == -1)
+  pets(tree)
+  tree_frame(ui, input, tree)
+  expect(tree_names(tree) == "Pets Notes")
+  expect(not tree_steps(ui, input, tree, ["key Down", "key Right"]))
+  expect(tree.chosen == 0 and tree_names(tree) == "Pets Cats Dogs Notes")
+  # Into it, and open the next one with Enter, which is not the same as opening an entry.
+  expect(not tree_steps(ui, input, tree, ["key Right", "key Enter"]))
+  expect(tree.chosen == 1 and tree_names(tree) == "Pets Cats Tom Kit Dogs Notes")
+  expect(contains(noice.describe(ui), "\"Cats\" = \"open, chosen\""))
+  expect(tree_steps(ui, input, tree, ["key k", "key Enter"]))
+  expect(tree.chosen == 5)
+  expect(noice.entry_path(tree, 5) == "Pets/Cats/Kit")
+  # Left goes to the folder, and closes it then.
+  tree_steps(ui, input, tree, ["key Left"])
+  expect(tree.chosen == 1)
+  tree_steps(ui, input, tree, ["key Left", "key End"])
+  expect(tree.chosen == 3 and tree_names(tree) == "Pets Cats Dogs Notes")
+  # A click on the arrow opens it and chooses nothing, and one on the name only chooses.
+  tree_steps(ui, input, tree, ["click 27,34"])
+  expect(tree.chosen == 3 and tree.opened[1])
+  tree_steps(ui, input, tree, ["click Cats"])
+  expect(tree.chosen == 1 and tree.opened[1])
+  expect(tree_steps(ui, input, tree, ["double Tom"]))
+  expect(tree.chosen == 4)
+  # The folder around it closes, and it isn't chosen out of sight.
+  tree_steps(ui, input, tree, ["click 9,12"])
+  expect(tree.chosen == 0 and tree_names(tree) == "Pets Notes")
+  noice.show_entry(tree, 5)
+  tree_frame(ui, input, tree)
+  expect(tree.chosen == 5 and tree_names(tree) == "Pets Cats Tom Kit Dogs Notes")
+
+fn test_tree_asks_for_folders()
+  let ui = noice.Ui(follow=false, tells=true)
+  let input = noice.Input()
+  let tree = noice.Tree()
+  pets(tree)
+  tree_frame(ui, input, tree)
+  expect(length(tree.asks) == 0)
+  noice.open_all(tree, true)
+  tree_frame(ui, input, tree)
+  expect(tree.asks == [2])
+  for folder in tree.asks
+    noice.add_entry(tree, folder, "Rex")
+  tree_frame(ui, input, tree)
+  expect(length(tree.asks) == 0 and tree_names(tree) == "Pets Cats Tom Kit Dogs Rex Notes")
+  # Once more from the disk. What was chosen in it is gone, so its folder is.
+  noice.show_entry(tree, 6)
+  tree_frame(ui, input, tree)
+  noice.empty_folder(tree, 2)
+  tree_frame(ui, input, tree)
+  expect(tree.asks == [2] and tree.chosen == 2)
+  # Closed and opened in the same frame, it is asked for once.
+  noice.open_folder(tree, 2, false)
+  noice.open_folder(tree, 2, true)
+  noice.open_folder(tree, 2, false)
+  noice.open_folder(tree, 2, true)
+  tree_frame(ui, input, tree)
+  expect(tree.asks == [2])
+
+fn test_tree_marks()
+  let ui = noice.Ui(follow=false, tells=true)
+  let input = noice.Input()
+  let tree = noice.Tree(several=true)
+  pets(tree)
+  noice.open_all(tree, true)
+  tree_steps(ui, input, tree, ["", "click Tom", "key Shift+Down", "key Shift+Down"])
+  expect(tree.marked == [2, 4, 5])
+  tree_steps(ui, input, tree, ["key Ctrl+A"])
+  expect(length(tree.marked) == 6)
+  # The right button keeps them, for a menu about all of them.
+  tree_steps(ui, input, tree, ["right Kit"])
+  expect(length(tree.marked) == 6 and tree.chosen == 5)
+  tree_steps(ui, input, tree, ["key Ctrl+Space"])
+  expect(tree.marked == [0, 1, 2, 3, 4])
+  # Closing a folder takes the marks in it away.
+  noice.open_folder(tree, 1, false)
+  tree.chosen = 1
+  tree.was = 1
+  tree_frame(ui, input, tree)
+  expect(tree.marked == [0, 1, 2, 3])
+  # A folder and what is in it can be removed in one go.
+  tree.marked = [1, 2, 4]
+  for which in copy(tree.marked)
+    noice.remove_entry(tree, which)
+  tree_frame(ui, input, tree)
+  expect(tree_names(tree) == "Pets Notes")
+  expect(tree.chosen == 0 and tree.marked == [0])
+  noice.remove_entry(tree, 0)
+  noice.remove_entry(tree, 3)
+  noice.remove_entry(tree, 3)
+  tree_frame(ui, input, tree)
+  expect(tree.chosen == -1 and length(tree.marked) == 0 and length(tree.rows) == 0)
+  expect(noice.add_entry(tree, -1, "New") == 6)
+
+# What is on the screen stays there when something changes above it.
+fn test_tree_does_not_jump()
+  let ui = noice.Ui(follow=false, tells=true)
+  let input = noice.Input()
+  let tree = noice.Tree()
+  let first = noice.add_folder(tree, -1, "First")
+  for i in 0..50
+    noice.add_entry(tree, first, f"A {i}")
+  for i in 0..50
+    noice.add_entry(tree, -1, f"B {i}")
+  tree_frame(ui, input, tree)
+  tree.at = 20 * 22 + 5
+  tree_frame(ui, input, tree)
+  let before = noice.describe(ui)
+  expect(contains(before, "\"B 19\""))
+  noice.open_folder(tree, first, true)
+  tree_frame(ui, input, tree)
+  expect(tree.at == 70 * 22 + 5)
+  for i in 0..3
+    noice.remove_entry(tree, first + 1 + i)
+  # And when the first one that can be seen goes, the next one stays where it is.
+  noice.remove_entry(tree, 51 + 19)
+  tree_frame(ui, input, tree)
+  expect(tree.at == 66 * 22 + 5)
+  noice.open_folder(tree, first, false)
+  tree_frame(ui, input, tree)
+  expect(tree.at == 19 * 22 + 5)
+
+fn test_tree_in_order()
+  let ui = noice.Ui(follow=false, tells=true)
+  let input = noice.Input()
+  let tree = noice.Tree()
+  for name in ["Part 10", "part 2", "Émile", "Zoo"]
+    noice.add_entry(tree, -1, name)
+  noice.add_folder(tree, -1, "Work")
+  noice.sort_entries(tree, -1)
+  tree_frame(ui, input, tree)
+  expect(tree_names(tree) == "Work Émile part 2 Part 10 Zoo")
+  tree_steps(ui, input, tree, ["click Work", "type e"])
+  expect(tree.chosen == 2)
+  noice.remove_entry(tree, 3)
+  noice.add_entry(tree, -1, "Last")
+  tree_frame(ui, input, tree)
+  expect(tree_names(tree) == "Work Émile part 2 Part 10 Last")
+  # Very deep folders still show their names.
+  let at = 4
+  for i in 0..40
+    at = noice.add_folder(tree, at, f"D{i}")
+  noice.show_entry(tree, at)
+  tree_frame(ui, input, tree)
+  expect(contains(noice.describe(ui), "\"D39\""))
+
 # A number that is cut off makes its column wider.
 fn test_numbers_get_room()
   let ui = noice.Ui()

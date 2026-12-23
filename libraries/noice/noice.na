@@ -19,6 +19,7 @@ use laid
 use order
 use letters
 use lists
+use tree
 use layout
 use chart
 use folders
@@ -1890,12 +1891,7 @@ fn pixel_fold(ui: Ui, font: Shapes, what: text, open: bool, left: number, top: n
   if hidden(ui)
     return out
   row_back(ui, me, false, left, top, w, row_high(font))
-  let middle = top + floor(taller(font) / 2.0)
-  for i in 0..4
-    if out
-      box(ui, left + 6.0 + number(i), middle + 9.0 + number(i), 7.0 - number(i) * 2.0, 1.0, ui.quiet)
-    else
-      box(ui, left + 8.0 + number(i), middle + 7.0 + number(i), 1.0, 7.0 - number(i) * 2.0, ui.quiet)
+  fold_mark(ui, font, out, left, top)
   put_text(ui, font, start_of(font, what, w - 30.0), left + 20.0, top + 4.0, 1.0, ui.front)
   return out
 
@@ -1906,6 +1902,304 @@ fn row_back(ui: Ui, me: int, chosen: bool, left: number, top: number, w: number,
     box(ui, left, top, w, high, ui.raised)
   else if ui.over == me
     box(ui, left, top, w, high, ui.panel)
+
+# Folders in folders, for as many entries as there are: only those that can be seen take time. Make one before the loop, and put
+# the entries into it once. Each gets a number, counted from 0 in the order in which they came, so the program can keep what
+# belongs to them in lists of its own.
+#   chosen       the entry that is marked, or -1
+#   asks         the folders that were opened in this frame and have nothing in them. A program that doesn't want to read all
+#                folders before puts their content in now
+#   several      set it to let the person mark several: with Ctrl or Shift and a click or the arrows, or Ctrl+A for all
+#   marked       the marked entries, the smallest number first
+#   names        their texts. The program can change them
+#   above        the folder that each one is in, or -1
+#   folder, opened    whether it is a folder, and whether that is open. `open_folder` changes it
+#   colors, strong    another color for some of them, and thicker letters: `tree.strong[4] = true`
+record Tree chosen=-1 asks:[int] several=false marked:[int] names:[text] above:[int] folder:[bool] opened:[bool] colors:{int: int} strong:{int: bool}
+  # Which one was removed, how many folders each is in, the first and the last one in it, and those before and after it.
+  gone:[bool]
+  deep:[int]
+  first:[int]
+  last:[int]
+  next:[int]
+  before:[int]
+  top_first=-1
+  top_last=-1
+  # The entries that stand under each other, where each one is among them, or -1, and whether that has to be found out again.
+  rows:[int]
+  places:[int]
+  stale=false
+  wants:{int: bool}
+  # How far it is scrolled, in whole dots, and what the wheel turned besides. Whether to scroll to the chosen one.
+  at=0
+  turned=0.0
+  finds=false
+  # The entry that `marked` was worked out for, and where Shift began.
+  was=-1
+  start=-1
+  # The letters that were typed to find an entry, and when.
+  typed=""
+  typed_at=0
+
+# Puts an entry at the end of a folder. `above` is what `add_folder` gave back, or -1 for the top. Gives back its number.
+#
+#   let tree = noice.Tree()
+#   let pets = noice.add_folder(tree, -1, "Pets")
+#   noice.add_entry(tree, pets, "cat.png")
+fn add_entry(tree: Tree, above: int, name: text) -> int
+  return put_entry(tree, above, name, false)
+
+# The same for a folder, which is closed at first. It can stay empty until `tree.asks` has it.
+fn add_folder(tree: Tree, above: int, name: text) -> int
+  return put_entry(tree, above, name, true)
+
+# Removes an entry with everything in it. The next one is chosen then. Its number never comes again.
+fn remove_entry(tree: Tree, which: int)
+  if not is_entry(tree, which)
+    # Its folder went before it.
+    return
+  if tree.chosen < length(tree.names) and is_inside(tree, tree.chosen, which)
+    tree.chosen = tree.next[which]
+    if tree.chosen < 0
+      tree.chosen = tree.before[which]
+    if tree.chosen < 0
+      tree.chosen = tree.above[which]
+  drop_inside(tree, which)
+  unlink(tree, which)
+  tree.gone[which] = true
+  tree.names[which] = ""
+
+# Removes what is in a folder. When it is open, `tree.asks` has it in the next frame, so this reads a folder again.
+fn empty_folder(tree: Tree, which: int)
+  if is_entry(tree, which)
+    drop_inside(tree, which)
+    want(tree, which)
+
+# Opens or closes a folder, as a click does.
+fn open_folder(tree: Tree, which: int, open: bool)
+  if not is_entry(tree, which) or not tree.folder[which] or tree.opened[which] == open
+    return
+  tree.opened[which] = open
+  tree.stale = true
+  want(tree, which)
+
+fn open_all(tree: Tree, open: bool)
+  for i in 0..length(tree.names)
+    if tree.folder[i]
+      open_folder(tree, i, open)
+
+# Chooses an entry, opens all folders around it and scrolls to it.
+fn show_entry(tree: Tree, which: int)
+  if not is_entry(tree, which)
+    return
+  let i = tree.above[which]
+  while i >= 0
+    open_folder(tree, i, true)
+    i = tree.above[i]
+  tree.chosen = which
+  tree.finds = true
+
+# Puts what is in a folder in order by its names, folders first. -1 is the top. Folders in it stay as they are.
+fn sort_entries(tree: Tree, which: int)
+  if which < 0 or is_entry(tree, which)
+    sort_inside(tree, which)
+
+# The names of all folders around an entry and its own, with "/" between them.
+fn entry_path(tree: Tree, which: int) -> text
+  let out: [text] = []
+  let i = which
+  while i >= 0
+    push(out, tree.names[i])
+    i = tree.above[i]
+  reverse(out)
+  return join(out, "/")
+
+# The tree itself, called in every frame. True when an entry that is no folder was opened with a double click or Enter, which is
+# then `tree.chosen`. The arrow keys go up and down, open and close, and letters go to the next name that begins with them.
+#
+#   if noice.pixel_tree(ui, font, tree, 10.0, 10.0, 200.0, 300.0)
+#     show(tree.names[tree.chosen])
+#   for folder in tree.asks
+#     noice.add_entry(tree, folder, "what is in it")
+fn pixel_tree(ui: Ui, font: Shapes, tree: Tree, left: number, top: number, w: number, h: number) -> bool
+  let me = put_widget(ui, a_tree, "", left, top, w, h)
+  let step = int(row_high(font))
+  lay_rows(tree, step)
+  keep_chosen(tree)
+  let high = h - 4.0
+  let y = top + 2.0
+  let out = false
+  # The mouse.
+  if ui.over == me
+    # What is less than a dot waits for more.
+    let turned = tree.turned - ui.wheel * 66.0
+    let whole = round(turned)
+    tree.turned = turned - whole
+    tree.at += int(whole)
+    ui.turns = ui.turns or number(length(tree.rows) * step) > high
+  if tree.finds
+    tree.finds = false
+    if tree.chosen >= 0
+      let line = tree.places[tree.chosen] * step
+      if line < tree.at or line + step > tree.at + int(high)
+        tree.at = line - int(high / 2.0)
+  tree.at = clamp(tree.at, 0, max(length(tree.rows) * step - int(high), 0))
+  let under = -1
+  if ui.over == me and ui.mouse_y >= y and ui.mouse_y < y + high and ui.mouse_x < left + w - 10.0
+    let line = (tree.at + int(floor(ui.mouse_y - y))) // step
+    if line < length(tree.rows)
+      under = tree.rows[line]
+  if under >= 0 and (ui.click or ui.right_click)
+    let x = left + 2.0 + entry_left(tree, under, w)
+    if ui.click and tree.folder[under] and ui.mouse_x >= x and ui.mouse_x < x + 18.0
+      open_folder(tree, under, not tree.opened[under])
+    else
+      if not ui.right_click or not has_sorted(tree.marked, under)
+        mark_entry(tree, under, ui.shift and ui.click, ui.ctrl and ui.click)
+      # The right button leaves the marks, so that a menu is for all of them.
+      tree.chosen = under
+      tree.was = under
+      if ui.click and ui.clicks == 2 and not ui.ctrl and not ui.shift
+        if tree.folder[under]
+          open_folder(tree, under, not tree.opened[under])
+        else
+          out = true
+  if ui.focus == me and length(tree.rows) > 0
+    out = keys_in_tree(ui, tree, step, int(high)) or out
+  # What was opened or closed can be seen right away.
+  lay_rows(tree, step)
+  keep_chosen(tree)
+  let count = length(tree.rows)
+  let most = max(count * step - int(high), 0)
+  tree.at = clamp(tree.at, 0, most)
+  # The picture.
+  let around = line_color(ui, me)
+  if around == ui.rim
+    around = ui.edge
+  frame(ui, left, top, w, h, around, ui.panel)
+  let dragged = scroll_bar(ui, me, ui.count > ui.modal, left + w - 8.0, y + 2.0, high - 4.0, number(tree.at), number(count * step) - 4.0)
+  if ui.bar == me
+    tree.at = clamp(int(dragged), 0, most)
+  let first = min(tree.at // step, count)
+  let end = min(count, first + int(high) // step + 2)
+  if ui.tells
+    say_tree(ui, tree, first, end)
+  start_clip(ui, left + 2.0, y, w - 12.0, high)
+  for i in first..end
+    draw_entry(ui, font, tree, tree.rows[i], tree.rows[i] == under, left, y + number(i * step - tree.at), w)
+  end_clip(ui)
+  tell_wants(tree)
+  if length(tree.asks) > 0
+    # What the program puts in now is shown in the next frame.
+    ui.soon = 1
+  return out
+
+# How far to the right an entry begins. Very deep ones stay under each other, so that there is room for their names.
+fn entry_left(tree: Tree, which: int, w: number) -> number
+  return min(number(tree.deep[which]) * 16.0, max(floor(w / 2.0) - 20.0, 0.0))
+
+fn draw_entry(ui: Ui, font: Shapes, tree: Tree, which: int, under: bool, left: number, top: number, w: number)
+  let marked = tree.chosen == which and not tree.several or has_sorted(tree.marked, which)
+  if marked
+    box(ui, left + 2.0, top, w - 12.0, row_high(font), ui.edge)
+  else if under
+    box(ui, left + 2.0, top, w - 12.0, row_high(font), ui.raised)
+  if tree.several and which == tree.chosen and ui.focus == ui.count - 1
+    # With several marks, or none, this is where the arrows go on.
+    frame(ui, left + 2.0, top, w - 12.0, row_high(font), ui.quiet, -1)
+  let x = left + 2.0 + entry_left(tree, which, w)
+  let color = ui.quiet
+  if tree.folder[which]
+    fold_mark(ui, font, tree.opened[which], x, top)
+    color = ui.front
+  if marked or under
+    color = ui.front
+  color = get(tree.colors, which, color)
+  let shown = start_of(font, tree.names[which], left + w - 14.0 - x - 20.0)
+  let said = length(ui.said)
+  put_text(ui, font, shown, x + 20.0, top + 4.0, 1.0, color)
+  if get(tree.strong, which, false)
+    let tells = ui.tells
+    ui.tells = false
+    put_text(ui, font, shown, x + 20.0 + strong_by(font), top + 4.0, 1.0, color)
+    ui.tells = tells
+  if said < length(ui.said)
+    let how: [text] = []
+    if tree.folder[which]
+      push(how, pick_text(tree.opened[which], "open", "closed"))
+    if marked
+      push(how, "chosen")
+    ui.said[said].value = join(how, ", ")
+
+# The small arrow of what folds open.
+fn fold_mark(ui: Ui, font: Shapes, open: bool, left: number, top: number)
+  let middle = top + floor(taller(font) / 2.0)
+  for i in 0..4
+    if open
+      box(ui, left + 6.0 + number(i), middle + 9.0 + number(i), 7.0 - number(i) * 2.0, 1.0, ui.quiet)
+    else
+      box(ui, left + 8.0 + number(i), middle + 7.0 + number(i), 1.0, 7.0 - number(i) * 2.0, ui.quiet)
+
+# What the keys do in a tree. True when they opened an entry that is no folder.
+fn keys_in_tree(ui: Ui, tree: Tree, step: int, high: int) -> bool
+  let count = length(tree.rows)
+  let me = tree.chosen
+  let at = -1
+  if me >= 0
+    at = tree.places[me]
+  let to = at
+  let page = max(1, high // step - 1)
+  if ui.typed != "" and not ui.ctrl and ui.typed[0] > 32 and ui.typed[0] != 127 or ui.typed == " " and tree.typed != "" and clock() - tree.typed_at < 1000000
+    let found = find_typed(tree, ui.typed, clock())
+    if found >= 0
+      to = tree.places[found]
+    # The letters were for the tree, and not for the program.
+    ui.typed = ""
+    ui.space = false
+    ui.key = ""
+  else if ui.key != "" and ui.key != "Space"
+    # After another key, a word begins again.
+    tree.typed = ""
+  if ui.key == "PageDown"
+    to = max(at, 0) + page
+  else if ui.key == "PageUp"
+    to = at - page
+  else if ui.jump < 0
+    to = 0
+  else if ui.jump > 0
+    to = count - 1
+  else if ui.step != 0 and at + ui.step < count and (at + ui.step >= 0 or at < 0)
+    to = at + ui.step
+    ui.step = 0
+  else if me >= 0 and ui.right and not ui.left and tree.folder[me]
+    if not tree.opened[me]
+      open_folder(tree, me, true)
+    else if tree.first[me] >= 0
+      to = at + 1
+  else if me >= 0 and ui.left and not ui.right
+    if tree.opened[me]
+      open_folder(tree, me, false)
+    else if tree.above[me] >= 0
+      to = tree.places[tree.above[me]]
+  if to != at
+    to = clamp(to, 0, count - 1)
+    mark_entry(tree, tree.rows[to], ui.shift, false)
+    tree.at = clamp(tree.at, (to + 1) * step - high, to * step)
+  if tree.several and ui.ctrl and ui.key == "A"
+    tree.marked = copy(tree.rows)
+    sort(tree.marked)
+  if tree.chosen < 0 or not (ui.ok or ui.space)
+    return false
+  let which = tree.chosen
+  if ui.space and ui.ctrl and tree.several
+    mark_entry(tree, which, false, true)
+    use_key(ui, false)
+    return false
+  use_key(ui, false)
+  if tree.folder[which]
+    open_folder(tree, which, not tree.opened[which])
+    return false
+  return true
 
 # What a table remembers from one frame to the next.
 #   chosen       the row that is marked, as its place in `rows`, or -1
@@ -3111,6 +3405,11 @@ fn bar_chart(ui: Ui, series: [Series], labels: [text])
 fn table(ui: Ui, table: Table, names: [text], rows: [[text]]) -> bool
   let at = find_place(ui, 0.0, 0.0, ui.gap)
   return pixel_table(ui, font_of(ui), table, names, rows, at[0], at[1], at[2], at[3])
+
+# A tree, as large as its part. True when an entry that is no folder was opened.
+fn tree(ui: Ui, tree: Tree) -> bool
+  let at = find_place(ui, 0.0, 0.0, ui.gap)
+  return pixel_tree(ui, font_of(ui), tree, at[0], at[1], at[2], at[3])
 
 # Shows `what` next to the mouse when it stays on the last widget for `ui.patience` seconds. Call it right after that
 # widget.

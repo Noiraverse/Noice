@@ -384,6 +384,53 @@ if app.open
       app.folder = i
 ```
 
+That is fine for a few hundred entries. A `noice.Tree` takes 100,000 and more, because only those on the screen take time. Make it once, before the loop, and put the entries in once. In the loop, there is only the tree itself:
+
+```
+let pets = noice.Tree()
+let cats = noice.add_folder(pets, -1, "Cats")
+noice.add_entry(pets, cats, "Tom")
+noice.add_entry(pets, -1, "Notes")
+```
+
+```
+if noice.pixel_tree(ui, font, pets, 20.0, 40.0, 160.0, 200.0)
+  app.said = noice.entry_path(pets, pets.chosen)
+```
+
+In a layout, it is `noice.tree(ui, pets)`, as large as its part. It is true when an entry that is no folder was opened, with a double click or Enter. The arrows, Page Up and Down, Home and End go through it, the right and left arrows open and close folders, and letters go to the next name that begins with them. When something opens, closes or changes above, what is on the screen stays where it is.
+
+`add_entry` and `add_folder` give back a number, counted from 0. `pets.chosen` is such a number, or -1, so a program can keep what belongs to an entry in lists of its own, in the same order. `pets.names[i]` is the text and `pets.above[i]` the folder around it, or -1, and the program can change the text. `pets.colors[i]` and `pets.strong[i] = true` give an entry another color or thicker letters.
+
+A folder can stay empty until somebody opens it. `asks` then has its number for one frame, and the program puts its content in:
+
+```
+let disk = noice.Tree()
+noice.add_folder(disk, -1, "samples")
+noice.start_layout(ui, noice.page(ui, 10.0), [0.0])
+noice.tree(ui, disk)
+for folder in disk.asks
+  let path = noice.entry_path(disk, folder)
+  let names = list_folder(path) else []
+  for name in names
+    if is_folder(path + "/" + name)
+      noice.add_folder(disk, folder, name)
+    else
+      noice.add_entry(disk, folder, name)
+  noice.sort_entries(disk, folder)
+noice.end_layout(ui)
+```
+
+`empty_folder` throws away what is in a folder and asks again if it is open. `sort_entries` puts a folder in order, or the top with -1: folders first, and "Part 2" before "Part 10". `open_folder(disk, folder, true)` opens one, `open_all(disk, false)` closes all, and `show_entry` chooses an entry, opens what is around it and scrolls there. `remove_entry` removes one with everything in it. The numbers of the others stay the same, and a number never comes again. When everything changes, make a new `noice.Tree()`.
+
+With `noice.Tree(several=true)`, Ctrl, Shift and Ctrl+A mark several, and `marked` has their numbers. Entries in a closed folder are never marked, so nothing happens to one that nobody sees:
+
+```
+if input.key == "Delete"
+  for i in copy(pets.marked)
+    noice.remove_entry(pets, i)
+```
+
 A part that scrolls, a question and a dialog of your own. Dialogs come after all other widgets:
 
 ```
@@ -802,7 +849,8 @@ These have the look of the project manager, with a pixel font that has Vietnames
 | `ask_open`, `ask_save`, `ask_folder` | Dialogs to open a file, to save one and to choose a folder |
 | `pixel_color` | A color, from a square, a bar of hues or a text such as FF8800 |
 | `pixel_chart`, `pixel_line_chart`, `pixel_bar_chart` | Numbers as lines or as bars, with the values under the mouse |
-| `pixel_fold`, `pixel_item` | A row that folds open, and one that can be chosen, for lists and trees |
+| `pixel_fold`, `pixel_item` | A row that folds open, and one that can be chosen, for lists and small trees |
+| `pixel_tree` | Folders in folders, for as many entries as there are |
 
 <p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/files.png" alt="A window with an open File menu, a list that folds open, and a table of books" width="640"></p>
 

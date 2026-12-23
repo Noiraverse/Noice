@@ -162,18 +162,21 @@ fn is_other(table: Table, rows: [[text]], i: int, sort: int) -> bool
 # Whether a row is marked. The marked ones go from the smallest to the largest, so with many of them, half of what is left
 # falls away in each step.
 fn is_marked(table: Table, row: int) -> bool
-  let count = length(table.marked)
+  return has_sorted(table.marked, row)
+
+fn has_sorted(marked: [int], row: int) -> bool
+  let count = length(marked)
   if count < 50
-    return contains(table.marked, row)
+    return contains(marked, row)
   let from = 0
   let to = count
   while from < to
     let middle = (from + to) // 2
-    if table.marked[middle] < row
+    if marked[middle] < row
       from = middle + 1
     else
       to = middle
-  return from < count and table.marked[from] == row
+  return from < count and marked[from] == row
 
 # How far down the table is scrolled, in whole dots. A `number` can't tell places from 16,777,216 on from their neighbors, and
 # a table with a million rows is higher than that. `table.offset` is the same for the program, which can set it too.

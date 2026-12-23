@@ -25,6 +25,7 @@ const a_divider = 15
 const a_chart = 16
 const a_reader = 17
 const missing_letters = 18
+const a_tree = 19
 
 fn key_of_text(from: int, what: text) -> int
   let out = from
