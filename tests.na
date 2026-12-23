@@ -200,3 +200,12 @@ fn test_shapes()
     for i in 0..length(corners) // 8
       let n = slice(corners, i * 8 + 3, i * 8 + 6)
       expect(abs(hypot(hypot(n[0], n[1]), n[2]) - 1.0) < 0.001)
+
+fn test_package_names_every_file()
+  # `noi add noice` copies only these, so programs don't build when one is missing there.
+  let named = ""
+  for line in lines(try read_file("noi.txt"))
+    if starts_with(line, "files libraries/noice:")
+      named = line + " "
+  for file in try list_folder("libraries/noice")
+    expect(contains(named, " " + file + " "))
