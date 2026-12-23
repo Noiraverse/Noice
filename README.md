@@ -4,7 +4,7 @@
 
 An open-source, AI-first graphics and GUI framework for games and apps, made for [Noira](https://github.com/kynthesis/Noira) and inspired by Qt. Designed for less code, fast drawing and the same look on every system.
 
-**Status:** early, and there is nothing to install. The button, the slider, the list and the text box work and have tests. They draw into a window through SDL3, on Windows so far. The first real program is [NoirEngine's project manager](https://github.com/kynthesis/Noice/tree/main/manager). The window needs Noira 0.1.23 or later, which has no download yet, so you have to build Noira yourself.
+**Status:** early, and there is nothing to install. The button, the slider, the list and the text box work and have tests. They draw into a window through SDL3, on Windows so far. The first real program is [NoirEngine's project manager](https://github.com/kynthesis/NoirEngine/tree/main/manager). The window needs [Noira 0.1.24](https://github.com/kynthesis/Noira/releases/tag/compiler-v0.1.24) or later.
 
 ## What it looks like
 
@@ -23,6 +23,8 @@ finish(ui)
 
 `begin` takes what the mouse and the keys did. After `finish`, `ui.boxes` and `ui.colors` say what to draw. `source/window.na` opens a window, fills in the first and draws the second. It needs `SDL3.dll` from [SDL 3.4.22](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22) next to your program.
 
+[examples/menu.na](https://github.com/kynthesis/Noice/blob/main/examples/menu.na) is this menu in a window. `sh examples/build.sh path/to/noira.exe` builds it into `build/examples`.
+
 `source/pixel.na` has the look of the project manager: a pixel font with Vietnamese letters, blocky buttons and text boxes. Programs that want another look can leave it out.
 
 ## The first version
@@ -39,9 +41,8 @@ Windows comes first, then Linux and Macs. Anything else waits until a game or an
 
 ## What's next
 
-1. The project manager moves to NoirEngine, once a Noira with libraries is released.
-2. The project manager gets search and sorting, and text boxes get a cursor that can move.
-3. The window works on Linux and Macs, when Noira can call libraries there.
+1. The project manager gets search and sorting, and text boxes get a cursor that can move.
+2. The window works on Linux and Macs, when Noira can call libraries there.
 
 ## Tests
 
