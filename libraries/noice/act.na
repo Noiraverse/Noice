@@ -7,11 +7,11 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_get_scancode_name(which: int32) -> text = "SDL_GetScancodeName"
 
 # A widget, or a text with -1 as its `kind`. `widget` is its number, and for a text how many widgets came before it. `inner`
-# is for a text in a widget, such as an item of a choice.
-record Said kind=0 name="" value="" left=0.0 top=0.0 w=0.0 h=0.0 widget=0 off=false keys=false behind=false inner=false
+# is for a text in a widget, such as an item of a choice, and `front` for what is in a dialog.
+record Said kind=0 name="" value="" left=0.0 top=0.0 w=0.0 h=0.0 widget=0 off=false keys=false behind=false inner=false front=false
 
 # In the order of their numbers in who.na.
-const kind_names = "area,button,slider,choice,check,text box,text area,tabs,number box,dropdown,menu,item,fold,table,color picker,divider"
+const kind_names = "area,button,slider,choice,check,text box,text area,tabs,number box,dropdown,menu,item,fold,table,color picker,divider,chart,reader"
 
 fn say_widget(ui: Ui, kind: int, name: text, left: number, top: number, w: number, h: number)
   let off = false
@@ -26,7 +26,7 @@ fn say_widget(ui: Ui, kind: int, name: text, left: number, top: number, w: numbe
     let beside = last.top < top + h and last.top + last.h > top and last.left < left
     if above or beside
       called = copy(last.name)
-  push(ui.said, Said(kind=kind, name=called, left=left, top=top, w=w, h=h, widget=ui.count, off=off))
+  push(ui.said, Said(kind=kind, name=called, left=left, top=top, w=w, h=h, widget=ui.count, off=off, front=ui.dialog >= 0))
 
 # What the last widget has in it, such as the text of a text box.
 fn say_value(ui: Ui, value: text)
@@ -66,13 +66,51 @@ fn say_text(ui: Ui, what: text, left: number, top: number, w: number, h: number)
     let whole = last.kind == a_button or last.kind == a_slider or last.kind == a_check or last.kind == an_edit or last.kind == an_area or last.kind == a_number or last.kind == a_dropdown or last.kind == a_menu or last.kind == an_item or last.kind == a_fold
     if whole and inner
       return
-  push(ui.said, Said(kind=-1, name=copy(what), left=left, top=top, w=w, h=h, widget=ui.count, inner=inner))
+  push(ui.said, Said(kind=-1, name=copy(what), left=left, top=top, w=w, h=h, widget=ui.count, inner=inner, front=ui.dialog >= 0))
+
+fn say_kind(ui: Ui, kind: int)
+  let i = length(ui.said) - 1
+  while i >= 0 and ui.said[i].kind < 0
+    i -= 1
+  if i >= 0
+    ui.said[i].kind = kind
+
+# An empty cell of a table, so that those after it stand under their names.
+fn say_empty(ui: Ui, left: number, top: number, w: number)
+  push(ui.said, Said(kind=-1, left=left, top=top, w=w, h=16.0, widget=ui.count, inner=true, front=ui.dialog >= 0))
+
+fn say_table(ui: Ui, table: Table, names: [text], count: int)
+  let out = f"{format_int(count)} rows"
+  if table.end_row > table.first_row and table.end_row - table.first_row < count
+    out += f", {table.first_row + 1} to {table.end_row} can be seen"
+  if length(table.marked) > 1
+    out += f", {length(table.marked)} chosen"
+  if table.sort >= 0
+    out += ", sorted by " + names[table.sort]
+    if table.down
+      out += ", the largest first"
+  say_value(ui, out)
+
+fn say_chart(ui: Ui, series: [Series], left: number, top: number, w: number, h: number)
+  let out: [text] = []
+  for each in series
+    let last = 0.0 / 0.0
+    let low = 1.0 / 0.0
+    let high = -1.0 / 0.0
+    for x in each.values
+      if is_there_a_value(x)
+        last = x
+        low = min(low, x)
+        high = max(high, x)
+    if low <= high
+      push(out, f"{each.name} last {exact_number(last)}, low {exact_number(low)}, high {exact_number(high)}")
+  push(ui.said, Said(kind=a_chart, value=join(out, "; "), left=left, top=top, w=w, h=h, widget=-1, front=ui.dialog >= 0))
 
 # At the end of a frame, when it's known which widget has the keys and where a dialog begins.
 fn end_said(ui: Ui)
   for each in ui.said
     each.keys = each.kind >= 0 and each.widget == ui.focus
-    each.behind = each.widget < ui.modal
+    each.behind = ui.modal >= 0 and not each.front
 
 fn said_line(each: Said) -> text
   let out = "text"
@@ -81,13 +119,20 @@ fn said_line(each: Said) -> text
   if each.name != ""
     out += " \"" + each.name + "\""
   if each.value != ""
-    out += " = \"" + each.value + "\""
+    out += " = \"" + short_value(each.value) + "\""
   out = f"{out} at {int(each.left)},{int(each.top)} {int(each.w)}x{int(each.h)}"
   if each.keys
     out += ", has the keys"
   if each.off
     out += ", off"
   return out
+
+# A long text on one line, without most of it.
+fn short_value(value: text) -> text
+  let out = value
+  if length(out) > 80
+    out = slice(out, 0, letter_start(out, 80)) + "..."
+  return replace(replace(out, "\r", ""), "\n", "\\n")
 
 fn described(said: [Said]) -> text
   let out: [text] = []
@@ -107,7 +152,7 @@ fn described(said: [Said]) -> text
       push(out, said_line(each))
       continue
     # The cells of a row in a table are one line.
-    let row = Said(kind=-1, name=copy(each.name), left=each.left, top=each.top, w=each.w, h=each.h)
+    let row = Said(kind=-1, name=copy(each.name), value=copy(each.value), left=each.left, top=each.top, w=each.w, h=each.h)
     while i < length(said) and said[i].kind < 0 and said[i].top == row.top and said[i].left > row.left and not said[i].behind
       row.name += " | " + said[i].name
       row.w = said[i].left + said[i].w - row.left
@@ -142,8 +187,11 @@ fn place_said(said: [Said], what: text) -> [number]
     return place
   let name = copy(what)
   let which = 0
+  # "Invoice #8" can be the whole name, or the eighth one of several.
   let at = find(what, " #")
-  if at > 0
+  while at >= 0 and find(slice(what, at + 1, length(what)), " #") >= 0
+    at += 1 + find(slice(what, at + 1, length(what)), " #")
+  if at > 0 and not is_said(said, what)
     let n = int(slice(what, at + 2, length(what))) else 0
     if n > 0
       which = n
@@ -153,6 +201,11 @@ fn place_said(said: [Said], what: text) -> [number]
     let found: [int] = []
     for i, each in said
       if each.behind or (each.kind < 0) != (round % 2 == 1)
+        continue
+      if contains(name, "\"")
+        # As `show` writes it, such as: button "Save"
+        if starts_with(said_line(each), name)
+          push(found, i)
         continue
       if each.name == name or round >= 2 and (contains(each.name, name) or contains(each.value, name))
         push(found, i)
@@ -173,6 +226,8 @@ fn place_said(said: [Said], what: text) -> [number]
 
 fn is_said(said: [Said], what: text) -> bool
   for each in said
+    if each.w >= 0.0 and not each.behind and contains(what, "\"") and starts_with(said_line(each), what)
+      return true
     if each.w >= 0.0 and not each.behind and (contains(each.name, what) or contains(each.value, what))
       return true
   return false
@@ -273,7 +328,7 @@ fn act_on(said: [Said], input: Input, step: text)
   else if what == "up"
     let_up(input, key_number(rest, said))
   else
-    give_up(f"\"{what}\" isn't a step. There are click, double, right, press, move, release, type, key, down, up and scroll, and in a script also drag, wait, show, save, expect, missing, size and close.", said)
+    give_up(f"\"{what}\" isn't a step. There are click, double, right, press, move, release, type, key, down, up and scroll, and in a script also drag, wait, skip, show, save, expect, missing, size and close.", said)
 
 fn pick_text(yes: bool, a: text, b: text) -> text
   if yes
@@ -305,8 +360,9 @@ fn read_script(window: Window)
   # So that `save` can read the picture back.
   window.kept = true
 
-# The steps of a script, which one comes now, and how many frames to let go by first. `until` is the end of a "wait".
-record Script steps:[text] next=0 rest=0 until=0 saves="" closed=false said:[Said]
+# The steps of a script, which one comes now, and how many frames to let go by first. `until` is the end of a "wait", `skips`
+# how much of a "skip" is left, and `skipped` how far the clock of Noice is ahead, in microseconds.
+record Script steps:[text] next=0 rest=0 until=0 skips=0 skipped=0 saves="" closed=false said:[Said]
 
 # In place of what the person does. False when the script closes the window.
 fn next_step(window: Window, script: Script, input: Input) -> bool
@@ -317,6 +373,14 @@ fn next_step(window: Window, script: Script, input: Input) -> bool
   window.busy = true
   if script.rest > 0
     script.rest -= 1
+    act_on([], input, "")
+    script.said = []
+    return true
+  if script.skips > 0
+    # In small steps, so that something that happens every second happens each time.
+    let much = min(script.skips, 100000)
+    script.skips -= much
+    script.skipped += much
     act_on([], input, "")
     script.said = []
     return true
@@ -348,6 +412,10 @@ fn next_step(window: Window, script: Script, input: Input) -> bool
     else if what == "wait"
       let much = int(rest) else 0
       script.until = clock() + much * 1000
+    else if what == "skip"
+      let much = int(rest) else 0
+      script.skips = much * 1000
+      script.rest = 1
     else if what == "save"
       script.saves = rest
       script.rest = 1
@@ -358,7 +426,8 @@ fn next_step(window: Window, script: Script, input: Input) -> bool
       let size = two_numbers(replace(rest, " ", ","))
       if length(size) != 2
         give_up("\"size\" needs two numbers, such as \"size 800 600\".", script.said)
-      sdl_set_window_size(window.handle, int(size[0]) * 2, int(size[1]) * 2)
+      let times = scale_of(window)
+      sdl_set_window_size(window.handle, int(size[0] * times + 0.5), int(size[1] * times + 0.5))
       script.rest = 3
     else if what == "close"
       script.rest = 2

@@ -283,7 +283,7 @@ if input.key == "Delete"
   table.chosen = -1
 ```
 
-`parts` says how wide the columns are: a number, 0 to share what is left, or -1 for as wide as what is in it. `key` is the column that says which row is which. The chosen row stays the same one then when the program changes `rows`. Rows can have thicker letters and other colors, by their places in `rows`:
+`parts` says how wide the columns are: a number, 0 to share what is left, or -1 for as wide as what is in it. `key` is the column that says which row is which. The chosen row stays the same one then when the program changes `rows`. Rows can have thicker letters and other colors, by their places in `rows`. With a `key`, use `strong_of` and `colors_of` instead, which go by the text in that column and stay right when rows come and go, as in `people.strong_of["An"] = true`:
 
 ```
 let people = noice.Table(parts=[0.0, 80.0], key=0)
@@ -304,7 +304,7 @@ if noice.end_rows(ui, mails)
 noice.end_layout(ui)
 ```
 
-The two values after the cells are whether the letters are thicker, and another color or -1.
+The two values after the cells are whether the letters are thicker, and another color or -1. A column with -1 in `parts` is as wide here as the widest text that was on the screen so far, so it can grow while the person scrolls.
 
 With `noice.Table(edits=true)`, the person can change the cells, as in a spreadsheet: with a double click, Enter, or just by typing. The table is true when a cell was changed. `table.begins` is true when the person begins, and the program can put another text into `table.text` then, such as the formula behind a number. `still=1` keeps the first column in place when the others scroll sideways:
 
@@ -320,7 +320,7 @@ app.paint = noice.pixel_color(ui, font, app.paint, 20.0, 40.0, 180.0, 160.0)
 noice.box(ui, 210.0, 40.0, 40.0, 40.0, app.paint)
 ```
 
-A chart from plain lists of numbers. Make the `noice.Chart` once, before the loop, and add the values in every frame. `low` and `high` fix the ends of the side, and without them it finds round numbers. With `across=60`, the line comes from the right and shows the last 60 values. `bars=true` makes bars, and `labels` are the names along the bottom:
+A chart from plain lists of numbers. Make the `noice.Chart` once, before the loop, and add the values in every frame, because the chart forgets them when it is drawn. `low` and `high` fix the ends of the side, and without them it finds round numbers. With `across=60`, the line comes from the right and shows the last 60 values. `bars=true` makes bars, and `labels` are the names along the bottom:
 
 ```
 let warmth = noice.Chart(low=0.0, high=40.0, across=60)
@@ -639,6 +639,7 @@ A script does what a person would do. The environment variable `NOICE_SCRIPT` na
 | `save after.png` | Saves the window as a picture |
 | `click Add` | Clicks the widget or the text with this name. A part of the name is enough when nothing else has it |
 | `click Delete #2` | The second one of several with the same name |
+| `click button "Save"` | The beginning of a line as `show` prints it, when a name alone fits something else too |
 | `click 120,40` | A place in the window |
 | `double`, `right`, `move` | The same with a double click, with the right button, and without a click |
 | `press`, `move`, `release` | Holds the left button down in between. `drag 10,20 to 200,20` is all three |
@@ -647,8 +648,9 @@ A script does what a person would do. The environment variable `NOICE_SCRIPT` na
 | `down W`, `up W` | Holds a key, for games |
 | `scroll -3` | Turns the wheel where the mouse is, below 0 to go down |
 | `wait 500` | Lets milliseconds go by, for something that loads or moves |
-| `size 800 600` | Makes the window another size |
-| `expect Saved`, `missing Error` | Ends the program with the exit code 1 when this text isn't on the screen, or when it is |
+| `skip 60000` | Moves the clock of `noice.every` ahead by so many milliseconds, without waiting. `clock()` stays as it is |
+| `size 800 600` | Makes the window another size, in the dots that the program counts with |
+| `expect Saved`, `missing Error` | Ends the program with the exit code 1 when this text isn't on the screen, or when it is. `expect check "Sound" = "on"` compares with the beginning of a line of `show` |
 | `close` | Closes the window as a person would. The end of the script does it too |
 
 A widget without a name, such as a `pixel_edit`, has the name of the text right before it. In a dialog, only what is in the dialog can be clicked.

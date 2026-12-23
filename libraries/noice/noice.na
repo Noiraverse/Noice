@@ -1714,6 +1714,8 @@ fn row_back(ui: Ui, me: int, chosen: bool, left: number, top: number, w: number)
 #                stay the same ones then when the program changes `rows`. -1 for none
 #   colors       another color for some rows, by their places in `rows`, and `strong` the rows with thicker letters:
 #                `table.strong[4] = true`. Both are dictionaries. Set them again when the rows change
+#   colors_of, strong_of    the same by the text in the column `key`: `table.strong_of["An"] = true`. They stay right when
+#                the rows change
 #   sorts        true in the frame in which the person chose another order. Only for `start_rows`
 #   begins, text `begins` is true in the frame in which the person begins to change a cell. The program can put another text
 #                into `text` then than the cell shows, such as a formula
@@ -1746,6 +1748,8 @@ record Table chosen=-1 sort=-1 down=false offset=0.0 aside=0.0 widths:[number] o
   key=-1
   colors:{int: int}
   strong:{int: bool}
+  colors_of:{text: int}
+  strong_of:{text: bool}
   sorts=false
   # How wide each column wants to be, whether that is known, and whether the person moved a line.
   needs:[number]
@@ -1781,7 +1785,13 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
   open_table(ui, font, table, names, rows, length(rows), left, top, w, h)
   for i in table.first_row..table.end_row
     let which = table.order[i]
-    put_row(ui, font, table, i, rows[which], get(table.strong, which, false), get(table.colors, which, -1))
+    let strong = get(table.strong, which, false)
+    let color = get(table.colors, which, -1)
+    if table.key >= 0
+      let name = cell(rows[which], table.key)
+      strong = get(table.strong_of, name, strong)
+      color = get(table.colors_of, name, color)
+    put_row(ui, font, table, i, rows[which], strong, color)
   if table.editing and not table.begins and table.chosen >= 0
     let still = still_width(table)
     start_clip(ui, left + 2.0 + still, table.rows_top, w - 12.0 - still, table.high)
@@ -2015,6 +2025,8 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
   table.end_row = end
   table.under = under
   table.opened = out
+  if ui.tells
+    say_table(ui, table, names, count)
 
 fn row_at(table: Table, i: int) -> int
   if table.lazy
@@ -2052,10 +2064,13 @@ fn put_row(ui: Ui, font: Shapes, table: Table, i: int, cells: [text], strong: bo
     start_clip(ui, x, table.rows_top, wide, table.high)
     if part == 0
       x -= table.aside
+    let first = length(ui.said)
     for k in from..to
       # Columns outside of the table cost nothing.
       if x < table.left + table.w and x + table.widths[k] > table.left
         let what = cell(cells, k)
+        if what == "" and ui.tells
+          say_empty(ui, x + 8.0, top, table.widths[k] - 12.0)
         if what != ""
           let shown = start_of(font, what, table.widths[k] - 12.0)
           put_text(ui, font, shown, x + 8.0, top, 1.0, paint)
@@ -2065,6 +2080,8 @@ fn put_row(ui: Ui, font: Shapes, table: Table, i: int, cells: [text], strong: bo
             put_text(ui, font, shown, x + 8.0 + strong_by(font), top, 1.0, paint)
             ui.tells = tells
       x += table.widths[k]
+    if first < length(ui.said) and (which == table.chosen and not table.several or contains(table.marked, which))
+      ui.said[first].value = "chosen"
     end_clip(ui)
 
 # How far letters are drawn a second time to make them thicker.
@@ -2312,9 +2329,14 @@ fn add_values(chart: Chart, name: text, values: [number])
       push(kept, 0.0 / 0.0)
   for i in from..length(values)
     push(kept, values[i])
+  for each in chart.series
+    if each.name == name
+      # The chart wasn't drawn since the last time.
+      each.values = kept
+      return
   push(chart.series, Series(name=copy(name), values=kept))
 
-# Draws it as large as its part, and forgets its values.
+# Draws it as large as its part, and forgets its values, so add them again in the next frame.
 fn chart(ui: Ui, chart: Chart)
   let at = find_place(ui, 0.0, 0.0, ui.gap)
   pixel_chart(ui, font_of(ui), chart, at[0], at[1], at[2], at[3])
@@ -2324,6 +2346,8 @@ fn pixel_chart(ui: Ui, font: Shapes, chart: Chart, left: number, top: number, w:
     bars_in(ui, font, chart.series, chart.labels, chart.low, chart.high, left, top, w, h)
   else
     lines_in(ui, font, chart.series, chart.labels, chart.zero, chart.low, chart.high, left, top, w, h)
+  if ui.tells
+    say_chart(ui, chart.series, left, top, w, h)
   chart.series = []
 
 # A name and its values, for charts. What isn't a number, such as `0.0 / 0.0`, is a gap.
@@ -2342,6 +2366,8 @@ fn chart_color(ui: Ui, i: int) -> int
 # mouse on it, it shows the values there. Keys can't reach them, so show a table too when each number matters.
 fn pixel_line_chart(ui: Ui, font: Shapes, series: [Series], labels: [text], left: number, top: number, w: number, h: number)
   lines_in(ui, font, series, labels, false, 0.0, 0.0, left, top, w, h)
+  if ui.tells
+    say_chart(ui, series, left, top, w, h)
 
 fn lines_in(ui: Ui, font: Shapes, series: [Series], labels: [text], zero: bool, low: number, high: number, left: number, top: number, w: number, h: number)
   let used = legend(ui, font, series, left, top, w)
@@ -2372,6 +2398,8 @@ fn get_label(labels: [text], i: int) -> text
 # shortcut: with more values than there are dots, bars cover each other. A line chart is better for that many.
 fn pixel_bar_chart(ui: Ui, font: Shapes, series: [Series], labels: [text], left: number, top: number, w: number, h: number)
   bars_in(ui, font, series, labels, 0.0, 0.0, left, top, w, h)
+  if ui.tells
+    say_chart(ui, series, left, top, w, h)
 
 fn bars_in(ui: Ui, font: Shapes, series: [Series], labels: [text], low: number, high: number, left: number, top: number, w: number, h: number)
   let used = legend(ui, font, series, left, top, w)
@@ -2545,6 +2573,8 @@ fn pixel_reader(ui: Ui, font: Shapes, what: text, left: number, top: number, w: 
   else if ui.ctrl and key == "X"
     ui.key = "C"
   pixel_area(ui, font, what, left, top, w, h)
+  if ui.tells
+    say_kind(ui, a_reader)
   ui.typed = typed
   ui.key = key
   ui.ok = ok
@@ -3005,7 +3035,7 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
 #   asks, closes     set `asks` to true while something isn't saved. The window then stays when the person closes it, and
 #                    `closes` is true for one frame, so that the program can ask first
 #   the others       the graphics card, what shaders draw into and what they get. Only for shaders
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false soon=0 script:Script shaders="" timers:{int: int}
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false soon=0 script:Script shaders="" timers:{int: int} fired:{int: int} turn=0
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   let handle = new_window(title, w, h, flags)
@@ -3145,6 +3175,7 @@ fn forget_input(input: Input)
 # the window. It stops after a click or a key, so each of them gets a frame of its own. After anything that happened, the next
 # call doesn't wait, because a click often changes what the frame after it shows.
 fn next_input(window: Window, input: Input, longest: int) -> bool
+  window.turn += 1
   forget_input(input)
   input.w = window.w
   input.h = window.h
@@ -3279,7 +3310,13 @@ fn next_frame(window: Window, ui: Ui, parts: [number]) -> bool
 #     measure(app)
 fn every(window: Window, seconds: number) -> bool
   let period = max(int(seconds * 1000000.0), 1000)
+  if get(window.fired, period, -1) == window.turn
+    # Another call in the same frame.
+    return true
   let now = clock()
+  if window.script
+    let script = window.script
+    now += script.skipped
   let next = get(window.timers, period, 0)
   let out = now >= next
   if out
@@ -3288,6 +3325,7 @@ fn every(window: Window, seconds: number) -> bool
       # The first time, or the program was away.
       next = now + period
     window.timers[period] = next
+    window.fired[period] = window.turn
   let left = max((next - now + 999) // 1000, 1)
   if window.soon == 0 or left < window.soon
     window.soon = left

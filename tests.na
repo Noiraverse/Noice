@@ -1933,3 +1933,51 @@ fn test_another_font()
   let before = length(ui.broken[0].starts)
   areas(ui, wide, noice.Input(), [copy(words)])
   expect(length(ui.broken[0].starts) > before)
+
+# What `describe` says about tables, charts and long texts, and names that look like something else.
+fn test_describing()
+  let ui = noice.Ui(tells=true, follow=false)
+  ui.font = noice.pixel_letters("")
+  let input = noice.Input(w=400, h=300)
+  let table = noice.Table(sort=0, down=true, parts=[80.0, 80.0, 0.0])
+  let chart = noice.Chart()
+  for step in ["", "click Invoice #8", ""]
+    noice.act(ui, input, step)
+    noice.begin(ui, input)
+    noice.start_layout(ui, [0.0, 0.0, 400.0, 300.0], [120.0, 80.0, 60.0])
+    noice.table(ui, table, ["Name", "By", "Size"], [["Invoice #7", "", "1"], ["Invoice #8", "Mai", "2"]])
+    noice.add_values(chart, "Heat", [20.0, 26.0, 24.0])
+    noice.chart(ui, chart)
+    noice.reader(ui, "One line\nand a long one that goes on for more than eighty letters, so that most of it can go")
+    noice.end_layout(ui)
+    noice.finish(ui)
+  let said = noice.describe(ui)
+  expect(table.chosen == 1)
+  expect(contains(said, "table = \"2 rows, sorted by Name, the largest first\""))
+  expect(contains(said, "text \"Invoice #8 | Mai | 2\" = \"chosen\""))
+  expect(contains(said, "text \"Invoice #7 |  | 1\" at"))
+  expect(contains(said, "chart = \"Heat last 24, low 20, high 26\""))
+  expect(contains(said, "reader = \"One line\\nand a long one") and contains(said, "...\""))
+
+fn test_colors_by_key()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let table = noice.Table(key=0)
+  table.colors_of["b"] = 255
+  for rows in [[["a"], ["b"]], [["b"], ["a"]]]
+    noice.begin(ui, noice.Input())
+    noice.pixel_table(ui, font, table, ["Key"], rows, 0.0, 0.0, 200.0, 200.0)
+    noice.finish(ui)
+    let lowest = 0.0
+    for i, color in ui.colors
+      if color == 255
+        lowest = max(lowest, ui.boxes[i * 4 + 1])
+    # The second row begins at 48.
+    expect((lowest > 48.0) == (rows[1][0] == "b"))
+
+# Values that are never drawn don't pile up.
+fn test_values_twice()
+  let chart = noice.Chart()
+  for i in 0..3
+    noice.add_values(chart, "a", [number(i)])
+  expect(length(chart.series) == 1 and chart.series[0].values == [2.0])
