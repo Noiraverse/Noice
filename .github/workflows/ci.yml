@@ -64,4 +64,8 @@ jobs:
       - run: build/tests.exe
       - run: build/noira.exe build window_test.na --out build/window.exe
       - run: ${{ matrix.screen }} build/window.exe clipboard
+      - run: build/noira.exe build shader_test.na --out build/shader_test.exe
+      - run: build/shader_test.exe
+      - run: build/noira.exe test shaders.na
+      - run: build/noira.exe build shaders.na --window --out build/shaders.exe
       - run: build/noira.exe build main.na --window --out build/menu.exe

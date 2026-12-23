@@ -4,7 +4,7 @@
 
 An open-source, AI-first graphics and GUI framework for games and apps, made for [Noira](https://github.com/Noiraverse/Noira) and inspired by Qt. Designed for less code, fast drawing and the same look on every system.
 
-**Status:** early, and there is nothing to install. The button, the slider, the list and the text box work and have tests. They draw into a window through SDL3, on Windows. Linux and Macs are paused. The first real program is [NoirEngine's project manager](https://github.com/Noiraverse/NoirEngine/tree/main/manager). Noice needs Noira 0.2.5 or later.
+**Status:** early, and there is nothing to install. The button, the slider, the list and the text box work and have tests. They draw into a window through SDL3, on Windows. Linux and Macs are paused. The first real program is [NoirEngine's project manager](https://github.com/Noiraverse/NoirEngine/tree/main/manager). On Windows, it also draws with shaders, in 2D and 3D. Noice needs Noira 0.2.5 or later.
 
 ## What it looks like
 
@@ -27,6 +27,42 @@ noice.finish(ui)
 
 `noice.pixel_button` and `noice.pixel_edit` have the look of the project manager, with a pixel font that has Vietnamese letters.
 
+## Shaders
+
+<p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/shaders.png" alt="The shader app: a shaded blue ring in 3D, and under it a box that says: Line 15: undeclared identifier 'light'" width="640"></p>
+
+A shader is a small program that the graphics card runs for each dot of the window. [shaders.na](https://github.com/Noiraverse/Noice/blob/main/shaders.na) is an app for trying them out. It draws a file that you edit in any editor and reads it again each time you save. When the file has a mistake, the app names the line and keeps the last picture that worked. To build it, put `SDL3.dll` into `build`:
+
+```
+noira build shaders.na --window --out build/shaders.exe
+build/shaders.exe samples/waves.hlsl
+```
+
+You can also drop a file on the window. The left and right arrows open the other files in its folder. In 3D, drag with the mouse to turn the camera, and use the wheel to move it closer or away.
+
+Shaders are written in HLSL. This one fills the window:
+
+```hlsl
+float4 ps(Dot p) : SV_Target
+{
+  return float4(p.position.xy / size, 0.5 + 0.5 * sin(time), 1);
+}
+```
+
+| Name | What it is |
+|---|---|
+| `time` | Seconds since the file was opened |
+| `size` | Width and height of the window in dots |
+| `mouse`, `down` | Where the mouse is, in dots from the top left, and 1 while its button is down |
+| `p.position.xy` | The dot that `ps` gives a color to |
+| `eye`, `camera` | Where the camera is, and the matrix that turns a place in space into one on the screen |
+
+With a function `vs` too, the shader draws a mesh in 3D. `vs` gets each corner of it, can move it, and ends with `return seen(place, normal);`. [samples/light.hlsl](https://github.com/Noiraverse/Noice/blob/main/samples/light.hlsl) and [samples/jelly.hlsl](https://github.com/Noiraverse/Noice/blob/main/samples/jelly.hlsl) show how.
+
+In a program of your own, `noice.open_shader_window` opens the window, `noice.load_shader` compiles a shader, `noice.load_mesh` takes the corners of a mesh, and `noice.draw_shader` draws. Buttons and text go on top as in any other window.
+
+Shaders only work on Windows, with a graphics card that has Direct3D 12. The compiler for them is a part of Windows, so programs need no file for it. Shaders can't use pictures yet, there is one mesh at a time, and the edges of meshes aren't smoothed. A shader that keeps the graphics card busy for several seconds can still close the app.
+
 ## The first version
 
 It will have what the menus of [NoirEngine](https://github.com/Noiraverse/NoirEngine) use today:
@@ -47,7 +83,7 @@ With [Noira](https://github.com/Noiraverse/Noira) 0.2.5 or later, and SDL3 in `b
 noira build tests.na --out build/tests.exe
 ```
 
-Then run `build/tests.exe`. `window_test.na` does the same in a real window.
+Then run `build/tests.exe`. `window_test.na` does the same in a real window, and `shader_test.na` tests the shaders there.
 
 ## Sponsor
 

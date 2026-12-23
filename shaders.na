@@ -1,0 +1,183 @@
+# Tries out shaders: it draws the file that you write, again after each time you save it, and shows the lines with mistakes.
+#
+# shaders.exe FILE opens a file, and a file can also be dropped on the window. The arrows go through the other .hlsl files
+# in its folder. In 3D, the mouse turns the camera, and its wheel moves it.
+use noice
+
+const bar = 34.0
+
+# `changed` is when the file was last saved, as far as the program knows, and `mistakes` is empty when it works.
+record Desk file="" changed=0 mistakes="" began=0 mesh=2 turning=false
+
+fn main()
+  let desk = Desk(file=first_file())
+  let shader = noice.Shader()
+  # 32 lets the person change the size of the window.
+  let window = noice.open_shader_window("Noice shaders", 640, 360, 32)
+  let font = noice.pixel_letters("")
+  let ui = noice.Ui(follow=false)
+  let input = noice.Input(x=-1.0, y=-1.0)
+  let view = noice.View()
+  let meshes = [noice.load_mesh(window, noice.cube()), noice.load_mesh(window, noice.ball()), noice.load_mesh(window, noice.ring())]
+  open(desk, window, shader, desk.file)
+  while noice.next_input(window, input, 1)
+    if window.dropped != ""
+      open(desk, window, shader, window.dropped)
+    else if input.left
+      open(desk, window, shader, beside(desk.file, -1))
+    else if input.right
+      open(desk, window, shader, beside(desk.file, 1))
+    reload(desk, window, shader)
+    noice.fill_window(window, 640, 360)
+    look_around(desk, shader, view, input, number(window.h) - bar)
+    draw(desk, window, shader, ui, font, input, meshes[desk.mesh], view)
+  noice.close_shader_window(window)
+
+# The file from the command line, or the first sample next to the program or in this folder.
+fn first_file() -> text
+  if length(args()) > 0
+    return args()[0]
+  for folder in [folder_of(own_path()) + "samples/", "samples/"]
+    let found = shaders_in(folder)
+    if length(found) > 0
+      return folder + found[0]
+  return ""
+
+# With the slash at its end, or "" for the folder that the program runs in.
+fn folder_of(file: text) -> text
+  let end = length(file)
+  while end > 0 and file[end - 1] != 47 and file[end - 1] != 92
+    end -= 1
+  return slice(file, 0, end)
+
+fn shaders_in(folder: text) -> [text]
+  let out: [text] = []
+  let where = folder
+  if where == ""
+    where = "."
+  let names = list_folder(where) else
+    return out
+  for name in names
+    if ends_with(lower(name), ".hlsl")
+      push(out, name)
+  return out
+
+# The file `step` further in the same folder. After the last one comes the first.
+fn beside(file: text, step: int) -> text
+  let folder = folder_of(file)
+  let names = shaders_in(folder)
+  if length(names) == 0
+    return file
+  let at = find(names, slice(file, length(folder), length(file)))
+  if at < 0
+    return folder + names[0]
+  return folder + names[(at + step) % length(names)]
+
+fn open(desk: Desk, window: noice.Window, shader: noice.Shader, file: text)
+  desk.file = file
+  # Not -1, which changed_at gives for a file that is missing.
+  desk.changed = -2
+  desk.began = clock()
+  desk.mistakes = ""
+  if file == ""
+    desk.mistakes = "Drop a .hlsl file on this window."
+  # Without this, a file with a mistake would show the picture of the one before.
+  noice.free_shader(window, shader)
+
+# Reads the file again when it was saved. With a mistake in it, the last picture that worked stays.
+fn reload(desk: Desk, window: noice.Window, shader: noice.Shader)
+  if desk.file == ""
+    return
+  let changed = changed_at(desk.file)
+  if changed == desk.changed
+    return
+  let source = read_file(desk.file) else problem
+    # An editor may be writing it right now, so the next frame tries again.
+    desk.mistakes = problem.message
+    return
+  desk.changed = changed
+  let new_one = noice.load_shader(window, source)
+  desk.mistakes = new_one.mistakes
+  if new_one.mistakes == ""
+    noice.free_shader(window, shader)
+    shader.pipeline = new_one.pipeline
+    shader.solid = new_one.solid
+
+fn look_around(desk: Desk, shader: noice.Shader, view: noice.View, input: noice.Input, bottom: number)
+  if input.click
+    desk.turning = input.y < bottom
+  if not input.down
+    desk.turning = false
+  if desk.turning and shader.solid
+    view.turn -= (input.x - view.x) * 0.01
+    # Straight from above, there is no up any more.
+    view.tilt = clamp(view.tilt + (input.y - view.y) * 0.01, -1.5, 1.5)
+  view.away = clamp(view.away - input.wheel * 0.3, 1.5, 20.0)
+  view.x = input.x
+  view.y = input.y
+  view.down = desk.turning
+  view.time = number(clock() - desk.began) / 1000000.0
+
+fn draw(desk: Desk, window: noice.Window, shader: noice.Shader, ui: noice.Ui, font: noice.Shapes, input: noice.Input, mesh: noice.Mesh, view: noice.View)
+  let wide = number(window.w)
+  let top = number(window.h) - bar
+  noice.begin(ui, input)
+  noice.box(ui, 0.0, top, wide, bar, noice.night())
+  let step = 0
+  if noice.pixel_button(ui, font, "Back", noice.Look(icon=32), 6.0, top + 4.0, 70.0)
+    step = -1
+  if noice.pixel_button(ui, font, "Next", noice.Look(icon=32), 82.0, top + 4.0, 70.0)
+    step = 1
+  let room = wide - 172.0
+  if shader.solid
+    room = wide - 256.0
+    if noice.pixel_button(ui, font, ["Cube", "Ball", "Ring"][desk.mesh], noice.Look(icon=32), wide - 80.0, top + 4.0, 74.0)
+      desk.mesh = (desk.mesh + 1) % 3
+  noice.write(ui, font, noice.end_of(font, desk.file, room), 166.0, top + 10.0, 1.0, noice.cream())
+  if desk.mistakes != ""
+    # shortcut: the first 8 mistakes, each cut at the edge of the window. Most of the others come from the first ones.
+    let rows = lines(desk.mistakes)
+    let count = min(length(rows), 8)
+    let high = number(count) * 18.0 + 14.0
+    noice.frame(ui, 6.0, top - high - 6.0, wide - 12.0, high, noice.slate(), noice.night())
+    for i in 0..count
+      noice.write(ui, font, noice.start_of(font, rows[i], wide - 36.0), 18.0, top - high + 2.0 + number(i) * 18.0, 1.0, noice.cream())
+  noice.finish(ui)
+  noice.clear(window, noice.night())
+  noice.draw_shader(window, shader, mesh, view)
+  noice.draw_boxes(window, ui)
+  noice.show(window)
+  if step != 0
+    open(desk, window, shader, beside(desk.file, step))
+
+fn test_folder_of()
+  expect(folder_of("C:\\a/b.hlsl") == "C:\\a/")
+  expect(folder_of("b.hlsl") == "")
+
+fn test_beside()
+  expect(beside("samples/jelly.hlsl", 1) == "samples/light.hlsl")
+  expect(beside("samples/jelly.hlsl", -1) == "samples/waves.hlsl")
+  expect(beside("samples/gone.hlsl", 1) == "samples/jelly.hlsl")
+
+fn test_look_around()
+  let desk = Desk()
+  let shader = noice.Shader(solid=true)
+  let view = noice.View(turn=0.0, tilt=0.0)
+  let input = noice.Input(x=100.0, y=350.0, down=true, click=true)
+  look_around(desk, shader, view, input, 326.0)
+  expect(not view.down)
+  input.y = 100.0
+  look_around(desk, shader, view, input, 326.0)
+  expect(view.down)
+  view.turn = 0.0
+  view.tilt = 0.0
+  input.click = false
+  input.x = 150.0
+  input.y = 1000.0
+  look_around(desk, shader, view, input, 326.0)
+  expect(view.turn == -0.5)
+  expect(view.tilt == 1.5)
+  input.down = false
+  input.x = 0.0
+  look_around(desk, shader, view, input, 326.0)
+  expect(view.turn == -0.5)

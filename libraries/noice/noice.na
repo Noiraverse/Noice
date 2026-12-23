@@ -7,6 +7,7 @@
 use pixel
 use window
 use tools
+use gpu
 
 # Buttons, sliders and lists. A program calls them between `begin` and `finish` in every frame, in the same order. They
 # say what happened, and add what to draw to `ui.boxes` and `ui.colors`. They behave and look like NoirEngine's.
@@ -430,14 +431,21 @@ fn pixel_edit(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
 #   busy      whether anything happened in the last call
 #   woke      whether the window got the keyboard back since the last call
 #   by_keys          whether Noice works out the typed letters from the keys, because the system doesn't send any
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false
+#   device, picture, depth, picture_w, picture_h   the graphics card, and what shaders draw into. Only for shaders
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false device=0 picture=0 depth=0 picture_w=0 picture_h=0
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
+  let handle = new_window(title, w, h, flags)
+  return ready(handle, sdl_create_renderer(handle, 0), 0, w, h)
+
+fn new_window(title: text, w: int, h: int, flags: int) -> int
   # Video and gamepads.
   must(sdl_init(8224))
   let handle = sdl_create_window(title, w * 2, h * 2, flags)
   must(handle != 0)
-  let renderer = sdl_create_renderer(handle, 0)
+  return handle
+
+fn ready(handle: int, renderer: int, device: int, w: int, h: int) -> Window
   must(renderer != 0)
   # 4 scales by whole numbers only, so every dot has the same size.
   must(sdl_set_render_logical_presentation(renderer, w, h, 4))
@@ -445,7 +453,7 @@ fn open_window(title: text, w: int, h: int, flags: int) -> Window
   # A window works without these two. Wayland can't turn on typing everywhere, as in WSL.
   sdl_set_render_vsync(renderer, 1)
   let types = sdl_start_text_input(handle)
-  return Window(handle=handle, renderer=renderer, w=w, h=h, event=bytes(128), corners=bytes(192000), by_keys=not types)
+  return Window(handle=handle, renderer=renderer, device=device, w=w, h=h, event=bytes(128), corners=bytes(192000), by_keys=not types)
 
 fn must(worked: bool)
   if not worked
@@ -547,3 +555,220 @@ fn show(window: Window)
 # Closes the window. The program goes on.
 fn close_window()
   sdl_quit()
+
+# Shaders: small programs in HLSL that run on the graphics card for each dot of the window. They need a window from
+# `open_shader_window`. The buttons and the text of a `Ui` can be drawn over them.
+
+# A shader on the graphics card. `mistakes` has a line for each mistake in it, such as "Line 3: ...", and is empty when it
+# works. A `solid` one draws a mesh.
+record Shader pipeline=0 solid=false mistakes=""
+
+# Triangles on the graphics card, with `count` corners.
+record Mesh buffer=0 count=0
+
+# What a shader gets to know, and where the camera is. The camera looks at the middle of the space, from `away`.
+#   time         in seconds
+#   x, y, down   the mouse, as `Input` has it
+#   turn, tilt   how far the camera went around the middle, and up. A half turn is 3.14
+record View time=0.0 x=0.0 y=0.0 down=false turn=0.6 tilt=0.4 away=4.0
+
+# A window like that of `open_window`, which can draw shaders too.
+# shortcut: only Windows, because the compiler for shaders is a part of it. Elsewhere, shaders have to be compiled before.
+fn open_shader_window(title: text, w: int, h: int, flags: int) -> Window
+  let handle = new_window(title, w, h, flags)
+  # The two forms of shaders for Direct3D 12: 4 is for those of programs, and 8 for those of SDL3 itself.
+  let device = sdl_create_gpu_device(12, false, 0)
+  must(device != 0)
+  return ready(handle, sdl_create_gpu_renderer(device, handle), device, w, h)
+
+# Instead of `close_window`. Shaders and meshes of the window can't be used any more.
+fn close_shader_window(window: Window)
+  drop_picture(window)
+  sdl_destroy_renderer(window.renderer)
+  sdl_destroy_gpu_device(window.device)
+  sdl_quit()
+
+# `source` is HLSL with a function `ps`, which gives the color of a dot. With a function `vs` too, it draws a mesh, and
+# without one the whole window. shader.hlsl has what both can use.
+fn load_shader(window: Window, source: text) -> Shader
+  # A text for C ends at a 0.
+  if contains(source, from_bytes([0]))
+    return Shader(mistakes="This file isn't a text.")
+  let before = embed("shader.hlsl")
+  let for_corners = replace(before, "VALUES)", "b0, space1)") + source
+  let dots = compiled(replace(before, "VALUES)", "b0, space3)") + source, "ps", "ps_5_1")
+  if dots.mistakes != ""
+    return Shader(mistakes=readable(dots.mistakes))
+  let solid = true
+  let corners = compiled(for_corners, "vs", "vs_5_1")
+  # The compiler's number for a function that isn't there.
+  if contains(corners.mistakes, "X3501")
+    solid = false
+    corners = compiled(for_corners, "noice_window", "vs_5_1")
+  if corners.mistakes != ""
+    let_go(dots)
+    return Shader(mistakes=readable(corners.mistakes))
+  let first = on_card(window.device, corners, 0)
+  let second = on_card(window.device, dots, 1)
+  let out = Shader(solid=solid)
+  if first != 0 and second != 0
+    out.pipeline = pipeline(window.device, first, second, solid)
+  if out.pipeline == 0
+    out.mistakes = "The graphics card can't use this shader: " + sdl_get_error()
+  # The pipeline keeps what it needs of them.
+  if first != 0
+    sdl_release_gpu_shader(window.device, first)
+  if second != 0
+    sdl_release_gpu_shader(window.device, second)
+  let_go(corners)
+  let_go(dots)
+  return out
+
+fn free_shader(window: Window, shader: Shader)
+  if shader.pipeline != 0
+    sdl_release_gpu_graphics_pipeline(window.device, shader.pipeline)
+  shader.pipeline = 0
+
+# Six numbers for each corner: its place, and the direction that its side looks in. Three corners make a triangle.
+fn load_mesh(window: Window, corners: [number]) -> Mesh
+  let size = length(corners) * 4
+  must(size > 0)
+  let what = bytes(size)
+  for i in 0..length(corners)
+    put_number(what, i * 4, corners[i])
+  # The graphics card gets it through a buffer that both can reach. For that one, 0 is the way up.
+  let about = bytes(12)
+  put_int32(about, 4, size)
+  let through = sdl_create_gpu_transfer_buffer(window.device, about)
+  must(through != 0)
+  let place = sdl_map_gpu_transfer_buffer(window.device, through, false)
+  must(place != 0)
+  sdl_memcpy(place, what, size)
+  sdl_unmap_gpu_transfer_buffer(window.device, through)
+  put_int32(about, 0, 1)
+  let buffer = sdl_create_gpu_buffer(window.device, about)
+  must(buffer != 0)
+  let from = bytes(16)
+  put_address(from, 0, through)
+  let to = bytes(16)
+  put_address(to, 0, buffer)
+  put_int32(to, 12, size)
+  let commands = sdl_acquire_gpu_command_buffer(window.device)
+  must(commands != 0)
+  let pass = sdl_begin_gpu_copy_pass(commands)
+  sdl_upload_to_gpu_buffer(pass, from, to, false)
+  sdl_end_gpu_copy_pass(pass)
+  must(sdl_submit_gpu_command_buffer(commands))
+  sdl_release_gpu_transfer_buffer(window.device, through)
+  return Mesh(buffer=buffer, count=length(corners) // 6)
+
+fn free_mesh(window: Window, mesh: Mesh)
+  if mesh.buffer != 0
+    sdl_release_gpu_buffer(window.device, mesh.buffer)
+  mesh.buffer = 0
+  mesh.count = 0
+
+# Lets the program draw in the whole window, however large it is. `window.w` and `window.h` are never less than `w` and
+# `h`, and everything stays as large as whole numbers allow. Call it in each frame before drawing.
+fn fill_window(window: Window, w: int, h: int)
+  let wide = bytes(4)
+  let high = bytes(4)
+  must(sdl_get_render_output_size(window.renderer, wide, high))
+  let size = max(1, min(get_int32(wide, 0) // w, get_int32(high, 0) // h))
+  window.w = max(w, get_int32(wide, 0) // size)
+  window.h = max(h, get_int32(high, 0) // size)
+  must(sdl_set_render_logical_presentation(window.renderer, window.w, window.h, 4))
+
+# Fills the window with what the shader draws. A solid shader draws `mesh`, and others don't look at it.
+# shortcut: one mesh in the middle, no pictures in shaders, and hard edges. Add those when a program needs them.
+fn draw_shader(window: Window, shader: Shader, mesh: Mesh, view: View)
+  if shader.pipeline == 0
+    return
+  let color = bytes(64)
+  put_address(color, 0, fit_picture(window))
+  # Empty it first. The colors behind a solid are those of `night`.
+  put_number(color, 16, shade(night(), 65536))
+  put_number(color, 20, shade(night(), 256))
+  put_number(color, 24, shade(night(), 1))
+  put_number(color, 28, 1.0)
+  put_int32(color, 32, 1)
+  let depth = bytes(32)
+  put_address(depth, 0, window.depth)
+  put_number(depth, 8, 1.0)
+  put_int32(depth, 12, 1)
+  put_int32(depth, 16, 1)
+  put_int32(depth, 20, 2)
+  put_int32(depth, 24, 1)
+  let known = values(window, view)
+  let commands = sdl_acquire_gpu_command_buffer(window.device)
+  must(commands != 0)
+  sdl_push_gpu_vertex_uniform_data(commands, 0, known, length(known))
+  sdl_push_gpu_fragment_uniform_data(commands, 0, known, length(known))
+  let pass = sdl_begin_gpu_render_pass(commands, color, 1, depth)
+  must(pass != 0)
+  sdl_bind_gpu_graphics_pipeline(pass, shader.pipeline)
+  if not shader.solid
+    sdl_draw_gpu_primitives(pass, 3, 1, 0, 0)
+  else if mesh.count > 0
+    let from = bytes(16)
+    put_address(from, 0, mesh.buffer)
+    sdl_bind_gpu_vertex_buffers(pass, 0, from, 1)
+    sdl_draw_gpu_primitives(pass, mesh.count, 1, 0, 0)
+  sdl_end_gpu_render_pass(pass)
+  must(sdl_submit_gpu_command_buffer(commands))
+  # The picture has a dot for each dot of the window, so the size that the program draws in doesn't count here.
+  must(sdl_set_render_logical_presentation(window.renderer, 0, 0, 0))
+  must(sdl_render_texture(window.renderer, window.picture, 0, whole(window)))
+  must(sdl_set_render_logical_presentation(window.renderer, window.w, window.h, 4))
+
+fn whole(window: Window) -> bytes
+  let out = bytes(16)
+  put_number(out, 8, number(window.picture_w))
+  put_number(out, 12, number(window.picture_h))
+  return out
+
+# The corners of a cube for `load_mesh`, from -1 to 1.
+fn cube() -> [number]
+  let out: [number] = []
+  for side in 0..6
+    let way = number(side % 2 * 2 - 1)
+    for k in [0, 1, 2, 2, 1, 3]
+      let at = [0.0, 0.0, 0.0]
+      at[side // 2] = way
+      at[(side // 2 + 1) % 3] = number(k % 2 * 2 - 1)
+      at[(side // 2 + 2) % 3] = number(k // 2 * 2 - 1)
+      let normal = [0.0, 0.0, 0.0]
+      normal[side // 2] = way
+      corner_of(out, at, normal)
+  return out
+
+# A ball for `load_mesh`, 1 from its middle to its outside.
+fn ball() -> [number]
+  let out: [number] = []
+  for row in 0..32
+    for column in 0..64
+      for k in [0, 1, 2, 2, 1, 3]
+        let around = number(column + k % 2) * 6.2831855 / 64.0
+        let down = number(row + k // 2) * 3.1415927 / 32.0
+        let at = [sin(down) * cos(around), cos(down), sin(down) * sin(around)]
+        corner_of(out, at, at)
+  return out
+
+# A ring for `load_mesh`, 1.4 from its middle to its outside.
+fn ring() -> [number]
+  let out: [number] = []
+  for column in 0..64
+    for row in 0..32
+      for k in [0, 1, 2, 2, 1, 3]
+        let around = number(column + k % 2) * 6.2831855 / 64.0
+        let over = number(row + k // 2) * 6.2831855 / 32.0
+        let normal = [cos(over) * cos(around), sin(over), cos(over) * sin(around)]
+        let at = [cos(around) + normal[0] * 0.4, normal[1] * 0.4, sin(around) + normal[2] * 0.4]
+        corner_of(out, at, normal)
+  return out
+
+fn corner_of(out: [number], at: [number], normal: [number])
+  for n in at
+    push(out, n)
+  for n in normal
+    push(out, n)
