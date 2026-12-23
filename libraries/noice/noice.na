@@ -661,7 +661,7 @@ fn cream() -> int
 fn pixel_letters(more: text) -> Shapes
   return shapes(embed("letters.txt") + more)
 
-# Smooth letters from a .ttf file, for everything that takes `pixel_letters`. `size` is the size of the font, and 13 fits
+# Smooth letters from a .ttf or .otf file, for everything that takes `pixel_letters`. `size` is the size of the font, and 13 fits
 # the widgets. `more` is the same as there. Load it again after `restart_card`.
 # shortcut: letters go one after the other from left to right, so Arabic, Hindi and the like come out wrong.
 fn smooth_letters(window: Window, file: text, size: number, more: text) -> Shapes or mistake

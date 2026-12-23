@@ -72,7 +72,7 @@ noice.round_box(ui, 404.0, 90.0, 60.0, 60.0, 10.0, noice.raised())
 
 There are also `line`, `lines_through`, `bend`, `polygon`, `circle_line`, `round_frame` and `blend_box`, which goes from one color to another. `picture` draws a picture, and `picture_part` can turn it, tint it or take only a part of it. `faded` lets what is behind a color show through, and `mixed` gives a color between two others. `save_window` saves what was drawn as a PNG.
 
-`noice.smooth_letters(window, "font.ttf", 13.0, "")` gives letters from a .ttf file. All widgets take them in place of `pixel_letters`. `noice.system_font()` finds a font that comes with the system. Most .otf files don't work, and neither do scripts such as Arabic and Hindi, whose letters change with those next to them.
+`noice.smooth_letters(window, "font.ttf", 13.0, "")` gives letters from a .ttf or .otf file. All widgets take them in place of `pixel_letters`. `noice.system_font()` finds a font that comes with the system. Scripts such as Arabic and Hindi, whose letters change with those next to them, come out wrong.
 
 With `noice.fit_window`, everything has the size that the person chose in the settings of the system, and letters and shapes are sharp there. `noice.set_smallest(window, 400, 240)`, once before the loop, keeps the person from making such a window too small for its widgets. `noice.fill_window` is for pixel art: it makes everything larger by a whole number.
 

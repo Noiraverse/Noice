@@ -93,6 +93,7 @@ fn main()
 
   shapes(window, t, font)
   canvases(window, t)
+  letters_from_steps(window, t)
   noice.set_title(window, "Đường")
   same(t, "the title", sdl_get_window_title(window.handle), "Đường")
   noice.set_pointer(window, noice.Pointer.hand)
@@ -141,6 +142,25 @@ fn shapes(window: noice.Window, t: Test, font: noice.Shapes)
   same(t, "a saved window", text(exists(saved)), "true")
   delete_file(saved)
   noice.show(window)
+
+# How much ink the letters of an .otf file need. They are drawn with lines, bends, flat bends from a shared part, and a hole.
+fn letters_from_steps(window: noice.Window, t: Test)
+  let font = noice.smooth_letters(window, "samples/shapes.otf", 100.0, "") else problem
+    same(t, "an .otf file", problem.message, "")
+    return
+  let ui = noice.Ui()
+  # A square of 50 dots, a circle in it, a square again, and one with a hole of 30.
+  for pair in [["A", "2500"], ["B", "1963"], ["C", "2500"], ["D", "1600"]]
+    noice.begin(ui, noice.Input(scale=1.0))
+    ui.fresh = []
+    noice.write(ui, font, pair[0], 10.0, 10.0, 1.0, 0)
+    let all = 0
+    for each in ui.fresh
+      for i in 0..each.w * each.h
+        all += get_byte(each.dots, i * 4 + 3)
+    noice.finish(ui)
+    let right = number(pair[1]) else 0.0
+    same(t, "letter " + pair[0], text(abs(number(all) / 255.0 - right) < 6.0), "true")
 
 # What was drawn into a canvas, kept in it, mixed with what is behind it, and saved.
 fn canvases(window: noice.Window, t: Test)

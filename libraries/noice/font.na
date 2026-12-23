@@ -1,15 +1,17 @@
-# Smooth letters from .ttf files. It reads the outline of a letter, and works out how much of each dot is inside of it.
+# Smooth letters from .ttf and .otf files. It reads the outline of a letter, and works out how much of each dot is inside of it.
 # The letters go into one large picture, each only once for each size.
 use noice
 use tools
 use shapes
+use cff
 
 # A font from a file. `em` is how many of the file's units its size is.
 #   data                    the file
 #   outlines, places, ...   where its tables begin, or 0
+#   steps                   the outlines of most .otf files, instead of `outlines` and `places`
 #   texture                 the picture with the letters, and where the next one goes in there
 #   full                    whether a letter didn't fit any more. The next frame starts over with an empty picture
-record Font data="" em=1000 outlines=0 places=0 names=0 widths=0 width_count=0 glyphs=0 long=false texture=0 x=0 y=0 row=0 full=false frame=0 letters:{int: Letter} known:{int: int}
+record Font data="" em=1000 outlines=0 places=0 names=0 widths=0 width_count=0 glyphs=0 long=false texture=0 x=0 y=0 row=0 full=false frame=0 letters:{int: Letter} known:{int: int} steps:Outlines
 
 # A letter in the picture. `left` and `top` are from where the line and the letter start, in dots.
 record Letter x=0 y=0 w=0 h=0 left=0 top=0
@@ -57,9 +59,12 @@ fn read_font(data: text) -> Font or mistake
   let most = part_at(data, start, "maxp")
   let out = Font(data=data, outlines=part_at(data, start, "glyf"), places=part_at(data, start, "loca"), widths=part_at(data, start, "hmtx"))
   if head == 0 or across == 0 or most == 0 or out.widths == 0
-    fail "this isn't a .ttf file"
+    fail "this isn't a .ttf or .otf file"
+  let steps = part_at(data, start, "CFF ")
   if out.outlines == 0 or out.places == 0
-    fail "this font has another kind of outlines. Noice reads .ttf files, and most .otf files have the other kind"
+    if steps == 0
+      fail "this font has no outlines that Noice can read"
+    out.steps = try read_outlines(data, steps)
   out.em = max(1, short_at(data, head + 18))
   out.long = short_at(data, head + 50) != 0
   out.width_count = short_at(data, across + 34)
@@ -156,6 +161,9 @@ fn outline_at(font: Font, which: int) -> int
 # Adds the lines of an outline to `lines`, with 4 numbers each: where it starts and where it ends, in units of the file and
 # with y going up. `m` turns, scales and moves it: x is m[0] * x + m[2] * y + m[4].
 fn add_outline(font: Font, which: int, m: [number], lines: [number], deep: int)
+  if font.steps
+    draw_steps(font.data, font.steps, which, m, lines)
+    return
   let at = outline_at(font, which)
   if at == 0
     return
