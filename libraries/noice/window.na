@@ -64,6 +64,7 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_save_png(surface: int, file: text) -> bool = "SDL_SavePNG"
   fn sdl_io_from_const_mem(data: bytes, size: int) -> int = "SDL_IOFromConstMem"
   fn sdl_load_surface_io(from: int, close: bool) -> int = "SDL_LoadSurface_IO"
+  fn sdl_premultiply_surface_alpha(surface: int, linear: bool) -> bool = "SDL_PremultiplySurfaceAlpha"
   fn sdl_scale_surface(from: int, w: int32, h: int32, how: int32) -> int = "SDL_ScaleSurface"
   fn sdl_destroy_surface(surface: int) = "SDL_DestroySurface"
   fn sdl_create_texture_from_surface(renderer: int, from: int) -> int = "SDL_CreateTextureFromSurface"
@@ -116,6 +117,9 @@ fn look_at(window: Window, input: Input, said: text) -> Next
     # The input method itself only forgets them when typing begins anew.
     sdl_stop_text_input(window.handle)
     sdl_start_text_input(window.handle)
+    return Next.once_more
+  if get_int32(e, 0) == 1025 and input.typed != ""
+    # What was typed goes into its text box before a click takes the keys away from it.
     return Next.once_more
   sdl_convert_event_to_render_coordinates(window.renderer, e)
   let kind = get_int32(e, 0)
@@ -359,8 +363,9 @@ fn take_key(input: Input, key: int, held: int) -> bool
   if key == 76
     input.typed += from_bytes([127])
     return false
-  # Elsewhere, Cmd is the Windows key, which does something else with V.
-  if key == 25 and (input.ctrl or bit_and(held, 3072) != 0 and sdl_get_platform() == "macOS")
+  # The letter counts and not the place, because V is elsewhere on some keyboards. Outside of Macs, Cmd is the Windows key,
+  # which does something else with V.
+  if input.key == "V" and (input.ctrl or bit_and(held, 3072) != 0 and sdl_get_platform() == "macOS")
     input.typed += clipboard()
     return false
   input.ok = key == 40 or key == 88

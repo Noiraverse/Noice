@@ -83,3 +83,11 @@ jobs:
       - run: build/noira.exe build files.na --window --out build/files.exe
       - run: build/noira.exe build notes.na --window --out build/notes.exe
       - run: build/noira.exe build drawing.na --window --out build/drawing.exe
+      - run: build/noira.exe build paint.na --window --out build/paint.exe
+      - run: build/noira.exe build counter.na --window --out build/counter.exe
+      - run: build/noira.exe build temperature.na --window --out build/temperature.exe
+      - run: build/noira.exe build flights.na --window --out build/flights.exe
+      - run: build/noira.exe build timer.na --window --out build/timer.exe
+      - run: build/noira.exe build names.na --window --out build/names.exe
+      - run: build/noira.exe build circles.na --window --out build/circles.exe
+      - run: build/noira.exe build cells.na --window --out build/cells.exe

@@ -153,6 +153,8 @@ fn sort_table(table: Table, rows: [[text]])
       push(table.order, i)
     return
   let keys: [Key] = []
+  # They come last, also when the largest is first.
+  let empties: [int] = []
   let numbers = 0
   for i in 0..length(rows)
     push(table.cells, cell(rows[i], table.sort))
@@ -165,13 +167,15 @@ fn sort_table(table: Table, rows: [[text]])
     if size >= 0.0
       push(keys, Key(at=at, value=size))
       numbers += 1
-    else if is_number(what)
-      let value = number(what) else 0.0
+    else if what == ""
+      push(empties, at)
+    else if is_number(plain_number(what))
+      let value = number(plain_number(what)) else 0.0
       push(keys, Key(at=at, value=value))
       numbers += 1
     else
       push(keys, Key(at=at, value=1.0 / 0.0, words=sort_text(lower(without_accents(what)))))
-  if numbers < length(rows)
+  if numbers < length(keys)
     sort(keys, by=words)
   if numbers > 0
     sort(keys, by=value)
@@ -180,9 +184,15 @@ fn sort_table(table: Table, rows: [[text]])
   for key in keys
     if key.at < table.top
       push(table.order, key.at)
+  for at in empties
+    if at < table.top
+      push(table.order, at)
   for key in keys
     if key.at >= table.top
       push(table.order, key.at)
+  for at in empties
+    if at >= table.top
+      push(table.order, at)
 
 # Each number in a text gets its length before it, so "cell 2" comes before "cell 10". Zeros in front don't count.
 fn sort_text(what: text) -> text
@@ -207,6 +217,20 @@ fn sort_text(what: text) -> text
 
 fn is_digit(what: text, i: int) -> bool
   return what[i] >= 48 and what[i] <= 57
+
+# "1,000" without its commas, and "10%" without its sign. Anything else stays as it is.
+fn plain_number(what: text) -> text
+  let out = what
+  if ends_with(out, "%")
+    out = trim(slice(out, 0, length(out) - 1))
+  if not contains(out, ",")
+    return out
+  let whole = split(out, ".")[0]
+  for i, part in split(whole, ",")
+    # Three digits after each comma, so "1,5" and "1,2,3" are no such numbers.
+    if i > 0 and length(part) != 3 or i == 0 and (part == "" or part == "-" or length(replace(part, "-", "")) > 3)
+      return what
+  return replace(out, ",", "")
 
 # How many bytes a size such as "812 KB" is, or -1 for anything else.
 fn size_of_text(what: text) -> number

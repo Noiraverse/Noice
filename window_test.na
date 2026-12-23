@@ -114,7 +114,9 @@ fn main()
   shapes(window, t, font)
   canvases(window, t)
   paintings(window, t)
+  sizes(window, t)
   letters_from_steps(window, t)
+  letter_before_click(window, t)
   noice.set_title(window, "Đường")
   same(t, "the title", sdl_get_window_title(window.handle), "Đường")
   noice.set_pointer(window, noice.Pointer.hand)
@@ -184,6 +186,23 @@ fn letters_from_steps(window: noice.Window, t: Test)
     same(t, "letter " + pair[0], text(abs(number(all) / 255.0 - right) < 6.0), "true")
 
 # What was drawn into a canvas, kept in it, mixed with what is behind it, and saved.
+# The text box that has the keys gets a letter before a click on something else, even when both come at once.
+fn letter_before_click(window: noice.Window, t: Test)
+  let input = noice.Input()
+  while window.again or window.busy
+    noice.must(noice.next_input(window, input, 0))
+  composing(window, 771, "a")
+  mouse(window, 1025, 10.0, 10.0)
+  let got = ""
+  for i in 0..4
+    noice.must(noice.next_input(window, input, 20))
+    if input.typed != ""
+      got += "typed "
+    if input.click
+      got += "click "
+    noice.forget_input(input)
+  same(t, "a letter before a click", got, "typed click ")
+
 fn canvases(window: noice.Window, t: Test)
   let solid = noice.new_canvas(window, 40, 30)
   let light = noice.new_canvas(window, 40, 30)
@@ -278,6 +297,41 @@ fn paintings(window: noice.Window, t: Test)
   noice.free_painting(window, painting)
   noice.free_painting(window, again)
   noice.free_painting(window, again)
+
+# A picture stays sharp at its own size, and what can't be seen leaves no dark line around it in another one.
+fn sizes(window: noice.Window, t: Test)
+  let painting = noice.new_painting(window, 4, 4)
+  for y in 0..4
+    noice.set_dot(painting, 0, y, noice.rgb(255, 255, 255))
+    noice.set_dot(painting, 2, y, noice.rgb(0, 255, 0))
+    noice.set_dot(painting, 3, y, noice.rgb(0, 0, 255))
+  let file = "build/size_test.png"
+  noice.save_painting(painting, file) else problem
+    same(t, "saving a painting", problem.message, "")
+  let own = noice.load_picture(window, file, 4, 4) else 0
+  let half = noice.load_picture(window, file, 2, 2) else 0
+  let large = noice.load_picture(window, file, 8, 8) else 0
+  delete_file(file)
+  let ui = noice.Ui()
+  noice.begin(ui, noice.Input())
+  noice.box(ui, 0.0, 0.0, 320.0, 180.0, noice.rgb(255, 0, 0))
+  noice.picture(ui, own, 10.0, 10.0, 40.0, 40.0)
+  noice.picture(ui, half, 60.0, 10.0, 40.0, 40.0)
+  noice.picture(ui, large, 110.0, 10.0, 40.0, 40.0)
+  noice.finish(ui)
+  noice.clear(window, 0)
+  noice.draw_boxes(window, ui)
+  same(t, "a picture at its own size", color_at(window, 15, 30) + ", " + color_at(window, 25, 30) + ", " + color_at(window, 35, 30) + ", " + color_at(window, 45, 30), "255 255 255, 255 0 0, 0 255 0, 0 0 255")
+  # Half of 255 is one more or less on some cards.
+  let halves = color_at(window, 65, 30) + ", " + color_at(window, 95, 30)
+  if halves != "255 127 127, 0 127 127"
+    same(t, "a picture at half its size", halves, "255 128 128, 0 128 128")
+  same(t, "a picture at twice its size", color_at(window, 111, 30) + ", " + color_at(window, 149, 30), "255 255 255, 0 0 255")
+  noice.show(window)
+  noice.free_painting(window, painting)
+  noice.forget_picture(window, own)
+  noice.forget_picture(window, half)
+  noice.forget_picture(window, large)
 
 fn draw(window: noice.Window, t: Test, font: noice.Shapes, ui: noice.Ui, input: noice.Input)
   noice.begin(ui, input)

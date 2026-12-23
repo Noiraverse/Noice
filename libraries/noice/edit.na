@@ -228,23 +228,33 @@ fn nearest(font: Shapes, what: text, x: number) -> int
   return i
 
 # Where each line begins when none may be wider than `room`. Lines break at spaces, or inside of a word that is too long.
-# shortcut: goes through the whole text in every frame. Keep the lines when people write texts of 100 pages in it.
 fn line_starts(font: Shapes, what: text, room: number) -> [int]
   let out = [0]
-  let start = 0
+  break_lines(font, what, room, out, 0, length(what) + 1)
+  return out
+
+# Adds the starts of lines from `from`, where one begins, up to the first line that begins after a new line at `to` or later.
+# Gives back where that is, or -1 when there is none.
+fn break_lines(font: Shapes, what: text, room: number, out: [int], from: int, to: int) -> int
+  let start = from
   let space = -1
   let wide = 0.0
-  let i = 0
+  let i = from
   while i < length(what)
     let c = what[i]
-    let next = i + bytes_at(what, i)
+    let next = i + 1
     if c == 10
+      if next >= to
+        return next
       start = next
       push(out, start)
       space = -1
       wide = 0.0
     else
-      wide += letter_width(font, letter_at(what, i))
+      if c >= 128 or next < length(what) and what[next] >= 128
+        c = letter_at(what, i)
+        next = i + bytes_at(what, i)
+      wide += letter_width(font, c)
       if c == 32
         # A space at the end of a line doesn't need room.
         space = next
@@ -256,7 +266,83 @@ fn line_starts(font: Shapes, what: text, room: number) -> [int]
         space = -1
         wide = width_of(font, slice(what, start, next))
     i = next
+  return -1
+
+# The lines of a text area from the last frame, and how far it is scrolled.
+record Broken id=0 value="" room=0.0 size=0.0 frame=0 offset=0.0 starts:[int]
+
+# The lines of a text area. Breaking a long text takes a while, so only the part that changed is broken again.
+fn lines_of(ui: Ui, font: Shapes, id: int, what: text, room: number) -> Broken
+  let at = -1
+  let oldest = 0
+  for i, each in ui.broken
+    if each.id == id
+      at = i
+    if each.frame < ui.broken[oldest].frame
+      oldest = i
+  # The program shows another text, for example on another page. When it was there before, it's where it was then.
+  if at >= 0 and ui.broken[at].value != what and are_different(ui.broken[at].value, what)
+    ui.broken[at].id = -1
+    at = -1
+  if at < 0 and what != ""
+    for i, each in ui.broken
+      if each.frame < ui.frame and each.value == what
+        at = i
+  if at < 0 and length(ui.broken) >= 30
+    remove(ui.broken, oldest)
+  if at < 0
+    push(ui.broken, Broken(size=-1.0))
+    at = length(ui.broken) - 1
+  let out = ui.broken[at]
+  out.id = id
+  out.frame = ui.frame
+  let same = out.room == room and out.size == font.size
+  if same and out.value == what
+    return out
+  if same
+    break_again(font, out, what)
+  else
+    out.starts = line_starts(font, what, room)
+  out.value = what
+  out.room = room
+  out.size = font.size
   return out
+
+# Whether two texts have less than a quarter at their start and end in common.
+fn are_different(a: text, b: text) -> bool
+  let most = min(length(a), length(b))
+  let same = 0
+  while same < most and a[same] == b[same]
+    same += 1
+  let tail = 0
+  while tail < most - same and a[length(a) - 1 - tail] == b[length(b) - 1 - tail]
+    tail += 1
+  return (same + tail) * 4 < most
+
+# Keeps the lines before and after what changed.
+fn break_again(font: Shapes, old: Broken, what: text)
+  let before = old.value
+  let most = min(length(before), length(what))
+  let first = 0
+  while first < most and before[first] == what[first]
+    first += 1
+  let tail = 0
+  while tail < most - first and before[length(before) - 1 - tail] == what[length(what) - 1 - tail]
+    tail += 1
+  # From the start of the paragraph on, because a shorter word can go back to the line before.
+  let keep = line_of(old.starts, first)
+  while keep > 0 and (old.starts[keep] > first or before[old.starts[keep] - 1] != 10)
+    keep -= 1
+  let out = slice(old.starts, 0, keep + 1)
+  # One more, so that the new line before the first kept line is there in both.
+  let to = length(what) - tail + 1
+  let end = break_lines(font, what, old.room, out, old.starts[keep], to)
+  if end >= 0
+    let less = length(what) - length(before)
+    let next = line_of(old.starts, end - less)
+    for i in next..length(old.starts)
+      push(out, old.starts[i] + less)
+  old.starts = out
 
 # A line without what ended it.
 fn line_at(what: text, starts: [int], i: int) -> text

@@ -974,6 +974,44 @@ fn jpeg_surface(data: text) -> int or mistake
     fail sdl_get_error()
   return out
 
+# Another size of a surface, which ends here, or 0.
+fn scaled_to(surface: int, wide: int, high: int, w: int, h: int) -> int
+  # Red, green, blue and alpha. The colors are multiplied by alpha while they are mixed, or dots that can't be seen would
+  # leave a dark line around everything.
+  let from = sdl_convert_surface(surface, 376840196)
+  sdl_destroy_surface(surface)
+  if from == 0 or not sdl_premultiply_surface_alpha(from, false)
+    return 0
+  let now_w = wide
+  let now_h = high
+  while now_w != w or now_h != h
+    # By half at most, because one large step would skip most dots. 1 mixes the dots.
+    let next_w = max(w, (now_w + 1) // 2)
+    let next_h = max(h, (now_h + 1) // 2)
+    if now_w <= w
+      next_w = w
+    if now_h <= h
+      next_h = h
+    let next = sdl_scale_surface(from, next_w, next_h, 1)
+    sdl_destroy_surface(from)
+    if next == 0
+      return 0
+    from = next
+    now_w = next_w
+    now_h = next_h
+  let dots = dots_of(from)
+  if length(dots) == 0
+    return 0
+  for i in 0..w * h
+    let alpha = get_byte(dots, i * 4 + 3)
+    if alpha > 0 and alpha < 255
+      for k in 0..3
+        put_byte(dots, i * 4 + k, min((get_byte(dots, i * 4 + k) * 255 + alpha // 2) // alpha, 255))
+  let borrowed = sdl_create_surface_from(w, h, 376840196, dots, w * 4)
+  let out = sdl_convert_surface(borrowed, 376840196)
+  sdl_destroy_surface(borrowed)
+  return out
+
 # The dots of a surface, which ends here, or none of them when SDL3 can't read it. 8 more bytes at the end are its size.
 fn dots_of(surface: int) -> bytes
   let plain = sdl_convert_surface(surface, 376840196)

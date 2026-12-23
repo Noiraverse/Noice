@@ -121,9 +121,24 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   # The dialog of this frame, and the focus from before it.
   dialog=-1
   focus_before=0
-  # Scrolling: how far each text with several lines went, the scroll bar that the mouse drags and where it holds it, the
-  # areas around the next widget, and for each widget its area, its top in there and its height.
-  scrolled:{int: number}
+  # The lines of each text area, and how far it is scrolled.
+  broken:[Broken]
+  # For `known_at` and `is_soft_twice`, only when a widget isn't where it was. `guessed` has the places of those that are
+  # only a guess.
+  looked=false
+  counted=false
+  first_of:{int: int}
+  same_as:[int]
+  soft_counts:{int: int}
+  guessed:{int: int}
+  # After how many milliseconds the next frame should come, or 0. For what moves by itself, such as a button that is held.
+  soon=0
+  # The number box that the person types into, as its lasting number, and what is typed. When a held button acts again.
+  number_id=-1
+  number_text=""
+  repeat_at=0
+  # Scrolling: the scroll bar that the mouse drags and where it holds it, the areas around the next widget, and for each
+  # widget its area, its top in there and its height.
   bar=-1
   grip=0.0
   areas=0
@@ -375,6 +390,7 @@ fn begin(ui: Ui, input: Input)
   ui.h = input.h
   ui.scale = input.scale
   ui.frame += 1
+  ui.soon = 0
   empty(ui.corners)
   while length(ui.pictures) > 0
     pop(ui.pictures)
@@ -934,6 +950,17 @@ fn smooth_letters(window: Window, file: text, size: number, more: text) -> Shape
   out.size = size
   return out
 
+# Smooth letters in the font of the system, `size` dots large, or the pixel letters when there is none. The shortest way to
+# smooth letters:
+#
+#   let font = noice.system_letters(window, 13.0)
+#   ui.font = font
+fn system_letters(window: Window, size: number) -> Shapes
+  let file = system_font()
+  if file == ""
+    return pixel_letters("")
+  return smooth_letters(window, file, size, "") else pixel_letters("")
+
 # A .ttf file that comes with the system, or "" when none of the usual ones is there.
 fn system_font() -> text
   for file in ["C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf", "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "/usr/share/fonts/truetype/freefont/FreeSans.ttf"]
@@ -1212,9 +1239,10 @@ fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
   let y = top + 6.0
   let room = w - 28.0
   let high = h - 12.0
-  let starts = line_starts(font, out, room)
+  let kept = lines_of(ui, font, ui.ids[me], out, room)
+  let starts = kept.starts
   let inside = number(length(starts)) * 16.0
-  let offset = get(ui.scrolled, ui.ids[me], 0.0)
+  let offset = kept.offset
   if ui.over == me
     ui.pointer = Pointer.text
     offset -= ui.wheel * 48.0
@@ -1248,7 +1276,7 @@ fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
       let at = number(line_of(starts, ui.cursor)) * 16.0
       offset = clamp(offset, at + 16.0 - high, at)
   offset = clamp(offset, 0.0, max(0.0, inside - high))
-  ui.scrolled[ui.ids[me]] = offset
+  kept.offset = offset
   start_clip(ui, x - 2.0, y, room + 6.0, high)
   let first = int(offset / 16.0)
   for i in first..min(length(starts), first + int(high / 16.0) + 2)
@@ -1354,14 +1382,18 @@ fn pixel_tabs(ui: Ui, font: Shapes, names: [text], chosen: int, left: number, to
 fn pixel_progress(ui: Ui, font: Shapes, what: text, done: number, left: number, top: number, w: number)
   frame(ui, left, top, w, 26.0, ui.edge, ui.panel)
   box(ui, left + 4.0, top + 20.0, w - 8.0, 2.0, ui.edge)
-  box(ui, left + 4.0, top + 20.0, part(done) * (w - 8.0), 2.0, ui.main)
-  let percent = text(int(part(done) * 100.0)) + "%"
+  let much = part(done)
+  if much != much
+    # 0 of 0 isn't a number.
+    much = 0.0
+  box(ui, left + 4.0, top + 20.0, much * (w - 8.0), 2.0, ui.main)
+  let percent = text(int(much * 100.0)) + "%"
   let right = width_of(font, percent)
   put_text(ui, font, start_of(font, what, w - 28.0 - right), left + 10.0, top + 3.0, 1.0, ui.front)
   put_text(ui, font, percent, left + w - 10.0 - right, top + 3.0, 1.0, ui.quiet)
 
 # A number that goes up and down by `step`, 26 high, with its name in it. The left and right arrows change it, and so do
-# clicks on - and +.
+# clicks on - and +, for as long as the button is down. A number can be typed too, up to Enter or until the keys go elsewhere.
 fn pixel_number(ui: Ui, font: Shapes, what: text, value: number, low: number, high: number, step: number, left: number, top: number, w: number) -> number
   let me = put_widget(ui, a_number, what, left, top, w, 26.0)
   let way = 0.0
@@ -1371,16 +1403,57 @@ fn pixel_number(ui: Ui, font: Shapes, what: text, value: number, low: number, hi
     way = 1.0
     if ui.left
       way = -1.0
-  if ui.click and over_less
-    way = -1.0
-  else if ui.click and over_more
-    way = 1.0
+  if (over_less or over_more) and (ui.click or ui.held == me and ui.down)
+    let now = clock()
+    if ui.click or now >= ui.repeat_at
+      way = 1.0
+      if over_less
+        way = -1.0
+      # Longer before the second time, so that a click counts once.
+      ui.repeat_at = now + 60000
+      if ui.click
+        ui.held = me
+        ui.repeat_at = now + 400000
+    ui.soon = 30
   let out = value
+  let typing = ui.number_id == ui.ids[me]
+  if typing and (ui.focus != me or ui.ok or way != 0.0)
+    out = number(ui.number_text) else value
+    out = clamp(out, low, high)
+    typing = false
+    ui.number_id = -1
+    ui.ok = false
+  else if typing and ui.escape
+    typing = false
+    ui.number_id = -1
+    ui.escape = false
+  if ui.focus == me and ui.typed != ""
+    let shown = ""
+    if typing
+      shown = ui.number_text
+    for i in 0..length(ui.typed)
+      let c = ui.typed[i]
+      if c == 8
+        # The first one takes back a digit of the number that is there.
+        if not typing
+          shown = text(round(out * 1000.0) / 1000.0)
+        shown = slice(shown, 0, max(length(shown) - 1, 0))
+        typing = true
+      else if is_digit(ui.typed, i) or c == 45 and shown == ""
+        shown += slice(ui.typed, i, i + 1)
+        typing = true
+      else if (c == 46 or c == 44) and not contains(shown, ".")
+        shown += "."
+        typing = true
+    if typing
+      ui.number_id = ui.ids[me]
+      ui.number_text = shown
   if way != 0.0
     # From a whole number of steps, so that mistakes of 0.1 don't add up.
-    out = value + way * step
+    let from = out
+    out = from + way * step
     if step > 0.0
-      out = low + round((value - low) / step + way) * step
+      out = low + round((from - low) / step + way) * step
     out = clamp(out, low, high)
   frame(ui, left, top, w, 26.0, line_color(ui, me), ui.panel)
   put_text(ui, font, start_of(font, what, w - 96.0), left + 10.0, top + 6.0, 1.0, ui.front)
@@ -1393,7 +1466,13 @@ fn pixel_number(ui: Ui, font: Shapes, what: text, value: number, low: number, hi
   put_text(ui, font, "-", left + w - 69.0, top + 6.0, 1.0, less)
   put_text(ui, font, "+", left + w - 16.0, top + 6.0, 1.0, more)
   let shown = text(round(out * 1000.0) / 1000.0)
-  put_text(ui, font, shown, floor(left + w - 39.0 - width_of(font, shown) / 2.0), top + 6.0, 1.0, ui.front)
+  if typing
+    ui.types = true
+    shown = ui.number_text
+  let x = floor(left + w - 39.0 - width_of(font, shown) / 2.0)
+  put_text(ui, font, shown, x, top + 6.0, 1.0, ui.front)
+  if typing
+    box(ui, x + width_of(font, shown) + 1.0, top + 6.0, 1.0, 14.0, ui.front)
   return out
 
 # A button that opens a list of items over everything else, 26 high. Gives back which one is chosen, counted from 0, or -1
@@ -2339,7 +2418,7 @@ fn table(ui: Ui, table: Table, names: [text], rows: [[text]]) -> bool
   return pixel_table(ui, font_of(ui), table, names, rows, at[0], at[1], at[2], at[3])
 
 # Shows `what` next to the mouse when it stays on the last widget for `ui.patience` seconds. Call it right after that
-# widget. A program that waits for something to happen has to draw at least once in a while, so that it can appear.
+# widget.
 fn tip(ui: Ui, font: Shapes, what: text)
   let me = ui.count - 1
   if me < 0 or ui.over != me or ui.covered or ui.down
@@ -2347,7 +2426,10 @@ fn tip(ui: Ui, font: Shapes, what: text)
   if ui.tip != me
     ui.tip = me
     ui.since = clock()
-  if number(clock() - ui.since) < ui.patience * 1000000.0
+  let waited = clock() - ui.since
+  if number(waited) < ui.patience * 1000000.0
+    # The program may wait longer than that for something to happen.
+    ui.soon = max(int(ui.patience * 1000.0) - waited // 1000, 1)
     return
   let rows = wrapped(font, what, 220.0)
   let wide = 0.0
@@ -2555,7 +2637,7 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
 #   asks, closes     set `asks` to true while something isn't saved. The window then stays when the person closes it, and
 #                    `closes` is true for one frame, so that the program can ask first
 #   the others       the graphics card, what shaders draw into and what they get. Only for shaders
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false soon=0
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   let handle = new_window(title, w, h, flags)
@@ -2674,6 +2756,9 @@ fn next_input(window: Window, input: Input, longest: int) -> bool
   window.types = false
   let e = window.event
   let wait = longest
+  if window.soon > 0
+    wait = min(wait, window.soon)
+  window.soon = 0
   if window.again
     wait = 0
   let own = sdl_get_window_id(window.handle)
@@ -2803,6 +2888,8 @@ fn to_renderer(window: Window)
   window.behind = true
 
 fn draw_boxes(window: Window, ui: Ui)
+  if ui.soon > 0 and (window.soon == 0 or ui.soon < window.soon)
+    window.soon = ui.soon
   if window.lost
     return
   if ui.types
@@ -2898,13 +2985,12 @@ fn draw_corners(window: Window, ui: Ui, i: int)
 # A PNG, JPEG or BMP on the graphics card, made `w` by `h` large.
 fn load_picture(window: Window, file: text, w: int, h: int) -> int or mistake
   let from = try open_surface(file)
-  # Halves first, because one large step would skip most dots. 1 mixes the dots.
-  for size in [4, 2, 1]
-    let smaller_one = sdl_scale_surface(from, w * size, h * size, 1)
-    sdl_destroy_surface(from)
-    if smaller_one == 0
+  let about = bytes(32)
+  sdl_memcpy_from(about, from, 32)
+  if get_int32(about, 8) != w or get_int32(about, 12) != h
+    from = scaled_to(from, get_int32(about, 8), get_int32(about, 12), w, h)
+    if from == 0
       fail "can't make the picture " + file + " fit: " + sdl_get_error()
-    from = smaller_one
   let out = 0
   if window.device == 0
     out = sdl_create_texture_from_surface(window.renderer, from)
@@ -3222,18 +3308,22 @@ fn save_painting(painting: Painting, file: text) or mistake
   if not saved
     fail "can't write " + file + ": " + sdl_get_error()
 
-# Frees what the graphics card has of it. The dots stay.
-fn free_painting(window: Window, painting: Painting)
-  if painting.picture == 0
+# Frees a picture of `load_picture`. A program that shows one file after another needs this.
+fn forget_picture(window: Window, picture: int)
+  if picture == 0
     return
   let texture = 0
   if window.device != 0
-    texture = texture_of(painting.picture)
-  sdl_destroy_texture(painting.picture)
+    texture = texture_of(picture)
+  sdl_destroy_texture(picture)
   let at = find(window.shared, texture)
   if at >= 0
     remove(window.shared, at)
     sdl_release_gpu_texture(window.device, texture)
+
+# Frees what the graphics card has of it. The dots stay.
+fn free_painting(window: Window, painting: Painting)
+  forget_picture(window, painting.picture)
   painting.picture = 0
 
 # Closes the window. The program goes on, but shaders, meshes and pictures of the window can't be used any more. Put

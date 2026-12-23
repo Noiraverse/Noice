@@ -39,6 +39,11 @@ fn soft_key(from: int, what: text) -> int
 
 fn start_known(ui: Ui)
   ui.next_known = 0
+  ui.looked = false
+  ui.counted = false
+  if ui.guesses > 0
+    ui.guessed = {}
+  ui.guesses = 0
   ui.scope = 0
   ui.had_press = ui.did_press
   ui.did_press = false
@@ -70,12 +75,12 @@ fn meet(ui: Ui, kind: int, what: text, left: number, top: number, w: number, h: 
     soft = ui.last_softs[next]
   else
     soft = soft_key(kind_key, what)
-    from = look_for(ui.last_keys, key, next)
+    from = known_at(ui, key, next)
     if from < 0 and next < count and ui.last_keys[next] >= 0 and ui.last_kinds[next] == kind_key and is_at(ui, next, left, top)
       # Another text in the same place: a button that says "Stop" after "Start". Its old text can still come, so this is
       # a guess, unless only a number in it changed and no other widget has such a text.
       from = next
-      renamed = not (ui.last_softs[next] == soft and not is_twice_in(ui.last_softs, soft))
+      renamed = not (ui.last_softs[next] == soft and not is_soft_twice(ui, soft))
   push(ui.keys, key)
   push(ui.softs, soft)
   push(ui.kinds, kind_key)
@@ -86,13 +91,16 @@ fn meet(ui: Ui, kind: int, what: text, left: number, top: number, w: number, h: 
     let id = ui.last_ids[from]
     if not renamed
       # The one that was only a guess was another widget then.
-      let guessed = find(ui.ids, id)
-      if ui.guesses > 0 and guessed >= 0
-        ui.ids[guessed] = ui.new_ids
-        ui.new_ids += 1
+      if ui.guesses > 0
+        let guessed = get(ui.guessed, id, -1)
+        if guessed >= 0
+          ui.ids[guessed] = ui.new_ids
+          ui.new_ids += 1
+          remove(ui.guessed, id)
       ui.last_keys[from] = -1
     else
       ui.guesses += 1
+      ui.guessed[id] = me
     push(ui.ids, id)
     ui.next_known = from + 1
   if from != me or renamed
@@ -145,6 +153,44 @@ fn follow(now: int, was: int, from: int, me: int) -> int
     return lost
   return now
 
+# The widget of the last frame with this key: the next one from `start` on, and then from the first one on. Looking through
+# all of them for each new widget would take long in a list with thousands of rows, so the places are kept once per frame.
+fn known_at(ui: Ui, key: int, start: int) -> int
+  if length(ui.last_keys) < 40
+    return look_for(ui.last_keys, key, start)
+  if not ui.looked
+    ui.looked = true
+    ui.first_of = {}
+    ui.same_as = []
+    let i = length(ui.last_keys) - 1
+    for k in 0..i + 1
+      push(ui.same_as, -1)
+    while i >= 0
+      # Those that came already are -1.
+      if ui.last_keys[i] >= 0
+        ui.same_as[i] = get(ui.first_of, ui.last_keys[i], -1)
+        ui.first_of[ui.last_keys[i]] = i
+      i -= 1
+  let first = -1
+  let at = get(ui.first_of, key, -1)
+  while at >= 0
+    if ui.last_keys[at] == key
+      if at >= start
+        return at
+      if first < 0
+        first = at
+    at = ui.same_as[at]
+  return first
+
+# Whether two widgets of the last frame are the same but for their digits.
+fn is_soft_twice(ui: Ui, soft: int) -> bool
+  if not ui.counted
+    ui.counted = true
+    ui.soft_counts = {}
+    for each in ui.last_softs
+      ui.soft_counts[each] = get(ui.soft_counts, each, 0) + 1
+  return get(ui.soft_counts, soft, 0) > 1
+
 # The next one from `start` on, and then from the first one on.
 fn look_for(keys: [int], key: int, start: int) -> int
   for i in start..length(keys)
@@ -174,7 +220,6 @@ fn end_known(ui: Ui)
     ui.typing = -1
   if ui.tip == lost
     ui.tip = -1
-  ui.guesses = 0
 
 # Where the widget with this lasting number is now, or -1.
 fn place_of_id(ui: Ui, id: int) -> int

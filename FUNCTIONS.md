@@ -16,11 +16,9 @@ use noice
 
 fn main()
   let window = noice.open_window("My app", 640, 400, 32)
-  let font = noice.pixel_letters("")
-  let file = noice.system_font()
-  if file != ""
-    font = noice.smooth_letters(window, file, 13.0, "") else noice.pixel_letters("")
+  let font = noice.system_letters(window, 13.0)
   let ui = noice.Ui()
+  ui.font = font
   let input = noice.Input(x=-1.0, y=-1.0)
   let clicks = 0
   while noice.next_input(window, input, 200)
@@ -72,7 +70,7 @@ Colors, pictures, shapes and everything else below work with this loop too. It o
 
 ### Widgets that find their own place
 
-Between `start_layout` and `end_layout`, widgets go one under the other, and the program works out no places. It needs `ui.font = font`, once before the loop. This is a page with settings:
+Between `start_layout` and `end_layout`, widgets go one under the other, and the program works out no places. It needs `ui.font = font`, once before the loop, as the program above has it. This is a page with settings:
 
 ```
 noice.start_layout(ui, noice.page(ui, 10.0), [])
@@ -236,7 +234,7 @@ if noice.pixel_table(ui, font, table, ["Name", "Size"], rows, 20.0, 220.0, 300.0
   open_file(rows[table.chosen][0])
 ```
 
-Numbers are sorted as numbers, so "cell 2" comes before "cell 10", and 900 KB before 2 MB. With `noice.Table(several=true)`, Ctrl, Shift and Ctrl+A mark several rows, and `table.marked` has their places in `rows`, the smallest first. Remove rows from the last one up, and empty the list then:
+Numbers are sorted as numbers, so "cell 2" comes before "cell 10", 900 KB before 2 MB, and "950" before "1,000". Empty cells are always last. With `noice.Table(several=true)`, Ctrl, Shift and Ctrl+A mark several rows, and `table.marked` has their places in `rows`, the smallest first. Remove rows from the last one up, and empty the list then:
 
 ```
 if input.key == "Delete"
@@ -375,6 +373,8 @@ let cat = noice.load_picture(window, "cat.png", 64, 64) else 0
 noice.picture(ui, cat, 20.0, 20.0, 64.0, 64.0)
 noice.picture_part(ui, cat, [0.0, 0.0, 0.5, 0.5], 100.0, 20.0, 64.0, 64.0, 1.57, noice.faded(noice.cream(), 0.5))
 ```
+
+A program that shows one picture after another frees each with `noice.forget_picture(window, cat)`.
 
 A painting is a picture whose dots the program sets itself, such as the image of a paint program. This makes one before the loop, with 64 by 64 dots. `noice.load_painting(window, "cat.png")` makes one from a file:
 
@@ -569,7 +569,7 @@ These have the look of the project manager, with a pixel font that has Vietnames
 | `pixel_check` | A box that can be ticked |
 | `pixel_choice`, `pixel_dropdown` | One of several items, as a list or as a button that opens one |
 | `pixel_tabs` | A row of pages |
-| `pixel_slider`, `pixel_number` | A number, on a line or with - and + |
+| `pixel_slider`, `pixel_number` | A number, on a line or with - and +. In a `pixel_number`, the person can also type it |
 | `pixel_edit`, `pixel_area` | A text box with one line, or with several |
 | `pixel_progress` | How far something is |
 | `pixel_ask` | A question over everything else. `start_dialog` makes a dialog with widgets of your own |
@@ -604,7 +604,7 @@ noice.round_box(ui, 404.0, 90.0, 60.0, 60.0, 10.0, noice.raised())
 
 There are also `line`, `lines_through`, `bend`, `polygon`, `circle_line`, `round_frame` and `blend_box`, which goes from one color to another. `picture` draws a picture, and `picture_part` can turn it, tint it or take only a part of it. `faded` lets what is behind a color show through, and `mixed` gives a color between two others. `save_window` saves what was drawn as a PNG.
 
-`noice.smooth_letters(window, "font.ttf", 13.0, "")` gives letters from a .ttf or .otf file. All widgets take them in place of `pixel_letters`. `noice.system_font()` finds a font that comes with the system. Scripts such as Arabic and Hindi, whose letters change with those next to them, come out wrong.
+`noice.system_letters(window, 13.0)` gives letters in the font of the system, and `noice.smooth_letters(window, "font.ttf", 13.0, "")` those from a .ttf or .otf file. All widgets take them in place of `pixel_letters`. `noice.system_font()` finds a font that comes with the system. Scripts such as Arabic and Hindi, whose letters change with those next to them, come out wrong.
 
 A window of `open_window` starts with 2 dots of the screen for each of its own, and with more where the person set a larger scale. With `noice.fit_window`, everything has the size that the person chose in the settings of the system, and letters and shapes are sharp there. `noice.set_smallest(window, 400, 240)`, once before the loop, keeps the person from making such a window too small for its widgets. `noice.fill_window` is for pixel art: it makes everything larger by a whole number.
 
