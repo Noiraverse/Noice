@@ -7,6 +7,7 @@
 use pixel
 use window
 use tools
+use edit
 use gpu
 
 # Buttons, sliders and lists. A program calls them between `begin` and `finish` in every frame, in the same order. They
@@ -20,7 +21,27 @@ use gpu
 #   wheel                        how far the wheel turned, above 0 when away from the person
 #   typed                        what was typed, in order. Character 8 in it takes back the letter before it,
 #                                and 127 the one after the cursor
-record Input x=0.0 y=0.0 click=false down=false ok=false up=false under=false left=false right=false space=false escape=false next=0 jump=0 wheel=0.0 typed=""
+#   key, again                   the name of the key that was pressed, such as "S", "F5", "Return" or "Pad X", and whether
+#                                that came from holding it. `is_held` says which keys are down
+#   ctrl, shift, alt             these keys are down. All three stay true for as long as they are
+#   clicks                       2 for a double click, 3 for a third one right after it
+#   let_go                       the left button came up
+#   right_click, right_down      the same as `click` and `down` for the right button, and below for the middle one
+#   wheel_x                      how far the wheel turned to the side, above 0 to the right
+#   stick_x, stick_y             the left stick of a gamepad, from -1 to 1, and `look_x` and `look_y` for the right one.
+#                                Below 0 is left and up
+#   pull_left, pull_right        the triggers of a gamepad, from 0 to 1
+#   w, h                         the size that the window draws in
+record Input x=0.0 y=0.0 click=false down=false ok=false up=false under=false left=false right=false space=false escape=false next=0 jump=0 wheel=0.0 typed="" key="" again=false ctrl=false shift=false alt=false clicks=0 let_go=false right_click=false right_down=false middle_click=false middle_down=false wheel_x=0.0 stick_x=0.0 stick_y=0.0 look_x=0.0 look_y=0.0 pull_left=0.0 pull_right=0.0 w=0 h=0 keys:{int: text}
+
+# Whether a key or a button of a gamepad is down, for moving something as long as it is. The names are those of `key`:
+# the letters and digits, "Space", "Return", "Escape", "Tab", "Left", "Right", "Up", "Down", "Left Shift", "Left Ctrl",
+# "F1", and for gamepads "Pad A", "Pad B", "Pad X", "Pad Y", "Pad Back", "Pad Start", "Pad Up" and so on.
+fn is_held(input: Input, name: text) -> bool
+  for which, held in input.keys
+    if held == name
+      return true
+  return false
 
 # `x` is the middle of the next widget and `y` its top. The program sets both, and `y` moves down by itself.
 #   boxes, colors   what to draw: left, top, width and height of each box, and its color as rgb() makes it
@@ -28,8 +49,53 @@ record Input x=0.0 y=0.0 click=false down=false ok=false up=false under=false le
 #   over, held      the widget under the mouse and the slider that it drags, or -1
 #   follow          whether the focus goes where the mouse goes. Without it, only a click moves the focus
 #   typing, cursor  the text box that the person types in, or -1, and how many bytes of its text are before the cursor
+#   mark            the other end of what is selected in it. The same as `cursor` when nothing is
+#   copied          what was copied in this frame. `finish` puts it on the clipboard
+#   pointer         how the mouse pointer should look, for `set_pointer`
+#   patience        after how many seconds with the mouse on a widget its `tip` comes
+#   open            the dropdown whose items are shown, or -1
+#   modal           the first widget of the dialog that is shown, or -1. Those before it don't work
+#   w, h            the size that the window draws in, or 0 when nobody said
 #   places          the widgets of this frame as left, top, width and height. `last` has those of the frame before
-record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false left=false right=false focus=0 over=-1 held=-1 count=0 step=0 places:[number] last:[number] mouse_x=-1.0 mouse_y=-1.0 follow=true space=false escape=false next=0 jump=0 wheel=0.0 typed="" typing=-1 cursor=0
+record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false left=false right=false focus=0 over=-1 held=-1 count=0 step=0 places:[number] last:[number] mouse_x=-1.0 mouse_y=-1.0 follow=true space=false escape=false next=0 jump=0 wheel=0.0 typed="" typing=-1 cursor=0 mark=0 key="" ctrl=false shift=false down=false clicks=0 right_click=false w=0 h=0 copied="" pointer=Pointer.arrow patience=0.5 open=-1 modal=-1
+  # The rest is for the widgets themselves. The text box: how far its text is moved to the left, the text that it gave back
+  # last, where the last typed letter ended, and the steps for Ctrl+Z and Ctrl+Y.
+  aside=0.0
+  wrote=""
+  run=-1
+  steps:[Step]
+  undone:[Step]
+  # What is drawn is cut off at the last four of these: left, top, right and bottom.
+  clip:[number]
+  # Drawn after everything else.
+  top_boxes:[number]
+  top_colors:[int]
+  under_clip:[number]
+  # The items of the open dropdown: where they are, the one that the arrows chose, and the first one that is shown.
+  cover:[number]
+  covered=false
+  shown=false
+  pick=0
+  first=0
+  # The dialog of this frame, and the focus from before it.
+  dialog=-1
+  focus_before=0
+  # Scrolling: how far each text with several lines went, the scroll bar that the mouse drags and where it holds it, the
+  # areas around the next widget, and for each widget its area, its top in there and its height.
+  scrolled:{int: number}
+  bar=-1
+  grip=0.0
+  areas=0
+  around:[number]
+  spots:[number]
+  last_spots:[number]
+  sought=false
+  moved=false
+  tip=-1
+  since=0
+
+# What the mouse pointer looks like. `cross` is for aiming, `hand` for links, `wide` and `high` for changing a size.
+enum Pointer arrow text wait cross hand move wide high refused
 
 fn rgb(red: int, green: int, blue: int) -> int
   return red * 65536 + green * 256 + blue
@@ -45,6 +111,22 @@ fn begin(ui: Ui, input: Input)
   ui.jump = input.jump
   ui.wheel = input.wheel
   ui.typed = input.typed
+  ui.key = input.key
+  ui.ctrl = input.ctrl
+  ui.shift = input.shift
+  ui.down = input.down
+  ui.clicks = input.clicks
+  ui.right_click = input.right_click
+  ui.w = input.w
+  ui.h = input.h
+  ui.copied = ""
+  ui.pointer = Pointer.arrow
+  empty(ui.clip)
+  empty(ui.around)
+  empty(ui.spots)
+  ui.areas = 0
+  ui.shown = false
+  ui.dialog = -1
   empty(ui.boxes)
   while length(ui.colors) > 0
     pop(ui.colors)
@@ -57,28 +139,62 @@ fn begin(ui: Ui, input: Input)
     ui.step -= 1
   if not input.down and not input.click
     ui.held = -1
+    ui.bar = -1
   # Later widgets are on top, and they aren't known yet. So the mouse works what was there in the last frame, which is
   # also what the person saw.
   ui.over = -1
-  for i in 0..length(ui.last) // 4
+  for i in max(ui.modal, 0)..length(ui.last) // 4
     if input.x >= ui.last[i * 4] and input.x <= ui.last[i * 4] + ui.last[i * 4 + 2]
       if input.y >= ui.last[i * 4 + 1] and input.y <= ui.last[i * 4 + 1] + ui.last[i * 4 + 3]
         ui.over = i
-  let moved = input.x != ui.mouse_x or input.y != ui.mouse_y
-  if ui.held < 0 and ui.over >= 0 and (moved and ui.follow or input.click)
+  # The items of an open dropdown are over everything, and nothing else works until it closes.
+  ui.covered = ui.open >= 0
+  if ui.covered and (ui.over != ui.open or length(ui.cover) == 4 and inside(ui.cover, input.x, input.y))
+    ui.over = -1
+    if length(ui.cover) == 4 and inside(ui.cover, input.x, input.y)
+      ui.over = ui.open
+  if ui.tip != ui.over
+    ui.tip = -1
+  ui.moved = input.x != ui.mouse_x or input.y != ui.mouse_y
+  if ui.held < 0 and ui.bar < 0 and ui.over >= 0 and (ui.moved and ui.follow or input.click)
     ui.focus = ui.over
   ui.mouse_x = input.x
   ui.mouse_y = input.y
 
 fn finish(ui: Ui)
-  ui.focus = larger(0, smaller(ui.focus + ui.step, ui.count - 1))
-  if ui.next != 0 and ui.count > 0
-    ui.focus = (ui.focus + ui.next + ui.count) % ui.count
+  for x in ui.top_boxes
+    push(ui.boxes, x)
+  for color in ui.top_colors
+    push(ui.colors, color)
+  empty(ui.top_boxes)
+  while length(ui.top_colors) > 0
+    pop(ui.top_colors)
+  if ui.copied != ""
+    copy_text(ui.copied)
+  # A dropdown that isn't there any more.
+  if not ui.shown
+    ui.open = -1
+  if ui.dialog < 0 and ui.modal >= 0
+    ui.focus = ui.focus_before
+  ui.modal = ui.dialog
+  let before = ui.focus
+  let low = max(ui.modal, 0)
+  ui.focus = max(low, min(ui.focus + ui.step, ui.count - 1))
+  if ui.next != 0 and ui.count > low
+    ui.focus = low + (ui.focus - low + ui.next) % (ui.count - low)
+  # An area that scrolls shows what the keys went to.
+  ui.sought = ui.focus != before and (ui.step != 0 or ui.next != 0)
   if ui.held >= ui.count
     ui.held = -1
   let old = take ui.last
   ui.last = take ui.places
   ui.places = old
+  let old_spots = take ui.last_spots
+  ui.last_spots = take ui.spots
+  ui.spots = old_spots
+
+fn inside(area: [number], x: number, y: number) -> bool
+  return x >= area[0] and x < area[0] + area[2] and y >= area[1] and y < area[1] + area[3]
 
 # Whether it was pressed in this frame.
 fn button(ui: Ui, label: text) -> bool
@@ -98,44 +214,10 @@ fn button(ui: Ui, label: text) -> bool
 fn pressed(ui: Ui, me: int) -> bool
   return ui.click and ui.over == me or (ui.ok or ui.space) and ui.focus == me
 
-# The text of a text box, with what the person typed at the cursor. The arrows, Home and End move it.
-# shortcut: nothing can be selected. Add that when people move or copy parts of longer texts.
+# The text of a text box that a program draws itself, with what the person typed, selected, copied or took back. The
+# cursor is at `ui.cursor`, and the other end of what is selected at `ui.mark`.
 fn edited(ui: Ui, me: int, value: text) -> text
-  if ui.focus != me
-    if ui.typing == me
-      ui.typing = -1
-    return value
-  if ui.typing != me
-    ui.typing = me
-    ui.cursor = length(value)
-  let at = smaller(ui.cursor, length(value))
-  # The program may have changed the text, and the cursor can't be inside of a letter.
-  while at > 0 and at < length(value) and value[at] >= 128 and value[at] < 192
-    at -= 1
-  let before = slice(value, 0, at)
-  let after = slice(value, at, length(value))
-  let i = 0
-  while i < length(ui.typed)
-    let next = i + bytes_at(ui.typed, i)
-    let c = ui.typed[i]
-    if c == 8
-      before = slice(before, 0, last_letter(before))
-    else if c == 127
-      after = slice(after, first_end(after), length(after))
-    else if c >= 32
-      before += slice(ui.typed, i, next)
-    i = next
-  let out = before + after
-  ui.cursor = length(before)
-  if ui.left
-    ui.cursor = last_letter(before)
-  if ui.right
-    ui.cursor += first_end(after)
-  if ui.jump < 0
-    ui.cursor = 0
-  else if ui.jump > 0
-    ui.cursor = length(out)
-  return out
+  return edit_text(ui, me, value, false)
 
 # Gives the value back, with what the person changed. An arrow moves it by a tenth of the way.
 fn slider(ui: Ui, label: text, value: number, low: number, high: number) -> number
@@ -202,11 +284,69 @@ fn label(ui: Ui, what: text, size: number)
   ui.y += 7.0 * size + ui.gap
 
 fn box(ui: Ui, left: number, top: number, w: number, h: number, color: int)
+  if length(ui.clip) > 0
+    cut_box(ui, left, top, w, h, color)
+    return
   push(ui.boxes, left)
   push(ui.boxes, top)
   push(ui.boxes, w)
   push(ui.boxes, h)
   push(ui.colors, color)
+
+# The part of a box that isn't cut off.
+fn cut_box(ui: Ui, left: number, top: number, w: number, h: number, color: int)
+  let at = length(ui.clip) - 4
+  let from_x = max(left, ui.clip[at])
+  let from_y = max(top, ui.clip[at + 1])
+  let wide = min(left + w, ui.clip[at + 2]) - from_x
+  let high = min(top + h, ui.clip[at + 3]) - from_y
+  if wide <= 0.0 or high <= 0.0
+    return
+  push(ui.boxes, from_x)
+  push(ui.boxes, from_y)
+  push(ui.boxes, wide)
+  push(ui.boxes, high)
+  push(ui.colors, color)
+
+# Up to `end_clip`, everything outside of this is cut off, and the mouse doesn't find widgets there. One can be inside of
+# another. Pictures are not cut off.
+fn start_clip(ui: Ui, left: number, top: number, w: number, h: number)
+  let right = left + w
+  let bottom = top + h
+  let from_x = left
+  let from_y = top
+  let at = length(ui.clip) - 4
+  if at >= 0
+    from_x = max(left, ui.clip[at])
+    from_y = max(top, ui.clip[at + 1])
+    right = min(right, ui.clip[at + 2])
+    bottom = min(bottom, ui.clip[at + 3])
+  push(ui.clip, from_x)
+  push(ui.clip, from_y)
+  push(ui.clip, right)
+  push(ui.clip, bottom)
+
+fn end_clip(ui: Ui)
+  for i in 0..4
+    pop(ui.clip)
+
+# What is drawn up to `end_top` goes over everything else of this frame, and nothing cuts it off.
+fn start_top(ui: Ui)
+  swap_top(ui)
+
+fn end_top(ui: Ui)
+  swap_top(ui)
+
+fn swap_top(ui: Ui)
+  let boxes = take ui.boxes
+  ui.boxes = take ui.top_boxes
+  ui.top_boxes = boxes
+  let colors = take ui.colors
+  ui.colors = take ui.top_colors
+  ui.top_colors = colors
+  let clip = take ui.clip
+  ui.clip = take ui.under_clip
+  ui.under_clip = clip
 
 # Text with its middle at `x` and `y`. `size` is how large a dot of the font is.
 # shortcut: a box for each row of dots, about 12 for a letter. Use a picture of the font when a screen is full of text.
@@ -236,10 +376,32 @@ fn write_centered(ui: Ui, what: text, x: number, y: number, size: number, color:
 
 # Adds a widget and gives back its number. The next one goes under it.
 fn place(ui: Ui, left: number, top: number, w: number, h: number) -> int
-  push(ui.places, left)
-  push(ui.places, top)
-  push(ui.places, w)
-  push(ui.places, h)
+  let from_x = left
+  let from_y = top
+  let wide = w
+  let high = h
+  let at = length(ui.clip) - 4
+  if at >= 0
+    # The mouse only finds what can be seen of it.
+    from_x = max(left, ui.clip[at])
+    from_y = max(top, ui.clip[at + 1])
+    wide = min(left + w, ui.clip[at + 2]) - from_x
+    high = min(top + h, ui.clip[at + 3]) - from_y
+    if wide <= 0.0 or high <= 0.0
+      wide = -1.0
+      high = -1.0
+  push(ui.places, from_x)
+  push(ui.places, from_y)
+  push(ui.places, wide)
+  push(ui.places, high)
+  let area = length(ui.around) - 2
+  if area >= 0
+    push(ui.spots, ui.around[area])
+    push(ui.spots, top - ui.around[area + 1])
+  else
+    push(ui.spots, -1.0)
+    push(ui.spots, 0.0)
+  push(ui.spots, h)
   ui.y = top + h + ui.gap
   ui.count += 1
   return ui.count - 1
@@ -292,10 +454,21 @@ fn shape(ui: Ui, from: Shapes, which: int, left: number, top: number, size: numb
 
 fn write(ui: Ui, font: Shapes, what: text, left: number, top: number, size: number, color: int)
   let x = left
+  let from = left - 1.0
+  let end = 0.0
+  let at = length(ui.clip) - 4
+  if at >= 0
+    from = ui.clip[at] - 20.0 * size
+    end = ui.clip[at + 2]
+    if top > ui.clip[at + 3] or top + 20.0 * size < ui.clip[at + 1]
+      return
   let i = 0
   while i < length(what)
     let c = letter_at(what, i)
-    shape(ui, font, c, x, top, size, color)
+    if at >= 0 and x > end
+      return
+    if x >= from
+      shape(ui, font, c, x, top, size, color)
     x += number(font.widths[known(font, c)]) * size
     i += bytes_at(what, i)
 
@@ -362,7 +535,8 @@ fn frame(ui: Ui, left: number, top: number, w: number, h: number, color: int, in
   box(ui, left, top + 2.0, 2.0, h - 4.0, color)
   box(ui, left + w - 2.0, top + 2.0, 2.0, h - 4.0, color)
 
-# What a pixel button looks like and whether it works. `icon` is the number of a shape, and a `main` button is filled.
+# What a pixel button looks like and whether it works. `icon` is the number of a shape, or 0 for
+# none, which puts the text in the middle. A `main` button is filled.
 record Look icon=0 main=false off=false
 
 # 26 high. Its frame is lighter while it has the focus or the mouse is over it.
@@ -383,8 +557,11 @@ fn pixel_button(ui: Ui, font: Shapes, what: text, look: Look, left: number, top:
     if ui.focus == me and not look.main
       line = cream()
   frame(ui, left, top, w, 26.0, line, inside)
-  shape(ui, font, look.icon, left + 10.0, top + 8.0, 1.0, color)
-  write(ui, font, what, left + 28.0, top + 6.0, 1.0, color)
+  if look.icon == 0
+    write(ui, font, what, floor(left + (w - width_of(font, what)) / 2.0), top + 6.0, 1.0, color)
+  else
+    shape(ui, font, look.icon, left + 10.0, top + 8.0, 1.0, color)
+    write(ui, font, what, left + 28.0, top + 6.0, 1.0, color)
   return not look.off and pressed(ui, me)
 
 # A slider, 26 high, with its name in it. Gives the value back, with what the person changed.
@@ -404,50 +581,466 @@ fn pixel_slider(ui: Ui, font: Shapes, what: text, value: number, low: number, hi
   box(ui, left + 2.0 + at * (w - 8.0), top + 18.0, 4.0, 6.0, cream())
   return out
 
-# A text box, 26 high. Gives the text back, with what was typed.
+# A text box, 26 high. Gives the text back, with what was typed. The mouse and Shift with the arrows select, Ctrl+A selects
+# all of it, Ctrl+C, X and V copy, cut and paste, and Ctrl+Z and Y go back and forward.
 fn pixel_edit(ui: Ui, font: Shapes, value: text, left: number, top: number, w: number) -> text
   let me = place(ui, left, top, w, 26.0)
-  let out = edited(ui, me, value)
-  let line = edge()
-  if ui.focus == me
-    line = cream()
-  else if ui.over == me
-    line = slate()
-  frame(ui, left, top, w, 26.0, line, panel())
-  let cursor = length(out)
-  if ui.focus == me
-    cursor = ui.cursor
-  # What is before the cursor ends in the box, with some room for what comes after it.
-  let room = w - 24.0
-  let before = slice(out, 0, cursor)
-  let after = slice(out, cursor, length(out))
-  let ahead = width_of(font, after)
-  if ahead > 40.0
-    ahead = 40.0
-  let seen = end_of(font, before, room - ahead)
+  let out = edit_text(ui, me, value, false)
+  frame(ui, left, top, w, 26.0, line_color(ui, me), panel())
+  if ui.over == me
+    ui.pointer = Pointer.text
   let x = left + 10.0
-  let middle = x + width_of(font, seen)
-  write(ui, font, seen, x, top + 6.0, 1.0, cream())
-  write(ui, font, start_of(font, after, x + room - middle), middle, top + 6.0, 1.0, cream())
-  if ui.focus == me and after == ""
-    box(ui, middle + 1.0, top + 6.0, 1.0, 14.0, cream())
-  else if ui.focus == me
-    # Letters are one dot apart. A darker cursor there doesn't look like a part of them.
-    box(ui, middle - 1.0, top + 6.0, 1.0, 14.0, slate())
-  if ui.click and ui.over == me
-    let i = 0
-    if seen != before
-      i = length(before) - length(seen) + 3
-      x += width_of(font, "...")
-    while i < length(out)
-      let next = i + bytes_at(out, i)
-      let wide = width_of(font, slice(out, i, next))
-      if x + wide / 2.0 > ui.mouse_x
-        break
-      x += wide
-      i = next
-    ui.cursor = i
+  let room = w - 24.0
+  if ui.focus != me
+    # The end of a path says more than its start.
+    write(ui, font, end_of(font, out, room), x, top + 6.0, 1.0, cream())
+    return out
+  let most = max(0.0, width_of(font, out) - room)
+  if ui.aside < 0.0
+    ui.aside = most
+  point_at(ui, me, out, nearest(font, out, ui.mouse_x - x + ui.aside))
+  let cursor = width_of(font, slice(out, 0, ui.cursor))
+  ui.aside = clamp(clamp(ui.aside, cursor - room, cursor), 0.0, most)
+  start_clip(ui, x - 1.0, top + 3.0, room + 5.0, 20.0)
+  write_edited(ui, font, out, 0, x - ui.aside, top + 6.0)
+  end_clip(ui)
   return out
+
+# The color of a frame, which shows the focus and the mouse.
+fn line_color(ui: Ui, me: int) -> int
+  if ui.focus == me
+    return cream()
+  if ui.over == me
+    return slate()
+  return edge()
+
+# One line of the text box with the focus: what is selected, the letters and the cursor. `start` is where the line begins in
+# the whole text.
+fn write_edited(ui: Ui, font: Shapes, line: text, start: int, x: number, y: number)
+  let end = start + length(line)
+  let low = max(min(ui.cursor, ui.mark), start)
+  let high = min(max(ui.cursor, ui.mark), end)
+  if low < high
+    let from = width_of(font, slice(line, 0, low - start))
+    box(ui, x + from - 1.0, y - 1.0, width_of(font, slice(line, low - start, high - start)) + 1.0, 16.0, edge())
+  write(ui, font, line, x, y, 1.0, cream())
+  if ui.cursor < start or ui.cursor > end
+    return
+  let at = x + width_of(font, slice(line, 0, ui.cursor - start))
+  if ui.cursor == end
+    box(ui, at + 1.0, y, 1.0, 14.0, cream())
+  else
+    # Letters are one dot apart. A darker cursor there doesn't look like a part of them.
+    box(ui, at - 1.0, y, 1.0, 14.0, slate())
+
+# A text box with several lines, which breaks long ones. Enter starts a new line, and Tab goes on to the next widget.
+# shortcut: up and down don't remember how far to the right the cursor was before a short line.
+fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: number, h: number) -> text
+  let me = place(ui, left, top, w, h)
+  let out = edit_text(ui, me, value, true)
+  let x = left + 10.0
+  let y = top + 6.0
+  let room = w - 28.0
+  let high = h - 12.0
+  let starts = line_starts(font, out, room)
+  let inside = number(length(starts)) * 16.0
+  let offset = get(ui.scrolled, me, 0.0)
+  if ui.over == me
+    ui.pointer = Pointer.text
+    offset -= ui.wheel * 48.0
+  frame(ui, left, top, w, h, line_color(ui, me), panel())
+  offset = scroll_bar(ui, me, true, left + w - 8.0, y, high, offset, inside)
+  if ui.focus == me
+    let cursor = ui.cursor
+    let row = line_of(starts, cursor)
+    let across = width_of(font, slice(out, starts[row], cursor))
+    let step = ui.step
+    ui.step = 0
+    if ui.key == "PageDown"
+      step = max(1, int(high / 16.0))
+    else if ui.key == "PageUp"
+      step = -max(1, int(high / 16.0))
+    if step != 0
+      let to = clamp(row + step, 0, length(starts) - 1)
+      if to == row
+        across = number(sign(step)) * 1000000.0
+      cursor_to(ui, starts[to] + nearest(font, line_at(out, starts, to), across))
+    if ui.jump != 0 and not ui.ctrl
+      let to = starts[row]
+      if ui.jump > 0
+        to += length(line_at(out, starts, row))
+      cursor_to(ui, to)
+    if ui.bar != me
+      let under = clamp(int(floor((ui.mouse_y - y + offset) / 16.0)), 0, length(starts) - 1)
+      point_at(ui, me, out, starts[under] + nearest(font, line_at(out, starts, under), ui.mouse_x - x))
+    # Keys, typing and selecting past an edge bring the cursor into view. The wheel can go away from it.
+    if ui.typed != "" or ui.key != "" or ui.held == me
+      let at = number(line_of(starts, ui.cursor)) * 16.0
+      offset = clamp(offset, at + 16.0 - high, at)
+  offset = clamp(offset, 0.0, max(0.0, inside - high))
+  ui.scrolled[me] = offset
+  start_clip(ui, x - 2.0, y, room + 6.0, high)
+  let first = int(offset / 16.0)
+  for i in first..min(length(starts), first + int(high / 16.0) + 2)
+    let line_y = y + number(i) * 16.0 - offset
+    if ui.focus == me
+      write_edited(ui, font, line_at(out, starts, i), starts[i], x, line_y)
+    else
+      write(ui, font, line_at(out, starts, i), x, line_y, 1.0, cream())
+  end_clip(ui)
+  return out
+
+# Breaks a text into lines that are no wider than `room`. The font has 14 dots from top to bottom.
+fn wrapped(font: Shapes, what: text, room: number) -> [text]
+  let starts = line_starts(font, what, room)
+  let out: [text] = []
+  for i in 0..length(starts)
+    push(out, line_at(what, starts, i))
+  return out
+
+# A box that can be ticked, 18 high. Gives back whether it is.
+fn pixel_check(ui: Ui, font: Shapes, what: text, value: bool, left: number, top: number) -> bool
+  let me = place(ui, left, top, 24.0 + width_of(font, what), 18.0)
+  let out = value
+  if pressed(ui, me)
+    out = not value
+  frame(ui, left, top + 1.0, 16.0, 16.0, line_color(ui, me), panel())
+  if out
+    box(ui, left + 5.0, top + 6.0, 6.0, 6.0, cream())
+  write(ui, font, what, left + 24.0, top + 2.0, 1.0, cream())
+  return out
+
+# One of several items, each on a line of 22. Gives back which one, counted from 0. The arrows go through the items first,
+# and then on to the next widget.
+fn pixel_choice(ui: Ui, font: Shapes, items: [text], chosen: int, left: number, top: number, w: number) -> int
+  let count = length(items)
+  let me = place(ui, left, top, w, 22.0 * number(count))
+  let out = chosen
+  let under = int(floor((ui.mouse_y - top) / 22.0))
+  if ui.over != me or under >= count
+    under = -1
+  if ui.click and under >= 0
+    out = under
+  if ui.focus == me and ui.step != 0 and out + ui.step >= 0 and out + ui.step < count
+    out += ui.step
+    ui.step = 0
+  for i in 0..count
+    let y = top + number(i) * 22.0
+    let line = edge()
+    if i == out and ui.focus == me
+      line = cream()
+    else if i == out or i == under
+      line = slate()
+    if i == out
+      frame(ui, left, y, w, 22.0, line, raised())
+    else if i == under
+      box(ui, left + 2.0, y + 2.0, w - 4.0, 18.0, panel())
+    let color = slate()
+    if i == out
+      color = cream()
+    write(ui, font, start_of(font, items[i], w - 20.0), left + 10.0, y + 4.0, 1.0, color)
+  return out
+
+# A row of pages, 26 high. Gives back which one is open, counted from 0. The left and right arrows change it.
+fn pixel_tabs(ui: Ui, font: Shapes, names: [text], chosen: int, left: number, top: number) -> int
+  let wide = 0.0
+  for name in names
+    wide += width_of(font, name) + 24.0
+  let me = place(ui, left, top, wide, 26.0)
+  let out = chosen
+  if ui.focus == me and ui.left != ui.right
+    if ui.left
+      out -= 1
+    else
+      out += 1
+    out = clamp(out, 0, max(0, length(names) - 1))
+  let x = left
+  let under = -1
+  for i, name in names
+    let w = width_of(font, name) + 24.0
+    if ui.over == me and ui.mouse_x >= x and ui.mouse_x < x + w
+      under = i
+    x += w
+  if ui.click and under >= 0
+    out = under
+  box(ui, left, top + 24.0, wide, 2.0, edge())
+  x = left
+  for i, name in names
+    let w = width_of(font, name) + 24.0
+    let color = slate()
+    if i == out or i == under
+      color = cream()
+    write(ui, font, name, x + 12.0, top + 5.0, 1.0, color)
+    if i == out
+      let line = slate()
+      if ui.focus == me
+        line = cream()
+      box(ui, x, top + 24.0, w, 2.0, line)
+    x += w
+  return out
+
+# How far something is, from 0 to 1, 26 high. It can't be changed, so the keys skip it.
+fn pixel_progress(ui: Ui, font: Shapes, what: text, done: number, left: number, top: number, w: number)
+  frame(ui, left, top, w, 26.0, edge(), panel())
+  box(ui, left + 4.0, top + 20.0, w - 8.0, 2.0, edge())
+  box(ui, left + 4.0, top + 20.0, part(done) * (w - 8.0), 2.0, cream())
+  let percent = text(int(part(done) * 100.0)) + "%"
+  let right = width_of(font, percent)
+  write(ui, font, start_of(font, what, w - 28.0 - right), left + 10.0, top + 3.0, 1.0, cream())
+  write(ui, font, percent, left + w - 10.0 - right, top + 3.0, 1.0, slate())
+
+# A number that goes up and down by `step`, 26 high, with its name in it. The left and right arrows change it, and so do
+# clicks on - and +.
+fn pixel_number(ui: Ui, font: Shapes, what: text, value: number, low: number, high: number, step: number, left: number, top: number, w: number) -> number
+  let me = place(ui, left, top, w, 26.0)
+  let way = 0.0
+  let over_less = ui.over == me and ui.mouse_x >= left + w - 78.0 and ui.mouse_x < left + w - 54.0
+  let over_more = ui.over == me and ui.mouse_x >= left + w - 24.0
+  if ui.focus == me and ui.left != ui.right
+    way = 1.0
+    if ui.left
+      way = -1.0
+  if ui.click and over_less
+    way = -1.0
+  else if ui.click and over_more
+    way = 1.0
+  let out = value
+  if way != 0.0
+    # From a whole number of steps, so that mistakes of 0.1 don't add up.
+    out = value + way * step
+    if step > 0.0
+      out = low + round((value - low) / step + way) * step
+    out = clamp(out, low, high)
+  frame(ui, left, top, w, 26.0, line_color(ui, me), panel())
+  write(ui, font, start_of(font, what, w - 96.0), left + 10.0, top + 6.0, 1.0, cream())
+  let less = slate()
+  let more = slate()
+  if over_less
+    less = cream()
+  if over_more
+    more = cream()
+  write(ui, font, "-", left + w - 69.0, top + 6.0, 1.0, less)
+  write(ui, font, "+", left + w - 16.0, top + 6.0, 1.0, more)
+  let shown = text(round(out * 1000.0) / 1000.0)
+  write(ui, font, shown, floor(left + w - 39.0 - width_of(font, shown) / 2.0), top + 6.0, 1.0, cream())
+  return out
+
+# A button that opens a list of items over everything else, 26 high. Gives back which one is chosen, counted from 0, or -1
+# for none so far. Enter, the space bar or a click open it and choose, and Escape or a click elsewhere closes it.
+fn pixel_dropdown(ui: Ui, font: Shapes, items: [text], chosen: int, left: number, top: number, w: number) -> int
+  let me = place(ui, left, top, w, 26.0)
+  let count = length(items)
+  let out = chosen
+  if ui.open == me
+    out = work_dropdown(ui, me, count, chosen)
+  else if count > 0 and not ui.covered and pressed(ui, me)
+    ui.open = me
+    ui.pick = clamp(chosen, 0, count - 1)
+    ui.first = 0
+    empty(ui.cover)
+  frame(ui, left, top, w, 26.0, line_color(ui, me), raised())
+  if out >= 0 and out < count
+    write(ui, font, start_of(font, items[out], w - 38.0), left + 10.0, top + 6.0, 1.0, cream())
+  for i in 0..3
+    box(ui, left + w - 19.0 + number(i), top + 11.0 + number(i), 7.0 - number(i) * 2.0, 1.0, slate())
+  if ui.open != me
+    return out
+  ui.shown = true
+  # As many as there is room for, below or above.
+  let below = 8.0 * 22.0
+  let above = top
+  if ui.h > 0
+    below = number(ui.h) - top - 26.0
+  let up = below < min(8.0, number(count)) * 22.0 + 4.0 and above > below
+  let room = below
+  if up
+    room = above
+  let rows = clamp(int((room - 4.0) / 22.0), 1, min(count, 8))
+  let high = number(rows) * 22.0 + 4.0
+  let y = top + 26.0
+  if up
+    y = top - high
+  ui.first = clamp(ui.first, 0, count - rows)
+  if ui.step != 0 or length(ui.cover) == 0
+    ui.first = clamp(ui.first, ui.pick - rows + 1, ui.pick)
+  ui.step = 0
+  empty(ui.cover)
+  for n in [left, y, w, high]
+    push(ui.cover, n)
+  start_top(ui)
+  frame(ui, left, y, w, high, slate(), night())
+  for i in ui.first..ui.first + rows
+    let line = y + 2.0 + number(i - ui.first) * 22.0
+    let color = slate()
+    if i == ui.pick
+      box(ui, left + 2.0, line, w - 4.0, 22.0, raised())
+      color = cream()
+    write(ui, font, start_of(font, items[i], w - 26.0), left + 10.0, line + 4.0, 1.0, color)
+  if rows < count
+    let all_of_it = high - 8.0
+    box(ui, left + w - 6.0, y + 4.0 + all_of_it * number(ui.first) / number(count), 2.0, all_of_it * number(rows) / number(count), slate())
+  end_top(ui)
+  return out
+
+# What the person did to the open dropdown.
+fn work_dropdown(ui: Ui, me: int, count: int, chosen: int) -> int
+  let out = chosen
+  # The mouse is over the button or over the items.
+  let row = -1
+  if length(ui.cover) == 4 and inside(ui.cover, ui.mouse_x, ui.mouse_y)
+    row = min(int(floor((ui.mouse_y - ui.cover[1] - 2.0) / 22.0)) + ui.first, count - 1)
+  ui.pick = clamp(ui.pick + ui.step, 0, max(0, count - 1))
+  if row >= 0 and ui.wheel != 0.0
+    ui.first -= int(sign(ui.wheel))
+  else if row >= 0 and (ui.moved or ui.click)
+    ui.pick = max(row, 0)
+  if ui.ok or ui.space or ui.click and row >= 0
+    out = ui.pick
+  if ui.ok or ui.space or ui.click or ui.escape or ui.next != 0 or count == 0
+    ui.open = -1
+  # Whatever closes it does nothing else.
+  ui.ok = false
+  ui.space = false
+  ui.escape = false
+  return out
+
+# Shows `what` next to the mouse when it stays on the last widget for `ui.patience` seconds. Call it right after that
+# widget. A program that waits for something to happen has to draw at least once in a while, so that it can appear.
+fn tip(ui: Ui, font: Shapes, what: text)
+  let me = ui.count - 1
+  if me < 0 or ui.over != me or ui.covered or ui.down
+    return
+  if ui.tip != me
+    ui.tip = me
+    ui.since = clock()
+  if number(clock() - ui.since) < ui.patience * 1000000.0
+    return
+  let rows = wrapped(font, what, 220.0)
+  let wide = 0.0
+  for row in rows
+    wide = max(wide, width_of(font, row))
+  wide += 16.0
+  let high = number(length(rows)) * 16.0 + 10.0
+  let x = floor(ui.mouse_x) + 10.0
+  let y = floor(ui.mouse_y) + 16.0
+  if ui.w > 0
+    x = max(0.0, min(x, number(ui.w) - wide))
+  if ui.h > 0 and y + high > number(ui.h)
+    y = max(0.0, floor(ui.mouse_y) - high - 4.0)
+  start_top(ui)
+  frame(ui, x, y, wide, high, slate(), night())
+  for i, row in rows
+    write(ui, font, row, x + 8.0, y + 6.0 + number(i) * 16.0, 1.0, cream())
+  end_top(ui)
+
+# Starts a part of the window that scrolls. What is in it goes from `top` minus what this gives back, is `inside` high
+# altogether, and has to leave 10 free at the right for the scroll bar. The program keeps the number and hands it over again
+# as `offset`. `end_scroll` ends it.
+#
+#   list.offset = noice.start_scroll(ui, list.offset, 10.0, 40.0, 200.0, 100.0, 20.0 * 26.0)
+#   for i in 0..20
+#     noice.pixel_button(ui, font, list.names[i], noice.Look(), 10.0, 40.0 - list.offset + number(i) * 26.0, 190.0)
+#   noice.end_scroll(ui)
+fn start_scroll(ui: Ui, offset: number, left: number, top: number, w: number, h: number, inside: number) -> number
+  let me = ui.areas
+  ui.areas += 1
+  let out = offset
+  let free = not ui.covered and ui.count >= ui.modal
+  let here = ui.mouse_x >= left and ui.mouse_x < left + w and ui.mouse_y >= top and ui.mouse_y < top + h
+  if free and here and ui.wheel != 0.0
+    out -= ui.wheel * 48.0
+  # The keys went to a widget in it, so show that one.
+  if ui.sought and ui.focus * 3 + 2 < length(ui.last_spots) and ui.last_spots[ui.focus * 3] == number(me)
+    let at = ui.last_spots[ui.focus * 3 + 1]
+    out = min(max(out, at + ui.last_spots[ui.focus * 3 + 2] + 2.0 - h), at - 2.0)
+  # Numbers from 1,000,000 are for areas. Those below are for text boxes, which are widgets.
+  out = scroll_bar(ui, 1000000 + me, free, left + w - 6.0, top, h, out, inside)
+  start_clip(ui, left, top, w, h)
+  push(ui.around, number(me))
+  push(ui.around, top - out)
+  return out
+
+fn end_scroll(ui: Ui)
+  pop(ui.around)
+  pop(ui.around)
+  end_clip(ui)
+
+# Gives back how far it is scrolled, after what the mouse did to the bar. There is none when everything fits.
+fn scroll_bar(ui: Ui, me: int, free: bool, left: number, top: number, h: number, offset: number, inside: number) -> number
+  let most = inside - h
+  if most <= 0.0
+    return 0.0
+  let out = clamp(offset, 0.0, most)
+  let long = max(12.0, h * h / inside)
+  let at = top + out / most * (h - long)
+  let over = free and not ui.covered and ui.mouse_x >= left - 2.0 and ui.mouse_x < left + 6.0 and ui.mouse_y >= top and ui.mouse_y < top + h
+  if over and ui.click
+    ui.bar = me
+    ui.grip = long / 2.0
+    if ui.mouse_y >= at and ui.mouse_y < at + long
+      ui.grip = ui.mouse_y - at
+  if ui.bar == me and h > long
+    out = clamp((ui.mouse_y - ui.grip - top) / (h - long) * most, 0.0, most)
+    at = top + out / most * (h - long)
+  let color = slate()
+  if over or ui.bar == me
+    color = cream()
+  box(ui, left, top, 4.0, h, raised())
+  box(ui, left, at, 4.0, long, color)
+  return out
+
+# A question over everything else, in the middle of the window. Call it in each frame for as long as it is shown, after all
+# other widgets, which don't work until then. Gives back which button was pressed, counted from 0, or -1 for none so far.
+# Escape presses the last one.
+fn pixel_ask(ui: Ui, font: Shapes, title: text, what: text, buttons: [text]) -> int
+  let rows = wrapped(font, what, 268.0)
+  let at = start_dialog(ui, font, title, 300.0, 74.0 + number(length(rows)) * 16.0)
+  let y = at[1]
+  for row in rows
+    write(ui, font, row, at[0], y, 1.0, slate())
+    y += 16.0
+  let x = at[0] + 268.0
+  for name in buttons
+    x -= width_of(font, name) + 20.0
+  x -= 8.0 * number(length(buttons) - 1)
+  # The buttons are next to each other, so these arrows go through them too.
+  if ui.right
+    ui.step += 1
+  if ui.left
+    ui.step -= 1
+  let out = -1
+  for i, name in buttons
+    let w = width_of(font, name) + 20.0
+    if pixel_button(ui, font, name, Look(main=i == 0), x, y + 8.0, w)
+      out = i
+    x += w + 8.0
+  if ui.escape
+    out = length(buttons) - 1
+    ui.escape = false
+  return out
+
+# Starts a dialog of your own, `w` by `h` large, in the middle of the window. All widgets after it are in it, and those
+# before it don't work. Gives back the left and top of the place for them.
+fn start_dialog(ui: Ui, font: Shapes, title: text, w: number, h: number) -> [number]
+  ui.dialog = ui.count
+  if ui.modal < 0
+    ui.focus_before = ui.focus
+  if ui.modal != ui.count
+    ui.focus = ui.count
+    # What opened it doesn't press something in it.
+    ui.click = false
+    ui.ok = false
+    ui.space = false
+    ui.escape = false
+    ui.typed = ""
+    ui.step = 0
+    ui.next = 0
+  let left = max(0.0, floor((number(ui.w) - w) / 2.0))
+  let top = max(0.0, floor((number(ui.h) - h) / 2.0))
+  box(ui, left + 4.0, top + 4.0, w, h, night())
+  frame(ui, left, top, w, h, slate(), panel())
+  write(ui, font, start_of(font, title, w - 32.0), left + 16.0, top + 10.0, 1.0, cream())
+  return [left + 16.0, top + 32.0]
 
 # A window that draws what a `Ui` wants, and tells it what the mouse, the keys and gamepads did. It draws through SDL3's own
 # 2D drawing. The widgets know nothing of it, so another way to draw can take its place.
@@ -460,7 +1053,7 @@ fn pixel_edit(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
 #   lost             whether the graphics card was reset. `restart_card` helps then. Only windows for shaders have it
 #   kept             keeps each frame, so that `look` can put it where SDL3 can read it. That is slower
 #   the others       the graphics card, what shaders draw into and what they get. Only for shaders
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int]
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int}
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   let handle = new_window(title, w, h, flags)
@@ -510,11 +1103,20 @@ fn forget_input(input: Input)
   input.jump = 0
   input.wheel = 0.0
   input.typed = ""
+  input.key = ""
+  input.again = false
+  input.clicks = 0
+  input.let_go = false
+  input.right_click = false
+  input.middle_click = false
+  input.wheel_x = 0.0
 
 # Waits for something to happen, `longest` milliseconds at most, and puts it into `input`. False when the person closed
 # the window. It stops after a click or a key, so each of them gets a frame of its own.
 fn next_input(window: Window, input: Input, longest: int) -> bool
   forget_input(input)
+  input.w = window.w
+  input.h = window.h
   window.dropped = ""
   window.woke = false
   let e = window.event
@@ -621,6 +1223,40 @@ fn hurry(window: Window)
     # A third picture in turn, so that the card never waits for the screen to let go of one. With the screen's own pace,
     # that would only make the mouse lag.
     must(sdl_set_gpu_allowed_frames_in_flight(window.device, 3))
+
+# Puts a text on the clipboard. False when that didn't work, for example without a window.
+fn copy_text(what: text) -> bool
+  # A text for C ends at a 0.
+  return sdl_set_clipboard_text(replace(what, from_bytes([0]), ""))
+
+# The text on the clipboard. Text boxes paste by themselves.
+fn copied_text() -> text
+  return clipboard()
+
+fn set_title(window: Window, title: text)
+  sdl_set_window_title(window.handle, title)
+
+# Lets the window cover the whole screen, or makes it a window again. False when the system refuses.
+fn set_full(window: Window, full: bool) -> bool
+  return sdl_set_window_fullscreen(window.handle, full)
+
+# Call it after `finish` with `ui.pointer`, which the widgets set, or with one of your own.
+fn set_pointer(window: Window, pointer: Pointer)
+  if pointer == window.pointer
+    return
+  window.pointer = pointer
+  let which = pointer_number(pointer)
+  let made = get(window.pointers, which, 0)
+  if made == 0
+    # A system without this one keeps the pointer that it has.
+    made = sdl_create_system_cursor(which)
+    window.pointers[which] = made
+  if made != 0
+    sdl_set_cursor(made)
+
+# Opens a page in the browser, or a file with the program that it belongs to. A file needs `file:///` in front.
+fn open_link(address: text) -> bool
+  return sdl_open_url(address)
 
 # Puts everything that was drawn since `clear` on the screen.
 fn show(window: Window)

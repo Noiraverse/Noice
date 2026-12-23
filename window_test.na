@@ -6,6 +6,7 @@ use noice
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_get_platform() -> text = "SDL_GetPlatform"
   fn sdl_get_current_video_driver() -> text = "SDL_GetCurrentVideoDriver"
+  fn sdl_get_window_title(window: int) -> text = "SDL_GetWindowTitle"
   fn sdl_push_event(event: bytes) -> bool = "SDL_PushEvent"
   fn sdl_get_window_id(window: int) -> int32 = "SDL_GetWindowID"
   fn sdl_set_clipboard_text(what: text) -> bool = "SDL_SetClipboardText"
@@ -48,13 +49,46 @@ fn main()
   steps(window, t, font, ui, input)
   same(t, "Home and Delete", t.value, "en")
 
-  # Letters from keys, as in WSL: a, A with Shift, a space, and nothing with Ctrl.
+  # Letters from keys, as in WSL: a, A with Shift, a space, and nothing with Ctrl and B.
   window.by_keys = true
   t.value = ""
-  for k in [[4, 0], [4, 1], [44, 0], [4, 64], [40, 0], [4, 0]]
+  for k in [[4, 0], [4, 1], [44, 0], [5, 64], [40, 0], [4, 0]]
     key(window, k[0], k[1])
     steps(window, t, font, ui, input)
   same(t, "letters from keys", t.value, "aA a")
+
+  # Keys that stay down, the other buttons of the mouse and a gamepad.
+  window.by_keys = false
+  key(window, 26, 1)
+  noice.next_input(window, input, 20)
+  same(t, "a key", input.key + " " + text(noice.is_held(input, "W")) + " " + text(input.shift), "W true true")
+  let up = new_event(window, 769)
+  put_int32(up, 24, 26)
+  noice.must(sdl_push_event(up))
+  noice.next_input(window, input, 20)
+  same(t, "a key that came up", input.key + text(noice.is_held(input, "W")) + " " + text(input.shift), "false false")
+  let right = new_event(window, 1025)
+  put_byte(right, 24, 3)
+  put_byte(right, 26, 2)
+  noice.must(sdl_push_event(right))
+  noice.next_input(window, input, 20)
+  same(t, "the right button", text(input.right_click) + " " + text(input.click), "true false")
+  let stick = new_event(window, 1616)
+  put_int32(stick, 24, 32768)
+  noice.must(sdl_push_event(stick))
+  let pad = new_event(window, 1617)
+  put_byte(pad, 20, 2)
+  noice.must(sdl_push_event(pad))
+  noice.next_input(window, input, 20)
+  same(t, "a gamepad", input.key + " " + text(input.stick_x) + " " + text(noice.is_held(input, "Pad X")), "Pad X -1 true")
+
+  noice.set_title(window, "Đường")
+  same(t, "the title", sdl_get_window_title(window.handle), "Đường")
+  noice.set_pointer(window, noice.Pointer.hand)
+  noice.set_pointer(window, noice.Pointer.arrow)
+  if length(args()) > 0 and args()[0] == "clipboard"
+    noice.copy_text("đi")
+    same(t, "copying", noice.copied_text(), "đi")
   noice.close_window()
   if t.failed > 0
     exit(1)

@@ -4,7 +4,7 @@
 
 An open-source, AI-first graphics and GUI framework for games and apps, made for [Noira](https://github.com/Noiraverse/Noira) and inspired by Qt. Designed for less code, fast drawing and the same look on every system.
 
-**Status:** early, and there is nothing to install. The button, the slider, the list and the text box work and have tests. They draw into a window through SDL3, on Windows and Linux. Macs are paused. The first real program is [NoirEngine's project manager](https://github.com/Noiraverse/NoirEngine/tree/main/manager). It also draws with shaders, in 2D and 3D. Noice needs Noira 0.2.22 or later.
+**Status:** early, and there is nothing to install. The widgets below work and have tests. They draw into a window through SDL3, on Windows and Linux. Macs are paused. The first real program is [NoirEngine's project manager](https://github.com/Noiraverse/NoirEngine/tree/main/manager). It also draws with shaders, in 2D and 3D. Noice needs Noira 0.2.22 or later.
 
 ## What it looks like
 
@@ -25,7 +25,30 @@ noice.finish(ui)
 
 [main.na](https://github.com/Noiraverse/Noice/blob/main/main.na) is this menu in a window. The library is the folder `libraries/noice`, and the names in its `noice.na` are the ones that programs can use.
 
-`noice.pixel_button` and `noice.pixel_edit` have the look of the project manager, with a pixel font that has Vietnamese letters.
+## Widgets
+
+<p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/widgets.png" alt="Four windows with widgets: an open dropdown, a question with two buttons, a text box with a selected word, and a list that scrolls" width="640"></p>
+
+These have the look of the project manager, with a pixel font that has Vietnamese letters. [widgets.na](https://github.com/Noiraverse/Noice/blob/main/widgets.na) shows all of them in one window. Each works with the mouse and with the keys.
+
+| Name | What it is |
+|---|---|
+| `pixel_button` | A button, with or without an icon |
+| `pixel_check` | A box that can be ticked |
+| `pixel_choice`, `pixel_dropdown` | One of several items, as a list or as a button that opens one |
+| `pixel_tabs` | A row of pages |
+| `pixel_slider`, `pixel_number` | A number, on a line or with - and + |
+| `pixel_edit`, `pixel_area` | A text box with one line, or with several |
+| `pixel_progress` | How far something is |
+| `pixel_ask` | A question over everything else. `start_dialog` makes a dialog with widgets of your own |
+| `tip` | A hint for the last widget, when the mouse stays on it |
+| `start_scroll`, `end_scroll` | A part of the window that scrolls |
+
+Text boxes can select with the mouse or with Shift. Ctrl+A, C, X and V work as in other programs, Ctrl+Z takes back a change, and Ctrl+Y brings it again.
+
+`input.key` is the name of the key that was pressed, so a shortcut is `if input.key == "S" and input.ctrl`. `noice.is_held(input, "W")` is true for as long as a key is down. `input` also has the right and middle buttons of the mouse, double clicks, and the sticks of a gamepad.
+
+`noice.set_title`, `noice.set_full` and `noice.set_pointer` change the window's title, make it cover the screen and change the mouse pointer. `noice.copy_text` and `noice.copied_text` use the clipboard, and `noice.open_link` opens a page in the browser.
 
 ## Shaders
 
@@ -104,8 +127,7 @@ It will have what the menus of [NoirEngine](https://github.com/Noiraverse/NoirEn
 - a window
 - colored boxes, pictures and text
 - the mouse, the keyboard and gamepads
-- a button, a slider and a list, which also work without a mouse
-- a text box, for the project manager
+- the widgets above, which also work without a mouse
 
 It works on Windows and Linux with Intel and AMD processors. On Linux, it is tested with Ubuntu 26.04 in WSL and with Ubuntu 24.04 in the cloud. The processor draws the shaders in both, so nobody has tried a graphics card there yet. Macs are paused: their code is still here, and version 0.0.16 passed its tests there, but nobody tests newer versions for now. In WSL, SDL3 can't turn on typing, so Noice works out the letters from the keys. That leaves out input methods such as Telex. Anything else waits until a game or an app needs it.
 
@@ -117,7 +139,7 @@ With [Noira](https://github.com/Noiraverse/Noira) 0.2.22 or later, and SDL3 in `
 noira build tests.na --out build/tests.exe
 ```
 
-Then run `build/tests.exe`. `noira test tests.na` runs the tests of the `.obj` reader and the shapes. `window_test.na` does the same in a real window, and `shader_test.na` tests the shaders there.
+Then run `build/tests.exe`. `noira test tests.na` runs the tests of the newer widgets, the `.obj` reader and the shapes. `window_test.na` does the same in a real window, and `shader_test.na` tests the shaders there.
 
 ## Sponsor
 

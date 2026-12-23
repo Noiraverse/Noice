@@ -14,7 +14,14 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_set_window_minimum_size(window: int, w: int32, h: int32) -> bool = "SDL_SetWindowMinimumSize"
   fn sdl_start_text_input(window: int) -> bool = "SDL_StartTextInput"
   fn sdl_get_key_from_scancode(key: int32, held: int32, as_event: bool) -> int32 = "SDL_GetKeyFromScancode"
+  fn sdl_get_key_name(key: int32) -> text = "SDL_GetKeyName"
   fn sdl_get_clipboard_text() -> int = "SDL_GetClipboardText"
+  fn sdl_set_clipboard_text(what: text) -> bool = "SDL_SetClipboardText"
+  fn sdl_set_window_title(window: int, title: text) -> bool = "SDL_SetWindowTitle"
+  fn sdl_set_window_fullscreen(window: int, full: bool) -> bool = "SDL_SetWindowFullscreen"
+  fn sdl_create_system_cursor(which: int32) -> int = "SDL_CreateSystemCursor"
+  fn sdl_set_cursor(cursor: int) -> bool = "SDL_SetCursor"
+  fn sdl_open_url(address: text) -> bool = "SDL_OpenURL"
   fn sdl_wait_event_timeout(event: bytes, longest: int32) -> bool = "SDL_WaitEventTimeout"
   fn sdl_poll_event(event: bytes) -> bool = "SDL_PollEvent"
   fn sdl_convert_event_to_render_coordinates(renderer: int, event: bytes) -> bool = "SDL_ConvertEventToRenderCoordinates"
@@ -38,23 +45,33 @@ fn take(window: Window, input: Input, kind: int) -> bool
   let e = window.event
   if kind == 768
     let held = get_byte(e, 32) + get_byte(e, 33) * 256
+    note_held(input, held)
+    let which = get_int32(e, 24)
+    input.key = sdl_get_key_name(sdl_get_key_from_scancode(which, held, true))
+    input.again = get_byte(e, 37) == 1
+    if input.key != ""
+      input.keys[which] = input.key
     # Not with Ctrl, the left Alt or Cmd.
     if window.by_keys and bit_and(held, 3520) == 0
       input.typed += letter(sdl_get_key_from_scancode(get_int32(e, 24), held, false))
-    return take_key(input, get_int32(e, 24), held)
-  if kind == 771
+    return take_key(input, which, held)
+  if kind == 769
+    note_held(input, get_byte(e, 32) + get_byte(e, 33) * 256)
+    let_up(input, get_int32(e, 24))
+  else if kind == 771
     input.typed += get_text(e, 24)
   else if kind == 1024
     input.x = get_number(e, 28)
     input.y = get_number(e, 32)
-  else if (kind == 1025 or kind == 1026) and get_byte(e, 24) == 1
+  else if kind == 1025 or kind == 1026
     input.x = get_number(e, 28)
     input.y = get_number(e, 32)
-    input.down = kind == 1025
-    input.click = input.down
-    return true
+    return take_button(input, get_byte(e, 24), kind == 1025, get_byte(e, 26))
   else if kind == 1027
+    input.wheel_x += get_number(e, 24)
     input.wheel += get_number(e, 28)
+  else if kind == 1616
+    take_stick(input, get_byte(e, 20), get_byte(e, 24) + get_byte(e, 25) * 256)
   else if kind == 1617
     let button = get_byte(e, 20)
     input.ok = button == 0
@@ -63,7 +80,17 @@ fn take(window: Window, input: Input, kind: int) -> bool
     input.under = button == 12
     input.left = button == 13
     input.right = button == 14
+    if button < length(pad_names())
+      input.key = "Pad " + pad_names()[button]
+      input.keys[1000 + button] = input.key
     return true
+  else if kind == 1618
+    let_up(input, 1000 + get_byte(e, 20))
+  else if kind == 1620
+    for i in 0..length(pad_names())
+      let_up(input, 1000 + i)
+    for axis in 0..6
+      take_stick(input, axis, 0)
   else if kind == 1619
     sdl_open_gamepad(get_int32(e, 16))
   else if kind == 4096
@@ -71,7 +98,92 @@ fn take(window: Window, input: Input, kind: int) -> bool
     return true
   else if kind == 526
     window.woke = true
+  else if kind == 527
+    # Another window gets to know when these come up.
+    input.keys = {}
+    note_held(input, 0)
   return false
+
+fn pad_names() -> [text]
+  return ["A", "B", "X", "Y", "Back", "Guide", "Start", "Left Stick", "Right Stick", "Left Shoulder", "Right Shoulder", "Up", "Down", "Left", "Right"]
+
+# The right Alt key types letters on many keyboards, and Windows says that Ctrl is down with it.
+fn note_held(input: Input, held: int)
+  input.shift = bit_and(held, 3) != 0
+  input.alt = bit_and(held, 768) != 0
+  input.ctrl = bit_and(held, 192) != 0 and bit_and(held, 512) == 0
+
+fn let_up(input: Input, which: int)
+  if contains(input.keys, which)
+    remove(input.keys, which)
+
+fn take_button(input: Input, button: int, down: bool, clicks: int) -> bool
+  if button == 1
+    input.down = down
+    input.click = down
+    input.let_go = not down
+    if down
+      input.clicks = max(clicks, 1)
+  else if button == 2
+    input.middle_down = down
+    input.middle_click = down
+  else if button == 3
+    input.right_down = down
+    input.right_click = down
+  else
+    return false
+  return true
+
+# `value` has 16 bits. A stick that nobody touches is never quite in the middle.
+fn take_stick(input: Input, axis: int, value: int)
+  let at = value
+  if at >= 32768
+    at -= 65536
+  let way = clamp(number(at) / 32767.0, -1.0, 1.0)
+  if abs(way) < 0.15
+    way = 0.0
+  else
+    way = sign(way) * (abs(way) - 0.15) / 0.85
+  if axis == 0
+    input.stick_x = way
+  else if axis == 1
+    input.stick_y = way
+  else if axis == 2
+    input.look_x = way
+  else if axis == 3
+    input.look_y = way
+  else if axis == 4
+    input.pull_left = way
+  else if axis == 5
+    input.pull_right = way
+
+fn clipboard() -> text
+  let copied = sdl_get_clipboard_text()
+  let out = text_at(copied)
+  sdl_free(copied)
+  return out
+
+# SDL3's number for it.
+fn pointer_number(pointer: Pointer) -> int
+  match pointer
+    Pointer.arrow
+      return 0
+    Pointer.text
+      return 1
+    Pointer.wait
+      return 2
+    Pointer.cross
+      return 3
+    Pointer.wide
+      return 7
+    Pointer.high
+      return 8
+    Pointer.move
+      return 9
+    Pointer.refused
+      return 10
+    Pointer.hand
+      return 11
 
 # A letter from its number in Unicode, or "" for keys such as Enter and the arrows.
 # shortcut: no accents that take two keys, and no input methods such as Telex. SDL3 sends those itself where it can.
@@ -96,9 +208,7 @@ fn take_key(input: Input, key: int, held: int) -> bool
     return false
   # Elsewhere, Cmd is the Windows key, which does something else with V.
   if key == 25 and (bit_and(held, 192) != 0 or bit_and(held, 3072) != 0 and sdl_get_platform() == "macOS")
-    let copied = sdl_get_clipboard_text()
-    input.typed += text_at(copied)
-    sdl_free(copied)
+    input.typed += clipboard()
     return false
   input.ok = key == 40 or key == 88
   input.space = key == 44

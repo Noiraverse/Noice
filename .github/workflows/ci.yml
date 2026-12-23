@@ -75,3 +75,4 @@ jobs:
       - run: build/noira.exe test shaders.na
       - run: build/noira.exe build shaders.na --window --out build/shaders.exe
       - run: build/noira.exe build main.na --window --out build/menu.exe
+      - run: build/noira.exe build widgets.na --window --out build/widgets.exe

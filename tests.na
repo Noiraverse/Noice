@@ -209,3 +209,269 @@ fn test_package_names_every_file()
       named = line + " "
   for file in try list_folder("libraries/noice")
     expect(contains(named, " " + file + " "))
+
+# One frame with a single text box, 100 by 26 or 100 by 60 large.
+fn edit(ui: noice.Ui, font: noice.Shapes, value: text, many: bool, input: noice.Input) -> text
+  noice.begin(ui, input)
+  let out = ""
+  if many
+    out = noice.pixel_area(ui, font, value, 0.0, 0.0, 100.0, 60.0)
+  else
+    out = noice.pixel_edit(ui, font, value, 0.0, 0.0, 100.0)
+  noice.finish(ui)
+  return out
+
+fn test_selecting()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let t = edit(ui, font, "một hai", false, noice.Input())
+  t = edit(ui, font, t, false, noice.Input(left=true, shift=true, ctrl=true))
+  expect(ui.mark == 9 and ui.cursor == 6)
+  t = edit(ui, font, t, false, noice.Input(key="C", ctrl=true))
+  expect(ui.copied == "hai" and t == "một hai")
+  t = edit(ui, font, t, false, noice.Input(typed="b"))
+  expect(t == "một b" and ui.mark == ui.cursor)
+  t = edit(ui, font, t, false, noice.Input(key="A", ctrl=true))
+  t = edit(ui, font, t, false, noice.Input(key="X", ctrl=true))
+  expect(t == "" and ui.copied == "một b")
+  # Copying nothing leaves the clipboard alone.
+  t = edit(ui, font, t, false, noice.Input(key="C", ctrl=true))
+  expect(ui.copied == "")
+  # An arrow without Shift goes to the end of what was selected.
+  t = edit(ui, font, "abc", false, noice.Input(key="A", ctrl=true))
+  t = edit(ui, font, t, false, noice.Input(left=true))
+  expect(ui.cursor == 0 and ui.mark == 0)
+  # Taking back takes only what is selected.
+  t = edit(ui, font, t, false, noice.Input(right=true, shift=true))
+  t = edit(ui, font, t, false, noice.Input(typed=from_bytes([8])))
+  expect(t == "bc")
+
+fn test_selecting_with_the_mouse()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let t = edit(ui, font, "ab cd", false, noice.Input())
+  t = edit(ui, font, t, false, noice.Input(x=10.0, y=10.0, click=true, down=true, clicks=1))
+  t = edit(ui, font, t, false, noice.Input(x=300.0, y=10.0, down=true))
+  expect(ui.mark == 0 and ui.cursor == 5)
+  t = edit(ui, font, t, false, noice.Input(x=300.0, y=10.0))
+  t = edit(ui, font, t, false, noice.Input(x=20.0, y=10.0))
+  expect(ui.mark == 0 and ui.cursor == 5)
+  t = edit(ui, font, t, false, noice.Input(x=12.0, y=10.0, click=true, down=true, clicks=2))
+  expect(ui.mark == 0 and ui.cursor == 2)
+  t = edit(ui, font, t, false, noice.Input(x=12.0, y=10.0, click=true, down=true, clicks=3))
+  expect(ui.mark == 0 and ui.cursor == 5)
+
+fn test_undo()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let t = edit(ui, font, "", false, noice.Input())
+  for letter in ["a", "b", " ", "c", "d"]
+    t = edit(ui, font, t, false, noice.Input(typed=letter))
+  expect(t == "ab cd")
+  let undo = noice.Input(key="Z", ctrl=true)
+  t = edit(ui, font, t, false, undo)
+  expect(t == "ab ")
+  t = edit(ui, font, t, false, undo)
+  t = edit(ui, font, t, false, undo)
+  expect(t == "")
+  t = edit(ui, font, t, false, undo)
+  expect(t == "")
+  t = edit(ui, font, t, false, noice.Input(key="Y", ctrl=true))
+  expect(t == "ab")
+  t = edit(ui, font, t, false, noice.Input(key="Z", ctrl=true, shift=true))
+  expect(t == "ab ")
+  # A text that the program changed has nothing to go back to.
+  t = edit(ui, font, "new", false, undo)
+  expect(t == "new")
+
+fn test_several_lines()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let t = edit(ui, font, "ab", true, noice.Input())
+  t = edit(ui, font, t, true, noice.Input(ok=true))
+  t = edit(ui, font, t, true, noice.Input(typed="cde"))
+  expect(t == "ab\ncde")
+  t = edit(ui, font, t, true, noice.Input(up=true))
+  expect(ui.cursor == 2 and ui.focus == 0)
+  t = edit(ui, font, t, true, noice.Input(up=true))
+  expect(ui.cursor == 0)
+  t = edit(ui, font, t, true, noice.Input(under=true))
+  t = edit(ui, font, t, true, noice.Input(jump=1))
+  expect(ui.cursor == 6)
+  t = edit(ui, font, t, true, noice.Input(jump=-1))
+  expect(ui.cursor == 3)
+  t = edit(ui, font, t, true, noice.Input(jump=-1, ctrl=true))
+  expect(ui.cursor == 0)
+  t = edit(ui, font, t, true, noice.Input(typed="1" + from_bytes([13, 10]) + "2"))
+  expect(t == "1\n2ab\ncde")
+  # Under the text, a click goes to its end.
+  t = edit(ui, font, t, true, noice.Input(x=90.0, y=54.0, click=true))
+  expect(ui.cursor == length(t))
+  ui.typing = -1
+  # With 48 dots for 10 lines of 16, the end is 112 down. The wheel moves it, and a click keeps it there.
+  t = edit(ui, font, "1\n2\n3\n4\n5\n6\n7\n8\n9\n0", true, noice.Input(typed="a"))
+  expect(ui.scrolled[0] == 112.0)
+  t = edit(ui, font, t, true, noice.Input(x=10.0, y=10.0, wheel=1.0))
+  expect(ui.scrolled[0] == 64.0)
+  t = edit(ui, font, t, true, noice.Input(x=10.0, y=8.0, click=true))
+  expect(ui.scrolled[0] == 64.0 and ui.cursor == 8)
+
+fn test_wrapped()
+  let font = noice.pixel_letters("")
+  expect(noice.wrapped(font, "", 50.0) == [""])
+  expect(noice.wrapped(font, "a\n\nb\n", 50.0) == ["a", "", "b", ""])
+  let what = "đường dài quá và một-từ-rất-dài-không-có-chỗ-trống"
+  let rows = noice.wrapped(font, what, 60.0)
+  expect(length(rows) > 3 and rows[0] == "đường dài")
+  for row in rows
+    expect(noice.width_of(font, row) <= 60.0)
+  expect(replace(join(rows, ""), " ", "") == replace(what, " ", ""))
+
+record Desk tick=false tab=0 pick=1 amount=0.0 clicks=0 answer=-1 asks=false offset=0.0
+
+# 0 is the checkbox, 1 the tabs, 2 the dropdown from 0, 70 to 100, 96, 3 the number box and 4 a button under the items.
+fn desk(ui: noice.Ui, font: noice.Shapes, d: Desk, input: noice.Input)
+  input.w = 400
+  input.h = 300
+  noice.begin(ui, input)
+  d.tick = noice.pixel_check(ui, font, "A", d.tick, 0.0, 0.0)
+  d.tab = noice.pixel_tabs(ui, font, ["A", "B", "C"], d.tab, 0.0, 30.0)
+  d.pick = noice.pixel_dropdown(ui, font, ["A", "B", "C"], d.pick, 0.0, 70.0, 100.0)
+  d.amount = noice.pixel_number(ui, font, "A", d.amount, 0.0, 0.3, 0.1, 200.0, 0.0, 160.0)
+  if noice.pixel_button(ui, font, "A", noice.Look(), 0.0, 100.0, 100.0)
+    d.clicks += 1
+    d.asks = d.clicks == 3
+  if d.asks
+    d.answer = noice.pixel_ask(ui, font, "A", "B", ["Yes", "No"])
+    if d.answer >= 0
+      d.asks = false
+  noice.finish(ui)
+
+fn test_check_tabs_and_number()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let d = Desk()
+  desk(ui, font, d, noice.Input())
+  desk(ui, font, d, noice.Input(space=true))
+  expect(d.tick)
+  desk(ui, font, d, noice.Input(x=5.0, y=5.0, click=true))
+  expect(not d.tick)
+  desk(ui, font, d, noice.Input(next=1))
+  desk(ui, font, d, noice.Input(right=true))
+  expect(d.tab == 1)
+  desk(ui, font, d, noice.Input(x=5.0, y=40.0, click=true))
+  desk(ui, font, d, noice.Input(left=true))
+  expect(d.tab == 0)
+  for i in 0..3
+    desk(ui, font, d, noice.Input(x=350.0, y=10.0, click=true))
+  expect(d.amount == 0.3)
+  desk(ui, font, d, noice.Input(right=true))
+  expect(d.amount == 0.3)
+  desk(ui, font, d, noice.Input(x=290.0, y=10.0, click=true))
+  expect(d.amount == 0.2)
+
+fn test_dropdown()
+  let ui = noice.Ui(follow=false)
+  let font = noice.pixel_letters("")
+  let d = Desk()
+  desk(ui, font, d, noice.Input())
+  desk(ui, font, d, noice.Input(x=50.0, y=80.0, click=true))
+  expect(ui.open == 2)
+  # The items cover the button, which gets nothing.
+  desk(ui, font, d, noice.Input(x=50.0, y=105.0, click=true))
+  expect(d.pick == 0 and d.clicks == 0 and ui.open == -1)
+  desk(ui, font, d, noice.Input(x=50.0, y=105.0, click=true))
+  expect(d.clicks == 1)
+  # With the keys. The arrows stay in the list, and Escape chooses nothing.
+  ui.focus = 2
+  desk(ui, font, d, noice.Input(ok=true))
+  desk(ui, font, d, noice.Input(under=true))
+  desk(ui, font, d, noice.Input(under=true))
+  desk(ui, font, d, noice.Input(under=true))
+  expect(ui.focus == 2 and d.pick == 0)
+  desk(ui, font, d, noice.Input(escape=true))
+  expect(ui.open == -1 and d.pick == 0)
+  desk(ui, font, d, noice.Input(ok=true))
+  desk(ui, font, d, noice.Input(under=true))
+  desk(ui, font, d, noice.Input(ok=true))
+  expect(d.pick == 1 and ui.open == -1)
+  # A click elsewhere closes it and does nothing else.
+  desk(ui, font, d, noice.Input(ok=true))
+  desk(ui, font, d, noice.Input(x=5.0, y=5.0, click=true))
+  expect(ui.open == -1 and not d.tick and d.pick == 1)
+
+fn test_dialog()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let d = Desk(clicks=2)
+  desk(ui, font, d, noice.Input())
+  ui.focus = 4
+  # The key that opens it doesn't answer it.
+  desk(ui, font, d, noice.Input(ok=true))
+  expect(d.asks and d.answer == -1 and ui.focus == 5)
+  # Those behind it get no clicks and no focus.
+  desk(ui, font, d, noice.Input(x=5.0, y=5.0, click=true))
+  expect(not d.tick and ui.focus == 5)
+  desk(ui, font, d, noice.Input(next=1))
+  expect(ui.focus == 6)
+  desk(ui, font, d, noice.Input(next=1))
+  expect(ui.focus == 5)
+  desk(ui, font, d, noice.Input(right=true))
+  desk(ui, font, d, noice.Input(ok=true))
+  expect(d.answer == 1 and not d.asks)
+  desk(ui, font, d, noice.Input())
+  expect(ui.focus == 4 and ui.modal == -1)
+  d.clicks = 2
+  desk(ui, font, d, noice.Input(ok=true))
+  desk(ui, font, d, noice.Input(escape=true))
+  expect(d.answer == 1 and not d.asks)
+
+# 10 buttons of 30 in an area that is 100 high.
+fn rolled(ui: noice.Ui, font: noice.Shapes, d: Desk, input: noice.Input)
+  noice.begin(ui, input)
+  d.offset = noice.start_scroll(ui, d.offset, 0.0, 50.0, 100.0, 100.0, 300.0)
+  for i in 0..10
+    if noice.pixel_button(ui, font, "A", noice.Look(), 0.0, 50.0 - d.offset + number(i) * 30.0, 90.0)
+      d.pick = i
+  noice.end_scroll(ui)
+  noice.finish(ui)
+
+fn test_scrolling()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let d = Desk()
+  rolled(ui, font, d, noice.Input())
+  for i in 0..length(ui.colors)
+    expect(ui.boxes[i * 4 + 1] >= 50.0 and ui.boxes[i * 4 + 1] + ui.boxes[i * 4 + 3] <= 150.0)
+  rolled(ui, font, d, noice.Input(x=10.0, y=10.0, wheel=-1.0))
+  expect(d.offset == 0.0)
+  rolled(ui, font, d, noice.Input(x=10.0, y=60.0, wheel=-1.0))
+  expect(d.offset == 48.0)
+  # The button at 60 is now the second one. Under the area, there is none.
+  rolled(ui, font, d, noice.Input(x=10.0, y=60.0, click=true))
+  expect(d.pick == 1)
+  rolled(ui, font, d, noice.Input(x=10.0, y=160.0, click=true))
+  expect(ui.over == -1)
+  # The keys bring the last one into view.
+  ui.focus = 8
+  rolled(ui, font, d, noice.Input(under=true))
+  rolled(ui, font, d, noice.Input())
+  expect(d.offset == 198.0)
+  # The bar goes from 94 to 98, and its 33 dots are at the bottom.
+  rolled(ui, font, d, noice.Input(x=96.0, y=140.0, click=true, down=true))
+  rolled(ui, font, d, noice.Input(x=300.0, y=0.0, down=true))
+  expect(d.offset == 0.0)
+  rolled(ui, font, d, noice.Input(x=300.0, y=140.0))
+  expect(d.offset == 0.0)
+
+fn test_tip()
+  let ui = noice.Ui(patience=0.0)
+  let font = noice.pixel_letters("")
+  let counts: [int] = []
+  for x in [500.0, 10.0, 10.0]
+    noice.begin(ui, noice.Input(x=x, y=5.0))
+    noice.pixel_check(ui, font, "A", false, 0.0, 0.0)
+    noice.tip(ui, font, "B")
+    noice.finish(ui)
+    push(counts, length(ui.colors))
+  expect(counts[1] > counts[0])

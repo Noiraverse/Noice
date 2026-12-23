@@ -1,0 +1,68 @@
+# Every widget with the pixel look in one window. It draws 480 by 300, and everything gets larger with the window.
+#
+#   noira build widgets.na --window --out build/widgets.exe
+use noice
+
+record Page tab=0 name="" notes="Several lines go in here.\n\nThe mouse, Shift and the arrows select, and Ctrl+Z takes back what you did." full=false sound=true size=1 color=0 lives=3.0 volume=0.4 offset=0.0 pressed=-1 asks=false said="Nothing yet"
+
+fn main()
+  let window = noice.open_window("Noice widgets", 480, 300, 32)
+  let font = noice.pixel_letters("")
+  let ui = noice.Ui()
+  let input = noice.Input(x=-1.0, y=-1.0)
+  let page = Page()
+  while noice.next_input(window, input, 200)
+    noice.fill_window(window, 480, 300)
+    let full = page.full
+    # Twice, because a click changes what the next frame shows.
+    draw(window, font, ui, input, page)
+    noice.forget_input(input)
+    draw(window, font, ui, input, page)
+    noice.set_pointer(window, ui.pointer)
+    if page.full != full
+      noice.set_full(window, page.full)
+  noice.close_window()
+
+fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Input, page: Page)
+  noice.begin(ui, input)
+  if input.key == "S" and input.ctrl
+    page.said = "Ctrl+S"
+  page.tab = noice.pixel_tabs(ui, font, ["Choose", "Write", "Scroll"], page.tab, 16.0, 12.0)
+  if page.tab == 0
+    choose(ui, font, page)
+  else if page.tab == 1
+    page.name = noice.pixel_edit(ui, font, page.name, 16.0, 54.0, 300.0)
+    page.notes = noice.pixel_area(ui, font, page.notes, 16.0, 88.0, 300.0, 170.0)
+  else
+    scroll(ui, font, page)
+  noice.write(ui, font, page.said, 16.0, 276.0, 1.0, noice.slate())
+  if page.asks
+    let answer = noice.pixel_ask(ui, font, "Remove the project?", "It goes off the list. The files in its folder stay where they are, so you can add it again later.", ["Remove", "Cancel"])
+    if answer >= 0
+      page.asks = false
+      page.said = ["Removed", "Kept"][answer]
+  noice.finish(ui)
+  noice.clear(window, noice.night())
+  noice.draw_boxes(window, ui)
+  noice.show(window)
+
+fn choose(ui: noice.Ui, font: noice.Shapes, page: Page)
+  page.full = noice.pixel_check(ui, font, "Full screen", page.full, 16.0, 54.0)
+  page.sound = noice.pixel_check(ui, font, "Sound", page.sound, 16.0, 78.0)
+  noice.tip(ui, font, "Turns all sounds of the program on or off")
+  page.size = noice.pixel_choice(ui, font, ["Small", "Middle", "Large"], page.size, 16.0, 108.0, 200.0)
+  page.color = noice.pixel_dropdown(ui, font, ["Cream", "Slate", "Night", "Red", "Green", "Blue", "Yellow", "Purple", "Orange", "White"], page.color, 16.0, 186.0, 200.0)
+  page.lives = noice.pixel_number(ui, font, "Lives", page.lives, 0.0, 9.0, 1.0, 248.0, 54.0, 216.0)
+  page.volume = noice.pixel_slider(ui, font, "Volume", page.volume, 0.0, 1.0, 248.0, 88.0, 216.0)
+  noice.pixel_progress(ui, font, "Loading", page.volume, 248.0, 122.0, 216.0)
+  if noice.pixel_button(ui, font, "Remove", noice.Look(), 248.0, 156.0, 104.0)
+    page.asks = true
+
+fn scroll(ui: noice.Ui, font: noice.Shapes, page: Page)
+  page.offset = noice.start_scroll(ui, page.offset, 16.0, 54.0, 300.0, 204.0, 20.0 * 30.0)
+  for i in 0..20
+    let y = 54.0 - page.offset + number(i) * 30.0
+    if noice.pixel_button(ui, font, f"Item {i + 1}", noice.Look(main=page.pressed == i), 16.0, y, 288.0)
+      page.pressed = i
+      page.said = f"Item {i + 1}"
+  noice.end_scroll(ui)
