@@ -19,6 +19,7 @@ record Test failed=0
 fn main()
   # 8 hides the window.
   let window = noice.open_shader_window("Noice", 320, 180, 8)
+  window.kept = true
   let t = Test()
   let none_yet = noice.Mesh()
   let spot = noice.Spot()
@@ -134,6 +135,21 @@ fn main()
   noice.load_shader_picture(window, "samples/none.png") else problem
     same(t, "a picture that isn't there", text(contains(problem.message, "samples/none.png")), "true")
 
+  # A picture of the 2D drawing over a shader. The corners of the cat are clear, and its middle isn't.
+  let small = noice.load_picture(window, "samples/cat.png", 64, 64)
+  draw(window, halves, none_yet, spot, [], view)
+  noice.draw_picture(window, small, 20.0, 20.0, 64.0, 64.0)
+  let over = [color_at(window, 20, 20), color_at(window, 52, 60)]
+  noice.show(window)
+  # It looks the same without a shader behind it.
+  noice.clear(window, noice.rgb(255, 0, 0))
+  noice.draw_picture(window, small, 20.0, 20.0, 64.0, 64.0)
+  same(t, "a clear corner", over[0], color_at(window, 20, 20))
+  same(t, "red through the corner", slice(over[0], 0, 2), "25")
+  same(t, "the middle of the cat", over[1], color_at(window, 52, 60))
+  same(t, "the cat is there", text(over[1] != "255 0 0"), "true")
+  noice.show(window)
+
   # Saving a file often doesn't use up anything.
   let often = 200
   if platform() == "linux"
@@ -173,6 +189,7 @@ fn main()
   # The same edge in a window that doesn't smooth it.
   let sharp = noice.open_shader_window("sharp", 320, 180, 8)
   sharp.smooth = false
+  sharp.kept = true
   let plain = works(t, sharp, flat_source)
   draw(sharp, plain, noice.load_mesh(sharp, corners), noice.Spot(turn=0.5), [], view)
   same(t, "red in a sharp window", color_at(sharp, 168, 63), "224 0 0")
@@ -235,6 +252,7 @@ fn square(out: [number], half: number, z: number, color: [number])
 
 # In the size that the program draws in. The window has two dots for each.
 fn color_at(window: noice.Window, x: int, y: int) -> text
+  noice.look(window)
   let picture = sdl_render_read_pixels(window.renderer, 0)
   noice.must(picture != 0)
   let red = bytes(1)

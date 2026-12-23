@@ -1,0 +1,36 @@
+// Boxes of a Ui, and pictures with draw_picture, over what shaders drew.
+cbuffer Boxes : register(VALUES)
+{
+  // From the size that the program draws in to that of the window, from -1 to 1: how much larger, then the place of 0, 0.
+  float4 area;
+  // Left, top, width and height of each, and its color.
+  float4 boxes[200];
+  uint4 colors[50];
+};
+
+Texture2D picture0 : register(t0, space2);
+SamplerState smooth : register(s0, space2);
+
+struct Dot
+{
+  float4 position : SV_Position;
+  float2 at : TEXCOORD0;
+  nointerpolation float4 color : TEXCOORD1;
+};
+
+Dot vs(uint i : SV_VertexID, uint n : SV_InstanceID)
+{
+  Dot d;
+  d.at = float2(i == 1 || i == 3 || i == 4, i == 2 || i == 4 || i == 5);
+  d.position = float4((boxes[n].xy + d.at * boxes[n].zw) * area.xy + area.zw, 0, 1);
+  d.color = float4((colors[n / 4][n % 4] >> uint3(16, 8, 0) & 255) / 255.0, 1);
+  return d;
+}
+
+float4 ps(Dot d) : SV_Target
+{
+  // The dot itself, because pixel pictures shouldn't get soft.
+  float2 size;
+  picture0.GetDimensions(size.x, size.y);
+  return d.color * picture0.Load(int3(min(d.at * size, size - 1), 0));
+}

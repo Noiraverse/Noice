@@ -458,8 +458,9 @@ fn pixel_edit(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
 #   woke      whether the window got the keyboard back since the last call
 #   by_keys          whether Noice works out the typed letters from the keys, because the system doesn't send any
 #   lost             whether the graphics card was reset. `restart_card` helps then. Only windows for shaders have it
+#   kept             keeps each frame, so that `look` can put it where SDL3 can read it. That is slower
 #   the others       the graphics card, what shaders draw into and what they get. Only for shaders
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int]
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   let handle = new_window(title, w, h, flags)
@@ -532,12 +533,26 @@ fn next_input(window: Window, input: Input, longest: int) -> bool
 fn clear(window: Window, back: int)
   if window.device != 0 and not is_there(window)
     return
-  worked(window, sdl_set_render_draw_color_float(window.renderer, shade(back, 65536), shade(back, 256), shade(back, 1), 1.0))
-  worked(window, sdl_render_clear(window.renderer))
+  window.back = back
+  # Shaders cover all of it, so a window for them waits until something else is drawn.
+  if window.device == 0
+    to_renderer(window)
+
+# Before anything goes through SDL3's own drawing.
+fn to_renderer(window: Window)
+  if window.back >= 0
+    worked(window, sdl_set_render_draw_color_float(window.renderer, shade(window.back, 65536), shade(window.back, 256), shade(window.back, 1), 1.0))
+    worked(window, sdl_render_clear(window.renderer))
+  window.back = -1
+  window.behind = true
 
 fn draw_boxes(window: Window, ui: Ui)
   if window.lost
     return
+  if window.pass != 0
+    boxes_over(window, ui)
+    return
+  to_renderer(window)
   let at = 0
   for i in 0..length(ui.colors)
     let left = ui.boxes[i * 4]
@@ -570,8 +585,13 @@ fn load_picture(window: Window, file: text, w: int, h: int) -> int
     if smaller_one == 0
       return -1
     from = smaller_one
-  let out = sdl_create_texture_from_surface(window.renderer, from)
-  sdl_destroy_surface(from)
+  let out = 0
+  if window.device == 0
+    out = sdl_create_texture_from_surface(window.renderer, from)
+    sdl_destroy_surface(from)
+  else
+    # SDL3's own way waits for its next `show`, which windows for shaders rarely use.
+    out = shared_picture(window, from)
   if out == 0
     return -1
   must(sdl_set_texture_scale_mode(out, 0))
@@ -580,6 +600,12 @@ fn load_picture(window: Window, file: text, w: int, h: int) -> int
 fn draw_picture(window: Window, picture: int, left: number, top: number, w: number, h: number)
   if window.lost
     return
+  if window.pass != 0
+    let what = bytes(boxes_size)
+    put_box(what, 0, [left, top, w, h], 0, 16777215)
+    draw_over(window, what, 1, texture_of(picture))
+    return
+  to_renderer(window)
   let to = window.corners
   put_number(to, 0, left)
   put_number(to, 4, top)
@@ -587,11 +613,33 @@ fn draw_picture(window: Window, picture: int, left: number, top: number, w: numb
   put_number(to, 12, h)
   worked(window, sdl_render_texture(window.renderer, picture, 0, to))
 
+# Draws as many frames as the computer can, and not one for each picture of the screen. That is for measuring: it needs
+# all of the processor, and pictures can tear.
+fn hurry(window: Window)
+  sdl_set_render_vsync(window.renderer, 0)
+  if window.device != 0
+    # A third picture in turn, so that the card never waits for the screen to let go of one. With the screen's own pace,
+    # that would only make the mouse lag.
+    must(sdl_set_gpu_allowed_frames_in_flight(window.device, 3))
+
 # Puts everything that was drawn since `clear` on the screen.
 fn show(window: Window)
   if window.lost
     return
+  if window.kept
+    look(window)
+  if window.commands != 0
+    if window.pass != 0
+      sdl_end_gpu_render_pass(window.pass)
+    let shaders = window.pass != 0
+    let commands = window.commands
+    window.pass = 0
+    window.commands = 0
+    if not done_before(window, commands) or shaders
+      return
+  to_renderer(window)
   worked(window, sdl_render_present(window.renderer))
+  window.behind = false
 
 # Closes the window. The program goes on.
 fn close_window()
@@ -640,7 +688,7 @@ fn close_shader_window(window: Window)
 
 # Windows resets the graphics card when a shader keeps it busy for too long, and `window.lost` is true then. This starts
 # again with the same window. Free all shaders, meshes and pictures before it, or the program has to stop, because Windows
-# gives out no new card while anything of the old one is left. Load them again after it.
+# gives out no new card while anything of the old one is left. Load them again after it, and those of `load_picture` too.
 fn restart_card(window: Window)
   leave_card(window)
   use_card(window)
@@ -667,20 +715,10 @@ fn load_shader(window: Window, source: text) -> Shader
   if corners.mistakes != ""
     let_go(dots)
     return Shader(mistakes=readable(corners.mistakes))
-  let first = on_card(window.device, corners, 0)
-  let second = on_card(window.device, dots, 1)
   let out = Shader(solid=solid)
-  if first != 0 and second != 0
-    out.pipeline = pipeline(window, first, second, solid)
+  out.pipeline = put_together(window, corners, dots, solid, false)
   if out.pipeline == 0
     out.mistakes = "The graphics card can't use this shader: " + sdl_get_error()
-  # The pipeline keeps what it needs of them.
-  if first != 0
-    sdl_release_gpu_shader(window.device, first)
-  if second != 0
-    sdl_release_gpu_shader(window.device, second)
-  let_go(corners)
-  let_go(dots)
   return out
 
 fn free_shader(window: Window, shader: Shader)
@@ -748,8 +786,13 @@ fn move_copies(window: Window, copies: Copies, spots: [Spot])
     return
   sdl_memcpy(place, what, size)
   sdl_unmap_gpu_transfer_buffer(window.device, copies.through)
+  # Together with the frame, unless its shaders began already.
+  if window.pass == 0
+    if of_frame(window) != 0
+      put_into(window.commands, copies.through, copies.buffer, size, true)
+      copies.count = length(spots)
+    return
   let commands = send(window, copies.through, copies.buffer, size, true)
-  # The next frame waits for this together with the frame before.
   if commands != 0 and handed_in(window, commands)
     copies.count = length(spots)
 
@@ -768,25 +811,16 @@ fn load_shader_picture(window: Window, file: text) -> Picture or mistake
   let surface = sdl_load_surface(file)
   if surface == 0
     fail "can't read the picture " + file + ": " + sdl_get_error()
-  # Red, green, blue and alpha with a byte each.
-  let plain = sdl_convert_surface(surface, 376840196)
-  sdl_destroy_surface(surface)
-  if plain == 0
-    fail "can't read the picture " + file + ": " + sdl_get_error()
-  # The start of an SDL_Surface: its width, its height, the bytes in a row, and where the dots are.
   let about = bytes(32)
-  sdl_memcpy_from(about, plain, 32)
-  let w = get_int32(about, 8)
-  let h = get_int32(about, 12)
-  let row = get_int32(about, 16)
+  sdl_memcpy_from(about, surface, 32)
   # The largest that Direct3D 12 takes.
-  if w > 16384 or h > 16384
-    sdl_destroy_surface(plain)
+  if get_int32(about, 8) > 16384 or get_int32(about, 12) > 16384
+    sdl_destroy_surface(surface)
     fail "the picture " + file + " is larger than 16384 dots"
-  let dots = bytes(row * h)
-  sdl_memcpy_from(dots, address_in(about, 24), row * h)
-  sdl_destroy_surface(plain)
-  return Picture(texture=picture_on_card(window, dots, w, h, row // 4))
+  let out = surface_on_card(window, surface)
+  if out < 0
+    fail "can't read the picture " + file + ": " + sdl_get_error()
+  return Picture(texture=out)
 
 fn free_picture(window: Window, picture: Picture)
   if picture.texture != 0
@@ -804,11 +838,17 @@ fn fill_window(window: Window, w: int, h: int)
   window.h = max(h, get_int32(high, 0) // size)
   must(sdl_set_render_logical_presentation(window.renderer, window.w, window.h, 4))
 
-# Between these two, `draw_shader` draws into the same space, and what is nearer hides what is behind it. `finish_shaders`
-# puts all of it into the window.
+# Between these two, `draw_shader` draws into the same space, and what is nearer hides what is behind it. They cover what
+# was drawn before. Boxes and pictures go on top after `finish_shaders`, and `show` puts all of it on the screen.
 fn start_shaders(window: Window, view: View)
-  let picture = fit_picture(window)
-  if window.lost
+  if window.pass != 0
+    return
+  if window.behind
+    sdl_flush_renderer(window.renderer)
+  window.behind = false
+  window.back = -1
+  let picture = target_of(window)
+  if window.lost or picture == 0
     return
   let color = bytes(64)
   put_address(color, 0, picture)
@@ -831,10 +871,8 @@ fn start_shaders(window: Window, view: View)
   put_int32(depth, 20, 2)
   put_int32(depth, 24, 1)
   window.known = values(window, view)
-  window.commands = sdl_acquire_gpu_command_buffer(window.device)
-  if worked(window, window.commands != 0)
-    window.pass = sdl_begin_gpu_render_pass(window.commands, color, 1, depth)
-    worked(window, window.pass != 0)
+  window.pass = sdl_begin_gpu_render_pass(window.commands, color, 1, depth)
+  worked(window, window.pass != 0)
 
 # A solid shader draws `mesh` at `spot`. Others fill the window and don't look at the mesh, so they come first. A shader
 # can use up to 4 `pictures`, and gets white for those that are missing.
@@ -856,14 +894,7 @@ fn draw_with(window: Window, shader: Shader, mesh: Mesh, places: int, count: int
   sdl_push_gpu_vertex_uniform_data(window.commands, 0, window.known, length(window.known))
   sdl_push_gpu_fragment_uniform_data(window.commands, 0, window.known, length(window.known))
   sdl_bind_gpu_graphics_pipeline(window.pass, shader.pipeline)
-  let seen = bytes(64)
-  for i in 0..4
-    let texture = window.white
-    if i < length(pictures) and pictures[i].texture != 0
-      texture = pictures[i].texture
-    put_address(seen, i * 16, texture)
-    put_address(seen, i * 16 + 8, window.sampler)
-  sdl_bind_gpu_fragment_samplers(window.pass, 0, seen, 4)
+  bind_pictures(window, pictures)
   let from = bytes(16)
   put_address(from, 0, places)
   sdl_bind_gpu_vertex_storage_buffers(window.pass, 0, from, 1)
@@ -877,10 +908,24 @@ fn draw_with(window: Window, shader: Shader, mesh: Mesh, places: int, count: int
 fn finish_shaders(window: Window)
   if window.pass == 0
     return
-  sdl_end_gpu_render_pass(window.pass)
-  window.pass = 0
-  if not done_before(window, window.commands)
+  # From here on, only where the program draws, as in windows without shaders.
+  let area = area_of(window)
+  let inside = bytes(16)
+  for i in 0..4
+    put_int32(inside, i * 4, int(area[i] + 0.5))
+  sdl_set_gpu_scissor(window.pass, inside)
+
+# Hands in the frame of a `kept` window early and puts it where SDL3's own drawing can read it, for tests.
+fn look(window: Window)
+  if window.pass == 0
     return
+  sdl_end_gpu_render_pass(window.pass)
+  let commands = window.commands
+  window.pass = 0
+  window.commands = 0
+  if not done_before(window, commands)
+    return
+  window.behind = true
   let all = bytes(16)
   put_number(all, 8, number(window.picture_w))
   put_number(all, 12, number(window.picture_h))
