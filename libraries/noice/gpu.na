@@ -114,7 +114,7 @@ fn keep_text(what: text) -> int
 
 # What an object of D3DCompile holds. Its functions are 8 bytes each: 2 is Release, 3 is GetBufferPointer and 4 is
 # GetBufferSize. In the call, 4 is the usual way to call functions in Windows, and 21 is a whole number with 64 bits.
-fn ask(object: int, which: int) -> int
+fn ask_object(object: int, which: int) -> int
   let out = bytes(24)
   must(disp_call_func(object, which * 8, 4, 21, 0, 0, 0, out) == 0)
   return address_in(out, 8)
@@ -133,9 +133,9 @@ fn compiled(source: text, start: text, form: text) -> Part
     if out.code == 0
       out.mistakes = "The shader can't be compiled: " + text(result)
       if said != 0
-        out.mistakes = text_at(ask(said, 3))
+        out.mistakes = text_at(ask_object(said, 3))
     if said != 0
-      ask(said, 2)
+      ask_object(said, 2)
     return out
   if platform() == "linux"
     return compiled_by_glslc(source, start, form)
@@ -198,7 +198,7 @@ fn has_function(part: Part) -> bool
 fn let_go(part: Part)
   if platform() == "windows"
     if part.code != 0
-      ask(part.code, 2)
+      ask_object(part.code, 2)
   if platform() == "linux"
     sdl_free(part.code)
 
@@ -207,8 +207,8 @@ fn on_card(device: int, part: Part, stage: int) -> int
   let what = bytes(56)
   # The code, and the form that D3DCompile or glslc makes.
   if platform() == "windows"
-    put_address(what, 0, ask(part.code, 4))
-    put_address(what, 8, ask(part.code, 3))
+    put_address(what, 0, ask_object(part.code, 4))
+    put_address(what, 8, ask_object(part.code, 3))
     put_int32(what, 24, 4)
   else
     put_address(what, 0, part.size)

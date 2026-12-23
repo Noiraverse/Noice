@@ -40,7 +40,7 @@ fn signed_at(data: text, i: int) -> int
 fn long_at(data: text, i: int) -> int
   return short_at(data, i) * 65536 + short_at(data, i + 2)
 
-fn table(data: text, start: int, name: text) -> int
+fn part_at(data: text, start: int, name: text) -> int
   for i in 0..short_at(data, start + 4)
     let at = start + 12 + i * 16
     if at + 16 <= length(data) and slice(data, at, at + 4) == name
@@ -52,10 +52,10 @@ fn read_font(data: text) -> Font or mistake
   # Several fonts in one file. This takes the first.
   if starts_with(data, "ttcf")
     start = long_at(data, 12)
-  let head = table(data, start, "head")
-  let across = table(data, start, "hhea")
-  let most = table(data, start, "maxp")
-  let out = Font(data=data, outlines=table(data, start, "glyf"), places=table(data, start, "loca"), widths=table(data, start, "hmtx"))
+  let head = part_at(data, start, "head")
+  let across = part_at(data, start, "hhea")
+  let most = part_at(data, start, "maxp")
+  let out = Font(data=data, outlines=part_at(data, start, "glyf"), places=part_at(data, start, "loca"), widths=part_at(data, start, "hmtx"))
   if head == 0 or across == 0 or most == 0 or out.widths == 0
     fail "this isn't a .ttf file"
   if out.outlines == 0 or out.places == 0
@@ -64,7 +64,7 @@ fn read_font(data: text) -> Font or mistake
   out.long = short_at(data, head + 50) != 0
   out.width_count = short_at(data, across + 34)
   out.glyphs = short_at(data, most + 4)
-  out.names = names_in(data, table(data, start, "cmap"))
+  out.names = names_in(data, part_at(data, start, "cmap"))
   if out.names == 0
     fail "this font doesn't say which letters it has"
   return out

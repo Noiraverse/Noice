@@ -762,6 +762,17 @@ fn test_themes()
   noice.pixel_button(ui, font, "", noice.Look(main=true), 0.0, 0.0, 100.0)
   noice.finish(ui)
   expect(ui.colors[0] == noice.rgb(1, 2, 3) and ui.back == light.back)
+  # The small button too, which has a color of its own without a theme.
+  let small: [int] = []
+  for theme in [0, 1]
+    let plain = noice.Ui()
+    if theme == 1
+      noice.set_theme(plain, light)
+    noice.begin(plain, noice.Input())
+    noice.button(plain, "A")
+    noice.finish(plain)
+    push(small, plain.colors[0])
+  expect(small[0] == noice.rgb(90, 105, 136) and small[1] == light.edge)
   # The dark one is what a new Ui has.
   noice.set_theme(ui, noice.dark_theme())
   let other = noice.Ui()
@@ -769,3 +780,93 @@ fn test_themes()
   expect(ui.quiet == other.quiet and ui.front == other.front and ui.main == other.main and ui.on_main == other.on_main)
   expect(ui.back == noice.night() and ui.panel == noice.panel() and ui.raised == noice.raised())
   expect(ui.edge == noice.edge() and ui.quiet == noice.slate() and ui.front == noice.cream())
+
+fn is_at(place: [number], left: number, top: number, w: number, h: number) -> bool
+  let out = place[0] == left and place[1] == top and place[2] == w and place[3] == h
+  if not out
+    print(f"{place[0]} {place[1]} {place[2]} {place[3]}")
+  return out
+
+fn test_layout()
+  let ui = noice.Ui()
+  noice.begin(ui, noice.Input(w=400, h=300))
+  # A bar, what is left in two halves, and a line at the bottom.
+  noice.start_layout(ui, noice.page(ui, 10.0), [26.0, 0.0, 20.0])
+  noice.start_row(ui, [])
+  expect(is_at(noice.next_place(ui, 50.0, 26.0), 10.0, 10.0, 50.0, 26.0))
+  expect(is_at(noice.next_place(ui, 50.0, 26.0), 66.0, 10.0, 50.0, 26.0))
+  noice.end_row(ui)
+  noice.start_row(ui, [100.0, 0.0, 0.0])
+  noice.start_column(ui, [])
+  expect(is_at(noice.next_place(ui, 0.0, 26.0), 10.0, 42.0, 100.0, 26.0))
+  # A row in between is as high as what is in it.
+  noice.start_row(ui, [0.0, 0.0])
+  noice.next_place(ui, 0.0, 26.0)
+  noice.start_column(ui, [])
+  noice.next_place(ui, 0.0, 30.0)
+  noice.next_place(ui, 0.0, 10.0)
+  noice.end_column(ui)
+  noice.end_row(ui)
+  expect(is_at(noice.next_place(ui, 0.0, 26.0), 10.0, 126.0, 100.0, 26.0))
+  # 0 takes all that is left.
+  expect(is_at(noice.next_place(ui, 0.0, 0.0), 10.0, 158.0, 100.0, 106.0))
+  noice.end_column(ui)
+  expect(is_at(noice.next_place(ui, 0.0, 26.0), 116.0, 42.0, 134.0, 222.0))
+  expect(is_at(noice.next_place(ui, 0.0, 26.0), 256.0, 42.0, 134.0, 222.0))
+  noice.end_row(ui)
+  noice.start_row(ui, [30.0, 40.0])
+  noice.skip(ui)
+  expect(is_at(noice.next_place(ui, 0.0, 26.0), 46.0, 270.0, 40.0, 20.0))
+  noice.end_row(ui)
+  noice.end_layout(ui)
+  noice.finish(ui)
+
+record Form name="" on=false size=1 many=2.0 pick=0 page=0 open=false chosen=-1 saved=false volume=0.5
+
+fn form(ui: noice.Ui, d: Form, table: noice.Table, input: noice.Input)
+  input.w = 300
+  input.h = 600
+  noice.begin(ui, input)
+  noice.start_layout(ui, noice.page(ui, 0.0), [])
+  noice.label(ui, "A", 1.0)
+  noice.words(ui, "Some words that need more than one line here, because the window isn't wide", ui.quiet)
+  d.name = noice.edit(ui, d.name, "Name")
+  d.on = noice.check(ui, "On", d.on)
+  d.size = noice.choice(ui, ["A", "B"], d.size)
+  d.many = noice.number_box(ui, "Many", d.many, 0.0, 9.0, 1.0)
+  d.volume = noice.slider(ui, "Volume", d.volume, 0.0, 1.0)
+  d.pick = noice.dropdown(ui, ["A", "B"], d.pick)
+  noice.progress(ui, "A", 0.5)
+  d.page = noice.tabs(ui, ["A", "B"], d.page)
+  d.open = noice.fold(ui, "A", d.open)
+  d.saved = noice.main_button(ui, "Save") or noice.button(ui, "Other")
+  noice.start_list(ui)
+  for i in 0..20
+    if noice.item(ui, f"{i}", i == d.chosen)
+      d.chosen = i
+  noice.end_list(ui)
+  noice.context(ui, ["A"])
+  noice.end_layout(ui)
+  noice.finish(ui)
+
+# Each widget is under the one before it, and none is over another one.
+fn test_form()
+  let ui = noice.Ui(follow=false)
+  let font = noice.pixel_letters("")
+  ui.font = font
+  let d = Form()
+  let table = noice.Table()
+  form(ui, d, table, noice.Input())
+  let count = length(ui.last) // 4
+  expect(count == 30)
+  for i in 1..11
+    expect(ui.last[i * 4 + 1] >= ui.last[i * 4 - 3] + ui.last[i * 4 - 1])
+  # The list shows only what fits, and scrolls to the last one.
+  expect(ui.last[29 * 4 + 2] < 0.0)
+  let top = ui.last[10 * 4 + 1]
+  form(ui, d, table, noice.Input(x=20.0, y=top + 5.0, wheel=-100.0))
+  form(ui, d, table, noice.Input(x=20.0, y=595.0, click=true))
+  expect(d.chosen == 19)
+  let button = ui.last[8 * 4 + 1]
+  form(ui, d, table, noice.Input(x=20.0, y=button + 5.0, click=true))
+  expect(d.saved)

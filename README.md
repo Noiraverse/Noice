@@ -173,6 +173,65 @@ fn main()
 
 `next_input` waits up to 200 milliseconds for something to happen, so the program does nothing while nobody uses it. After a click or a key, the next call doesn't wait, because the frame after it often looks different. `window.busy` is false once nothing happened for that long, which is a good moment to save. A game that always moves passes 0. The 32 lets the person change the size of the window, and 0 keeps it fixed.
 
+### Widgets that find their own place
+
+Between `start_layout` and `end_layout`, widgets go one under the other, and the program works out no places. It needs `ui.font = font`, once before the loop. This is a page with settings:
+
+```
+noice.start_layout(ui, noice.page(ui, 10.0), [])
+noice.label(ui, "Settings", 2.0)
+noice.words(ui, "A longer text, which breaks into lines by itself.", ui.quiet)
+app.name = noice.edit(ui, app.name, "Your name")
+app.sound = noice.check(ui, "Sound", app.sound)
+noice.hint(ui, "Turns all sounds on or off")
+app.size = noice.choice(ui, ["Small", "Large"], app.size)
+app.volume = noice.slider(ui, "Volume", app.volume, 0.0, 1.0)
+app.lives = noice.number_box(ui, "Lives", app.lives, 0.0, 9.0, 1.0)
+app.color = noice.dropdown(ui, ["Red", "Green", "Blue"], app.color)
+noice.progress(ui, "Loading", 0.4)
+noice.start_row(ui, [100.0, 100.0])
+if noice.button(ui, "Cancel")
+  app.page = 0
+if noice.main_button(ui, "Save")
+  save(app)
+noice.end_row(ui)
+noice.end_layout(ui)
+```
+
+The list at the end of `start_layout`, `start_row` and `start_column` says how large each part is: heights in a layout and in a column, widths in a row. Parts with 0 share what is left. With `[]`, everything gets the size that it needs. Each widget, row, column or list takes the next part. This is a window with menus, a list at the left, a text box that fills the rest, and a line at the bottom:
+
+```
+noice.start_layout(ui, noice.page(ui, 10.0), [26.0, 0.0, 16.0])
+noice.start_row(ui, [])
+if noice.menu(ui, "File", ["Save", "Quit"]) == 0
+  save(app)
+if noice.menu(ui, "Help", ["Website"]) == 0
+  noice.open_link("https://github.com/Noiraverse/Noice")
+noice.end_row(ui)
+noice.start_row(ui, [160.0, 0.0])
+noice.start_list(ui)
+app.open = noice.fold(ui, "Notes", app.open)
+if app.open
+  for i in 0..50
+    if noice.item(ui, f"Note {i}", app.folder == i)
+      app.folder = i
+noice.end_list(ui)
+if noice.context(ui, ["Delete"]) == 0
+  app.asks = true
+app.notes = noice.area(ui, app.notes)
+noice.end_row(ui)
+noice.words(ui, "Saved", ui.quiet)
+noice.end_layout(ui)
+if app.asks
+  let answer = noice.ask(ui, "Delete it?", "It can't be brought back.", ["Delete", "Cancel"])
+  if answer >= 0
+    app.asks = false
+```
+
+`noice.tabs(ui, ["One", "Two"], app.page)` and `noice.table(ui, table, ["Name", "Size"], rows)` work the same way. The program stops with a message when more or fewer things come than there are parts. When a part has nothing in it for now, call `noice.skip(ui)` for it, for example in an `else`. `noice.next_place(ui, 0.0, 0.0)` takes the next part and gives back left, top, width and height, so your own drawings can stand in a layout too. A dialog can have a layout: `noice.start_layout(ui, noice.start_dialog(ui, font, "A new name", 240.0, 110.0), [])`.
+
+### Widgets at places of your own
+
 Every place and size is a number with a point, from the top left. A widget gives its value back, so the program keeps it and hands it over again in the next frame. The three numbers at the end are left, top and width. Only `pixel_check`, `pixel_tabs` and `pixel_menu` work out their own width.
 
 ```
@@ -249,7 +308,7 @@ if app.names_it
     app.names_it = false
 ```
 
-A theme has the colors of all `pixel_` widgets. `dark_theme` is what they have by themselves, `light_theme` is the other one, and `set_theme` can be called again at any time. `main` is the color of the main button, ticks and sliders:
+A theme has the colors of all widgets. `dark_theme` is what they have by themselves, `light_theme` is the other one, and `set_theme` can be called again at any time. `main` is the color of the main button, ticks and sliders:
 
 ```
 let theme = noice.dark_theme()

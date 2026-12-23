@@ -8,7 +8,7 @@ use noice
 # `unsaved` stays true until its file is written.
 record Note file="" value="" key="" unsaved=false
 
-record App folder="notes" notes:[Note] chosen=0 search="" offset=0.0 light=false asks=false said="" failed=false quits=false leaves=false added=false
+record App folder="notes" notes:[Note] chosen=0 search="" light=false asks=false said="" failed=false quits=false leaves=false added=false
 
 fn main()
   let app = App()
@@ -22,6 +22,7 @@ fn main()
   load(app) else problem
     app.said = problem.message
   let ui = noice.Ui()
+  ui.font = font
   app.light = noice.system_is_light()
   let input = noice.Input(x=-1.0, y=-1.0)
   while not app.quits
@@ -31,7 +32,7 @@ fn main()
     # What was typed is saved once the person stops for half a second. When that fails, it tries again.
     if not window.busy
       save(app)
-    draw(window, font, ui, input, app)
+    draw(window, ui, input, app)
     noice.set_pointer(window, ui.pointer)
   noice.close_window(window)
 
@@ -82,7 +83,6 @@ fn add(app: App)
   insert(app.notes, 0, Note(file=f"note{n}.txt", unsaved=true))
   app.chosen = 0
   app.search = ""
-  app.offset = 0.0
   app.added = true
 
 # A new note has no file until it is saved.
@@ -98,66 +98,79 @@ fn title_of(what: text) -> text
     return "Empty note"
   return first
 
-fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Input, app: App)
-  let w = number(window.w)
-  let h = number(window.h)
+fn draw(window: noice.Window, ui: noice.Ui, input: noice.Input, app: App)
   noice.set_theme(ui, noice.dark_theme())
   if app.light
     noice.set_theme(ui, noice.light_theme())
   noice.begin(ui, input)
-  let there = app.chosen < length(app.notes)
+  # The menus, what is under them, and a line about what happened.
+  noice.start_layout(ui, noice.page(ui, 10.0), [26.0, 0.0, 16.0])
+  noice.start_row(ui, [])
+  menus(ui, input, app)
+  noice.end_row(ui)
 
-  let chosen = noice.pixel_menu(ui, font, "Note", ["New\tCtrl+N", "Save\tCtrl+S", "-", "Delete", "-", "Quit\tCtrl+Q"], 0.0, 0.0)
+  noice.start_row(ui, [200.0, 0.0])
+  noice.start_column(ui, [26.0, 0.0])
+  app.search = noice.edit(ui, app.search, "Search")
+  let shown = 0
+  let wanted = key_of(app.search)
+  noice.start_list(ui)
+  for i, note in app.notes
+    if contains(note.key, wanted)
+      shown += 1
+      if noice.item(ui, title_of(note.value), i == app.chosen)
+        app.chosen = i
+  noice.end_list(ui)
+  noice.end_column(ui)
+  if app.chosen < length(app.notes)
+    write_in(ui, app, app.notes[app.chosen])
+  else
+    noice.skip(ui)
+  noice.end_row(ui)
+
+  noice.start_row(ui, [0.0, 80.0])
+  let color = ui.quiet
+  if app.failed
+    color = noice.rgb(230, 90, 90)
+  noice.words(ui, app.said, color)
+  noice.words(ui, f"{shown} of {length(app.notes)}", ui.quiet)
+  noice.end_row(ui)
+  noice.end_layout(ui)
+  questions(ui, app)
+  noice.finish(ui)
+  noice.clear(window, ui.back)
+  noice.draw_boxes(window, ui)
+  noice.show(window)
+
+fn menus(ui: noice.Ui, input: noice.Input, app: App)
+  let chosen = noice.menu(ui, "Note", ["New\tCtrl+N", "Save\tCtrl+S", "-", "Delete", "-", "Quit\tCtrl+Q"])
   if chosen == 0 or input.ctrl and input.key == "N"
     add(app)
   if chosen == 1 or input.ctrl and input.key == "S"
     save(app)
-  if chosen == 3 and there
+  if chosen == 3 and app.chosen < length(app.notes)
     app.asks = true
   if chosen == 5 or input.ctrl and input.key == "Q"
     leave(app)
-
-  chosen = noice.pixel_menu(ui, font, "View", ["Light", "Dark"], 60.0, 0.0)
+  chosen = noice.menu(ui, "View", ["Light", "Dark"])
   if chosen >= 0
     app.light = chosen == 0
 
-  app.search = noice.pixel_edit(ui, font, app.search, 10.0, 32.0, 200.0)
-  if app.search == ""
-    noice.write(ui, font, "Search", 22.0, 38.0, 1.0, ui.quiet)
-  let shown: [int] = []
-  let wanted = key_of(app.search)
-  for i, note in app.notes
-    if contains(note.key, wanted)
-      push(shown, i)
+fn write_in(ui: noice.Ui, app: App, note: Note)
+  if app.added
+    noice.focus_next(ui)
+    app.added = false
+  let value = noice.area(ui, note.value)
+  if value != note.value
+    note.value = value
+    note.key = key_of(value)
+    note.unsaved = true
+    if not app.failed
+      app.said = "..."
 
-  let top = 64.0
-  let high = h - top - 30.0
-  app.offset = noice.start_scroll(ui, app.offset, 10.0, top, 200.0, high, number(length(shown)) * 22.0)
-  for row, i in shown
-    if noice.pixel_item(ui, font, title_of(app.notes[i].value), i == app.chosen, 10.0, top - app.offset + number(row) * 22.0, 190.0)
-      app.chosen = i
-  noice.end_scroll(ui)
-  if app.chosen < length(app.notes)
-    let note = app.notes[app.chosen]
-    if app.added
-      noice.focus_next(ui)
-      app.added = false
-    let value = noice.pixel_area(ui, font, note.value, 220.0, 32.0, w - 230.0, h - 62.0)
-    if value != note.value
-      note.value = value
-      note.key = key_of(value)
-      note.unsaved = true
-      if not app.failed
-        app.said = "..."
-  let color = ui.quiet
-  if app.failed
-    color = noice.rgb(230, 90, 90)
-  noice.write(ui, font, noice.start_of(font, app.said, w - 120.0), 10.0, h - 22.0, 1.0, color)
-  let count = f"{length(shown)} of {length(app.notes)}"
-  noice.write(ui, font, count, w - 10.0 - noice.width_of(font, count), h - 22.0, 1.0, ui.quiet)
-
+fn questions(ui: noice.Ui, app: App)
   if app.asks
-    let answer = noice.pixel_ask(ui, font, "Delete the note?", title_of(app.notes[app.chosen].value), ["Delete", "Cancel"])
+    let answer = noice.ask(ui, "Delete the note?", title_of(app.notes[app.chosen].value), ["Delete", "Cancel"])
     if answer >= 0
       app.asks = false
     if answer == 0
@@ -165,14 +178,10 @@ fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Inp
       remove(app.notes, app.chosen)
       app.chosen = 0
   else if app.leaves
-    let answer = noice.pixel_ask(ui, font, "Close without saving?", app.said, ["Try again", "Close", "Cancel"])
+    let answer = noice.ask(ui, "Close without saving?", app.said, ["Try again", "Close", "Cancel"])
     if answer >= 0
       app.leaves = false
     if answer == 0
       leave(app)
     if answer == 1
       app.quits = true
-  noice.finish(ui)
-  noice.clear(window, ui.back)
-  noice.draw_boxes(window, ui)
-  noice.show(window)

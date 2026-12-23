@@ -1,0 +1,132 @@
+# How `start_layout` finds places for widgets.
+use noice
+use tools
+
+# A row or a column that is being filled. `at` is how much of it is used, and `cross` how far its widgets reach the other
+# way. `parts` are the sizes that the program wants, and `next` the one that comes next. `list` is the number of the
+# list that it is in, or -1. A width or height of 0 grows with
+# what is in it.
+record Level row=false left=0.0 top=0.0 w=0.0 h=0.0 at=0.0 cross=0.0 gap=0.0 next=0 list=-1 parts:[number]
+
+fn open_level(ui: Ui, row: bool, place: [number], parts: [number])
+  let out = Level(row=row, left=place[0], top=place[1], w=place[2], h=place[3], gap=ui.gap)
+  for part in parts
+    push(out.parts, part)
+  push(ui.levels, out)
+
+# A row or column in the next part.
+fn open_part(ui: Ui, row: bool, parts: [number])
+  if length(ui.levels) == 0
+    stop("noice.start_row and noice.start_column need noice.start_layout before them")
+  let outer = ui.levels[length(ui.levels) - 1]
+  if outer.row or outer.next < length(outer.parts)
+    let cross = outer.cross
+    let at = find_place(ui, 160.0, 0.0, ui.gap)
+    if outer.row and outer.h <= 0.0
+      # It grows with what is in it, and the row with it.
+      outer.cross = cross
+      at[3] = 0.0
+    open_level(ui, row, at, parts)
+    return
+  open_level(ui, row, [outer.left, outer.top + outer.at, outer.w, 0.0], parts)
+  outer.at += ui.gap
+
+fn close_level(ui: Ui, row: bool, what: text)
+  let count = length(ui.levels)
+  if count < 2 or ui.levels[count - 1].row != row
+    stop("noice." + what + " has no start that belongs to it, or something in it wasn't ended")
+  let inner = pop(ui.levels)
+  all_used(inner)
+  let outer = ui.levels[length(ui.levels) - 1]
+  # What it took, when nobody said how much it gets.
+  let high = inner.at - inner.gap
+  if row
+    high = inner.cross
+  if inner.h > 0.0
+    high = inner.h
+  if outer.row
+    outer.cross = max(outer.cross, high)
+  else if inner.h <= 0.0
+    outer.at += high
+
+# Whatever comes after an empty part would stand in the wrong place, so this can't stay unseen.
+fn all_used(level: Level)
+  let count = length(level.parts)
+  if level.next < count
+    stop(name_of(level) + f" got {count} parts, but only {level.next} came. When one stays empty, for example in an `else`, call noice.skip(ui) for it")
+
+fn name_of(level: Level) -> text
+  if level.row
+    return "This noice.start_row"
+  return "This noice.start_layout or noice.start_column"
+
+# How large the next part of a row or column is, or -1 when the program didn't say. Those with 0 share what is left.
+fn next_part(level: Level) -> number
+  let count = length(level.parts)
+  if count == 0
+    return -1.0
+  if level.next >= count
+    stop(name_of(level) + f" got {count} parts, but one more came. Put a part for it into the list, or 2 widgets into one part with noice.start_row or noice.start_column")
+  let out = level.parts[level.next]
+  level.next += 1
+  if out > 0.0
+    return out
+  let all = level.h
+  if level.row
+    all = level.w
+  let sharing = 0
+  all -= level.gap * number(length(level.parts) - 1)
+  for part in level.parts
+    all -= max(part, 0.0)
+    if part <= 0.0
+      sharing += 1
+  return max(floor(all / number(sharing)), 1.0)
+
+# The place of the next widget: left, top, width and height. `w` and `h` are how large it is by itself, and 0 when it takes
+# all that is left. `gap` is what stays free after it.
+fn find_place(ui: Ui, w: number, h: number, gap: number) -> [number]
+  if length(ui.levels) == 0
+    stop("This widget needs noice.start_layout before it")
+  let level = ui.levels[length(ui.levels) - 1]
+  let part = next_part(level)
+  let left = level.left
+  let top = level.top
+  let wide = level.w
+  let high = h
+  if level.row
+    left += level.at
+    wide = part
+    if part < 0.0
+      wide = w
+      if w <= 0.0
+        wide = max(level.w - level.at, 40.0)
+    high = level.h
+    if level.h <= 0.0
+      high = h
+      if h <= 0.0
+        high = 100.0
+    level.at += wide + gap
+    level.cross = max(level.cross, high)
+  else
+    top += level.at
+    if part >= 0.0
+      high = part
+      gap_after(level, high, level.gap)
+    else
+      if h <= 0.0
+        high = 100.0
+        if level.h > 0.0
+          high = max(level.h - level.at, 40.0)
+      gap_after(level, high, gap)
+  ui.placed = [left, top, wide, high]
+  return [left, top, wide, high]
+
+fn gap_after(level: Level, high: number, gap: number)
+  level.at += high + gap
+
+# The font of `ui.font`, for the widgets that find their own place.
+fn font_of(ui: Ui) -> Shapes
+  while true
+    if ui.font
+      return ui.font
+    stop("noice.start_layout needs a font: write `ui.font = font` once, after `let ui = noice.Ui()`")

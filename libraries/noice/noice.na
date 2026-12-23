@@ -11,6 +11,7 @@ use edit
 use shapes
 use font
 use lists
+use layout
 use sound
 use gpu
 
@@ -113,7 +114,7 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   pictures:[int]
   fresh:[Dots]
   frame=0
-  # The colors that `set_theme` sets. These are the dark ones.
+  # The colors that `set_theme` sets. These are the dark ones. The small widgets have colors of their own until then.
   back=723476
   panel=1315615
   raised=2237233
@@ -122,6 +123,13 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   front=16052452
   main=16052452
   on_main=723476
+  themed=false
+  # What is being laid out, the place of the last widget, and how far each list is scrolled and how high it is.
+  font:Shapes
+  levels:[Level]
+  placed:[number]
+  lists:{int: number}
+  tall:{int: number}
 
 # What the mouse pointer looks like. `cross` is for aiming, `hand` for links, `wide` and `high` for changing a size.
 enum Pointer arrow text wait cross hand move wide high refused
@@ -255,6 +263,7 @@ fn begin(ui: Ui, input: Input)
   ui.areas = 0
   ui.shown = false
   ui.contexts = 0
+  ui.levels = []
   ui.dialog = -1
   empty(ui.boxes)
   while length(ui.colors) > 0
@@ -293,6 +302,8 @@ fn begin(ui: Ui, input: Input)
   ui.mouse_y = input.y
 
 fn finish(ui: Ui)
+  if length(ui.levels) > 0
+    stop("noice.end_layout is missing before noice.finish")
   for x in ui.top_boxes
     push(ui.boxes, x)
   for color in ui.top_colors
@@ -333,18 +344,33 @@ fn inside(area: [number], x: number, y: number) -> bool
 
 # Whether it was pressed in this frame.
 fn button(ui: Ui, label: text) -> bool
+  if length(ui.levels) > 0
+    return laid_button(ui, label, Look())
   let w = 60.0
   let h = 14.0
   let left = ui.x - w / 2.0
   let top = ui.y
   let me = place(ui, left, top, w, h)
-  let color = rgb(58, 68, 102)
-  if ui.focus == me
-    color = rgb(90, 105, 136)
+  let color = small_color(ui, ui.focus == me)
   box(ui, left, top, w, h, color)
-  write_centered(ui, label, ui.x, top + h / 2.0, 1.0, rgb(255, 255, 255))
+  write_centered(ui, label, ui.x, top + h / 2.0, 1.0, small_front(ui, rgb(255, 255, 255)))
   outline(ui, me, left, top, w, h)
   return pressed(ui, me)
+
+# The colors of the small widgets, with and without a theme.
+fn small_color(ui: Ui, chosen: bool) -> int
+  if ui.themed
+    if chosen
+      return ui.edge
+    return ui.raised
+  if chosen
+    return rgb(90, 105, 136)
+  return rgb(58, 68, 102)
+
+fn small_front(ui: Ui, otherwise: int) -> int
+  if ui.themed
+    return ui.front
+  return otherwise
 
 fn pressed(ui: Ui, me: int) -> bool
   return ui.click and ui.over == me or (ui.ok or ui.space) and ui.focus == me
@@ -356,16 +382,19 @@ fn edited(ui: Ui, me: int, value: text) -> text
 
 # Gives the value back, with what the person changed. An arrow moves it by a tenth of the way.
 fn slider(ui: Ui, label: text, value: number, low: number, high: number) -> number
+  if length(ui.levels) > 0
+    let at = find_place(ui, 160.0, 26.0, ui.gap)
+    return pixel_slider(ui, font_of(ui), label, value, low, high, at[0], at[1], at[2])
   let w = 80.0
   let h = 8.0
   let left = ui.x - w / 2.0
-  write_centered(ui, label, ui.x, ui.y + 3.5, 1.0, rgb(255, 255, 255))
+  write_centered(ui, label, ui.x, ui.y + 3.5, 1.0, small_front(ui, rgb(255, 255, 255)))
   let top = ui.y + 10.0
   let me = place(ui, left, top, w, h)
   let out = slid(ui, me, value, low, high, left, w)
   let at = way_along(out, low, high)
-  box(ui, left, top + h / 2.0 - 1.0, w, 2.0, rgb(58, 68, 102))
-  box(ui, left + at * w - h / 4.0, top, h / 2.0, h, rgb(232, 236, 245))
+  box(ui, left, top + h / 2.0 - 1.0, w, 2.0, small_color(ui, false))
+  box(ui, left + at * w - h / 4.0, top, h / 2.0, h, small_front(ui, rgb(232, 236, 245)))
   outline(ui, me, left, top, w, h)
   return out
 
@@ -391,6 +420,9 @@ fn way_along(value: number, low: number, high: number) -> number
 
 # Gives back which item is chosen, counted from 0. The arrows go through the items first, and then on to the next widget.
 fn choice(ui: Ui, items: [text], chosen: int) -> int
+  if length(ui.levels) > 0
+    let at = find_place(ui, 120.0, 22.0 * number(length(items)), ui.gap)
+    return pixel_choice(ui, font_of(ui), items, chosen, at[0], at[1], at[2])
   let w = 80.0
   let h = 12.0
   let left = ui.x - w / 2.0
@@ -404,18 +436,21 @@ fn choice(ui: Ui, items: [text], chosen: int) -> int
     out += ui.step
     ui.step = 0
   for i in 0..count
-    let color = rgb(58, 68, 102)
-    if i == out
-      color = rgb(90, 105, 136)
+    let color = small_color(ui, i == out)
     let row = top + number(i) * h
     box(ui, left, row, w, h, color)
-    write_centered(ui, items[i], ui.x, row + h / 2.0, 1.0, rgb(255, 255, 255))
+    write_centered(ui, items[i], ui.x, row + h / 2.0, 1.0, small_front(ui, rgb(255, 255, 255)))
   outline(ui, me, left, top, w, h * number(count))
   return out
 
 # A line of text that the keys skip.
 fn label(ui: Ui, what: text, size: number)
-  write_centered(ui, what, ui.x, ui.y + 3.5 * size, size, rgb(255, 255, 255))
+  if length(ui.levels) > 0
+    let font = font_of(ui)
+    let at = find_place(ui, width_of(font, what) * size, 16.0 * size, ui.gap)
+    write(ui, font, start_of(font, what, at[2] / size), at[0], at[1] + 1.0, size, ui.front)
+    return
+  write_centered(ui, what, ui.x, ui.y + 3.5 * size, size, small_front(ui, rgb(255, 255, 255)))
   ui.y += 7.0 * size + ui.gap
 
 fn box(ui: Ui, left: number, top: number, w: number, h: number, color: int)
@@ -549,7 +584,7 @@ fn hidden(ui: Ui) -> bool
 fn outline(ui: Ui, me: int, left: number, top: number, w: number, h: number)
   if ui.focus != me
     return
-  let white = rgb(255, 255, 255)
+  let white = small_front(ui, rgb(255, 255, 255))
   box(ui, left - 1.0, top - 1.0, w + 2.0, 1.0, white)
   box(ui, left - 1.0, top + h, w + 2.0, 1.0, white)
   box(ui, left - 1.0, top, 1.0, h, white)
@@ -590,6 +625,7 @@ fn set_theme(ui: Ui, theme: Theme)
   ui.front = theme.front
   ui.main = theme.main
   ui.on_main = theme.on_main
+  ui.themed = true
 
 # The colors of the dark theme by their names, for programs that only have that one.
 fn night() -> int
@@ -1372,6 +1408,178 @@ fn side_bar(ui: Ui, me: int, free: bool, left: number, top: number, w: number, o
   box(ui, at, top, long, 4.0, color)
   return out
 
+# Layouts. Between `start_layout` and `end_layout`, the widgets below find their own places, from the top down. So do
+# `button`, `slider`, `choice` and `label`, which look like the others there. They need `ui.font = font`, once.
+#
+#   noice.start_layout(ui, noice.page(ui, 10.0), [26.0, 0.0])
+#   app.search = noice.edit(ui, app.search, "Search")
+#   app.notes = noice.area(ui, app.notes)
+#   noice.end_layout(ui)
+#
+# `parts` says how large each part is, from the first to the last. Those with 0 share what is left, so the text box above
+# fills the window under the search. With [], everything gets the size that it needs. The program stops with a message when
+# more or fewer things come than there are parts. `skip` is for a part that stays empty.
+
+# The whole window without `margin` at each side, for `start_layout`.
+fn page(ui: Ui, margin: number) -> [number]
+  return [margin, margin, max(number(ui.w) - margin * 2.0, 1.0), max(number(ui.h) - margin * 2.0, 1.0)]
+
+# `place` is a left, top, width and height, as `page` and `start_dialog` give them.
+fn start_layout(ui: Ui, place: [number], parts: [number])
+  if length(ui.levels) > 0
+    stop("noice.start_layout inside of another one: use noice.start_row and noice.start_column there")
+  open_level(ui, false, place, parts)
+
+fn end_layout(ui: Ui)
+  if length(ui.levels) != 1
+    stop("noice.end_layout comes after noice.start_layout, and after the end of each row, column and list in it")
+  all_used(pop(ui.levels))
+
+# What comes next goes from left to right, until `end_row`. `parts` are widths here.
+fn start_row(ui: Ui, parts: [number])
+  open_part(ui, true, parts)
+
+fn end_row(ui: Ui)
+  close_level(ui, true, "end_row")
+
+# What comes next goes from the top down again, inside a row.
+fn start_column(ui: Ui, parts: [number])
+  open_part(ui, false, parts)
+
+fn end_column(ui: Ui)
+  close_level(ui, false, "end_column")
+
+# A part that scrolls when more is in it than fits. It keeps how far it is scrolled and works out how high it is by itself.
+fn start_list(ui: Ui)
+  let at = find_place(ui, 0.0, 0.0, ui.gap)
+  let me = ui.areas
+  let offset = start_scroll(ui, get(ui.lists, me, 0.0), at[0], at[1], at[2], at[3], get(ui.tall, me, 0.0))
+  ui.lists[me] = offset
+  open_level(ui, false, [at[0], at[1] - offset, at[2] - 10.0, 0.0], [])
+  ui.levels[length(ui.levels) - 1].list = me
+
+fn end_list(ui: Ui)
+  let count = length(ui.levels)
+  if count < 2 or ui.levels[count - 1].list < 0
+    stop("noice.end_list has no noice.start_list that belongs to it, or something in it wasn't ended")
+  let level = pop(ui.levels)
+  let me = level.list
+  ui.tall[me] = max(level.at - level.gap, 0.0)
+  end_scroll(ui)
+
+# A place for something that you draw yourself, or for a widget that needs one: its left, top, width and height. `w` and
+# `h` are what it needs, and 0 takes all that is left.
+fn next_place(ui: Ui, w: number, h: number) -> [number]
+  return find_place(ui, w, h, ui.gap)
+
+# Leaves the next part empty.
+fn skip(ui: Ui)
+  find_place(ui, 1.0, 1.0, ui.gap)
+
+# The button that Enter is most often meant for.
+fn main_button(ui: Ui, label: text) -> bool
+  return laid_button(ui, label, Look(main=true))
+
+fn laid_button(ui: Ui, label: text, look: Look) -> bool
+  let font = font_of(ui)
+  let at = find_place(ui, width_of(font, label) + 24.0, 26.0, ui.gap)
+  return pixel_button(ui, font, label, look, at[0], at[1], at[2])
+
+# Text with as many lines as it needs, or as fit in its part.
+fn words(ui: Ui, what: text, color: int)
+  let font = font_of(ui)
+  let level = ui.levels[length(ui.levels) - 1]
+  let room = level.w
+  if level.row
+    # It isn't known before how wide the next part is.
+    let at = find_place(ui, 0.0, 16.0, ui.gap)
+    room = at[2]
+    write_rows(ui, font, wrapped(font, what, room), at, color)
+    return
+  let rows = wrapped(font, what, room)
+  let at = find_place(ui, 0.0, number(length(rows)) * 16.0, ui.gap)
+  write_rows(ui, font, rows, at, color)
+
+fn write_rows(ui: Ui, font: Shapes, rows: [text], at: [number], color: int)
+  let most = max(int((at[3] + 2.0) / 16.0), 1)
+  for i in 0..min(length(rows), most)
+    let row = rows[i]
+    if i == most - 1 and i < length(rows) - 1
+      row = start_of(font, row + " " + rows[i + 1], at[2])
+    write(ui, font, row, at[0], at[1] + 1.0 + number(i) * 16.0, 1.0, color)
+
+# A text box. `hint` is shown while it is empty.
+fn edit(ui: Ui, value: text, hint: text) -> text
+  let font = font_of(ui)
+  let at = find_place(ui, 160.0, 26.0, ui.gap)
+  let out = pixel_edit(ui, font, value, at[0], at[1], at[2])
+  if out == ""
+    write(ui, font, start_of(font, hint, at[2] - 24.0), at[0] + 12.0, at[1] + 6.0, 1.0, ui.quiet)
+  return out
+
+# A text box with several lines, as large as its part.
+fn area(ui: Ui, value: text) -> text
+  let at = find_place(ui, 0.0, 0.0, ui.gap)
+  return pixel_area(ui, font_of(ui), value, at[0], at[1], at[2], at[3])
+
+fn check(ui: Ui, what: text, value: bool) -> bool
+  let font = font_of(ui)
+  let at = find_place(ui, 24.0 + width_of(font, what), 18.0, ui.gap)
+  return pixel_check(ui, font, what, value, at[0], at[1])
+
+fn tabs(ui: Ui, names: [text], chosen: int) -> int
+  let font = font_of(ui)
+  let wide = 0.0
+  for name in names
+    wide += width_of(font, name) + 24.0
+  let at = find_place(ui, wide, 26.0, ui.gap)
+  return pixel_tabs(ui, font, names, chosen, at[0], at[1])
+
+fn number_box(ui: Ui, what: text, value: number, low: number, high: number, step: number) -> number
+  let at = find_place(ui, 160.0, 26.0, ui.gap)
+  return pixel_number(ui, font_of(ui), what, value, low, high, step, at[0], at[1], at[2])
+
+fn dropdown(ui: Ui, items: [text], chosen: int) -> int
+  let at = find_place(ui, 160.0, 26.0, ui.gap)
+  return pixel_dropdown(ui, font_of(ui), items, chosen, at[0], at[1], at[2])
+
+fn progress(ui: Ui, what: text, done: number)
+  let at = find_place(ui, 160.0, 26.0, ui.gap)
+  pixel_progress(ui, font_of(ui), what, done, at[0], at[1], at[2])
+
+# Several menus go into a row: `start_row(ui, [])`.
+fn menu(ui: Ui, name: text, items: [text]) -> int
+  let font = font_of(ui)
+  let at = find_place(ui, width_of(font, name) + 20.0, 26.0, 0.0)
+  return pixel_menu(ui, font, name, items, at[0], at[1])
+
+# A menu for a right click on the last widget or list.
+fn context(ui: Ui, items: [text]) -> int
+  if length(ui.placed) != 4
+    return -1
+  return pixel_context(ui, font_of(ui), items, ui.placed[0], ui.placed[1], ui.placed[2], ui.placed[3])
+
+# Rows of a list. They have no gap between them.
+fn item(ui: Ui, what: text, chosen: bool) -> bool
+  let at = find_place(ui, 120.0, 22.0, 0.0)
+  return pixel_item(ui, font_of(ui), what, chosen, at[0], at[1], at[2])
+
+fn fold(ui: Ui, what: text, open: bool) -> bool
+  let at = find_place(ui, 120.0, 22.0, 0.0)
+  return pixel_fold(ui, font_of(ui), what, open, at[0], at[1], at[2])
+
+# These two work with `ui.font` too, and need no layout: `pixel_ask`, and `tip` for the last widget.
+fn ask(ui: Ui, title: text, what: text, buttons: [text]) -> int
+  return pixel_ask(ui, font_of(ui), title, what, buttons)
+
+fn hint(ui: Ui, what: text)
+  tip(ui, font_of(ui), what)
+
+# A table, as large as its part. True when a row was opened.
+fn table(ui: Ui, table: Table, names: [text], rows: [[text]]) -> bool
+  let at = find_place(ui, 0.0, 0.0, ui.gap)
+  return pixel_table(ui, font_of(ui), table, names, rows, at[0], at[1], at[2], at[3])
+
 # Shows `what` next to the mouse when it stays on the last widget for `ui.patience` seconds. Call it right after that
 # widget. A program that waits for something to happen has to draw at least once in a while, so that it can appear.
 fn tip(ui: Ui, font: Shapes, what: text)
@@ -1489,7 +1697,7 @@ fn pixel_ask(ui: Ui, font: Shapes, title: text, what: text, buttons: [text]) -> 
 
 # Starts a dialog of your own, `w` by `h` large, in the middle of the window. All widgets after it are in it, and those
 # before it don't work. Gives back the left, top, width and height of the place for
-# them.
+# them, which `start_layout` takes too.
 fn start_dialog(ui: Ui, font: Shapes, title: text, w: number, h: number) -> [number]
   ui.dialog = ui.count
   if ui.modal < 0
