@@ -13,6 +13,13 @@ fn last_letter(what: text) -> int
     i -= 1
   return i
 
+# How many bytes the first letter has.
+fn first_end(what: text) -> int
+  let i = smaller(1, length(what))
+  while i < length(what) and what[i] >= 128 and what[i] < 192
+    i += 1
+  return i
+
 fn part(x: number) -> number
   return between(x, 0.0, 1.0)
 

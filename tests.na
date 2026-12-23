@@ -1400,3 +1400,36 @@ fn test_small_labels()
     noice.finish(ui)
     for i in 0..length(ui.colors)
       expect(ui.boxes[i * 4] >= 69.0 and ui.boxes[i * 4] + ui.boxes[i * 4 + 2] <= 131.0)
+
+# What an input method such as Telex works on is shown in the text box and isn't in its text yet.
+fn test_composing()
+  let font = noice.pixel_letters("")
+  let ui = noice.Ui()
+  let what = "Xin bạn"
+  noice.begin(ui, noice.Input())
+  noice.pixel_edit(ui, font, what, 0.0, 0.0, 200.0)
+  noice.finish(ui)
+  ui.cursor = 4
+  ui.mark = 4
+  noice.begin(ui, noice.Input(composing="chào ", composed=5))
+  expect(noice.pixel_edit(ui, font, what, 0.0, 0.0, 200.0) == what)
+  noice.finish(ui)
+  expect(ui.cursor == 4 and ui.mark == 4)
+  # The same letters as the whole text, with a line under some of them and the cursor in another place.
+  let whole = drawn(font, "Xin chào bạn")
+  expect(length(split(whole)) + 4 * 8 >= length(ui.boxes) and length(split(whole)) < length(ui.boxes))
+  let under = 10.0 + noice.width_of(font, "Xin ")
+  expect(ui.line[4] == under and ui.line[0] == 0.0 and ui.line[2] == 200.0)
+  noice.begin(ui, noice.Input(typed="chào "))
+  expect(noice.pixel_edit(ui, font, what, 0.0, 0.0, 200.0) == "Xin chào bạn")
+  noice.finish(ui)
+  # It takes the place of what is selected, also with several lines.
+  ui.typing = -1
+  noice.begin(ui, noice.Input())
+  noice.pixel_area(ui, font, "one\ntwo", 0.0, 0.0, 200.0, 80.0)
+  noice.finish(ui)
+  ui.mark = 0
+  noice.begin(ui, noice.Input(composing="hai", composed=1))
+  expect(noice.pixel_area(ui, font, "one\ntwo", 0.0, 0.0, 200.0, 80.0) == "one\ntwo")
+  noice.finish(ui)
+  expect(ui.mark == 0 and ui.cursor == 7 and ui.line[4] == 10.0)

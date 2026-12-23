@@ -10,6 +10,7 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_push_event(event: bytes) -> bool = "SDL_PushEvent"
   fn sdl_get_window_id(window: int) -> int32 = "SDL_GetWindowID"
   fn sdl_set_clipboard_text(what: text) -> bool = "SDL_SetClipboardText"
+  fn sdl_strdup(what: text) -> int = "SDL_strdup"
   fn sdl_render_read_pixels(renderer: int, part: int) -> int = "SDL_RenderReadPixels"
   fn sdl_read_surface_pixel(surface: int, x: int32, y: int32, red: bytes, green: bytes, blue: bytes, alpha: bytes) -> bool = "SDL_ReadSurfacePixel"
 
@@ -57,6 +58,22 @@ fn main()
     key(window, k[0], k[1])
     steps(window, t, font, ui, input)
   same(t, "the right Alt key and A", t.value, "n")
+  # An input method works on "việ". Backspace is for it then, and a click ends it before it does anything.
+  composing(window, 770, "việ")
+  key(window, 42, 0)
+  steps(window, t, font, ui, input)
+  same(t, "letters that aren't done", t.value + ", " + input.composing + " " + text(input.composed), "n, việ 5")
+  composing(window, 770, "")
+  composing(window, 771, "việt")
+  steps(window, t, font, ui, input)
+  same(t, "letters that are done", t.value + ", " + input.composing, "việtn, ")
+  composing(window, 770, "n")
+  mouse(window, 1025, 40.0, 20.0)
+  steps(window, t, font, ui, input)
+  same(t, "a click while letters aren't done", t.value + " " + text(t.clicks), "việtnn 2")
+  mouse(window, 1025, 40.0, 60.0)
+  steps(window, t, font, ui, input)
+  t.value = "n"
 
   # Letters from keys, as in WSL: a, A with Shift, a space, and nothing with Ctrl and B.
   window.by_keys = true
@@ -93,6 +110,7 @@ fn main()
 
   shapes(window, t, font)
   canvases(window, t)
+  paintings(window, t)
   letters_from_steps(window, t)
   noice.set_title(window, "Đường")
   same(t, "the title", sdl_get_window_title(window.handle), "Đường")
@@ -124,7 +142,7 @@ fn shapes(window: noice.Window, t: Test, font: noice.Shapes)
   noice.circle(ui, 100.0, 40.0, 10.0, noice.rgb(0, 255, 0))
   noice.end_clip(ui)
   # The upright line of an I, which is about 4 wide and 29 high.
-  noice.write(ui, letters, "I", 200.0, 100.0, 1.0, noice.rgb(0, 0, 0))
+  noice.write(ui, letters, "I", 200.0, 73.0, 1.0, noice.rgb(0, 0, 0))
   let middle = int(200.0 + noice.width_of(letters, "I") / 2.0)
   noice.finish(ui)
   noice.clear(window, 0)
@@ -224,6 +242,38 @@ fn steps(window: noice.Window, t: Test, font: noice.Shapes, ui: noice.Ui, input:
       noice.show(window)
     left -= 1
 
+fn paintings(window: noice.Window, t: Test)
+  let painting = noice.new_painting(window, 4, 3)
+  noice.set_dot(painting, 1, 2, noice.rgb(255, 128, 3))
+  noice.set_dot(painting, 2, 0, noice.faded(noice.rgb(0, 0, 255), 0.4))
+  noice.set_dot(painting, 4, 0, 0)
+  same(t, "a dot", text(noice.dot_at(painting, 1, 2)), text(noice.rgb(255, 128, 3)))
+  same(t, "a faded dot", text(noice.dot_at(painting, 2, 0)), text(noice.faded(noice.rgb(0, 0, 255), 0.4)))
+  same(t, "a dot of a new one", text(noice.dot_at(painting, 0, 0)), text(noice.faded(0, 0.0)))
+  noice.update_painting(window, painting)
+  let file = "build/painting_test.png"
+  noice.save_painting(painting, file) else problem
+    same(t, "saving a painting", problem.message, "")
+  let again = noice.load_painting(window, file) else noice.Painting()
+  same(t, "a saved painting", f"{again.w} {again.h} {noice.dot_at(again, 1, 2)} {noice.dot_at(again, 2, 0)}", f"4 3 {noice.dot_at(painting, 1, 2)} {noice.dot_at(painting, 2, 0)}")
+  noice.set_icon(window, file) else problem
+    same(t, "an icon", problem.message, "")
+  delete_file(file)
+  let ui = noice.Ui()
+  noice.begin(ui, noice.Input())
+  noice.box(ui, 0.0, 0.0, 320.0, 180.0, noice.rgb(255, 0, 0))
+  noice.picture(ui, painting.picture, 10.0, 10.0, 40.0, 30.0)
+  noice.picture(ui, again.picture, 60.0, 10.0, 40.0, 30.0)
+  noice.finish(ui)
+  noice.clear(window, 0)
+  noice.draw_boxes(window, ui)
+  same(t, "a painting", color_at(window, 25, 35) + ", " + color_at(window, 35, 15) + ", " + color_at(window, 15, 15), "255 128 3, 153 0 102, 255 0 0")
+  same(t, "a loaded painting", color_at(window, 75, 35) + ", " + color_at(window, 85, 15), "255 128 3, 153 0 102")
+  noice.show(window)
+  noice.free_painting(window, painting)
+  noice.free_painting(window, again)
+  noice.free_painting(window, again)
+
 fn draw(window: noice.Window, t: Test, font: noice.Shapes, ui: noice.Ui, input: noice.Input)
   noice.begin(ui, input)
   if noice.pixel_button(ui, font, "Press", noice.Look(), 10.0, 10.0, 100.0)
@@ -258,6 +308,14 @@ fn mouse(window: noice.Window, kind: int, x: number, y: number)
     put_number(e, 28, x * 2.0)
     put_number(e, 32, y * 2.0)
     noice.must(sdl_push_event(e))
+
+fn composing(window: noice.Window, kind: int, what: text)
+  let e = new_event(window, kind)
+  let place = sdl_strdup(what)
+  put_int32(e, 24, place % 4294967296)
+  put_int32(e, 28, place // 4294967296)
+  put_int32(e, 32, -1)
+  noice.must(sdl_push_event(e))
 
 fn key(window: noice.Window, which: int, held: int)
   let e = new_event(window, 768)

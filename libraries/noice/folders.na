@@ -403,7 +403,7 @@ fn file_dialog(ui: Ui, files: Files, title: text, ends: [text], goal: int) -> in
 # One line, which is cut when it is too long.
 fn words_line(ui: Ui, what: text)
   let at = next_place(ui, 0.0, 16.0)
-  write(ui, font_of(ui), start_of(font_of(ui), what, at[2]), at[0], at[1] + 1.0, 1.0, ui.quiet)
+  put_text(ui, font_of(ui), start_of(font_of(ui), what, at[2]), at[0], at[1] + 1.0, 1.0, ui.quiet)
 
 fn go_to(files: Files, ends: [text], goal: int, path: text)
   if is_folder(path)

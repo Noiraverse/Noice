@@ -52,7 +52,7 @@ These have the look of the project manager, with a pixel font that has Vietnames
 
 <p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/files.png" alt="A window with an open File menu, a list that folds open, and a table of books" width="640"></p>
 
-Text boxes can select with the mouse or with Shift. Ctrl+A, C, X and V work as in other programs, Ctrl+Z takes back a change, and Ctrl+Y brings it again.
+Text boxes take what an input method such as Telex writes, and show its letters while it still works on them. Without a text box of Noice, they are in `input.composing`. Text boxes can select with the mouse or with Shift. Ctrl+A, C, X and V work as in other programs, Ctrl+Z takes back a change, and Ctrl+Y brings it again.
 
 `input.key` is the name of the key that was pressed, so a shortcut is `if input.key == "S" and input.ctrl`. `noice.is_held(input, "W")` is true for as long as a key is down. `input` also has the right and middle buttons of the mouse, double clicks, and the sticks of a gamepad.
 
@@ -74,7 +74,7 @@ There are also `line`, `lines_through`, `bend`, `polygon`, `circle_line`, `round
 
 `noice.smooth_letters(window, "font.ttf", 13.0, "")` gives letters from a .ttf or .otf file. All widgets take them in place of `pixel_letters`. `noice.system_font()` finds a font that comes with the system. Scripts such as Arabic and Hindi, whose letters change with those next to them, come out wrong.
 
-With `noice.fit_window`, everything has the size that the person chose in the settings of the system, and letters and shapes are sharp there. `noice.set_smallest(window, 400, 240)`, once before the loop, keeps the person from making such a window too small for its widgets. `noice.fill_window` is for pixel art: it makes everything larger by a whole number.
+A window of `open_window` starts with 2 dots of the screen for each of its own, and with more where the person set a larger scale. With `noice.fit_window`, everything has the size that the person chose in the settings of the system, and letters and shapes are sharp there. `noice.set_smallest(window, 400, 240)`, once before the loop, keeps the person from making such a window too small for its widgets. `noice.fill_window` is for pixel art: it makes everything larger by a whole number.
 
 ## Shaders
 
@@ -144,7 +144,7 @@ To draw one mesh hundreds of times, give all the places, sizes and colors to `no
 
 Windows resets the graphics card when a shader keeps it busy for too long. `window.lost` is true then, and `noice.restart_card` starts again. The app does that by itself and says so.
 
-On Windows, shaders need a graphics card with Direct3D 12. The compiler for them is a part of Windows, so programs need no file for it. On Linux, they need a driver with Vulkan and the program `glslc`, which compiles the same shaders. On Ubuntu, `sudo apt install glslc mesa-vulkan-drivers` installs both. Without a graphics card, the processor draws them, which is slow. Programs without shaders need neither. The edges of meshes are smoothed, with 4 samples for each dot. A program that draws no meshes can turn that off with `window.smooth = false`, before it loads a shader. The materials in `.obj` files don't count.
+On Windows, shaders need a graphics card with Direct3D 12. The compiler for them is a part of Windows, so programs need no file for it. On Linux, they need a driver with Vulkan and the program `glslc`, which compiles the same shaders. On Ubuntu, `sudo apt install glslc mesa-vulkan-drivers` installs both. Without a graphics card, the processor draws them, which is slow. Programs without shaders need neither. The edges of meshes are smoothed, with 4 samples for each dot. A program that draws no meshes can turn that off with `window.smooth = false`, before it loads a shader. `noice.obj_corners` leaves out the materials in `.obj` files, and `noice.read_obj` reads them.
 
 ## Every function
 
@@ -251,6 +251,13 @@ app.color = noice.pixel_dropdown(ui, font, ["Red", "Green", "Blue"], app.color, 
 app.volume = noice.pixel_slider(ui, font, "Volume", app.volume, 0.0, 1.0, 240.0, 140.0, 160.0)
 app.lives = noice.pixel_number(ui, font, "Lives", app.lives, 0.0, 9.0, 1.0, 240.0, 170.0, 160.0)
 noice.pixel_progress(ui, font, "Loading", 0.4, 240.0, 200.0, 160.0)
+```
+
+An arrow moves a slider by a tenth of its way, and by a hundredth with Shift. For whole numbers, call `noice.step_next` right before the slider. The mouse stops at these steps too:
+
+```
+noice.step_next(ui, 1.0)
+app.red = noice.pixel_slider(ui, font, f"Red: {app.red}", app.red, 0.0, 255.0, 240.0, 230.0, 160.0)
 ```
 
 A text box has no name in it, so write one into it while it is empty. `focus_next` gives the keys to the next widget, for example to a text box that just appeared. Call it once, not in every frame:
@@ -385,7 +392,7 @@ noice.set_theme(ui, theme)
 
 Write with these colors too, so that the text fits every theme: `ui.back` is behind everything, `ui.front` is for text and `ui.quiet` for text that matters less. There are also `ui.panel`, `ui.raised`, `ui.edge`, `ui.main` and `ui.on_main`. `noice.night()` and `noice.cream()` in the examples below are `ui.back` and `ui.front` of the dark theme, and never change.
 
-Text and shapes. The numbers of a color go from 0 to 255:
+Text and shapes. The numbers of a color go from 0 to 255. The number after a text's left is the top of its line:
 
 ```
 let red = noice.rgb(220, 60, 60)
@@ -428,10 +435,33 @@ noice.picture(ui, cat, 20.0, 20.0, 64.0, 64.0)
 noice.picture_part(ui, cat, [0.0, 0.0, 0.5, 0.5], 100.0, 20.0, 64.0, 64.0, 1.57, noice.faded(noice.cream(), 0.5))
 ```
 
+A painting is a picture whose dots the program sets itself, such as the image of a paint program. This makes one before the loop, with 64 by 64 dots. `noice.load_painting(window, "cat.png")` makes one from a file:
+
+```
+let art = noice.new_painting(window, 64, 64)
+```
+
+After the dots changed, call `noice.update_painting` once. The mouse can move several times between two frames, and `input.trail` has all of these places as x, y, x, y and so on, so fast lines stay round:
+
+```
+if input.down and length(input.trail) > 0
+  for i in 0..length(input.trail) // 2
+    noice.set_dot(art, int(input.trail[i * 2]) - 20, int(input.trail[i * 2 + 1]) - 20, noice.cream())
+  noice.update_painting(window, art)
+noice.picture(ui, art.picture, 20.0, 20.0, 64.0, 64.0)
+if noice.dot_at(art, 0, 0) == noice.cream()
+  noice.save_painting(art, "art.png") else problem
+    print(problem.message)
+```
+
+`noice.free_painting(window, art)` frees it. For lines and circles, a canvas is easier.
+
 Things about the window. `save_window` comes after `draw_boxes` and before `show`:
 
 ```
 noice.set_title(window, "My app: " + app.name)
+noice.set_icon(window, "cat.png") else problem
+  print(problem.message)
 noice.set_smallest(window, 400, 240)
 noice.set_full(window, app.full)
 noice.set_pointer(window, ui.pointer)
@@ -520,6 +550,34 @@ noice.draw_shader(window, gray, noice.Mesh(), noice.Spot(), [noice.picture_of(sc
 noice.finish_shaders(window)
 noice.draw_boxes(window, ui)
 noice.show(window)
+```
+
+For 3D in a part of the window, beside widgets, call `noice.start_part` between `start_shaders` and `finish_shaders`. The numbers are left, top, width and height, in the size that the window draws in. The camera then looks at the middle of that part, and several parts can each have a view of their own. In a shader, `p.at` goes from 0 to 1 over the part:
+
+```
+noice.start_shaders(window, view)
+noice.start_part(window, view, 200.0, 0.0, 440.0, 400.0)
+noice.draw_shader(window, light, ball, noice.Spot(size=0.5), [])
+noice.finish_shaders(window)
+noice.draw_boxes(window, ui)
+noice.show(window)
+```
+
+`noice.read_obj` reads an .obj file with the colors of its .mtl file. It gives back one part for each material, with `material`, `color`, `corners` and `picture`, which is the file of its picture or "". Load them once, before the loop:
+
+```
+let meshes: [noice.Mesh] = []
+let spots: [noice.Spot] = []
+for part in try noice.read_obj("samples/tree.obj")
+  push(meshes, noice.load_mesh(window, part.corners))
+  push(spots, noice.Spot(color=part.color))
+```
+
+And in each frame, between `start_shaders` and `finish_shaders`:
+
+```
+for i in 0..length(meshes)
+  noice.draw_shader(window, light, meshes[i], spots[i], [])
 ```
 
 `noice.free_shader`, `noice.free_mesh`, `noice.free_copies`, `noice.free_picture` and `noice.free_canvas` free what isn't needed any more, as in `noice.free_mesh(window, ball)`. Shaders and meshes can't be used after `noice.close_window`.

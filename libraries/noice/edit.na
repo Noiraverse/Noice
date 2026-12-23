@@ -12,6 +12,7 @@ fn edit_text(ui: Ui, me: int, value: text, many: bool) -> text
     if ui.typing == me
       ui.typing = -1
     return value
+  ui.types = true
   if ui.typing != me
     ui.typing = me
     ui.cursor = length(value)
@@ -47,6 +48,25 @@ fn edit_text(ui: Ui, me: int, value: text, many: bool) -> text
   move_cursor(ui, out, many)
   ui.wrote = out
   return out
+
+# The text as it is shown while an input method works on some letters at the cursor. `end_composing` puts the cursor back.
+fn with_composing(ui: Ui, me: int, value: text) -> text
+  ui.parked = []
+  if ui.focus != me or ui.composing == ""
+    return value
+  ui.parked = [ui.cursor, ui.mark]
+  let low = min(ui.cursor, ui.mark)
+  let high = max(ui.cursor, ui.mark)
+  ui.composing_from = low
+  ui.cursor = low + min(ui.composed, length(ui.composing))
+  ui.mark = ui.cursor
+  return slice(value, 0, low) + ui.composing + slice(value, high, length(value))
+
+fn end_composing(ui: Ui)
+  if length(ui.parked) > 0
+    ui.cursor = ui.parked[0]
+    ui.mark = ui.parked[1]
+    ui.parked = []
 
 fn forget_steps(ui: Ui)
   ui.steps = []
@@ -148,6 +168,8 @@ fn cursor_to(ui: Ui, to: int)
 
 # What the mouse does to a text. `at` is the place in it that is nearest to the mouse.
 fn point_at(ui: Ui, me: int, value: text, at: int)
+  if length(ui.parked) > 0
+    return
   if ui.click and ui.over == me
     if ui.clicks == 2
       ui.mark = at
