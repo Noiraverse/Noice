@@ -1,0 +1,37 @@
+# Builds the project manager, and runs the tests of Noice and of the manager. None of them open a window.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: test (windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      # Noira 0.1.24. The released Noira can't call libraries yet. Use the next release here when it is out.
+      - uses: actions/checkout@v7
+        with:
+          repository: kynthesis/Noira
+          ref: e564714998ebb8a11a6e01467a098ae074a015e6ab61b52170fcb3080b0c2177
+          path: build/noira
+      - run: build\noira\bootstrap.bat
+        shell: cmd
+      - run: cp build/noira/build/bootstrap/stage2.exe build/noira.exe
+      - run: build/noira.exe build source/tests.na --out build/tests.exe
+      - run: build/tests.exe
+      - run: sh manager/build.sh build/noira.exe
+      - run: |
+          mkdir build/list
+          build/manager/tests.exe "$(cygpath -m "$PWD")/build/list/"
