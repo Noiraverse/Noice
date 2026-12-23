@@ -2,6 +2,7 @@
 use noice
 use tools
 use window
+use folders
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_path_info(path: text, info: bytes) -> bool = "SDL_GetPathInfo"
@@ -12,6 +13,10 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_remove_path(path: text) -> bool = "SDL_RemovePath"
   fn sdl_time_now(ticks: bytes) -> bool = "SDL_GetCurrentTime"
   fn sdl_time_to_date(ticks: int, date: bytes, local: bool) -> bool = "SDL_TimeToDateTime"
+
+library "kernel32.dll"
+  fn replace_file(old: bytes, new: bytes, kept: int, how: int32, first: int, second: int) -> bool = "ReplaceFileW"
+  fn last_error() -> int32 = "GetLastError"
 
 library "libc.so.6"
   fn real_path(path: text, out: bytes) -> int = "realpath"
@@ -247,6 +252,18 @@ fn private_beside(file: text, folder: text) -> text or mistake
 fn take_place(new: text, file: text) or mistake
   if new == file
     return
+  let there = exists(file)
+  put_over(new, file) else problem
+    if there and not exists(file)
+      # Windows can fail when the old one is gone already.
+      fail problem.message + ". What you saved is in " + new + " now"
+    end_new(new, file)
+    fail problem.message + ". What was in the file before is still there"
+
+fn put_over(new: text, file: text) or mistake
+  if platform() == "windows"
+    try put_over_there(new, file)
+    return
   if platform() == "linux"
     let old = rights_of(file)
     let own = rights_of(new)
@@ -263,6 +280,36 @@ fn take_place(new: text, file: text) or mistake
   if not sdl_rename_path(new, file)
     fail sdl_get_error()
 
+# Windows doesn't allow it while another program reads the old one, as virus scanners do for a moment, so this tries for a
+# tenth of a second.
+fn put_over_there(new: text, file: text) or mistake
+  if is_folder(file)
+    fail "it is a folder"
+  let from = wide_path(new)
+  let to = wide_path(file)
+  for i in 0..10
+    if not exists(file)
+      if sdl_rename_path(new, file)
+        return
+    else
+      # This one keeps who may read the file, and whether it's hidden.
+      if replace_file(to, from, 0, 2, 0, 0)
+        return
+      if contains([1, 50], last_error()) and sdl_rename_path(new, file)
+        # Some drives in a network can't do that.
+        return
+    sleep(10000)
+  if not exists(file)
+    # Such as a name that Windows doesn't allow.
+    fail sdl_get_error()
+  fail "another program has it open, or it's write-protected"
+
+# As Windows wants it: two bytes for each letter, and a zero at the end.
+fn wide_path(path: text) -> bytes
+  let out = bytes(length(path) * 2 + 2)
+  to_wide(65001, 0, path, -1, out, length(path) + 1)
+  return out
+
 fn save_whole(name: text, what: text) or mistake
   let file = behind_link(name)
   let new = new_beside(file) else problem
@@ -271,8 +318,7 @@ fn save_whole(name: text, what: text) or mistake
     end_new(new, file)
     fail "can't save " + name + ". The disk may be full, or the folder can't be changed. What was in the file before is still there"
   take_place(new, file) else problem
-    end_new(new, file)
-    fail "can't save " + name + ": " + problem.message + ". What was in the file before is still there"
+    fail "can't save " + name + ": " + problem.message
 
 fn end_new(new: text, file: text)
   if new != file
@@ -308,5 +354,4 @@ fn save_surface(surface: int, name: text) or mistake
     end_new(new, file)
     fail "can't write " + name + ": " + why
   take_place(new, file) else problem
-    end_new(new, file)
     fail "can't write " + name + ": " + problem.message

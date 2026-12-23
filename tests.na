@@ -2797,13 +2797,22 @@ fn test_save_text()
   let now = noice.now()
   let then = noice.moment_of(noice.file_time(file))
   expect(now.year >= 2026 and then.year == now.year and now.weekday >= 1 and now.weekday <= 7)
+  if platform() == "windows"
+    # Whatever Windows keeps about a file stays, such as who may read it. A second text in it is the simplest of these to check.
+    try write_file(file + ":more", "kept")
+    try noice.save_text(file, "one more\n")
+    expect((try read_file(file)) == "one more\n" and (try read_file(file + ":more")) == "kept")
   # Another file next to it isn't touched, and a long name works.
   try write_file(file + ".saving", "mine")
   try write_file("build/save/.saving1", "mine too")
   try noice.save_text(file, "two\n")
   expect((try read_file(file)) == "two\n" and (try read_file(file + ".saving")) == "mine" and (try read_file("build/save/.saving1")) == "mine too")
   expect(not exists("build/save/.saving2"))
-  let long = "build/save/" + join(filled(251, "n"), "") + ".txt"
+  let most = 251
+  if platform() == "windows"
+    # The whole path can't have more than 259 there.
+    most = 150
+  let long = "build/save/" + join(filled(most, "n"), "") + ".txt"
   try noice.save_text(long, "long")
   expect((try read_file(long)) == "long")
   delete_file(long)
