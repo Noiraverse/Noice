@@ -459,7 +459,7 @@ fn pixel_edit(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
 #   by_keys          whether Noice works out the typed letters from the keys, because the system doesn't send any
 #   lost             whether the graphics card was reset. `restart_card` helps then. Only windows for shaders have it
 #   the others       the graphics card, what shaders draw into and what they get. Only for shaders
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   let handle = new_window(title, w, h, flags)
@@ -624,7 +624,8 @@ record View time=0.0 x=0.0 y=0.0 down=false turn=0.6 tilt=0.4 away=4.0 numbers:[
 # `which` too. Copies don't have a `which`: the shader counts them with `p.copy`.
 record Spot x=0.0 y=0.0 z=0.0 size=1.0 turn=0.0 which=0 color=16777215
 
-# A window like that of `open_window`, which can draw shaders too.
+# A window like that of `open_window`, which can draw shaders too. The edges of meshes are smooth. Shaders that fill the
+# window gain nothing from that, so a program without meshes can set `window.smooth` to false before it loads a shader.
 # shortcut: only Windows, because the compiler for shaders is a part of it. Elsewhere, shaders have to be compiled before.
 fn open_shader_window(title: text, w: int, h: int, flags: int) -> Window
   let out = Window(handle=new_window(title, w, h, flags), w=w, h=h, event=bytes(128), corners=bytes(192000))
@@ -670,7 +671,7 @@ fn load_shader(window: Window, source: text) -> Shader
   let second = on_card(window.device, dots, 1)
   let out = Shader(solid=solid)
   if first != 0 and second != 0
-    out.pipeline = pipeline(window.device, first, second, solid)
+    out.pipeline = pipeline(window, first, second, solid)
   if out.pipeline == 0
     out.mistakes = "The graphics card can't use this shader: " + sdl_get_error()
   # The pipeline keeps what it needs of them.
@@ -810,16 +811,18 @@ fn start_shaders(window: Window, view: View)
   if window.lost
     return
   let color = bytes(64)
-  put_address(color, 0, window.fine)
+  put_address(color, 0, picture)
   # Empty it first. The color behind everything is `night`.
   put_number(color, 16, shade(night(), 65536))
   put_number(color, 20, shade(night(), 256))
   put_number(color, 24, shade(night(), 1))
   put_number(color, 28, 1.0)
   put_int32(color, 32, 1)
-  # Put the average of the samples into the picture, and forget them.
-  put_int32(color, 36, 2)
-  put_address(color, 40, picture)
+  if window.smooth
+    # Put the average of the samples into the picture, and forget them.
+    put_address(color, 0, window.fine)
+    put_int32(color, 36, 2)
+    put_address(color, 40, picture)
   let depth = bytes(32)
   put_address(depth, 0, window.depth)
   put_number(depth, 8, 1.0)

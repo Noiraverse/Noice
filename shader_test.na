@@ -61,7 +61,8 @@ fn main()
   same(t, "no text", noice.load_shader(window, from_bytes([0])).mistakes, "This file isn't a text.")
 
   # Of two squares, the near one hides the far one, though the far one is drawn last. The camera is at z = 4.
-  let flat = works(t, window, "Dot vs(Corner c)\n{\n  return seen(c);\n}\nfloat4 ps(Dot p) : SV_Target\n{\n  return float4(p.normal, 1);\n}\n")
+  let flat_source = "Dot vs(Corner c)\n{\n  return seen(c);\n}\nfloat4 ps(Dot p) : SV_Target\n{\n  return float4(p.normal, 1);\n}\n"
+  let flat = works(t, window, flat_source)
   let corners: [number] = []
   square(corners, 0.5, 1.0, [1.0, 0.0, 0.0])
   square(corners, 1.5, 0.0, [0.0, 1.0, 0.0])
@@ -91,12 +92,7 @@ fn main()
   noice.show(window)
   # A slanted edge has dots between the color of the mesh and the one behind it.
   draw(window, flat, squares, noice.Spot(turn=0.5), [], view)
-  let between = 0
-  for x in 120..200
-    let red = int(split(color_at(window, x, 63))[0]) else 0
-    if red > 11 and red < 200
-      between += 1
-  same(t, "a smooth edge", text(between > 0), "true")
+  same(t, "a smooth edge", text(between(window) > 0), "true")
   noice.show(window)
   # The color of a mesh of its own.
   let painted = works(t, window, "Dot vs(Corner c)\n{\n  return seen(c);\n}\nfloat4 ps(Dot p) : SV_Target\n{\n  return float4(p.color.rg, p.copy * 0.2, 1);\n}\n")
@@ -162,10 +158,30 @@ fn main()
   draw(window, after, none_yet, spot, [], view)
   same(t, "a picture after it", color_at(window, 20, 90), "0 255 255")
   noice.show(window)
+  noice.free_shader(window, after)
   noice.close_shader_window(window)
+
+  # The same edge in a window that doesn't smooth it.
+  let sharp = noice.open_shader_window("sharp", 320, 180, 8)
+  sharp.smooth = false
+  let plain = works(t, sharp, flat_source)
+  draw(sharp, plain, noice.load_mesh(sharp, corners), noice.Spot(turn=0.5), [], view)
+  same(t, "red in a sharp window", color_at(sharp, 168, 63), "224 0 0")
+  same(t, "a sharp edge", text(between(sharp)), "0")
+  noice.show(sharp)
+  noice.close_shader_window(sharp)
   if t.failed > 0
     exit(1)
   print("the shaders work")
+
+# How many dots of the slanted edge have a color between those of both sides.
+fn between(window: noice.Window) -> int
+  let out = 0
+  for x in 120..200
+    let red = int(split(color_at(window, x, 63))[0]) else 0
+    if red > 11 and red < 200
+      out += 1
+  return out
 
 fn draw(window: noice.Window, shader: noice.Shader, mesh: noice.Mesh, spot: noice.Spot, pictures: [noice.Picture], view: noice.View)
   noice.start_shaders(window, view)

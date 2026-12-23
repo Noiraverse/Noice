@@ -95,7 +95,7 @@ To draw one mesh hundreds of times, give all the places, sizes and colors to `no
 
 Windows resets the graphics card when a shader keeps it busy for too long. `window.lost` is true then, and `noice.restart_card` starts again. The app does that by itself and says so.
 
-Shaders only work on Windows, with a graphics card that has Direct3D 12. The compiler for them is a part of Windows, so programs need no file for it. The edges of meshes are smoothed, with 4 samples for each dot. The materials in `.obj` files don't count.
+Shaders only work on Windows, with a graphics card that has Direct3D 12. The compiler for them is a part of Windows, so programs need no file for it. The edges of meshes are smoothed, with 4 samples for each dot. A program that draws no meshes can turn that off with `window.smooth = false`, before it loads a shader. The materials in `.obj` files don't count.
 
 ## The first version
 
