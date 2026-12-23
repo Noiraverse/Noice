@@ -94,3 +94,8 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
+
+
+signs.txt was made from the Unicode Character Database, version 15.1.
+Copyright © 1991-2023 Unicode, Inc. All rights reserved.
+Licensed under the Unicode License, https://www.unicode.org/license.txt

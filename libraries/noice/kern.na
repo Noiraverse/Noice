@@ -2,6 +2,7 @@
 use noice
 use font
 use signs
+use rules
 use accents
 
 # How far `b` moves when it comes after `a`, for a font that is 1 large. Below 0 is closer. Both are numbers for `sign_of`,
@@ -61,13 +62,21 @@ fn pair_in(data: text, at: int, one: int, two: int) -> [int]
   let place = covered_at(data, at + short_at(data, at + 2), one)
   if place < 0
     return []
+  let from = pair_at(data, at, place, one, two)
+  if from == 0
+    return []
   let first = short_at(data, at + 4)
-  let size = numbers_in(first)
-  let whole = size + numbers_in(short_at(data, at + 6))
-  let from = 0
+  # Of the first shape's numbers, only the third one matters, which is how far the next one is.
+  if bit_and(first, 4) == 0
+    return [0]
+  return [signed_at(data, from + numbers_in(bit_and(first, 3)) * 2)]
+
+# Where the numbers for two shapes begin, or 0. `place` is that of the first one in the list of the part.
+fn pair_at(data: text, at: int, place: int, one: int, two: int) -> int
+  let whole = numbers_in(short_at(data, at + 4)) + numbers_in(short_at(data, at + 6))
   if short_at(data, at) == 1
     if place >= short_at(data, at + 8)
-      return []
+      return 0
     let list = at + short_at(data, at + 10 + place * 2)
     let low = 0
     let high = short_at(data, list) - 1
@@ -79,23 +88,16 @@ fn pair_in(data: text, at: int, one: int, two: int) -> [int]
       else if short_at(data, here) > two
         high = middle - 1
       else
-        from = here + 2
-        break
-    if from == 0
-      return []
-  else if short_at(data, at) == 2
-    let row = class_of(data, at + short_at(data, at + 8), one)
-    let column = class_of(data, at + short_at(data, at + 10), two)
-    let columns = short_at(data, at + 14)
-    if row >= short_at(data, at + 12) or column >= columns
-      return []
-    from = at + 16 + (row * columns + column) * whole * 2
-  else
-    return []
-  # Of the first shape's numbers, only the third one matters, which is how far the next one is.
-  if bit_and(first, 4) == 0
-    return [0]
-  return [signed_at(data, from + numbers_in(bit_and(first, 3)) * 2)]
+        return here + 2
+    return 0
+  if short_at(data, at) != 2
+    return 0
+  let row = class_of(data, at + short_at(data, at + 8), one)
+  let column = class_of(data, at + short_at(data, at + 10), two)
+  let columns = short_at(data, at + 14)
+  if row >= short_at(data, at + 12) or column >= columns
+    return 0
+  return at + 16 + (row * columns + column) * whole * 2
 
 # How many numbers there are when each bit of `form` stands for one.
 fn numbers_in(form: int) -> int
@@ -153,7 +155,7 @@ fn pair_parts_in(data: text, all: int) -> [int]
   if all == 0
     return out
   let list = all + short_at(data, all + 8)
-  for which in rules_of(data, all, ["kern"])
+  for which in rules_of(data, all, "", ["kern"])
     if which >= short_at(data, list)
       continue
     let rule = list + short_at(data, list + 2 + which * 2)

@@ -6,6 +6,8 @@ use tools
 use window
 use accents
 use kern
+use rules
+use laid
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_get_preferred_locales(count: bytes) -> int = "SDL_GetPreferredLocales"
@@ -18,6 +20,10 @@ record Sign from=-1 outlines:[int] moves:[int] wide=0.0 colored=false quarters=-
 
 # Numbers from here on are emoji of several signs, and what comes on top says which of `font.groups`.
 const grouped = 2097152
+
+# The last sign that Unicode can have, and the one for what isn't a sign.
+const last_sign = 1114111
+const no_sign = 65533
 
 # The number of the letter at `i`, for `sign_of`. The same as `letter_at` but for emoji of several signs.
 fn sign_at(from: Shapes, what: text, i: int) -> int
@@ -85,6 +91,9 @@ fn codes_of(what: text) -> [int]
     while i < length(what) and what[i] >= 128 and what[i] < 192
       code = code * 64 + what[i] - 128
       i += 1
+    # Something that isn't text at all.
+    if code > last_sign
+      code = no_sign
     push(out, code)
   return out
 
@@ -139,13 +148,6 @@ fn sign_with(font: Font, from: int, row: Row) -> Sign
     wide += number(width_in(font, which) + row.moves[i * 3 + 2]) / number(font.em)
   return Sign(from=from, outlines=copy(row.shapes), moves=copy(row.moves), wide=wide)
 
-# Shapes next to each other, and three numbers for each as in `Sign`. `onto` says which one before it a shape is put onto, as
-# an accent is, or -1. Its moves are from there then.
-record Row shapes:[int] moves:[int] onto:[int]
-
-fn one_shape(which: int) -> Row
-  return Row(shapes=[which], moves=[0, 0, 0])
-
 # The shapes for several signs that belong together. A font can have one for all of them, or it moves some into each other:
 # Windows makes a family out of its people.
 fn shapes_of(font: Font, codes: [int]) -> Row
@@ -154,11 +156,11 @@ fn shapes_of(font: Font, codes: [int]) -> Row
     # What says how a sign looks isn't a part of what is joined, in the fonts of today.
     let which = outline_of(font, code)
     if which > 0 and not (code >= 65024 and code <= 65039)
-      push(row.shapes, which)
-  run_rules(font.data, font.changes, ["ccmp", "liga", "rlig"], row, false)
+      add_shape(row, which, 0)
+  run_features(font, false, "", ["ccmp", "liga", "rlig"], row, 0)
   row.moves = filled(length(row.shapes) * 3, 0)
   row.onto = filled(length(row.shapes), -1)
-  run_rules(font.data, font.shifts, ["dist", "mark", "mkmk"], row, true)
+  run_features(font, true, "", ["dist", "mark", "mkmk"], row, 0)
   let out = Row()
   let joiner = outline_of(font, 8205)
   for i, to in row.onto
@@ -175,162 +177,6 @@ fn shapes_of(font: Font, codes: [int]) -> Row
       for k in 0..3
         push(out.moves, row.moves[i * 3 + k])
   return out
-
-# Does what one of the tables GSUB and GPOS says, which begins at `all`. GPOS moves shapes, and GSUB puts others in their place.
-fn run_rules(data: text, all: int, names: [text], row: Row, moves: bool)
-  if length(row.shapes) < 2
-    return
-  for which in rules_of(data, all, names)
-    let i = 0
-    while i < length(row.shapes)
-      i += max(run_rule(data, all, which, row, i, moves, 0), 1)
-
-# The numbers of the rules that belong to features with these names, in the order in which they count.
-fn rules_of(data: text, all: int, names: [text]) -> [int]
-  let used: [int] = []
-  if all == 0
-    return used
-  let features = all + short_at(data, all + 6)
-  for i in 0..short_at(data, features)
-    let at = features + 2 + i * 6
-    if at + 4 > length(data)
-      break
-    if find(names, slice(data, at, at + 4)) >= 0
-      let feature = features + short_at(data, at + 4)
-      for k in 0..short_at(data, feature + 2)
-        let which = short_at(data, feature + 4 + k * 2)
-        if find(used, which) < 0
-          push(used, which)
-  sort(used)
-  return used
-
-# One rule for the shape at `i`. Gives back how many shapes it was for, or 0 when it isn't for this one. A rule can use others,
-# and `deep` keeps a broken font from going around in circles.
-fn run_rule(data: text, all: int, which: int, row: Row, i: int, moves: bool, deep: int) -> int
-  let list = all + short_at(data, all + 8)
-  if deep > 4 or i >= length(row.shapes) or which >= short_at(data, list)
-    return 0
-  let rule = list + short_at(data, list + 2 + which * 2)
-  for k in 0..short_at(data, rule + 4)
-    let kind = short_at(data, rule)
-    let part = rule + short_at(data, rule + 6 + k * 2)
-    if kind == 7 and not moves or kind == 9 and moves
-      kind = short_at(data, part + 2)
-      part += long_at(data, part + 4)
-    let done = 0
-    if kind == 6 and not moves or kind == 8 and moves
-      done = run_near(data, all, part, row, i, moves, deep)
-    else if kind == 1 and moves
-      done = move_shape(data, part, row, i)
-    else if (kind == 4 or kind == 6) and moves
-      done = put_onto(data, part, row, i, kind == 6)
-    else if kind == 1
-      done = change_shape(data, part, row, i)
-    else if kind == 4 and not moves
-      done = join_shapes(data, part, row, i)
-    if done > 0
-      return done
-  return 0
-
-# A rule for shapes that have certain others before and after them.
-fn run_near(data: text, all: int, part: int, row: Row, i: int, moves: bool, deep: int) -> int
-  if short_at(data, part) != 3
-    return 0
-  let at = part + 2
-  let count = 0
-  # Those before it, from right to left, then those that the rule is for, and those after them.
-  for round in 0..3
-    let many = short_at(data, at)
-    for n in 0..many
-      let there = i - 1 - n
-      if round == 1
-        there = i + n
-      else if round == 2
-        there = i + count + n
-      if there < 0 or there >= length(row.shapes) or covered_at(data, part + short_at(data, at + 2 + n * 2), row.shapes[there]) < 0
-        return 0
-    if round == 1
-      count = many
-    at += 2 + many * 2
-  let before = length(row.shapes)
-  for n in 0..short_at(data, at)
-    run_rule(data, all, short_at(data, at + 4 + n * 4), row, i + short_at(data, at + 2 + n * 4), moves, deep + 1)
-  return max(count - before + length(row.shapes), 1)
-
-fn change_shape(data: text, part: int, row: Row, i: int) -> int
-  let place = covered_at(data, part + short_at(data, part + 2), row.shapes[i])
-  if place < 0
-    return 0
-  if short_at(data, part) == 1
-    row.shapes[i] = (row.shapes[i] + short_at(data, part + 4)) % 65536
-  else if place < short_at(data, part + 4)
-    row.shapes[i] = short_at(data, part + 6 + place * 2)
-  return 1
-
-# One shape in the place of several.
-fn join_shapes(data: text, part: int, row: Row, i: int) -> int
-  let place = covered_at(data, part + short_at(data, part + 2), row.shapes[i])
-  if place < 0 or place >= short_at(data, part + 4)
-    return 0
-  let list = part + short_at(data, part + 6 + place * 2)
-  for k in 0..short_at(data, list)
-    let one = list + short_at(data, list + 2 + k * 2)
-    let count = short_at(data, one + 2)
-    if count < 1 or i + count > length(row.shapes)
-      continue
-    let same = true
-    for n in 1..count
-      if short_at(data, one + 2 + n * 2) != row.shapes[i + n]
-        same = false
-        break
-    if same
-      row.shapes[i] = short_at(data, one)
-      for n in 1..count
-        remove(row.shapes, i + 1)
-      return 1
-  return 0
-
-fn move_shape(data: text, part: int, row: Row, i: int) -> int
-  let place = covered_at(data, part + short_at(data, part + 2), row.shapes[i])
-  if place < 0
-    return 0
-  let has = short_at(data, part + 4)
-  let at = part + 6
-  if short_at(data, part) == 2
-    at += 2
-    for bit in 0..8
-      at += has // [1, 2, 4, 8, 16, 32, 64, 128][bit] % 2 * 2 * place
-  # To the right, up, and wider. What else can be there is for text from top to bottom.
-  for k in 0..3
-    if has // [1, 2, 4][k] % 2 == 1
-      row.moves[i * 3 + k] += signed_at(data, at)
-      at += 2
-  return 1
-
-# Puts a shape onto one before it, so that a point of the one is on a point of the other. With `next`, only onto the one right
-# before it, which was put onto something itself.
-fn put_onto(data: text, part: int, row: Row, i: int, next: bool) -> int
-  let own = part + short_at(data, part + 2)
-  let place = covered_at(data, own, row.shapes[i])
-  let to = i - 1
-  while not next and to >= 0 and covered_at(data, own, row.shapes[to]) >= 0
-    to -= 1
-  if place < 0 or to < 0
-    return 0
-  let there = covered_at(data, part + short_at(data, part + 4), row.shapes[to])
-  if there < 0
-    return 0
-  let kinds = short_at(data, part + 6)
-  let points = part + short_at(data, part + 8)
-  let mine = points + short_at(data, points + 4 + place * 4)
-  let others = part + short_at(data, part + 10)
-  let from = short_at(data, others + 2 + (there * kinds + short_at(data, points + 2 + place * 4)) * 2)
-  if from == 0
-    return 0
-  row.onto[i] = to
-  for k in 0..2
-    row.moves[i * 3 + k] = signed_at(data, others + from + 2 + k * 2) - signed_at(data, mine + 2 + k * 2)
-  return 1
 
 # Which place a shape has in a list of the font, or -1.
 fn covered_at(data: text, at: int, which: int) -> int
@@ -411,6 +257,15 @@ fn fonts_for(font: Font, code: int, emoji: bool) -> [text]
       push(out, linux + name + "#" + which)
     for name in ["truetype/wqy/wqy-microhei.ttc", "truetype/wqy/wqy-zenhei.ttc", "truetype/droid/DroidSansFallbackFull.ttf", "truetype/nanum/NanumGothic.ttf", "truetype/fonts-japanese-gothic.ttf"]
       push(out, linux + name)
+  let script = script_of(code)
+  if script > 0
+    let names = ["", "Hebrew", "Arabic"]
+    let which = script
+    if script >= indian
+      names = ["Devanagari", "Bengali", "Gurmukhi", "Gujarati", "Oriya", "Tamil", "Telugu", "Kannada", "Malayalam", "Sinhala"]
+      which = script - indian
+    push(out, linux + "truetype/noto/NotoSans" + names[which] + "-Regular.ttf")
+    push(out, linux + "noto/NotoSans" + names[which] + "-Regular.ttf")
   for name in ["segoeui.ttf", "seguisym.ttf", "LeelawUI.ttf", "Nirmala.ttf", "Nirmala.ttc", "ebrima.ttf", "gadugi.ttf", "arial.ttf", "seguihis.ttf"]
     push(out, windows + name)
   for name in ["truetype/noto/NotoSans-Regular.ttf", "truetype/dejavu/DejaVuSans.ttf", "TTF/DejaVuSans.ttf", "dejavu-sans-fonts/DejaVuSans.ttf", "truetype/noto/NotoSansSymbols2-Regular.ttf", "truetype/noto/NotoSansSymbols-Regular.ttf", "truetype/freefont/FreeSans.ttf", "truetype/freefont/FreeSerif.ttf", "opentype/unifont/unifont.otf"]

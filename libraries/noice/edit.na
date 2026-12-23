@@ -1,5 +1,8 @@
 # What happens to the text in a text box: typing, selecting, copying and going back.
 use noice
+use order
+use laid
+use signs
 use tools
 
 # A text as it was before a change, for Ctrl+Z.
@@ -194,6 +197,11 @@ fn move_cursor(ui: Ui, value: text, many: bool)
   let to = -1
   let low = min(ui.cursor, ui.mark)
   let high = max(ui.cursor, ui.mark)
+  # In a line from right to left, the left arrow goes on.
+  if (ui.left or ui.right) and goes_back(value, ui.cursor)
+    let left = ui.left
+    ui.left = ui.right
+    ui.right = left
   if ui.left
     to = whole_letter(value, max(ui.cursor - 1, 0))
     if ui.ctrl
@@ -214,6 +222,28 @@ fn move_cursor(ui: Ui, value: text, many: bool)
       to = length(value)
   if to >= 0
     cursor_to(ui, to)
+
+# Whether the line that `at` is in goes from right to left, which its first letter says.
+fn goes_back(value: text, at: int) -> bool
+  let from = at
+  while from > 0 and value[from - 1] != 10
+    from -= 1
+  let i = from
+  while i < length(value) and value[i] != 10
+    let c = value[i]
+    if c >= 65 and c <= 90 or c >= 97 and c <= 122
+      return false
+    if c >= 128
+      let next = i + 1
+      while next < length(value) and value[next] >= 128 and value[next] < 192
+        next += 1
+      let kind = about(codes_of(slice(value, i, next))[0], about_order)
+      if kind <= of_arabic
+        return kind != of_left
+      i = next
+    else
+      i += 1
+  return false
 
 fn cursor_to(ui: Ui, to: int)
   ui.cursor = to
@@ -271,6 +301,9 @@ fn letter_start(value: text, at: int) -> int
 
 # Which place between two letters is the nearest to `x`, counted in bytes.
 fn nearest(font: Shapes, what: text, x: number) -> int
+  let smooth = font.smooth
+  if smooth and needs_order(what)
+    return nearest_laid(font, laid(smooth, what), x)
   let at = 0.0
   let before = -1
   let i = 0
@@ -299,6 +332,7 @@ fn break_lines(font: Shapes, what: text, room: number, out: [int], from: int, to
   let before = -1
   let wide = 0.0
   let i = from
+  let smooth = font.smooth
   while i < length(what)
     let c = what[i]
     let next = i + 1
@@ -315,9 +349,20 @@ fn break_lines(font: Shapes, what: text, room: number, out: [int], from: int, to
       before = -1
     else
       if c >= 128 or next < length(what) and what[next] >= 128
+        if smooth and c >= 214 and (c < 225 or c >= 239)
+          # Hebrew, Arabic and the like. How wide a letter is depends on those next to it there.
+          let end = i
+          while end < length(what) and what[end] != 10
+            end += 1
+          if needs_order(slice(what, i, end))
+            break_ordered(font, what, room, out, start, end)
+            i = end
+            continue
         c = sign_at(font, what, i)
         next = i + bytes_at(what, i)
-      wide += between_letters(font, before, c) + letter_width(font, c)
+      if smooth
+        wide += between_letters(font, before, c)
+      wide += letter_width(font, c)
       before = c
       if c == 32
         # A space at the end of a line doesn't need room.
@@ -331,6 +376,45 @@ fn break_lines(font: Shapes, what: text, room: number, out: [int], from: int, to
         wide = width_of(font, slice(what, start, next))
     i = next
   return -1
+
+# The same for one line of such a text, which is measured word by word.
+fn break_ordered(font: Shapes, what: text, room: number, out: [int], from: int, to: int)
+  let start = from
+  let i = from
+  let wide = 0.0
+  while i < to
+    let end = i
+    while end < to and what[end] != 32
+      end += 1
+    if end < to
+      end += 1
+    let word = slice(what, i, end)
+    # A space at the end of a line doesn't need room.
+    let bare = trim_end(word)
+    if wide + width_of(font, bare) > room and i > start
+      start = i
+      push(out, start)
+      wide = 0.0
+    while width_of(font, trim_end(slice(what, i, end))) > room
+      # A word that is too long.
+      let much = letter_that_fits(font, slice(what, i, end), room, true)
+      if much == 0
+        much = bytes_at(what, i)
+      i += much
+      if i >= end
+        break
+      start = i
+      push(out, start)
+      wide = 0.0
+    if i < end
+      wide += width_of(font, slice(what, i, end))
+    i = end
+
+fn trim_end(what: text) -> text
+  let end = length(what)
+  while end > 0 and (what[end - 1] == 32 or what[end - 1] == 13)
+    end -= 1
+  return slice(what, 0, end)
 
 # The lines of a text area from the last frame, and how far it is scrolled.
 record Broken id=0 value="" room=0.0 size=0.0 font=0 frame=0 offset=0.0 starts:[int]

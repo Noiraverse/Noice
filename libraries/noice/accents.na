@@ -1,6 +1,7 @@
 # Letters that come in parts: a letter, and then its accents, each with a number of its own. Files and web pages from Macs
 # write them this way, and so do some keyboards for Vietnamese.
 use noice
+use order
 
 # Whether an accent for the letter before it is at `i`: U+0300 to U+036F.
 fn is_accent(what: text, i: int) -> bool
@@ -8,10 +9,36 @@ fn is_accent(what: text, i: int) -> bool
     return false
   return what[i] == 204 or what[i] == 205 and what[i + 1] < 176
 
+# How many bytes at `i` belong to the letter before them in Hebrew, Arabic and the languages of India: vowels and other signs on,
+# under or beside it, and what joins or parts letters. 0 for anything else.
+fn hung_at(what: text, i: int) -> int
+  if i + 1 >= length(what) or what[i] < 214 or what[i] > 226
+    return 0
+  let c = what[i]
+  let code = (c - 192) * 64 + what[i + 1] - 128
+  if c >= 224
+    if i + 2 >= length(what)
+      return 0
+    code = (c - 224) * 4096 + (what[i + 1] - 128) * 64 + what[i + 2] - 128
+    if c == 226
+      if code == 8204 or code == 8205
+        return 3
+      return 0
+    if c == 225 or code < 2048 or code >= 3584
+      return 0
+    let part = about(code, about_part)
+    if part >= is_vowel_sign and part <= is_sign or part == is_medial or part == is_killer
+      return 3
+  if about(code, about_order) != of_mark
+    return 0
+  if c >= 224
+    return 3
+  return 2
+
 # The start of the letter that `at` is in or behind, together with its accents.
 fn whole_letter(what: text, at: int) -> int
   let i = at
-  while i > 0 and i < length(what) and (what[i] >= 128 and what[i] < 192 or is_accent(what, i))
+  while i > 0 and i < length(what) and (what[i] >= 128 and what[i] < 192 or is_accent(what, i) or hung_at(what, i) > 0 and what[i - 1] >= 128)
     i -= 1
   return joined_start(what, i)
 

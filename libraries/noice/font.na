@@ -4,6 +4,9 @@ use noice
 use tools
 use letters
 use signs
+use rules
+use laid
+use order
 use kern
 use files
 use gpu
@@ -28,7 +31,7 @@ use cff
 #   texture, side           the picture with the letters, how wide and high it is, and where the next one goes in there
 #   full                    whether a letter didn't fit any more. The next frame starts over with an empty picture, which is
 #                           twice as wide and high until that is `sheet`
-record Font data="" em=1000 outlines=0 places=0 names=0 widths=0 width_count=0 glyphs=0 long=false texture=0 side=1024 x=0 y=0 row=0 full=false frame=0 letters:{int: Letter} known:{int: int} steps:Outlines colors=0 palette=0 strikes=0 pictures=0 changes=0 shifts=0 signs:[Sign] known_signs:{int: int} quick:[int] groups:[text] group_of:{text: int} others:[Font] tried:{text: int} added:[text] language="" old_pairs=0 kerns=0 pair_parts:[int] close:[number] pairs:{int: number} file="" far=0
+record Font data="" em=1000 outlines=0 places=0 names=0 widths=0 width_count=0 glyphs=0 long=false texture=0 side=1024 x=0 y=0 row=0 full=false frame=0 letters:{int: Letter} known:{int: int} steps:Outlines colors=0 palette=0 strikes=0 pictures=0 changes=0 shifts=0 defines=0 rules:{text: Rules} laid:{text: Laid} pieces:{text: int} signs:[Sign] known_signs:{int: int} quick:[int] groups:[text] group_of:{text: int} others:[Font] tried:{text: int} added:[text] language="" old_pairs=0 kerns=0 pair_parts:[int] close:[number] pairs:{int: number} file="" far=0
 
 # A letter in the picture. `left` and `top` are from where the line and the letter start, in dots.
 record Letter x=0 y=0 w=0 h=0 left=0 top=0
@@ -74,7 +77,7 @@ fn read_font(data: text, which: int, gap: [int]) -> Font or mistake
   let head = part_at(data, start, "head")
   let across = part_at(data, start, "hhea")
   let most = part_at(data, start, "maxp")
-  let out = Font(data=data, outlines=part_at(data, start, "glyf"), places=part_at(data, start, "loca"), widths=part_at(data, start, "hmtx"), colors=part_at(data, start, "COLR"), palette=part_at(data, start, "CPAL"), strikes=part_at(data, start, "CBLC"), pictures=part_at(data, start, "CBDT"), changes=part_at(data, start, "GSUB"), shifts=part_at(data, start, "GPOS"), old_pairs=part_at(data, start, "kern"), close=filled(16384, 1000.0), quick=filled(128, -1))
+  let out = Font(data=data, outlines=part_at(data, start, "glyf"), places=part_at(data, start, "loca"), widths=part_at(data, start, "hmtx"), colors=part_at(data, start, "COLR"), palette=part_at(data, start, "CPAL"), strikes=part_at(data, start, "CBLC"), pictures=part_at(data, start, "CBDT"), changes=part_at(data, start, "GSUB"), shifts=part_at(data, start, "GPOS"), defines=part_at(data, start, "GDEF"), old_pairs=part_at(data, start, "kern"), close=filled(16384, 1000.0), quick=filled(128, -1))
   if head == 0 or across == 0 or most == 0 or out.widths == 0
     fail "this isn't a .ttf or .otf file"
   let steps = part_at(data, start, "CFF ")
@@ -105,7 +108,7 @@ fn font_in(file: text, which: int) -> Font or mistake
   return try read_font(try read_file(file), which, [0, 0, 0])
 
 # The parts of a font that say something about all letters.
-const small_parts = "head hhea maxp cmap hmtx loca GSUB GPOS COLR CPAL CBLC kern"
+const small_parts = "head hhea maxp cmap hmtx loca GSUB GPOS GDEF COLR CPAL CBLC kern"
 
 # The font in a large file without its outlines and pictures. `gap` gets where the outlines of an .otf file begin and end,
 # counted from the start of their part, and how much further they are in the file. "" when the file is broken, or when so
@@ -669,6 +672,9 @@ fn write_font(ui: Ui, font: Font, what: text, left: number, y: number, size: num
     font.row = 0
   font.frame = ui.frame
   let quarters = clamp(int(size * scale * 4.0 + 0.5), 1, 65535)
+  if needs_order(what)
+    write_laid(ui, font, what, left, y, size, color, quarters)
+    return
   let first = length(ui.runs)
   let paint = color
   let x = left

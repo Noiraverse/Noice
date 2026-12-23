@@ -2327,3 +2327,67 @@ fn test_close_letters()
     # x with two accents isn't one letter in Unicode. It's as wide as an x, because the accents are on it.
     expect(abs(noice.width_of(font, "x̣́") - noice.width_of(font, "x")) < 0.01)
   noice.close_window(window)
+
+# Hebrew and Arabic go from right to left, and the letters of Arabic join. DejaVu Sans on Linux and Segoe UI on Windows have both.
+fn test_from_right_to_left()
+  let window = noice.open_window("back", 400, 200, 0)
+  let font = noice.system_letters(window, 20.0)
+  if not font.smooth or not (exists("C:/Windows/Fonts/segoeui.ttf") or exists("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"))
+    noice.close_window(window)
+    return
+  # Two letters that join are narrower than each alone.
+  expect(noice.width_of(font, "بب") < noice.width_of(font, "ب") * 2.0 - 1.0)
+  # Marks take no room.
+  expect(abs(noice.width_of(font, "בָּ") - noice.width_of(font, "ב")) < 0.01)
+  # The first letter is at the right, and digits still go from left to right.
+  let ui = noice.Ui()
+  noice.begin(ui, noice.Input())
+  noice.write(ui, font, "אבג", 0.0, 0.0, 1.0, 1)
+  noice.write(ui, font, "אבג12", 0.0, 50.0, 1.0, 1)
+  noice.finish(ui)
+  expect(length(ui.runs) == 8 * 8)
+  let one = noice.width_of(font, "1")
+  expect(abs(noice.width_of(font, "אבג12") - noice.width_of(font, "אבג") - one * 2.0) < 0.01)
+  # In a text box, a click at the right end goes to the start, and the left arrow goes on.
+  let value = "שלום"
+  let wide = noice.width_of(font, value)
+  let edit = noice.Ui()
+  for i in 0..2
+    noice.begin(edit, noice.Input(x=10.0 + wide - 1.0, y=12.0, click=i == 1, down=i == 1, clicks=1))
+    noice.pixel_edit(edit, font, value, 0.0, 0.0, 200.0)
+    noice.finish(edit)
+  expect(edit.cursor == 0)
+  noice.begin(edit, noice.Input(left=true, key="Left"))
+  noice.pixel_edit(edit, font, value, 0.0, 0.0, 200.0)
+  noice.finish(edit)
+  expect(edit.cursor == 2)
+  noice.begin(edit, noice.Input(typed="x"))
+  expect(noice.pixel_edit(edit, font, value, 0.0, 0.0, 200.0) == "שxלום")
+  noice.finish(edit)
+  # Lines break between words, and no line is too wide.
+  let text_of = "אחת שתיים שלוש ארבע חמש שש שבע שמונה"
+  let rows = noice.wrapped(font, text_of, 100.0)
+  expect(length(rows) > 2 and join(rows, " ") == text_of)
+  for row in rows
+    expect(noice.width_of(font, trim(row)) <= 100.0)
+  noice.close_window(window)
+
+# A vowel of Hindi stays with its letter, and bytes that are no text at all are only strange letters.
+fn test_letters_of_india()
+  let window = noice.open_window("india", 200, 100, 0)
+  let font = noice.system_letters(window, 20.0)
+  let ui = noice.Ui()
+  let value = "कि"
+  for typed in ["", from_bytes([8])]
+    noice.begin(ui, noice.Input(typed=typed, key="Backspace"))
+    value = noice.pixel_edit(ui, font, value, 0.0, 0.0, 100.0)
+    noice.finish(ui)
+  expect(value == "क")
+  for bad in [[255, 200], [214], [224, 164], [224, 164, 191, 255], [240, 144], [216, 40, 217], [226, 128, 141]]
+    let what = from_bytes(bad)
+    expect(noice.width_of(font, what) >= 0.0)
+    noice.begin(ui, noice.Input())
+    noice.write(ui, font, what, 0.0, 0.0, 1.0, 1)
+    noice.pixel_area(ui, font, what, 0.0, 0.0, 60.0, 40.0)
+    noice.finish(ui)
+  noice.close_window(window)

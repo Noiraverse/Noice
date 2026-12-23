@@ -750,14 +750,16 @@ There are also `line`, `lines_through`, `bend`, `polygon`, `circle_line`, `round
 
 `noice.system_letters(window, 13.0)` gives letters in the font of the system, and `noice.smooth_letters(window, "font.ttf", 13.0, "")` those from a .ttf or .otf file. All widgets take them in place of `pixel_letters`. `noice.system_font()` finds a font that comes with the system.
 
-What the font doesn't have comes from other fonts of the system: Japanese, Chinese, Korean, Thai and signs, and emoji in their colors, also those of several signs such as families and flags. Windows has no flags in its font, and shows two letters instead. These fonts are only read when such a letter is on the screen for the first time, which takes a few hundredths of a second, and one for Japanese or Chinese takes 20 MB of memory. When a program should look the same everywhere, it brings its fonts along and names them in the order in which they are tried:
+What the font doesn't have comes from other fonts of the system: Japanese, Chinese, Korean, Thai and signs, and emoji in their colors, also those of several signs such as families and flags. Windows has no flags in its font, and shows two letters instead. These fonts are only read when such a letter is on the screen for the first time, which takes a few hundredths of a second, and one for Japanese or Chinese takes a few MB of memory. When a program should look the same everywhere, it brings its fonts along and names them in the order in which they are tried:
 
 ```
 noice.add_font(font, "fonts/japanese.otf") else problem
   print(problem.message)
 ```
 
-The pixel letters have no Japanese or emoji. Scripts such as Arabic and Hindi, whose letters change with those next to them, come out wrong.
+The pixel letters have no Japanese or emoji.
+
+Hebrew and Arabic go from right to left, and Latin words and numbers in them from left to right. The letters of Arabic, Persian and Urdu join, and those of Hindi, Bengali, Tamil and the other languages of India form syllables. `width_of` and `wrapped` know this, and so do text boxes: a click, the arrows and marking go by what is on the screen. The first letter of a line says which way the line goes, but it always begins at the left of its box, and the widgets stay where they are.
 
 A window of `open_window` starts with 2 dots of the screen for each of its own, and with more where the person set a larger scale. With `noice.fit_window`, everything has the size that the person chose in the settings of the system, and letters and shapes are sharp there. `noice.set_smallest(window, 400, 240)`, once before the loop, keeps the person from making such a window too small for its widgets. `noice.fill_window` is for pixel art: it makes everything larger by a whole number.
 
