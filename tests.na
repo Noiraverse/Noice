@@ -2169,6 +2169,29 @@ fn test_label_in_a_row()
   expect(length(ui.runs) == 32 and ui.runs[1] == ui.runs[9])
   expect(ui.runs[17] - 32.0 < 10.0)
 
+# Also when it comes first in a row that grows with what is in it, in the first frame.
+fn test_label_before_its_box()
+  let ui = noice.Ui(tells=true)
+  ui.font = noice.pixel_letters("")
+  noice.begin(ui, noice.Input(w=400, h=300, tells=true))
+  noice.start_layout(ui, [0.0, 0.0, 400.0, 300.0], [])
+  noice.start_row(ui, [100.0, 0.0])
+  noice.label(ui, "H", 1.0)
+  noice.edit(ui, "H", "")
+  noice.end_row(ui)
+  noice.start_row(ui, [100.0, 60.0, 60.0])
+  noice.check(ui, "H", true)
+  noice.words(ui, "H", ui.front)
+  noice.button(ui, "H")
+  noice.end_row(ui)
+  noice.end_layout(ui)
+  noice.finish(ui)
+  expect(length(ui.runs) == 40)
+  expect(ui.runs[1] == ui.runs[9])
+  expect(ui.runs[17] == ui.runs[25] and ui.runs[17] == ui.runs[33])
+  # It is still the name of the text box.
+  expect(contains(noice.describe(ui), "text box \"H\" = \"H\""))
+
 # At one and a half dots of the screen for a dot of a letter, all strokes are equally thick, and letters begin at whole dots.
 fn test_letters_between_sizes()
   let ui = noice.Ui()
@@ -2201,3 +2224,36 @@ fn test_many_pixel_fonts()
     noice.write(ui, noice.pixel_letters(""), "Hi", 10.0, 20.0, 1.0, noice.cream())
     noice.finish(ui)
   expect(length(ui.sheets) <= 10)
+
+# A window that is too small for its page scrolls it, and one that is large enough again doesn't.
+fn test_small_page()
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  for i in 0..8
+    let high = [300, 300, 100, 100, 100, 100, 300, 300][i]
+    let wheel = [0.0, 0.0, 0.0, 0.0, -9.0, 0.0, 0.0, 0.0][i]
+    noice.begin(ui, noice.Input(x=50.0, y=50.0, w=200, h=high, wheel=wheel))
+    noice.start_page(ui, [])
+    for k in 0..6
+      noice.button(ui, f"Button {k}")
+    let last = ui.places[length(ui.places) - 3]
+    noice.end_page(ui)
+    noice.finish(ui)
+    # Six buttons of 26 with gaps.
+    if i == 1 or i == 7
+      expect(last > 160.0)
+    if i == 5
+      expect(last + 26.0 <= 100.0 and last > 50.0)
+  # A list in the page takes the wheel for itself.
+  for i in 0..4
+    noice.begin(ui, noice.Input(x=50.0, y=30.0, w=200, h=100, wheel=[0.0, 0.0, -1.0, 0.0][i]))
+    noice.start_page(ui, [60.0, 26.0, 26.0])
+    noice.start_list(ui)
+    for k in 0..9
+      noice.button(ui, f"Row {k}")
+    noice.end_list(ui)
+    noice.button(ui, "Save")
+    noice.button(ui, "Close")
+    noice.end_page(ui)
+    noice.finish(ui)
+  expect(ui.page_offset == 0.0 and ui.page_scrolls)

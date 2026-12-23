@@ -157,6 +157,13 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   spots:[number]
   last_spots:[number]
   sought=false
+  # The page of `next_frame`: how high it was, how far it is scrolled, and whether it scrolls in this frame. `turns` says that
+  # the mouse is on something that takes the wheel for itself, and `turned` that it was in the last frame.
+  page_high=0.0
+  page_offset=0.0
+  page_scrolls=false
+  turns=false
+  turned=false
   moved=false
   tip=-1
   since=0
@@ -423,6 +430,8 @@ fn begin(ui: Ui, input: Input)
   empty(ui.around)
   empty(ui.spots)
   ui.areas = 0
+  ui.turned = ui.turns
+  ui.turns = false
   ui.shown = false
   ui.contexts = 0
   ui.levels = []
@@ -722,7 +731,7 @@ fn label(ui: Ui, what: text, size: number)
   if length(ui.levels) > 0
     let font = font_of(ui)
     let at = find_place(ui, width_of(font, what) * size, 16.0 * size, ui.gap)
-    put_text(ui, font, start_of(font, what, at[2] / size), at[0], at[1] + 1.0 + down_in(at[3], 16.0 * size), size, ui.front)
+    put_line(ui, start_of(font, what, at[2] / size), at[0], at, size, ui.front)
     return
   write_small(ui, what, ui.x, ui.y + 3.5 * size, size, -1.0, small_front(ui, rgb(255, 255, 255)))
   ui.y += 7.0 * size + ui.gap
@@ -1297,6 +1306,7 @@ fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
   if ui.over == me
     ui.pointer = Pointer.text
     offset -= ui.wheel * 48.0
+    ui.turns = ui.turns or inside > high
   frame(ui, left, top, w, h, line_color(ui, me), ui.panel)
   offset = scroll_bar(ui, me, true, left + w - 8.0, y, high, offset, inside)
   if ui.focus == me
@@ -1951,6 +1961,7 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
     table.offset = number(place_in(table, table.chosen)) * 22.0 - high / 2.0
   if ui.over == me and not (ui.shift and foot > 0.0)
     table.offset -= ui.wheel * 66.0
+    ui.turns = ui.turns or inside_h > high
   table.offset = scroll_bar(ui, me, ui.count > ui.modal, left + w - 8.0, y + 2.0, high - 4.0, table.offset, inside_h + 4.0)
   let under = -1
   if ui.over == me and ui.mouse_y >= y and ui.mouse_y < y + high and ui.mouse_x < left + w - 10.0
@@ -2713,16 +2724,32 @@ fn down_in(high: number, line: number) -> number
     return 0.0
   return max(floor((high - line) / 2.0), 0.0)
 
+# A line of text in its place in a layout. When the row grows with what is in it, nobody knows yet how high it gets, so the
+# line comes at the end of the row then.
+fn put_line(ui: Ui, what: text, left: number, at: [number], size: number, color: int)
+  let level = ui.levels[length(ui.levels) - 1]
+  if not level.row or level.h > 0.0
+    put_text(ui, font_of(ui), what, left, at[1] + 1.0 + down_in(at[3], 16.0 * size), size, color)
+    return
+  let told = -1
+  if ui.tells
+    # Before the widget that it may be the name of.
+    told = length(ui.said)
+    say_text(ui, what, left, at[1] + 1.0, width_of(font_of(ui), what) * size, 16.0 * size)
+    if length(ui.said) == told
+      told = -1
+  push(level.late, Late(what=copy(what), left=left, top=at[1], size=size, color=color, told=told))
+
 fn write_rows(ui: Ui, font: Shapes, rows: [text], at: [number], color: int)
+  if length(rows) == 1
+    put_line(ui, rows[0], at[0], at, 1.0, color)
+    return
   let most = max(int((at[3] + 2.0) / 16.0), 1)
   for i in 0..min(length(rows), most)
     let row = rows[i]
     if i == most - 1 and i < length(rows) - 1
       row = start_of(font, row + " " + rows[i + 1], at[2])
-    let down = 1.0
-    if length(rows) == 1
-      down += down_in(at[3], 16.0)
-    put_text(ui, font, row, at[0], at[1] + down + number(i) * 16.0, 1.0, color)
+    put_text(ui, font, row, at[0], at[1] + 1.0 + number(i) * 16.0, 1.0, color)
 
 # A text box. `hint` is shown while it is empty.
 fn edit(ui: Ui, value: text, hint: text) -> text
@@ -2741,8 +2768,12 @@ fn area(ui: Ui, value: text) -> text
 
 fn check(ui: Ui, what: text, value: bool) -> bool
   let font = font_of(ui)
-  let at = find_place(ui, 24.0 + width_of(font, what), 18.0, ui.gap)
-  return pixel_check(ui, font, what, value, at[0], at[1])
+  let high = 18.0
+  if ui.levels[max(length(ui.levels) - 1, 0)].row
+    # As high as a button, to be on one line with one.
+    high = 26.0
+  let at = find_place(ui, 24.0 + width_of(font, what), high, ui.gap)
+  return pixel_check(ui, font, what, value, at[0], at[1] + down_in(at[3], 18.0))
 
 fn tabs(ui: Ui, names: [text], chosen: int) -> int
   let font = font_of(ui)
@@ -2828,7 +2859,7 @@ fn words_right(ui: Ui, what: text, color: int)
   let font = font_of(ui)
   let at = find_place(ui, 0.0, 16.0, ui.gap)
   let shown = start_of(font, what, at[2])
-  put_text(ui, font, shown, floor(at[0] + at[2] - width_of(font, shown)), at[1] + 1.0 + down_in(at[3], 16.0), 1.0, color)
+  put_line(ui, shown, floor(at[0] + at[2] - width_of(font, shown)), at, 1.0, color)
 
 fn hint(ui: Ui, what: text)
   tip(ui, font_of(ui), what)
@@ -2894,10 +2925,16 @@ fn tip(ui: Ui, font: Shapes, what: text)
 fn start_scroll(ui: Ui, offset: number, left: number, top: number, w: number, h: number, inside: number) -> number
   let me = ui.areas
   ui.areas += 1
+  return scroll_area(ui, me, offset, left, top, w, h, inside)
+
+# The page of `next_frame` has the number -2.
+fn scroll_area(ui: Ui, me: int, offset: number, left: number, top: number, w: number, h: number, inside: number) -> number
   let out = offset
   let free = not ui.covered and ui.count >= ui.modal
   let here = ui.mouse_x >= left and ui.mouse_x < left + w and ui.mouse_y >= top and ui.mouse_y < top + h
-  if free and here and ui.wheel != 0.0
+  if free and here and me >= 0
+    ui.turns = ui.turns or inside > h
+  if free and here and ui.wheel != 0.0 and (me >= 0 or not ui.turned)
     out -= ui.wheel * 48.0
   # The keys went to a widget in it, so show that one.
   if ui.sought and ui.focus * 3 + 2 < length(ui.last_spots) and ui.last_spots[ui.focus * 3] == number(me)
@@ -3318,7 +3355,7 @@ fn open_app(title: text, w: int, h: int) -> Window
 # program set `window.quits`. The window is gone then. What the person did is in `ui` and in `window.input`.
 fn next_frame(window: Window, ui: Ui, parts: [number]) -> bool
   if window.began
-    end_layout(ui)
+    end_page(ui)
     finish(ui)
     clear(window, ui.back)
     draw_boxes(window, ui)
@@ -3333,12 +3370,42 @@ fn next_frame(window: Window, ui: Ui, parts: [number]) -> bool
       if not ui.font
         ui.font = pixel_letters("")
       begin(ui, input)
-      start_layout(ui, page(ui, 10.0), parts)
+      start_page(ui, parts)
       return true
     close_window(window)
     return false
   stop("noice.next_frame needs a window of noice.open_app")
   return false
+
+# The layout of the whole window. When it is too small for what is in it, for example after someone made it smaller, the page
+# scrolls, so that everything can be reached.
+fn start_page(ui: Ui, parts: [number])
+  let at = page(ui, 10.0)
+  let high = ui.page_high
+  if length(parts) > 0
+    # Something that takes what is left needs a little too.
+    high = ui.gap * number(length(parts) - 1)
+    for part in parts
+      if part > 0.0
+        high += part
+      else
+        high += 40.0
+  ui.page_scrolls = high > at[3] + 0.5
+  if ui.page_scrolls
+    let all = [0.0, 0.0, number(ui.w), number(ui.h)]
+    ui.page_offset = scroll_area(ui, -2, ui.page_offset, 0.0, 0.0, all[2] - 2.0, all[3], high + 20.0)
+    at = [at[0], at[1] - ui.page_offset, at[2] - 4.0, high]
+  start_layout(ui, at, parts)
+
+fn end_page(ui: Ui)
+  if length(ui.levels) > 0
+    let level = ui.levels[length(ui.levels) - 1]
+    ui.page_high = level.at - level.gap
+  end_layout(ui)
+  if ui.page_scrolls
+    end_scroll(ui)
+  else
+    ui.page_offset = 0.0
 
 # True once in so many seconds, the first time right away. The window waits for exactly that long, so a clock or a chart that
 # changes once a second costs next to nothing. Call it in every frame.
@@ -4320,13 +4387,42 @@ fn fit_window(window: Window, w: int, h: int)
       put_beside(window, window.beside)
     sdl_sync_window(window.handle)
   if window.scale != scale
+    let before = window.scale
     window.scale = scale
     keep_smallest(window)
+    if before > 0.0
+      keep_room(window)
   let all = size_of(window)
   # The last dot can be cut off.
   window.w = int(number(all[0]) / scale + 0.999)
   window.h = int(number(all[1]) / scale + 0.999)
   set_size(window)
+
+# When someone sets another scale while the program runs, the window grows or shrinks with what is in it, as far as the screen
+# allows. The system may have done so already. A window that fills the screen stays as it is.
+fn keep_room(window: Window)
+  let area = bytes(16)
+  # Full screen, maximized or hidden in the taskbar.
+  if bit_and(sdl_get_window_flags(window.handle), 193) != 0 or not sdl_get_display_usable_bounds(sdl_get_display_for_window(window.handle), area)
+    return
+  let dense = max(sdl_get_window_pixel_density(window.handle), 0.1)
+  let edge = [bytes(4), bytes(4), bytes(4), bytes(4)]
+  # Without an answer, they stay 0.
+  sdl_get_window_borders_size(window.handle, edge[0], edge[1], edge[2], edge[3])
+  let most_w = get_int32(area, 8) - get_int32(edge[1], 0) - get_int32(edge[3], 0)
+  let most_h = get_int32(area, 12) - get_int32(edge[0], 0) - get_int32(edge[2], 0)
+  let w = min(int(number(window.w) * window.scale / dense + 0.5), most_w)
+  let h = min(int(number(window.h) * window.scale / dense + 0.5), most_h)
+  sdl_set_window_size(window.handle, w, h)
+  # Its right and bottom edges stay on the screen too.
+  let x = bytes(4)
+  let y = bytes(4)
+  if sdl_get_window_position(window.handle, x, y)
+    let left = max(min(get_int32(x, 0), get_int32(area, 0) + most_w - w + get_int32(edge[1], 0)), get_int32(area, 0) + get_int32(edge[1], 0))
+    let top = max(min(get_int32(y, 0), get_int32(area, 4) + most_h - h + get_int32(edge[0], 0)), get_int32(area, 4) + get_int32(edge[0], 0))
+    if left != get_int32(x, 0) or top != get_int32(y, 0)
+      sdl_set_window_position(window.handle, left, top)
+  sdl_sync_window(window.handle)
 
 # Between these two, `draw_shader` draws into the same space, and what is nearer hides what is behind it. They cover what
 # was drawn before. Boxes and pictures go on top after `finish_shaders`, and `show` puts all of it on the screen.

@@ -6,7 +6,10 @@ use tools
 # way. `parts` are the sizes that the program wants, and `next` the one that comes next. `list` is the number of the
 # list that it is in, or -1. `head` is how much of a box with a name is above it. A width or height of 0 grows with what is
 # in it.
-record Level row=false left=0.0 top=0.0 w=0.0 h=0.0 at=0.0 cross=0.0 gap=0.0 next=0 list=-1 whole=false head=0.0 parts:[number]
+record Level row=false left=0.0 top=0.0 w=0.0 h=0.0 at=0.0 cross=0.0 gap=0.0 next=0 list=-1 whole=false head=0.0 parts:[number] late:[Late]
+
+# A line of text that waits for the end of its row. `told` is its place in what `describe` says, or -1.
+record Late what="" left=0.0 top=0.0 size=1.0 color=0 told=-1
 
 fn open_level(ui: Ui, row: bool, place: [number], parts: [number])
   let out = Level(row=row, left=place[0], top=place[1], w=place[2], h=place[3], gap=ui.gap)
@@ -37,6 +40,7 @@ fn close_level(ui: Ui, row: bool, what: text)
     stop("noice." + what + " has no start that belongs to it, or something in it wasn't ended")
   let inner = pop(ui.levels)
   all_used(inner)
+  put_late(ui, inner)
   let outer = ui.levels[length(ui.levels) - 1]
   # What it took, when nobody said how much it gets.
   let high = inner.at - inner.gap
@@ -48,6 +52,18 @@ fn close_level(ui: Ui, row: bool, what: text)
     outer.cross = max(outer.cross, high)
   else if inner.h <= 0.0
     outer.at += high
+
+fn put_late(ui: Ui, level: Level)
+  if length(level.late) == 0
+    return
+  let tells = ui.tells
+  ui.tells = false
+  for each in level.late
+    let top = each.top + 1.0 + down_in(level.cross, 16.0 * each.size)
+    put_text(ui, font_of(ui), each.what, each.left, top, each.size, each.color)
+    if each.told >= 0
+      ui.said[each.told].top = top
+  ui.tells = tells
 
 # Whatever comes after an empty part would stand in the wrong place, so this can't stay unseen.
 fn all_used(level: Level)

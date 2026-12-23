@@ -65,6 +65,8 @@ fn main()
       window.quits = answer == 0
 ```
 
+When the window is too small for everything in it, the page scrolls. When someone sets another scale in the settings of the system, the window grows with it as far as the screen allows.
+
 `next_frame` waits up to `window.wait` milliseconds, which is 500 unless the program sets it. `window.quits = true` ends the loop. While `window.asks` is true, the window stays when the person closes it, and `window.closes` is true for one frame, which is the moment to ask with a dialog. For letters of your own, set `ui.font` before the loop. What the mouse and the keys did is in `ui`: `ui.key`, `ui.ctrl`, `ui.click`, `ui.mouse_x` and so on. `window.input` has the rest, such as the sticks of a gamepad.
 
 Colors, pictures, shapes and everything else below work with this loop too. It opens and closes the layout by itself, so leave out `start_layout` and `end_layout` then. A loop of your own is for shaders and for several windows.
