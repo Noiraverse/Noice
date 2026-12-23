@@ -1,6 +1,7 @@
 noira 1
 # Noice's tests: `noira build source/tests.na --out build/tests.exe`, and then run it.
 use noice
+use pixel
 
 record Tests failed=0 clicks=0 volume=0.5 level=1
 
@@ -68,6 +69,37 @@ fn main()
   same(t, "an empty list", text(choice(one, [], 0)), "0")
   same(t, "a slider without a range", text(slider(one, "", 3.0, 3.0, 3.0)), "3")
 
+  # Tab goes around, and the space bar presses a button.
+  frame(t, ui, Input(next=1))
+  same(t, "Tab after the last widget", state(t, ui), "2 1 2 0")
+  frame(t, ui, Input(next=-1))
+  same(t, "Tab before the first widget", state(t, ui), "2 1 2 2")
+  frame(t, ui, Input(next=1))
+  frame(t, ui, Input(space=true))
+  same(t, "the space bar presses", state(t, ui), "3 1 2 0")
+  ui.follow = false
+  frame(t, ui, Input(x=140.0, y=54.0))
+  same(t, "only a click moves the focus", state(t, ui), "3 1 2 0")
+
+  let font = pixel_letters("")
+  let back = from_bytes([8])
+  let typing = Ui()
+  same(t, "typing", type_in(typing, font, "a", "bé c"), "abé c")
+  same(t, "taking back a letter with more bytes", type_in(typing, font, "trế", back + "ê"), "trê")
+  same(t, "taking back more than there is", type_in(typing, font, "é", back + back + "x"), "x")
+  same(t, "a line that was pasted", type_in(typing, font, "", "C:/a b" + from_bytes([13, 10])), "C:/a b")
+  same(t, "letters of 1, 2, 3 and 4 bytes", text(letter_at("a", 0)) + " " + text(letter_at("đ", 0)) + " " + text(letter_at("ế", 0)) + " " + text(letter_at("😀", 0)), "97 273 7871 128512")
+  let missing = 0
+  let every = "ăâđêôơưáàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵĂÂĐÊÔƠƯẮẰẲẴẶẤẦẨẪẬẾỀỂỄỆỐỒỔỖỘỚỜỞỠỢỨỪỬỮỰ"
+  let i = 0
+  while i < length(every)
+    if known(font, letter_at(every, i)) == 0
+      missing += 1
+    i += bytes_at(every, i)
+  same(t, "Vietnamese letters that the font lacks", text(missing), "0")
+  same(t, "the end of a long text", end_of(font, "C:/Trò chơi/đường", 52.0), ".../đường")
+  same(t, "the start of a long text", start_of(font, "đường dài quá", 40.0), "đườn...")
+
   if t.failed > 0
     exit(1)
   print("all tests passed")
@@ -89,3 +121,9 @@ fn same(t: Tests, what: text, got: text, expected: text)
   if got != expected
     t.failed += 1
     print("FAILED: " + what + "\n  expected: " + expected + "\n  got: " + got)
+
+fn type_in(ui: Ui, font: Shapes, value: text, typed: text) -> text
+  begin(ui, Input(typed=typed))
+  let out = pixel_edit(ui, font, value, 0.0, 0.0, 100.0)
+  finish(ui)
+  return out

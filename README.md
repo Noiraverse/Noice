@@ -4,7 +4,7 @@
 
 An open-source, AI-first graphics and GUI framework for games and apps, made for [Noira](https://github.com/kynthesis/Noira) and inspired by Qt. Designed for less code, fast drawing and the same look on every system.
 
-**Status:** planned. Noice can't open a window or draw yet, and there is nothing to install. Noira programs can't call outside libraries so far, and Noice needs that for both. What exists is the logic of the button, the slider and the list, with tests.
+**Status:** early, and there is nothing to install. The button, the slider, the list and the text box work and have tests. The window only works with a changed Noira so far, because Noira programs can't call outside libraries yet. The first real program is [NoirEngine's project manager](https://github.com/kynthesis/Noice/tree/main/trial), which runs on Windows that way.
 
 ## What it looks like
 
@@ -21,7 +21,9 @@ level = choice(ui, ["EASY", "NORMAL", "HARD"], level)
 finish(ui)
 ```
 
-`begin` takes what the mouse and the keys did. After `finish`, `ui.boxes` and `ui.colors` say what to draw. Nothing draws them yet.
+`begin` takes what the mouse and the keys did. After `finish`, `ui.boxes` and `ui.colors` say what to draw.
+
+`source/pixel.na` has the look of the project manager: a pixel font with Vietnamese letters, blocky buttons and text boxes. Programs that want another look can leave it out.
 
 ## The first version
 
@@ -31,14 +33,15 @@ It will have what the menus of [NoirEngine](https://github.com/kynthesis/NoirEng
 - colored boxes, pictures and text
 - the mouse, the keyboard and gamepads
 - a button, a slider and a list, which also work without a mouse
+- a text box, for the project manager
 
 Windows comes first, then Linux and Macs. Anything else waits until a game or an app needs it.
 
 ## What's next
 
 1. Noira learns to call outside libraries.
-2. Noice opens a window and draws a triangle.
-3. The mouse, the keyboard and gamepads work the widgets in that window.
+2. The window moves out of the trial, and works with a released Noira.
+3. The project manager moves to NoirEngine.
 
 ## Tests
 
@@ -56,4 +59,4 @@ If you want to see Noice happen, you can [sponsor its development on GitHub](htt
 
 ## License
 
-[Apache 2.0](https://github.com/kynthesis/Noice/blob/main/LICENSE)
+[Apache 2.0](https://github.com/kynthesis/Noice/blob/main/LICENSE). The letters in `source/letters.txt` come from [Ark Pixel](https://github.com/TakWolf/ark-pixel-font), under the [SIL Open Font License](https://github.com/kynthesis/Noice/blob/main/source/letters-license.txt).

@@ -5,14 +5,18 @@ noira 1
 # What the mouse, the keys and a gamepad did since the last frame. All but `down` are true for one frame.
 #   click, down                  the left button was pressed, and it is down
 #   ok, up, under, left, right   Enter or A, and the arrows. `under` is the one that points down
-record Input x=0.0 y=0.0 click=false down=false ok=false up=false under=false left=false right=false
+#   space, escape, next          the space bar, Escape, and Tab as 1 or -1 with Shift
+#   wheel                        how far the wheel turned, above 0 when away from the person
+#   typed                        what was typed, in order. Character 8 in it takes back the letter before it
+record Input x=0.0 y=0.0 click=false down=false ok=false up=false under=false left=false right=false space=false escape=false next=0 wheel=0.0 typed=""
 
 # `x` is the middle of the next widget and `y` its top. The program sets both, and `y` moves down by itself.
 #   boxes, colors   what to draw: left, top, width and height of each box, and its color as rgb() makes it
 #   focus           the widget that the keys work, counted from 0. Set it to 0 when another menu opens
 #   over, held      the widget under the mouse and the slider that it drags, or -1
+#   follow          whether the focus goes where the mouse goes. Without it, only a click moves the focus
 #   places          the widgets of this frame as left, top, width and height. `last` has those of the frame before
-record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false left=false right=false focus=0 over=-1 held=-1 count=0 step=0 places:[number] last:[number] mouse_x=-1.0 mouse_y=-1.0
+record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false left=false right=false focus=0 over=-1 held=-1 count=0 step=0 places:[number] last:[number] mouse_x=-1.0 mouse_y=-1.0 follow=true space=false escape=false next=0 wheel=0.0 typed=""
 
 fn rgb(red: int, green: int, blue: int) -> int
   return red * 65536 + green * 256 + blue
@@ -22,6 +26,11 @@ fn begin(ui: Ui, input: Input)
   ui.ok = input.ok
   ui.left = input.left
   ui.right = input.right
+  ui.space = input.space
+  ui.escape = input.escape
+  ui.next = input.next
+  ui.wheel = input.wheel
+  ui.typed = input.typed
   empty(ui.boxes)
   while length(ui.colors) > 0
     pop(ui.colors)
@@ -42,13 +51,15 @@ fn begin(ui: Ui, input: Input)
       if input.y >= ui.last[i * 4 + 1] and input.y <= ui.last[i * 4 + 1] + ui.last[i * 4 + 3]
         ui.over = i
   let moved = input.x != ui.mouse_x or input.y != ui.mouse_y
-  if ui.held < 0 and ui.over >= 0 and (moved or input.click)
+  if ui.held < 0 and ui.over >= 0 and (moved and ui.follow or input.click)
     ui.focus = ui.over
   ui.mouse_x = input.x
   ui.mouse_y = input.y
 
 fn finish(ui: Ui)
   ui.focus = larger(0, smaller(ui.focus + ui.step, ui.count - 1))
+  if ui.next != 0 and ui.count > 0
+    ui.focus = (ui.focus + ui.next + ui.count) % ui.count
   if ui.held >= ui.count
     ui.held = -1
   let old = ui.last
@@ -68,7 +79,30 @@ fn button(ui: Ui, label: text) -> bool
   box(ui, left, top, w, h, color)
   write_centered(ui, label, ui.x, top + h / 2.0, 1.0, rgb(255, 255, 255))
   outline(ui, me, left, top, w, h)
-  return ui.click and ui.over == me or ui.ok and ui.focus == me
+  return pressed(ui, me)
+
+fn pressed(ui: Ui, me: int) -> bool
+  return ui.click and ui.over == me or (ui.ok or ui.space) and ui.focus == me
+
+# The text of a text box, with what the person typed into it.
+# shortcut: letters come and go at the end only. Add a cursor when people edit longer texts.
+fn edited(ui: Ui, me: int, value: text) -> text
+  if ui.focus != me or ui.typed == ""
+    return value
+  let out: [int] = []
+  for i in 0..length(value)
+    push(out, value[i])
+  for i in 0..length(ui.typed)
+    let c = ui.typed[i]
+    if c == 8
+      # A letter that isn't in ASCII has more bytes, and all but its first are from 128 to 191.
+      while length(out) > 0 and out[length(out) - 1] >= 128 and out[length(out) - 1] < 192
+        pop(out)
+      if length(out) > 0
+        pop(out)
+    else if c >= 32 and c != 127
+      push(out, c)
+  return from_bytes(out)
 
 # Gives the value back, with what the person changed. An arrow moves it by a tenth of the way.
 fn slider(ui: Ui, label: text, value: number, low: number, high: number) -> number

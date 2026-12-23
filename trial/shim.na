@@ -1,0 +1,42 @@
+noira 1
+# What `library` and `bytes` will bring, made from what only the trial compiler has.
+fn new_bytes(size: int) -> int
+  let items: [int] = []
+  for i in 0..size / 8 + 1
+    push(items, 0)
+  return load(address(items) + 16)
+
+fn put_byte(at: int, n: int)
+  store_byte(at, n)
+
+fn put_int32(at: int, n: int)
+  for i in 0..4
+    store_byte(at + i, bit_and(shift_right(n, i * 8), 255))
+
+fn put_number(at: int, n: number)
+  put_int32(at, bits(n))
+
+fn get_byte(at: int) -> int
+  return load_byte(at)
+
+fn get_int32(at: int) -> int
+  return load_byte(at) + load_byte(at + 1) * 256 + load_byte(at + 2) * 65536 + load_byte(at + 3) * 16777216
+
+fn get_number(at: int) -> number
+  return number_at(get_int32(at))
+
+fn c_text(what: text) -> int
+  return address(what + from_bytes([0])) + 8
+
+fn text_from(at: int) -> text
+  let out: [int] = []
+  while load_byte(at + length(out)) != 0
+    push(out, load_byte(at + length(out)))
+  return from_bytes(out)
+
+fn get_address(at: int) -> int
+  return get_int32(at) + get_int32(at + 4) * 4294967296
+
+fn put_address(at: int, n: int)
+  put_int32(at, n % 4294967296)
+  put_int32(at + 4, n / 4294967296)
