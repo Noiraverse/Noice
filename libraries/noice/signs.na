@@ -372,8 +372,7 @@ fn other_font(font: Font, file: text) -> int
     which = int(slice(file, mark + 1, length(file))) else 0
   if not exists(path)
     return -1
-  let data = read_file(path) else ""
-  let other = read_font(data, which) else problem
+  let other = font_in(path, which) else problem
     return -1
   push(font.others, other)
   font.tried[file] = length(font.others) - 1
@@ -500,11 +499,16 @@ fn picture_in(font: Font, which: int, shape: [int]) -> text
     let head = 5
     if kind == 18
       head = 8
+    if font.file != ""
+      # The numbers in front, and how large the picture is.
+      data = bytes_in_file(font.file, from, head + 4)
+      data = bytes_in_file(font.file, from, head + 4 + long_at(data, head))
+      from = 0
     push(shape, (byte_at(data, from + 2) + 128) % 256 - 128)
     push(shape, (byte_at(data, from + 3) + 128) % 256 - 128)
     push(shape, byte_at(data, from + 1))
     push(shape, byte_at(data, from))
-    push(shape, max(byte_at(data, size + 44), 1))
+    push(shape, max(byte_at(font.data, size + 44), 1))
     let long = long_at(data, from + head)
     if from + head + 4 + long > length(data)
       return ""

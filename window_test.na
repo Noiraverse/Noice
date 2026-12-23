@@ -135,7 +135,9 @@ fn main()
   canvases(window, t)
   paintings(window, t)
   sizes(window, t)
-  letters_from_steps(window, t)
+  letters_from_steps(window, t, "samples/shapes.otf")
+  letters_of_a_large_file(window, t)
+  more_letters_than_fit(window, t)
   letter_before_click(window, t)
   noice.set_title(window, "Đường")
   same(t, "the title", sdl_get_window_title(window.handle), "Đường")
@@ -187,8 +189,8 @@ fn shapes(window: noice.Window, t: Test, font: noice.Shapes)
   noice.show(window)
 
 # How much ink the letters of an .otf file need. They are drawn with lines, bends, flat bends from a shared part, and a hole.
-fn letters_from_steps(window: noice.Window, t: Test)
-  let font = noice.smooth_letters(window, "samples/shapes.otf", 100.0, "") else problem
+fn letters_from_steps(window: noice.Window, t: Test, file: text)
+  let font = noice.smooth_letters(window, file, 100.0, "") else problem
     same(t, "an .otf file", problem.message, "")
     return
   let ui = noice.Ui()
@@ -203,7 +205,44 @@ fn letters_from_steps(window: noice.Window, t: Test)
         all += get_byte(each.dots, i * 4 + 3)
     noice.finish(ui)
     let right = number(pair[1]) else 0.0
-    same(t, "letter " + pair[0], text(abs(number(all) / 255.0 - right) < 6.0), "true")
+    same(t, "letter " + pair[0] + " of " + file, text(abs(number(all) / 255.0 - right) < 6.0), "true")
+
+# The same font with so much after it that only parts of it are read.
+fn letters_of_a_large_file(window: noice.Window, t: Test)
+  let more = "0123456789abcdef"
+  for i in 0..16
+    more += more
+  let file = "build/large.otf"
+  let data = read_file("samples/shapes.otf") else ""
+  write_file(file, data + more) else problem
+    same(t, "a large font", problem.message, "")
+    return
+  letters_from_steps(window, t, file)
+  delete_file(file)
+
+# Letters that don't fit into their picture get a larger one in the next frame.
+fn more_letters_than_fit(window: noice.Window, t: Test)
+  let font = noice.smooth_letters(window, "samples/shapes.otf", 100.0, "") else problem
+    return
+  let ui = noice.Ui()
+  let soon = ""
+  let last = ""
+  for frame in 0..5
+    noice.begin(ui, noice.Input(w=320, h=180, scale=1.0))
+    ui.soon = 0
+    for i in 0..60
+      noice.write(ui, font, "ABCD", 10.0, 10.0, 0.5 + number(i) * 0.05, 0)
+    noice.write(ui, font, "A", 100.0, 10.0, 2.0, noice.rgb(0, 0, 255))
+    soon += text(ui.soon)
+    noice.finish(ui)
+    noice.clear(window, 16777215)
+    noice.draw_boxes(window, ui)
+    let now = color_at(window, 130, 130)
+    if now != last
+      last = now
+    noice.show(window)
+  same(t, "a letter that didn't fit at first", last, "0 0 255")
+  same(t, "one more frame for it", soon, "10000")
 
 # What was drawn into a canvas, kept in it, mixed with what is behind it, and saved.
 # The text box that has the keys gets a letter before a click on something else, even when both come at once.

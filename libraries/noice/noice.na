@@ -115,6 +115,11 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   runs:[number]
   inks:[int]
   sheets:{int: Sheet}
+  # Smooth letters whose picture is full, the larger ones that take their place, and the smaller ones that go. See font.na.
+  full:[int]
+  grown:{int: int}
+  small:[int]
+  smaller:[int]
   top_colors:[int]
   under_clip:[number]
   # The items of the open dropdown: where they are, the one that the arrows chose, and the first one that is shown. For a
@@ -986,10 +991,11 @@ fn pixel_letters(more: text) -> Shapes
 # the widgets. `more` is the same as there. Load it again after `restart_card`.
 # shortcut: letters go one after the other from left to right, so Arabic, Hindi and the like come out wrong.
 fn smooth_letters(window: Window, file: text, size: number, more: text) -> Shapes or mistake
-  let data = try read_file(file)
-  let font = read_font(data, 0) else problem
+  let font = font_in(file, 0) else problem
+    if contains(problem.message, file)
+      fail problem.message
     fail file + ": " + problem.message
-  font.texture = empty_picture(window, sheet, sheet)
+  font.texture = empty_picture(window, font.side, font.side)
   let out = pixel_letters(more)
   out.smooth = font
   out.size = size
@@ -3544,6 +3550,8 @@ fn draw_boxes(window: Window, ui: Ui)
   if ui.types
     window.types = true
     tell_line(window, ui)
+  if length(ui.full) > 0 or length(ui.small) > 0 or length(ui.smaller) > 0
+    grow_letters(window, ui)
   if window.pass != 0
     boxes_over(window, ui)
     return

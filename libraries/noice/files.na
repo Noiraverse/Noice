@@ -6,6 +6,9 @@ use window
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_path_info(path: text, info: bytes) -> bool = "SDL_GetPathInfo"
   fn sdl_rename_path(from: text, to: text) -> bool = "SDL_RenamePath"
+  fn sdl_io_from_file(path: text, how: text) -> int = "SDL_IOFromFile"
+  fn sdl_seek_io(io: int, at: int, from: int32) -> int = "SDL_SeekIO"
+  fn sdl_read_io(io: int, to: bytes, size: int) -> int = "SDL_ReadIO"
   fn sdl_remove_path(path: text) -> bool = "SDL_RemovePath"
 
 library "libc.so.6"
@@ -13,6 +16,15 @@ library "libc.so.6"
 
 # As many bytes as a file of a model may have.
 const largest_file = 1073741824
+
+# How many bytes a file has, or 0 when it isn't there or has more than 2 GB.
+fn file_size(file: text) -> int
+  let info = bytes(40)
+  if not sdl_path_info(file, info)
+    return 0
+  if get_int32(info, 12) != 0
+    return 0
+  return max(get_int32(info, 8), 0)
 
 # Reads a file that a model names. Something without an end, such as /dev/zero, is no file here.
 fn read_part(file: text) -> text or mistake
@@ -23,6 +35,29 @@ fn read_part(file: text) -> text or mistake
     if get_int32(info, 12) != 0 or get_int32(info, 8) < 0 or get_int32(info, 8) > largest_file
       fail file + " is larger than 1 GB"
   return try read_file(file)
+
+# A few bytes in the middle of a file, or "" when they aren't there.
+fn bytes_in_file(file: text, at: int, count: int) -> text
+  let io = sdl_io_from_file(file, "rb")
+  if io == 0 or count <= 0 or count > 16777216
+    if io != 0
+      sdl_close_io(io)
+    return ""
+  let what = bytes(count)
+  let there = sdl_seek_io(io, at, 0) == at and sdl_read_io(io, what, count) == count
+  sdl_close_io(io)
+  if not there
+    return ""
+  # In small pieces, because a list has 8 bytes for each number.
+  let parts: [text] = []
+  let part: [int] = []
+  for i in 0..count
+    push(part, get_byte(what, i))
+    if length(part) == 1024
+      push(parts, from_bytes(part))
+      part = []
+  push(parts, from_bytes(part))
+  return join(parts, "")
 
 # The parts of a path, without "." and with ".." taken together with the folder before it.
 fn steps_in(path: text) -> [text]
