@@ -40,6 +40,16 @@ With a size above 16, buttons, rows, lines and all other widgets get higher, so 
 
 ### The frame
 
+In a loop of your own, a layout can need a second try, because it only knows at its end how much room everything needs. `is_settled` says whether to show this one:
+
+```
+noice.finish(ui)
+if noice.is_settled(window, ui)
+  noice.clear(window, ui.back)
+  noice.draw_boxes(window, ui)
+  noice.show(window)
+```
+
 `noice.open_app` and `noice.next_frame` do all of this in two lines, with a layout that fills the window. They are enough for most programs with widgets:
 
 ```
@@ -105,7 +115,7 @@ noice.end_row(ui)
 noice.end_layout(ui)
 ```
 
-The list at the end of `start_layout`, `start_row` and `start_column` says how large each part is: heights in a layout and in a column, widths in a row. Parts with 0 share what is left. With `[]`, everything gets the size that it needs, and tables, lists, text areas and charts share what is left after that, also when buttons come below them. In a row without sizes, what doesn't fit goes into the next line. A page that is still too small for its window scrolls. Each widget, row, column or list takes the next part. This is a window with menus, a list at the left, a text box that fills the rest, and a line at the bottom:
+The list at the end of `start_layout`, `start_row` and `start_column` says how large each part is: heights in a layout and in a column, widths in a row. Parts with 0 share what is left. With `[]`, everything gets the size that it needs, and tables, lists, text areas and charts share what is left after that, also when buttons come below them. In a row without sizes, what doesn't fit goes into the next line. When rows begin with a label and a box to fill in, the boxes stand under each other. A page that is still too small for its window scrolls. Each widget, row, column or list takes the next part. This is a window with menus, a list at the left, a text box that fills the rest, and a line at the bottom:
 
 ```
 noice.start_layout(ui, noice.page(ui, 10.0), [26.0, 0.0, 16.0])
@@ -176,7 +186,7 @@ noice.end_layout(ui)
 if noice.every(window, 1.0)
   push(app.heat, 21.5)
 ```
-A dialog of your own has a layout in it too. The two numbers are how large it is. With 0 as the second one, it's as high as what is in it. It gets higher when more is in it, and scrolls when the window is too small. The person can move it by its title:
+A dialog of your own has a layout in it too. The two numbers are how large it is. With 0 as the second one, it's as high as what is in it. It gets higher when more is in it, and scrolls when the window is too small. A row at its end, such as the buttons, stays in sight then. The person can move it by its title:
 
 ```
 if app.names_it
@@ -704,7 +714,7 @@ A script does what a person would do. The environment variable `NOICE_SCRIPT` na
 | `scroll -3` | Turns the wheel where the mouse is, below 0 to go down |
 | `wait 500` | Lets milliseconds go by, for something that loads or moves, or for a program that saves by itself |
 | `skip 60000` | Moves the clock of `noice.every` ahead by so many milliseconds, without waiting. `clock()` stays as it is |
-| `size 800 600` | Makes the window another size, in the dots that the program counts with |
+| `size 800 600` | Makes the window another size, in the dots that the program counts with. In a loop of your own, `window.w` and `ui.w` follow it only after `noice.fit_window`, as when a person does it |
 | `expect Saved`, `missing Error` | Ends the program with the exit code 1 when this text isn't on the screen, or when it is. `expect check "Sound" = "on"` compares with the beginning of a line of `show`, and `expect An \| 28` with the cells of a row |
 | `close` | Closes the window as a person would. The end of the script does it too |
 

@@ -242,10 +242,12 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   placed:[number]
   # What each level of a layout needed in the last frame, the number of the next one, and whether this frame was laid out with
   # something that isn't true any more. `form_offset` is how far a dialog is scrolled.
+  # `form_foot` is where its last row begins when only what is above scrolls, or 0.
   rooms:[Room]
   room=0
   unsettled=false
   form_offset=0.0
+  form_foot=0.0
   lists:{int: number}
   tall:{int: number}
   # Whether each `start_off` that is open turns something off, and what `end_off` puts back. The text box that is wrong.
@@ -706,6 +708,7 @@ fn edited(ui: Ui, me: int, value: text) -> text
 # hundredth. `step_next` chooses another step.
 fn slider(ui: Ui, label: text, value: number, low: number, high: number) -> number
   if length(ui.levels) > 0
+    after_label(ui)
     let at = find_place(ui, 160.0, box_high(font_of(ui)), ui.gap)
     return pixel_slider(ui, font_of(ui), label, value, low, high, at[0], at[1], at[2])
   let w = 80.0
@@ -795,7 +798,7 @@ fn label(ui: Ui, what: text, size: number)
       for i, row in rows
         put_text(ui, font, start_of(font, row, at[2] / size), at[0], at[1] + 1.0 + high * number(i), size, ui.front)
       return
-    let at = find_place(ui, width_of(font, what) * size, line_high(font) * size, ui.gap)
+    let at = find_place(ui, label_wide(ui, width_of(font, what) * size), line_high(font) * size, ui.gap)
     put_line(ui, start_of(font, what, at[2] / size), at[0], at, size, ui.front)
     return
   write_small(ui, what, ui.x, ui.y + 3.5 * size, size, -1.0, small_front(ui, rgb(255, 255, 255)))
@@ -2631,17 +2634,26 @@ fn end_layout(ui: Ui)
   measure(ui, level)
 
 # A dialog of your own with a layout in it, until `end_form`. `wide` and `high` are how large the whole dialog is. It gets
-# higher when more is in it, so 0 for `high` is as high as what is in it, and it scrolls when the window is too small. It can
-# come inside of another layout, after all other widgets.
+# higher when more is in it, so 0 for `high` is as high as what is in it, and it scrolls when the window is too small. A row at
+# its end, such as the buttons, stays in sight then. It can come inside of another layout, after all other widgets.
 fn start_form(ui: Ui, title: text, wide: number, high: number)
   let need = 0.0
+  let foot = 0.0
   if ui.room < length(ui.rooms)
-    need = needs(ui.rooms[ui.room])
+    let room = ui.rooms[ui.room]
+    need = needs(room)
+    if room.foot >= 0
+      foot = room.foot_high + ui.gap
   let w = pick(wide > 0.0, wide, 320.0)
   let all = max(high, need + 48.0 + taller(font_of(ui)))
   let at = start_dialog(ui, font_of(ui), title, w, all)
   let scrolls = need > at[3] + 0.5
-  if scrolls
+  ui.form_foot = 0.0
+  if scrolls and foot > 0.0 and foot < at[3] / 2.0
+    ui.form_foot = at[1] + at[3] - foot + ui.gap
+    ui.form_offset = scroll_area(ui, -3, ui.form_offset, at[0] - 14.0, at[1] - 2.0, at[2] + 28.0, at[3] - foot + 4.0, need - foot + 4.0)
+    at = [at[0], at[1] - ui.form_offset, at[2], need]
+  else if scrolls
     ui.form_offset = scroll_area(ui, -3, ui.form_offset, at[0] - 14.0, at[1] - 2.0, at[2] + 28.0, at[3] + 10.0, need + 12.0)
     at = [at[0], at[1] - ui.form_offset, at[2], need]
   else
@@ -2887,6 +2899,7 @@ fn write_rows(ui: Ui, font: Shapes, rows: [text], at: [number], color: int)
 
 # A text box. `hint` is shown while it is empty.
 fn edit(ui: Ui, value: text, hint: text) -> text
+  after_label(ui)
   let font = font_of(ui)
   let at = find_place(ui, 160.0, box_high(font), ui.gap)
   let out = pixel_edit(ui, font, value, at[0], at[1], at[2])
@@ -2897,6 +2910,7 @@ fn edit(ui: Ui, value: text, hint: text) -> text
 
 # A text box with several lines, as large as its part.
 fn area(ui: Ui, value: text) -> text
+  after_label(ui)
   let at = find_place(ui, 0.0, 0.0, ui.gap)
   return pixel_area(ui, font_of(ui), value, at[0], at[1], at[2], at[3])
 
@@ -2918,14 +2932,17 @@ fn tabs(ui: Ui, names: [text], chosen: int) -> int
   return pixel_tabs(ui, font, names, chosen, at[0], at[1])
 
 fn number_box(ui: Ui, what: text, value: number, low: number, high: number, step: number) -> number
+  after_label(ui)
   let at = find_place(ui, 160.0, box_high(font_of(ui)), ui.gap)
   return pixel_number(ui, font_of(ui), what, value, low, high, step, at[0], at[1], at[2])
 
 fn dropdown(ui: Ui, items: [text], chosen: int) -> int
+  after_label(ui)
   let at = find_place(ui, 160.0, box_high(font_of(ui)), ui.gap)
   return pixel_dropdown(ui, font_of(ui), items, chosen, at[0], at[1], at[2])
 
 fn progress(ui: Ui, what: text, done: number)
+  after_label(ui)
   let at = find_place(ui, 160.0, box_high(font_of(ui)), ui.gap)
   pixel_progress(ui, font_of(ui), what, done, at[0], at[1], at[2])
 
@@ -3505,12 +3522,7 @@ fn next_frame(window: Window, ui: Ui, parts: [number]) -> bool
   if window.began
     end_page(ui)
     finish(ui)
-    window.settling = ui.unsettled and window.unseen < 8
-    if window.settling
-      # The next frame knows how much room everything needs, so nobody has to see this one.
-      window.unseen += 1
-    else
-      window.unseen = 0
+    if is_settled(window, ui)
       clear(window, ui.back)
       draw_boxes(window, ui)
       show(window)
@@ -3530,6 +3542,16 @@ fn next_frame(window: Window, ui: Ui, parts: [number]) -> bool
     return false
   stop("noice.next_frame needs a window of noice.open_app")
   return false
+
+# For a loop of your own with a layout, after `finish`: whether to draw this frame. When it is false, the widgets didn't know yet
+# how much room they need. The next call of `next_input` doesn't wait then, and brings nothing new, so nothing counts twice.
+fn is_settled(window: Window, ui: Ui) -> bool
+  window.settling = ui.unsettled and window.unseen < 8
+  if window.settling
+    window.unseen += 1
+    return false
+  window.unseen = 0
+  return true
 
 # The layout of the whole window. When it is too small for what is in it, for example after someone made it smaller, the page
 # scrolls, so that everything can be reached.

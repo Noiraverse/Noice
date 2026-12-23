@@ -2580,6 +2580,115 @@ fn test_form_fits()
   form_of(ui, 120, 0.0, 7, noice.Input())
   expect(ui.focus >= 1 and placed_at(ui, ui.focus)[1] >= 30.0)
 
+# A page until it comes to rest.
+fn rest_of(ui: noice.Ui, w: int, h: int, which: int, input: noice.Input)
+  for turn in 0..8
+    let next = noice.Input(w=w, h=h)
+    if turn == 0
+      next = copy(input)
+      next.w = w
+      next.h = h
+    noice.begin(ui, next)
+    noice.start_page(ui, [])
+    if which == 0
+      fields(ui)
+    else if which == 1
+      groups(ui)
+    else
+      long_form(ui)
+    noice.end_page(ui)
+    noice.finish(ui)
+    if not ui.unsettled
+      return
+  expect(false)
+
+fn fields(ui: noice.Ui)
+  for name in ["Name", "Street", "City", "A label that is so much longer than all the others that it stays alone"]
+    noice.start_row(ui, [])
+    noice.label(ui, name, 1.0)
+    noice.edit(ui, "", "")
+    if name == "City"
+      noice.label(ui, "Land", 1.0)
+      noice.dropdown(ui, ["Vietnam"], 0)
+    noice.end_row(ui)
+  noice.start_row(ui, [])
+  noice.label(ui, "3", 1.0)
+  noice.button(ui, "Count")
+  noice.end_row(ui)
+
+# The boxes behind labels stand under each other.
+fn test_fields_line_up()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let street = 16.0 + noice.width_of(font, "Street")
+  let three = 16.0 + noice.width_of(font, "3")
+  ui.font = font
+  rest_of(ui, 900, 300, 0, noice.Input())
+  for i in 0..3
+    expect(placed_at(ui, i)[0] == street)
+  expect(placed_at(ui, 3)[0] > street + 160.0)
+  expect(placed_at(ui, 4)[0] > 360.0 and placed_at(ui, 5)[0] == three)
+
+fn groups(ui: noice.Ui)
+  noice.start_row(ui, [])
+  noice.start_group(ui, "Left", [])
+  noice.start_row(ui, [])
+  for i in 0..4
+    noice.button(ui, f"Button {i}")
+  noice.end_row(ui)
+  noice.end_group(ui)
+  noice.start_group(ui, "Right", [])
+  noice.button(ui, "One")
+  noice.end_group(ui)
+  noice.end_row(ui)
+
+# A box with a name in a row is as wide as what is in it, and at least 160. Without room for that, its buttons wrap.
+fn test_group_fits()
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  rest_of(ui, 640, 300, 1, noice.Input())
+  let last = placed_at(ui, 3)
+  expect(last[1] == placed_at(ui, 0)[1] and placed_at(ui, 4)[1] == last[1])
+  expect(placed_at(ui, 4)[0] == last[0] + last[2] + 26.0 and placed_at(ui, 4)[2] == 140.0)
+  rest_of(ui, 200, 300, 1, noice.Input())
+  expect(placed_at(ui, 3)[1] > placed_at(ui, 0)[1])
+
+fn long_form(ui: noice.Ui)
+  noice.start_form(ui, "Long", 240.0, 0.0)
+  for i in 0..12
+    noice.edit(ui, "", f"line {i}")
+  noice.start_row(ui, [])
+  noice.button(ui, "Cancel")
+  noice.main_button(ui, "Save")
+  noice.end_row(ui)
+  noice.end_form(ui)
+
+# The buttons at the end of a dialog stay in sight while what is above them scrolls.
+fn test_form_keeps_its_buttons()
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  rest_of(ui, 400, 200, 2, noice.Input())
+  let top = placed_at(ui, 12)[1]
+  let first = placed_at(ui, 0)[1]
+  expect(top == 158.0 and placed_at(ui, 13)[1] == top and first == 32.0)
+  rest_of(ui, 400, 200, 2, noice.Input(x=200.0, y=80.0, wheel=-50.0))
+  expect(placed_at(ui, 12)[1] == top and placed_at(ui, 0)[1] < first)
+  expect(placed_at(ui, 11)[1] + 26.0 <= top)
+  rest_of(ui, 400, 900, 2, noice.Input())
+  expect(placed_at(ui, 12)[1] == placed_at(ui, 11)[1] + 32.0)
+
+# A loop of one's own doesn't show a frame that isn't laid out yet.
+fn test_settled()
+  let window = noice.open_app("Settled", 300, 200)
+  let ui = noice.Ui()
+  ui.unsettled = true
+  for i in 0..8
+    expect(not noice.is_settled(window, ui))
+  expect(noice.is_settled(window, ui))
+  ui.unsettled = false
+  expect(noice.is_settled(window, ui))
+  noice.close_window(window)
+
 # Layouts that nobody thought of: they come to rest, and nothing in a row or a column covers something else.
 fn test_any_layout()
   let seed = 7

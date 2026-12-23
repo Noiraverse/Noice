@@ -49,11 +49,36 @@ record Level
   line_h=0.0
   line_need=0.0
   line_tall=false
+  # How wide it is when nothing in it has to go into a new line.
+  flat=0.0
+  # Of a row that begins with a label: how wide that is, where the next widget begins, and whether that is a box to fill in.
+  named=0.0
+  second=0.0
+  paired=false
+  # The rows like that in a column, and how wide their labels are.
+  pairs:[int]
+  names:[number]
+  # Of a dialog: the last row in it, how high that is, and where it ends.
+  foot=-1
+  foot_high=0.0
+  foot_end=0.0
 
 # What a level needs: `fixed` is the height of all that has one, with the gaps, and `mins` the least for each of the others.
 # In a row, `mins` has a number for each line, below 0 when nothing in it takes the height that is left, and `across` and
-# `wides` are the same for the widths. `wide` says that it wants more than the usual width in a row.
-record Room fixed=0.0 mins:[number] tall=false across=0.0 wides:[number] wide=false
+# `wides` are the same for the widths. `wide` says that it wants more than the usual width in a row. `flat` is how wide it is by
+# itself. `column` is how wide the label at the start of a row gets, to be as wide as those of the rows around it, or 0.
+# `foot` and `foot_high` are the row of buttons at the end of a dialog, or -1.
+record Room
+  fixed=0.0
+  mins:[number]
+  tall=false
+  across=0.0
+  wides:[number]
+  wide=false
+  flat=0.0
+  column=0.0
+  foot=-1
+  foot_high=0.0
 
 # The least that a table, a list or a text area gets.
 const least_wide = 120.0
@@ -147,6 +172,16 @@ fn measure(ui: Ui, level: Level)
   while length(ui.rooms) <= level.room
     push(ui.rooms, Room())
   let room = ui.rooms[level.room]
+  if length(level.pairs) > 0
+    line_up(ui, level)
+  if level.whole
+    let foot = -1
+    if level.foot >= 0 and level.foot_end == level.at
+      foot = level.foot
+    if room.foot != foot or foot >= 0 and room.foot_high != level.foot_high
+      room.foot = foot
+      room.foot_high = level.foot_high
+      ui.unsettled = ui.unsettled or level.scrolls
   if level.row
     # No gap after the last one.
     level.across -= level.gap
@@ -184,6 +219,46 @@ fn measure(ui: Ui, level: Level)
   if length(level.wides) > 0 or length(room.wides) > 0
     room.wides = copy(level.wides)
 
+# The labels in front of text boxes get one width, so that the boxes stand under each other. A label that is much longer than
+# the others would push all of them away, so it keeps its own.
+fn line_up(ui: Ui, level: Level)
+  let most = 0.0
+  let count = 0
+  for name in level.names
+    if name <= level.w * 0.4
+      most = max(most, name)
+      count += 1
+  for i, name in level.names
+    let column = 0.0
+    if count > 1 and name <= level.w * 0.4
+      column = most
+    set_column(ui, ui.rooms[level.pairs[i]], name, column)
+
+fn set_column(ui: Ui, room: Room, name: number, column: number)
+  if max(room.column, name) != max(column, name)
+    ui.unsettled = true
+  room.column = column
+
+# For a widget that the person fills in: whether it comes right after the label at the start of its row.
+fn after_label(ui: Ui)
+  if length(ui.levels) == 0
+    return
+  let level = ui.levels[length(ui.levels) - 1]
+  if level.named > 0.0 and level.line == 0 and level.at == level.second
+    level.paired = true
+
+# How wide the place of a label is.
+fn label_wide(ui: Ui, wide: number) -> number
+  let level = ui.levels[length(ui.levels) - 1]
+  if not level.row or length(level.parts) > 0 or level.at > 0.0 or level.line > 0
+    return wide
+  level.named = wide
+  let out = wide
+  if level.room < length(ui.rooms)
+    out = max(wide, ui.rooms[level.room].column)
+  level.second = min(out, max(level.w, 1.0)) + ui.gap
+  return out
+
 # A column with sizes takes what is left when one of them is 0.
 fn takes_parts(level: Level)
   level.fixed = level.gap * number(length(level.parts) - 1)
@@ -211,14 +286,16 @@ fn place_for_level(ui: Ui, more: number) -> [number]
   let tall = false
   let wide = false
   let least = 0.0
+  let flat = 160.0
   if ui.room < length(ui.rooms)
     let room = ui.rooms[ui.room]
+    flat = max(room.flat, 160.0)
     tall = room.tall
     wide = room.wide and outer.row
     least = needs(room) + more
   if outer.row
     let cross = outer.cross
-    let at = spot_for(ui, 160.0, 0.0, ui.gap, wide, tall, 160.0, least)
+    let at = spot_for(ui, flat, 0.0, ui.gap, wide, tall, 160.0, least)
     if outer.line_h <= 0.0
       # It grows with what is in it, and the row with it.
       outer.cross = cross
@@ -236,6 +313,12 @@ fn place_for_level(ui: Ui, more: number) -> [number]
 fn open_part(ui: Ui, row: bool, parts: [number])
   if length(ui.levels) == 0
     stop("noice.start_row and noice.start_column need noice.start_layout before them")
+  let outer = ui.levels[length(ui.levels) - 1]
+  if row and outer.scrolls and ui.form_foot > 0.0 and ui.room < length(ui.rooms) and ui.rooms[outer.room].foot == ui.room
+    # The buttons at the end of a dialog stay where they are, and only what is above them scrolls.
+    end_scroll(ui)
+    outer.top = ui.form_foot - outer.at
+    ui.form_foot = 0.0
   let at = place_for_level(ui, 0.0)
   open_level(ui, row, at, parts)
   opened(ui)
@@ -271,6 +354,18 @@ fn closed(ui: Ui, inner: Level, more: number) -> number
     high = inner.h
   high = max(high, 0.0) + more
   let need = needs(room) + more
+  let flat = inner.flat
+  if inner.row
+    flat -= inner.gap
+  if inner.head > 0.0
+    flat += 20.0
+  let was = max(room.flat, 160.0)
+  room.flat = flat
+  if inner.paired and not outer.row
+    push(outer.pairs, inner.room)
+    push(outer.names, inner.named)
+  else if room.column > 0.0
+    set_column(ui, room, inner.named, 0.0)
   outer.wide = outer.wide or room.wide
   if outer.row
     outer.cross = max(outer.cross, high)
@@ -278,13 +373,21 @@ fn closed(ui: Ui, inner: Level, more: number) -> number
     outer.line_tall = outer.line_tall or room.tall
     if room.wide and not inner.was_wide and length(outer.parts) == 0
       # It turned out to want more only now.
-      outer.across -= 160.0
+      outer.across -= was
       push(outer.wides, 160.0)
+    else if not room.wide and length(outer.parts) == 0 and was != max(flat, 160.0)
+      ui.unsettled = true
   else if not inner.counted
     outer.at += high
     if room.tall
       outer.shared += high
       push(outer.mins, need)
+  if not outer.row
+    outer.flat = max(outer.flat, flat)
+    if inner.row and outer.scrolls
+      outer.foot = inner.room
+      outer.foot_high = high
+      outer.foot_end = outer.at
   return high
 
 fn put_late(ui: Ui, level: Level)
@@ -363,6 +466,10 @@ fn spot_for(ui: Ui, w: number, h: number, gap: number, takes_w: bool, takes_h: b
         push(level.wides, least_w)
       else
         level.across += w
+    if length(level.parts) > 0 and level.parts[level.next - 1] > 0.0
+      level.flat += part + gap
+    else
+      level.flat += pick(takes_w, least_w, w) + gap
     left += level.at
     top += level.down
     if level.line_h > 0.0
@@ -372,6 +479,8 @@ fn spot_for(ui: Ui, w: number, h: number, gap: number, takes_w: bool, takes_h: b
     level.at += wide + gap
     level.cross = max(level.cross, high)
   else
+    if not takes_w
+      level.flat = max(level.flat, w)
     top += level.at
     if part >= 0.0
       high = part
