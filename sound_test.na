@@ -86,6 +86,12 @@ fn main()
   expect(is_refused("build/cut.ogg") and is_refused("build/no.wav") and is_refused("build/no.ogg"))
   delete_file("build/cut.ogg")
   noice.free_sound(speaker, short)
+  # Freeing a sound of 2 milliseconds stops it, although Noice makes a longer one from it to repeat it.
+  let tick = noice.make_sound(filled(88, 0.1))
+  let ticks = noice.repeat_sound(speaker, tick, 0.1)
+  expect(noice.is_playing(speaker, ticks))
+  noice.free_sound(speaker, tick)
+  expect(not noice.is_playing(speaker, ticks))
   noice.close_speaker(speaker)
   print("the sound works")
 

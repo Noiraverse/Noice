@@ -4147,7 +4147,7 @@ fn make_sound(waves: [number]) -> Sound
 fn free_sound(speaker: Speaker, sound: Sound)
   let all: [int] = []
   for playing, voice in speaker.voices
-    if voice.data == sound.data
+    if voice.from == sound.data
       push(all, playing)
   for playing in all
     stop_sound(speaker, playing)

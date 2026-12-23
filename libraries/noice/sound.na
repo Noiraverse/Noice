@@ -32,11 +32,12 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_set_audio_stream_frequency_ratio(stream: int, much: number) -> bool = "SDL_SetAudioStreamFrequencyRatio"
 
 # A sound that plays now. `data`, `size` and `how` are its sound, and `own` is what has to be freed after it.
+#   from           the sound that the program played. `data` is another one when a short sound repeats
 #   start, first   where in the sound it was, counted in frames, when `first` frames were waiting for the speaker. A frame has
 #                  one number for each channel
 #   volume         as the program wants it, and `less` is how much of that it gets among many loud ones. `gain` is both together
 #   loud, begun    what `room_for_sound` needs
-record Voice stream=0 data=0 size=0 how:bytes own=0 loops=false held=false start=0 first=0 pitch=1.0 volume=1.0 less=1.0 gain=1.0 loud=0.0 begun=0
+record Voice stream=0 data=0 size=0 how:bytes own=0 from=0 loops=false held=false start=0 first=0 pitch=1.0 volume=1.0 less=1.0 gain=1.0 loud=0.0 begun=0
 
 fn bytes_in_frame(how: bytes) -> int
   # The lowest 8 bits of the form are the bits of one number.
@@ -67,7 +68,7 @@ fn start_voice(speaker: Speaker, sound: Sound, volume: number, loops: bool) -> i
   let stream = sdl_create_audio_stream(sound.how, 0)
   if stream == 0
     return 0
-  let voice = Voice(stream=stream, data=sound.data, size=sound.size, how=copy(sound.how), loops=loops, volume=max(volume, 0.0), begun=clock())
+  let voice = Voice(stream=stream, data=sound.data, from=sound.data, size=sound.size, how=copy(sound.how), loops=loops, volume=max(volume, 0.0), begun=clock())
   if loops
     lengthen(voice)
   voice.less = room_for_sound(speaker, sound, voice.volume)
