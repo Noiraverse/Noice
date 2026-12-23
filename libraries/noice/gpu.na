@@ -61,6 +61,7 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_get_gpu_swapchain_texture_format(device: int, window: int) -> int32 = "SDL_GetGPUSwapchainTextureFormat"
   fn sdl_set_gpu_allowed_frames_in_flight(device: int, count: int32) -> bool = "SDL_SetGPUAllowedFramesInFlight"
   fn sdl_set_gpu_scissor(pass: int, box: bytes) = "SDL_SetGPUScissor"
+  fn sdl_set_gpu_viewport(pass: int, area: bytes) = "SDL_SetGPUViewport"
   fn sdl_flush_renderer(renderer: int) -> bool = "SDL_FlushRenderer"
   fn sdl_create_properties() -> int32 = "SDL_CreateProperties"
   fn sdl_destroy_properties(properties: int32) = "SDL_DestroyProperties"
@@ -690,6 +691,10 @@ fn drop_picture(window: Window)
 
 # The values in shader.hlsl, in the same order.
 fn values(window: Window, view: View) -> bytes
+  return values_in(window, view, [0.0, 0.0, number(window.picture_w), number(window.picture_h)])
+
+# For a part of the picture: its left, top, width and height.
+fn values_in(window: Window, view: View, area: [number]) -> bytes
   let out = bytes(224)
   # The camera looks at the middle. Its right, its up and the way it looks are at right angles to each other.
   let right = [cos(view.turn), 0.0, -sin(view.turn)]
@@ -700,7 +705,7 @@ fn values(window: Window, view: View) -> bytes
   let near = 0.05
   let far = 100.0
   let deep = far / (far - near)
-  let across = zoom * number(window.picture_h) / number(window.picture_w)
+  let across = zoom * area[3] / area[2]
   for i in 0..3
     put_number(out, i * 4, right[i] * across)
     put_number(out, 16 + i * 4, up[i] * zoom)
@@ -710,8 +715,8 @@ fn values(window: Window, view: View) -> bytes
   put_number(out, 44, (view.away - near) * deep)
   put_number(out, 60, view.away)
   put_number(out, 140, view.time)
-  put_number(out, 144, number(window.picture_w))
-  put_number(out, 148, number(window.picture_h))
+  put_number(out, 144, area[2])
+  put_number(out, 148, area[3])
   let x = bytes(4)
   let y = bytes(4)
   must(sdl_render_coordinates_to_window(window.renderer, view.x, view.y, x, y))
@@ -723,13 +728,25 @@ fn values(window: Window, view: View) -> bytes
     let all = size_of(window)
     mouse_x *= number(window.picture_w) / number(all[0])
     mouse_y *= number(window.picture_h) / number(all[1])
-  put_number(out, 152, mouse_x)
-  put_number(out, 156, mouse_y)
+  put_number(out, 152, mouse_x - area[0])
+  put_number(out, 156, mouse_y - area[1])
   if view.down
     put_number(out, 160, 1.0)
   for i in 0..min(length(view.numbers), 8)
     put_number(out, 192 + i * 4, view.numbers[i])
   return out
+
+# Draws into this part of the picture, and nowhere else.
+fn only_in(window: Window, area: [number])
+  let seen = bytes(24)
+  let inside = bytes(16)
+  for i in 0..4
+    put_number(seen, i * 4, area[i])
+    put_int32(inside, i * 4, int(area[i]))
+  # From the nearest to the farthest.
+  put_number(seen, 20, 1.0)
+  sdl_set_gpu_viewport(window.pass, seen)
+  sdl_set_gpu_scissor(window.pass, inside)
 
 fn put_spot(known: bytes, spot: Spot)
   let c = cos(spot.turn) * spot.size

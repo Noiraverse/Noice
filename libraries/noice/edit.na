@@ -83,13 +83,21 @@ fn with_typed(ui: Ui, value: text, typed: text, many: bool) -> text
         before = slice(before, 0, last_letter(before))
         changed = true
       else if c == 127 and after != ""
-        after = slice(after, first_end(after), length(after))
+        after = slice(after, bytes_at(after, 0), length(after))
         changed = true
       picked = false
     else if c >= 32 or many and c == 10
       before += slice(typed, i, next)
       picked = false
       changed = true
+    else if c == 9 or c == 10
+      # One line only, so what was pasted from several gets a space between them, and none after the last.
+      while c == 10 and next < length(typed) and (typed[next] == 10 or typed[next] == 13)
+        next += 1
+      if c == 9 or i > 0 and next < length(typed)
+        before += " "
+        picked = false
+        changed = true
     i = next
   if not changed
     return value
@@ -113,13 +121,15 @@ fn move_cursor(ui: Ui, value: text, many: bool)
   let low = min(ui.cursor, ui.mark)
   let high = max(ui.cursor, ui.mark)
   if ui.left
-    to = last_letter(slice(value, 0, ui.cursor))
+    to = whole_letter(value, max(ui.cursor - 1, 0))
     if ui.ctrl
       to = word_before(value, ui.cursor)
     else if low < high and not ui.shift
       to = low
   if ui.right
-    to = ui.cursor + first_end(slice(value, ui.cursor, length(value)))
+    to = ui.cursor
+    if to < length(value)
+      to += bytes_at(value, to)
     if ui.ctrl
       to = word_after(value, ui.cursor)
     else if low < high and not ui.shift
@@ -181,10 +191,7 @@ fn word_after(value: text, from: int) -> int
 
 # The start of the letter that `at` is in, because the program may have changed the text.
 fn letter_start(value: text, at: int) -> int
-  let i = min(at, length(value))
-  while i > 0 and i < length(value) and value[i] >= 128 and value[i] < 192
-    i -= 1
-  return i
+  return whole_letter(value, min(at, length(value)))
 
 # Which place between two letters is the nearest to `x`, counted in bytes.
 fn nearest(font: Shapes, what: text, x: number) -> int

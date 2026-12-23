@@ -40,6 +40,9 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_update_texture(picture: int, area: bytes, dots: bytes, row: int32) -> bool = "SDL_UpdateTexture"
   fn sdl_get_system_theme() -> int32 = "SDL_GetSystemTheme"
   fn sdl_get_window_display_scale(window: int) -> number = "SDL_GetWindowDisplayScale"
+  fn sdl_get_primary_display() -> int32 = "SDL_GetPrimaryDisplay"
+  fn sdl_get_display_content_scale(display: int32) -> number = "SDL_GetDisplayContentScale"
+  fn sdl_get_display_usable_bounds(display: int32, area: bytes) -> bool = "SDL_GetDisplayUsableBounds"
   fn sdl_set_window_size(window: int, w: int32, h: int32) -> bool = "SDL_SetWindowSize"
   fn sdl_sync_window(window: int) -> bool = "SDL_SyncWindow"
   fn sdl_render_read_pixels(renderer: int, part: int) -> int = "SDL_RenderReadPixels"
@@ -73,9 +76,11 @@ fn take(window: Window, input: Input, kind: int) -> bool
   else if kind == 1024
     input.x = get_number(e, 28)
     input.y = get_number(e, 32)
+    note_place(input)
   else if kind == 1025 or kind == 1026
     input.x = get_number(e, 28)
     input.y = get_number(e, 32)
+    note_place(input)
     return take_button(input, get_byte(e, 24), kind == 1025, get_byte(e, 26))
   else if kind == 1027
     input.wheel_x += get_number(e, 24)
@@ -113,6 +118,12 @@ fn take(window: Window, input: Input, kind: int) -> bool
     input.keys = {}
     note_held(input, 0)
   return false
+
+fn note_place(input: Input)
+  let at = length(input.trail)
+  if at == 0 or input.trail[at - 2] != input.x or input.trail[at - 1] != input.y
+    push(input.trail, input.x)
+    push(input.trail, input.y)
 
 fn pad_names() -> [text]
   return ["A", "B", "X", "Y", "Back", "Guide", "Start", "Left Stick", "Right Stick", "Left Shoulder", "Right Shoulder", "Up", "Down", "Left", "Right"]

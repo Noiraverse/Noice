@@ -15,6 +15,8 @@ use lists
 use layout
 use chart
 use folders
+use accents
+use obj
 use sound
 use vorbis
 use gpu
@@ -42,7 +44,9 @@ use gpu
 #   pull_left, pull_right        the triggers of a gamepad, from 0 to 1
 #   w, h                         the size that the window draws in
 #   scale                        how many dots of the screen one of its dots is
-record Input x=0.0 y=0.0 click=false down=false ok=false up=false under=false left=false right=false space=false escape=false next=0 jump=0 wheel=0.0 typed="" key="" again=false ctrl=false shift=false alt=false clicks=0 let_go=false right_click=false right_down=false middle_click=false middle_down=false wheel_x=0.0 stick_x=0.0 stick_y=0.0 look_x=0.0 look_y=0.0 pull_left=0.0 pull_right=0.0 w=0 h=0 scale=0.0 keys:{int: text}
+#   trail                        every place where the mouse was since the last frame, as x, y, x, y and so on, for drawing
+#                                a line that keeps up with a fast hand. The last one is `x` and `y`. Empty when it didn't move
+record Input x=0.0 y=0.0 click=false down=false ok=false up=false under=false left=false right=false space=false escape=false next=0 jump=0 wheel=0.0 typed="" key="" again=false ctrl=false shift=false alt=false clicks=0 let_go=false right_click=false right_down=false middle_click=false middle_down=false wheel_x=0.0 stick_x=0.0 stick_y=0.0 look_x=0.0 look_y=0.0 pull_left=0.0 pull_right=0.0 w=0 h=0 scale=0.0 keys:{int: text} trail:[number]
 
 # Whether a key or a button of a gamepad is down, for moving something as long as it is. The names are those of `key`:
 # the letters and digits, "Space", "Return", "Escape", "Tab", "Left", "Right", "Up", "Down", "Left Shift", "Left Ctrl",
@@ -73,6 +77,8 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   # The rest is for the widgets themselves. The text box: how far its text is moved to the left, the text that it gave back
   # last, where the last typed letter ended, and the steps for Ctrl+Z and Ctrl+Y.
   aside=0.0
+  stepping=0.0
+  letters:Shapes
   wrote=""
   run=-1
   steps:[Step]
@@ -417,7 +423,7 @@ fn button(ui: Ui, label: text) -> bool
   let me = put_widget(ui, a_button, label, left, top, w, h)
   let color = small_color(ui, ui.focus == me)
   box(ui, left, top, w, h, color)
-  write_centered(ui, label, ui.x, top + h / 2.0, 1.0, small_front(ui, rgb(255, 255, 255)))
+  write_small(ui, label, ui.x, top + h / 2.0, 1.0, w - 4.0, small_front(ui, rgb(255, 255, 255)))
   outline(ui, me, left, top, w, h)
   return pressed(ui, me)
 
@@ -446,7 +452,8 @@ fn pressed(ui: Ui, me: int) -> bool
 fn edited(ui: Ui, me: int, value: text) -> text
   return edit_text(ui, me, value, false)
 
-# Gives the value back, with what the person changed. An arrow moves it by a tenth of the way.
+# Gives the value back, with what the person changed. An arrow moves it by a tenth of the way, and with Shift by a
+# hundredth. `step_next` chooses another step.
 fn slider(ui: Ui, label: text, value: number, low: number, high: number) -> number
   if length(ui.levels) > 0
     let at = find_place(ui, 160.0, 26.0, ui.gap)
@@ -454,7 +461,7 @@ fn slider(ui: Ui, label: text, value: number, low: number, high: number) -> numb
   let w = 80.0
   let h = 8.0
   let left = ui.x - w / 2.0
-  write_centered(ui, label, ui.x, ui.y + 3.5, 1.0, small_front(ui, rgb(255, 255, 255)))
+  write_small(ui, label, ui.x, ui.y + 3.5, 1.0, w + 40.0, small_front(ui, rgb(255, 255, 255)))
   let top = ui.y + 10.0
   let me = put_widget(ui, a_slider, label, left, top, w, h)
   let out = slid(ui, me, value, low, high, left, w)
@@ -473,10 +480,22 @@ fn slid(ui: Ui, me: int, value: number, low: number, high: number, left: number,
     out = low + part((ui.mouse_x - left) / w) * (high - low)
   if ui.focus == me and ui.left != ui.right
     let way = (high - low) / 10.0
+    if ui.stepping > 0.0
+      way = ui.stepping
+    else if ui.shift
+      way /= 10.0
     if ui.left
       way = -way
     out = between(out + way, low, high)
+  if ui.stepping > 0.0 and out != value
+    out = between(low + round((out - low) / ui.stepping) * ui.stepping, low, high)
+  ui.stepping = 0.0
   return out
+
+# How far one press of an arrow moves the next slider, such as 1.0 for a number from 0 to 255. The mouse stops at these
+# steps too. Call it right before the slider, in every frame.
+fn step_next(ui: Ui, step: number)
+  ui.stepping = step
 
 # From 0 at `low` to 1 at `high`.
 fn way_along(value: number, low: number, high: number) -> number
@@ -505,7 +524,7 @@ fn choice(ui: Ui, items: [text], chosen: int) -> int
     let color = small_color(ui, i == out)
     let row = top + number(i) * h
     box(ui, left, row, w, h, color)
-    write_centered(ui, items[i], ui.x, row + h / 2.0, 1.0, small_front(ui, rgb(255, 255, 255)))
+    write_small(ui, items[i], ui.x, row + h / 2.0, 1.0, w - 4.0, small_front(ui, rgb(255, 255, 255)))
   outline(ui, me, left, top, w, h * number(count))
   return out
 
@@ -516,7 +535,7 @@ fn label(ui: Ui, what: text, size: number)
     let at = find_place(ui, width_of(font, what) * size, 16.0 * size, ui.gap)
     write(ui, font, start_of(font, what, at[2] / size), at[0], at[1] + 1.0, size, ui.front)
     return
-  write_centered(ui, what, ui.x, ui.y + 3.5 * size, size, small_front(ui, rgb(255, 255, 255)))
+  write_small(ui, what, ui.x, ui.y + 3.5 * size, size, -1.0, small_front(ui, rgb(255, 255, 255)))
   ui.y += 7.0 * size + ui.gap
 
 fn box(ui: Ui, left: number, top: number, w: number, h: number, color: int)
@@ -586,6 +605,43 @@ fn swap_top(ui: Ui)
 
 # Text with its middle at `x` and `y`. `size` is how large a dot of the font is.
 # shortcut: a box for each row of dots, about 12 for a letter. Use a picture of the font when a screen is full of text.
+# The text of the small widgets, no wider than `room`, or as wide as it is with -1. Without `ui.font`, it has the small
+# capital letters, and the pixel letters when it has one that those don't.
+fn write_small(ui: Ui, what: text, x: number, y: number, size: number, room: number, color: int)
+  if not ui.font and is_plain(what)
+    let count = length(what)
+    let most = count
+    if room >= 0.0
+      most = max(int((room / size + 1.0) / 6.0), 0)
+    if count > most
+      write_centered(ui, slice(what, 0, max(most - 3, 0)) + slice("...", 0, min(most, 3)), x, y, size, color)
+    else
+      write_centered(ui, what, x, y, size, color)
+    return
+  if ui.font
+    small_line(ui, ui.font, what, x, y, size, room, color)
+    return
+  if not ui.letters
+    ui.letters = pixel_letters("")
+  if ui.letters
+    small_line(ui, ui.letters, what, x, y, size, room, color)
+
+fn small_line(ui: Ui, font: Shapes, what: text, x: number, y: number, size: number, room: number, color: int)
+  let much = size
+  if font.smooth and font.size > 12.0
+    # A large font has to fit into the small boxes too.
+    much = size * 12.0 / font.size
+  let shown = copy(what)
+  if room >= 0.0
+    shown = start_of(font, what, room / much)
+  write(ui, font, shown, floor(x - width_of(font, shown) * much / 2.0), floor(y + 3.0 * size - 11.0 * much), much, color)
+
+fn is_plain(what: text) -> bool
+  for i in 0..length(what)
+    if what[i] >= 128
+      return false
+  return true
+
 fn write_centered(ui: Ui, what: text, x: number, y: number, size: number, color: int)
   let font = dots()
   let left = x - number(letters(what) * 6 - 1) * size / 2.0
@@ -800,9 +856,11 @@ fn bytes_at(what: text, i: int) -> int
   let out = 1
   while i + out < length(what) and what[i + out] >= 128 and what[i + out] < 192
     out += 1
+  while what[i] > 32 and is_accent(what, i + out)
+    out += 2
   return out
 
-# The number of the letter at `i` in Unicode.
+# The number of the letter at `i` in Unicode. A letter with accents behind it counts as one with them on it.
 fn letter_at(what: text, i: int) -> int
   let c = what[i]
   let out = c
@@ -812,8 +870,13 @@ fn letter_at(what: text, i: int) -> int
     out = c - 224
   else if c >= 192
     out = c - 192
-  for k in 1..bytes_at(what, i)
-    out = out * 64 + what[i + k] - 128
+  let next = i + 1
+  while next < length(what) and what[next] >= 128 and what[next] < 192
+    out = out * 64 + what[next] - 128
+    next += 1
+  while out > 32 and is_accent(what, next)
+    out = with_accent(out, what[next] * 64 + what[next + 1] - 12416)
+    next += 2
   return out
 
 # The end of the text, after "...", when all of it is wider than `room`.
@@ -821,7 +884,10 @@ fn end_of(font: Shapes, what: text, room: number) -> text
   let wide = width_of(font, what)
   if wide <= room
     return what
-  wide += width_of(font, "...")
+  let dots_wide = width_of(font, "...")
+  if dots_wide > room
+    return dots_in(font, room)
+  wide += dots_wide
   let i = 0
   while i < length(what) and wide > room
     wide -= letter_width(font, letter_at(what, i))
@@ -833,6 +899,8 @@ fn start_of(font: Shapes, what: text, room: number) -> text
   if width_of(font, what) <= room
     return what
   let wide = width_of(font, "...")
+  if wide > room
+    return dots_in(font, room)
   let end = 0
   while end < length(what)
     wide += letter_width(font, letter_at(what, end))
@@ -840,6 +908,13 @@ fn start_of(font: Shapes, what: text, room: number) -> text
       break
     end += bytes_at(what, end)
   return slice(what, 0, end) + "..."
+
+# Where not even "..." has room.
+fn dots_in(font: Shapes, room: number) -> text
+  for what in ["..", "."]
+    if width_of(font, what) <= room
+      return what
+  return ""
 
 # A frame with open corners, 2 dots thick. `inside` is -1 for none.
 fn frame(ui: Ui, left: number, top: number, w: number, h: number, color: int, inside: int)
@@ -2092,7 +2167,7 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
 #   least_w, least_h  how small the person can make it, after `set_smallest`
 #   canvases, before the pictures of all canvases, and what `finish_canvas` puts back. Empty while nothing draws into one
 #   the others       the graphics card, what shaders draw into and what they get. Only for shaders
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   let handle = new_window(title, w, h, flags)
@@ -2104,9 +2179,22 @@ fn open_window(title: text, w: int, h: int, flags: int) -> Window
 fn new_window(title: text, w: int, h: int, flags: int) -> int
   # Video and gamepads.
   must(sdl_init(8224))
-  let handle = sdl_create_window(title, w * 2, h * 2, flags)
+  let size = first_size(w, h)
+  let handle = sdl_create_window(title, w * size, h * size, flags)
   must(handle != 0)
   return handle
+
+# How many dots of the screen one dot of the program gets at first: 2, and more where the person set a larger scale, as far
+# as the window fits on the screen.
+fn first_size(w: int, h: int) -> int
+  let screen = sdl_get_primary_display()
+  let out = int(sdl_get_display_content_scale(screen) * 2.0 + 0.5)
+  let area = bytes(16)
+  if out <= 2 or not sdl_get_display_usable_bounds(screen, area)
+    return 2
+  while out > 2 and (w * out > get_int32(area, 8) or h * out > get_int32(area, 12))
+    out -= 1
+  return out
 
 # Sets up a new renderer of the window.
 fn ready(window: Window)
@@ -2171,6 +2259,8 @@ fn forget_input(input: Input)
   input.right_click = false
   input.middle_click = false
   input.wheel_x = 0.0
+  if length(input.trail) > 0
+    input.trail = []
 
 # Waits for something to happen, `longest` milliseconds at most, and puts it into `input`. False when the person closed
 # the window. It stops after a click or a key, so each of them gets a frame of its own. After anything that happened, the next
@@ -2458,6 +2548,7 @@ fn finish_canvas(window: Window)
   else
     sdl_end_gpu_render_pass(window.pass)
     window.pass = 0
+    window.parted = false
     window.w = window.before[0]
     window.h = window.before[1]
     window.picture_w = window.before[2]
@@ -2908,10 +2999,32 @@ fn draw_with(window: Window, shader: Shader, mesh: Mesh, places: int, count: int
     sdl_bind_gpu_vertex_buffers(window.pass, 0, from, 1)
     sdl_draw_gpu_primitives(window.pass, mesh.count, count, 0, 0)
 
+# Everything after it goes into this part of the window only, until the next `start_part` or `finish_shaders`. Call it between
+# `start_shaders` and `finish_shaders`. The camera looks at the middle of the part, with a `view` of its own. In a shader,
+# `size` and `mouse` are those of the part, and `p.at` goes from 0 to 1 over it. `p.position` still counts from the corner of
+# the window.
+fn start_part(window: Window, view: View, left: number, top: number, w: number, h: number)
+  if window.pass == 0
+    return
+  let all = area_of(window)
+  let across = all[2] / number(window.w)
+  let down = all[3] / number(window.h)
+  # What doesn't fit into the window is left out.
+  let x = clamp(round(all[0] + left * across), 0.0, number(window.picture_w - 1))
+  let y = clamp(round(all[1] + top * down), 0.0, number(window.picture_h - 1))
+  let right = clamp(round(all[0] + (left + w) * across), x + 1.0, number(window.picture_w))
+  let bottom = clamp(round(all[1] + (top + h) * down), y + 1.0, number(window.picture_h))
+  window.known = values_in(window, view, [x, y, right - x, bottom - y])
+  only_in(window, [x, y, right - x, bottom - y])
+  window.parted = true
+
 fn finish_shaders(window: Window)
   # A canvas has no place where the program doesn't draw.
   if window.pass == 0 or length(window.before) > 0
     return
+  if window.parted
+    window.parted = false
+    only_in(window, [0.0, 0.0, number(window.picture_w), number(window.picture_h)])
   # From here on, only where the program draws, as in windows without shaders.
   let area = area_of(window)
   let inside = bytes(16)
@@ -3005,77 +3118,19 @@ fn corner_of(out: [number], at: [number], normal: [number], u: number, v: number
   push(out, v)
 
 # The corners for `load_mesh` from the text of an .obj file, which most programs for 3D can write. Its materials don't
-# count. Sides without directions of their own get flat ones.
+# count here, but in `read_obj`. Sides without directions of their own get flat ones.
 fn obj_corners(source: text) -> [number] or mistake
-  let places: [number] = []
-  let normals: [number] = []
-  let spots: [number] = []
   let out: [number] = []
-  let rows = lines(source)
-  for i in 0..length(rows)
-    let words = split(rows[i])
-    if length(words) == 0
-      continue
-    add_obj_line(places, normals, spots, out, words) else problem
-      fail "line " + text(i + 1) + " of the mesh: " + problem.message
-  if length(out) == 0
-    fail "this file has no mesh"
+  for part in try obj_parts(source, [])
+    for n in part.corners
+      push(out, n)
   return out
 
-fn add_obj_line(places: [number], normals: [number], spots: [number], out: [number], words: [text]) or mistake
-  if words[0] == "v"
-    try add_numbers(places, words, 3)
-  else if words[0] == "vn"
-    try add_numbers(normals, words, 3)
-  else if words[0] == "vt"
-    try add_numbers(spots, words, 2)
-  else if words[0] == "f"
-    if length(words) < 4
-      fail "a side needs 3 corners"
-    # A side with more corners is a fan of triangles.
-    for i in 2..length(words) - 1
-      try add_triangle(places, normals, spots, out, [words[1], words[i], words[i + 1]])
+# A part of a model that has one material: its corners for `load_mesh`, its color for a `Spot`, and the file of its picture
+# for `load_shader_picture`, or "".
+record ObjPart material="" color=16777215 picture="" corners:[number]
 
-fn add_numbers(to: [number], words: [text], count: int) or mistake
-  if length(words) <= count
-    fail words[0] + " needs " + text(count) + " numbers"
-  for i in 1..count + 1
-    push(to, try number(words[i]))
-
-# Each corner is `place/spot/normal`, and the last two can be missing.
-fn add_triangle(places: [number], normals: [number], spots: [number], out: [number], corners: [text]) or mistake
-  let at: [number] = []
-  for corner in corners
-    let from = try obj_place(corner, 0, length(places) // 3)
-    for k in 0..3
-      push(at, places[from * 3 + k])
-  let a = [at[3] - at[0], at[4] - at[1], at[5] - at[2]]
-  let b = [at[6] - at[0], at[7] - at[1], at[8] - at[2]]
-  let flat = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-  for i in 0..3
-    let normal = copy(flat)
-    let from = try obj_place(corners[i], 2, length(normals) // 3)
-    if from >= 0
-      normal = slice(normals, from * 3, from * 3 + 3)
-    let u = 0.0
-    let v = 0.0
-    let spot = try obj_place(corners[i], 1, length(spots) // 2)
-    if spot >= 0
-      u = spots[spot * 2]
-      # They count from the bottom of the picture.
-      v = 1.0 - spots[spot * 2 + 1]
-    corner_of(out, slice(at, i * 3, i * 3 + 3), normal, u, v)
-
-# Which of `count` things a corner names, from 0, or -1 for none. Files count from 1, or from the last one with -1.
-fn obj_place(corner: text, part: int, count: int) -> int or mistake
-  let parts = split(corner, "/")
-  if part > 0 and (part >= length(parts) or parts[part] == "")
-    return -1
-  let out = try int(parts[part])
-  if out < 0
-    out += count
-  else
-    out -= 1
-  if out < 0 or out >= count
-    fail corner + " names something that isn't there"
-  return out
+# An .obj file, with one part for each material in it. The colors and pictures come from the .mtl files that it names. A part
+# is white without one, for example when its .mtl file is missing.
+fn read_obj(file: text) -> [ObjPart] or mistake
+  return try obj_with_colors(file)

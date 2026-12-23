@@ -1269,3 +1269,134 @@ fn test_dragging()
     value = noice.pixel_slider(ui, font, f"Speed: {value}", value, 0.0, 100.0, 0.0, 40.0, 100.0)
     noice.finish(ui)
   expect(ui.held == 1 and value > 45.0)
+
+# From here on, more from that report. The focus stays with its widget when one before it is gone.
+fn test_focus_stays()
+  let ui = noice.Ui()
+  noice.begin(ui, noice.Input())
+  for what in ["A", "B", "C"]
+    noice.button(ui, what)
+  ui.focus = 1
+  noice.finish(ui)
+  noice.begin(ui, noice.Input(ok=true))
+  let b = noice.button(ui, "B")
+  expect(b and not noice.button(ui, "C"))
+  noice.finish(ui)
+  expect(ui.focus == 0)
+
+fn pasted(what: text) -> text
+  let ui = noice.Ui()
+  noice.begin(ui, noice.Input(typed=what))
+  return noice.pixel_edit(ui, noice.pixel_letters(""), "", 0.0, 0.0, 100.0)
+
+fn test_pasted_lines()
+  expect(pasted("one\ntwo") == "one two")
+  expect(pasted("one\r\n\r\ntwo\r\n") == "one two")
+  expect(pasted("a\tb") == "a b")
+  let ui = noice.Ui()
+  noice.begin(ui, noice.Input(typed="a\tb\r\nc\n"))
+  expect(noice.pixel_area(ui, noice.pixel_letters(""), "", 0.0, 0.0, 100.0, 60.0) == "a b\nc\n")
+
+fn test_separate_accents()
+  let font = noice.pixel_letters("")
+  # e and an acute, then e with a dot below and a circumflex in both orders, and a letter that has no accent of this kind.
+  let sharp = from_bytes([101, 204, 129])
+  expect(drawn(font, sharp) == drawn(font, "é"))
+  expect(noice.width_of(font, sharp + "a") == noice.width_of(font, "éa"))
+  expect(drawn(font, from_bytes([101, 204, 163, 204, 130])) == drawn(font, "ệ"))
+  expect(drawn(font, "ê" + from_bytes([204, 163])) == drawn(font, "ệ"))
+  expect(drawn(font, "o" + from_bytes([204, 155, 204, 131])) == drawn(font, "ỡ"))
+  expect(drawn(font, "x" + from_bytes([204, 163, 98])) == drawn(font, "xb"))
+  expect(drawn(font, "\n" + sharp) == drawn(font, "\né"))
+  # The arrows and Delete go over all of it. The left arrow of a program for typing takes back one accent after the other.
+  let ui = noice.Ui()
+  let what = "a" + sharp + "b"
+  for input in [noice.Input(), noice.Input(left=true), noice.Input(left=true)]
+    noice.begin(ui, input)
+    noice.pixel_edit(ui, font, what, 0.0, 0.0, 100.0)
+    noice.finish(ui)
+  expect(ui.cursor == 1)
+  noice.begin(ui, noice.Input(typed=from_bytes([127])))
+  expect(noice.pixel_edit(ui, font, what, 0.0, 0.0, 100.0) == "ab")
+
+fn test_slider_steps()
+  let ui = noice.Ui()
+  noice.begin(ui, noice.Input(right=true))
+  noice.step_next(ui, 1.0)
+  expect(noice.slider(ui, "RED", 100.0, 0.0, 255.0) == 101.0)
+  expect(ui.stepping == 0.0)
+  noice.finish(ui)
+  noice.begin(ui, noice.Input(right=true, shift=true))
+  expect(noice.slider(ui, "RED", 100.0, 0.0, 200.0) == 102.0)
+  noice.finish(ui)
+  # The mouse stops at the steps too.
+  ui.y = 0.0
+  noice.begin(ui, noice.Input())
+  noice.slider(ui, "RED", 100.0, 0.0, 255.0)
+  noice.finish(ui)
+  ui.y = 0.0
+  noice.begin(ui, noice.Input(x=10.0, y=12.0, click=true, down=true))
+  noice.step_next(ui, 5.0)
+  let to = noice.slider(ui, "RED", 100.0, 0.0, 255.0)
+  expect(to == 160.0)
+
+fn size_of_mesh(corners: [number]) -> number
+  let out = 0.0
+  let i = 0
+  while i < length(corners)
+    let a = [corners[i + 8] - corners[i], corners[i + 9] - corners[i + 1]]
+    let b = [corners[i + 16] - corners[i], corners[i + 17] - corners[i + 1]]
+    out += abs(a[0] * b[1] - a[1] * b[0]) / 2.0
+    i += 24
+  return out
+
+fn test_more_obj_files()
+  let three = "v 0 0 0\nv 1 0 0\nv 0 1 0\n"
+  expect(length(try noice.obj_corners(three + "vt 0.5\nf 1/1 2/1 3/1")) == 24)
+  expect(length(try noice.obj_corners(three + "f 1 2 \\\n3")) == 24)
+  expect(length(try noice.obj_corners(three + "f 1 2\\\n 3\n\n")) == 24)
+  # Sides with dents, from each of their corners on and seen from both sides.
+  for shape in [[0, 0, 2, -1, 1, 0, 2, 1], [0, 0, 4, 0, 4, 4, 3, 4, 3, 1, 1, 1, 1, 4, 0, 4]]
+    let count = length(shape) // 2
+    let expected = 1.0
+    if count == 8
+      expected = 10.0
+    let source = ""
+    for i in 0..count
+      source += f"v {shape[i * 2]} {shape[i * 2 + 1]} 0\n"
+    for from in 0..count
+      for way in [1, count - 1]
+        let side = "f"
+        for i in 0..count
+          side += f" {(from + i * way) % count + 1}"
+        let out = try noice.obj_corners(source + side)
+        expect(length(out) == (count - 2) * 24)
+        expect(abs(size_of_mesh(out) - expected) < 0.0001)
+
+fn test_materials()
+  create_folder("build")
+  try write_file("build/two.obj", "mtllib two colors.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\nusemtl dark red\nf 1 2 3\nf 3 2 1\nusemtl none\nf 1 2 3\n")
+  try write_file("build/two colors.mtl", "newmtl dark red\nKa 1 1 1\nKd 0.4 0 0.2\nmap_Kd -s 1 1 1 bricks.png\n")
+  let parts = try noice.read_obj("build/two.obj")
+  expect(length(parts) == 3)
+  expect(parts[0].color == noice.rgb(255, 255, 255) and length(parts[0].corners) == 24)
+  expect(parts[1].material == "dark red" and parts[1].color == noice.rgb(102, 0, 51) and length(parts[1].corners) == 48)
+  expect(parts[1].picture == "build/bricks.png" and parts[2].picture == "")
+  delete_file("build/two.obj")
+  delete_file("build/two colors.mtl")
+
+fn test_no_room()
+  let font = noice.pixel_letters("")
+  for room in [0.0, 4.0, 9.0, 12.0, 20.0]
+    expect(noice.width_of(font, noice.start_of(font, "Tasks", room)) <= room)
+    expect(noice.width_of(font, noice.end_of(font, "Tasks", room)) <= room)
+
+# Small widgets keep long texts inside, and know all letters.
+fn test_small_labels()
+  let ui = noice.Ui(x=100.0)
+  for what in ["A LONGER LABEL", "Tiếng Việt", "Một nút dài hơn nhiều"]
+    noice.begin(ui, noice.Input())
+    noice.button(ui, what)
+    noice.finish(ui)
+    for i in 0..length(ui.colors)
+      expect(ui.boxes[i * 4] >= 69.0 and ui.boxes[i * 4] + ui.boxes[i * 4 + 2] <= 131.0)
