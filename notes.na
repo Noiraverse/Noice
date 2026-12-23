@@ -1,0 +1,133 @@
+# A small app for notes: a list, a search, a text box, menus, and a file for each note.
+#
+#   noira build notes.na --window --out build/notes.exe
+#   build/notes.exe my-notes
+use noice
+
+# `key` is the text of the note without accents and capital letters, for the search.
+record Note file="" value="" key=""
+
+record App folder="notes" notes:[Note] chosen=0 search="" offset=0.0 asks=false unsaved=false said="" quits=false added=false
+
+fn main()
+  let app = App()
+  if length(args()) > 0
+    app.folder = args()[0]
+  let window = noice.open_window("Notes", 720, 440, 32)
+  let font = noice.pixel_letters("")
+  let file = noice.system_font()
+  if file != ""
+    font = noice.smooth_letters(window, file, 13.0, "") else noice.pixel_letters("")
+  load(app) else problem
+    app.said = problem.message
+  let ui = noice.Ui()
+  let input = noice.Input(x=-1.0, y=-1.0)
+  while not app.quits and noice.next_input(window, input, 500)
+    noice.fit_window(window, 720, 440)
+    # What was typed is saved once the person stops for half a second.
+    if app.unsaved and not window.busy
+      save(app)
+    draw(window, font, ui, input, app)
+    noice.set_pointer(window, ui.pointer)
+  save(app)
+  noice.close_window(window)
+
+fn load(app: App) or mistake
+  if not exists(app.folder)
+    create_folder(app.folder)
+  for name in try list_folder(app.folder)
+    if ends_with(name, ".txt")
+      let what = try read_file(app.folder + "/" + name)
+      push(app.notes, Note(file=name, value=what, key=key_of(what)))
+
+fn key_of(what: text) -> text
+  return lower(without_accents(what))
+
+fn save(app: App)
+  if not app.unsaved or app.chosen >= length(app.notes)
+    return
+  let note = app.notes[app.chosen]
+  app.unsaved = false
+  app.said = "Saved"
+  write_file(app.folder + "/" + note.file, note.value) else problem
+    app.said = problem.message
+
+fn add(app: App)
+  save(app)
+  let n = length(app.notes) + 1
+  while exists(app.folder + f"/note{n}.txt")
+    n += 1
+  insert(app.notes, 0, Note(file=f"note{n}.txt"))
+  app.chosen = 0
+  app.search = ""
+  app.offset = 0.0
+  app.unsaved = true
+  app.added = true
+
+fn title_of(what: text) -> text
+  let first = trim(split(what, "\n")[0])
+  if first == ""
+    return "Empty note"
+  return first
+
+fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Input, app: App)
+  let w = number(window.w)
+  let h = number(window.h)
+  noice.begin(ui, input)
+  let there = app.chosen < length(app.notes)
+
+  let chosen = noice.pixel_menu(ui, font, "Note", ["New\tCtrl+N", "Save\tCtrl+S", "-", "Delete", "-", "Quit\tCtrl+Q"], 0.0, 0.0)
+  if chosen == 0 or input.ctrl and input.key == "N"
+    add(app)
+  if chosen == 1 or input.ctrl and input.key == "S"
+    save(app)
+  if chosen == 3 and there
+    app.asks = true
+  if chosen == 5 or input.ctrl and input.key == "Q"
+    app.quits = true
+
+  app.search = noice.pixel_edit(ui, font, app.search, 10.0, 32.0, 200.0)
+  if app.search == ""
+    noice.write(ui, font, "Search", 22.0, 38.0, 1.0, noice.slate())
+  let shown: [int] = []
+  let wanted = key_of(app.search)
+  for i, note in app.notes
+    if contains(note.key, wanted)
+      push(shown, i)
+
+  let top = 64.0
+  let high = h - top - 30.0
+  app.offset = noice.start_scroll(ui, app.offset, 10.0, top, 200.0, high, number(length(shown)) * 22.0)
+  for row, i in shown
+    if noice.pixel_item(ui, font, title_of(app.notes[i].value), i == app.chosen, 10.0, top - app.offset + number(row) * 22.0, 190.0)
+      save(app)
+      app.chosen = i
+  noice.end_scroll(ui)
+  if app.chosen < length(app.notes)
+    let note = app.notes[app.chosen]
+    if app.added
+      noice.focus_next(ui)
+      app.added = false
+    let value = noice.pixel_area(ui, font, note.value, 220.0, 32.0, w - 230.0, h - 62.0)
+    if value != note.value
+      note.value = value
+      note.key = key_of(value)
+      app.unsaved = true
+      app.said = "..."
+  noice.write(ui, font, app.said, 10.0, h - 22.0, 1.0, noice.slate())
+  let count = f"{length(shown)} of {length(app.notes)}"
+  noice.write(ui, font, count, w - 10.0 - noice.width_of(font, count), h - 22.0, 1.0, noice.slate())
+
+  if app.asks
+    let answer = noice.pixel_ask(ui, font, "Delete the note?", title_of(app.notes[app.chosen].value), ["Delete", "Cancel"])
+    if answer >= 0
+      app.asks = false
+    if answer == 0
+      delete_file(app.folder + "/" + app.notes[app.chosen].file)
+      remove(app.notes, app.chosen)
+      app.chosen = 0
+      app.unsaved = false
+  noice.finish(ui)
+  noice.clear(window, noice.night())
+  noice.draw_boxes(window, ui)
+  noice.show(window)

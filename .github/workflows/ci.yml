@@ -81,4 +81,5 @@ jobs:
       - run: build/noira.exe build main.na --window --out build/menu.exe
       - run: build/noira.exe build widgets.na --window --out build/widgets.exe
       - run: build/noira.exe build files.na --window --out build/files.exe
+      - run: build/noira.exe build notes.na --window --out build/notes.exe
       - run: build/noira.exe build drawing.na --window --out build/drawing.exe

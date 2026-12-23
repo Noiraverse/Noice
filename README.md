@@ -29,7 +29,7 @@ noice.finish(ui)
 
 <p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/widgets.png" alt="Four windows with widgets: an open dropdown, a question with two buttons, a text box with a selected word, and a list that scrolls" width="640"></p>
 
-These have the look of the project manager, with a pixel font that has Vietnamese letters. [widgets.na](https://github.com/Noiraverse/Noice/blob/main/widgets.na) shows the first of them in one window, and [files.na](https://github.com/Noiraverse/Noice/blob/main/files.na) has the menus, a table, a list that folds open and sounds. Each works with the mouse and with the keys.
+These have the look of the project manager, with a pixel font that has Vietnamese letters. [widgets.na](https://github.com/Noiraverse/Noice/blob/main/widgets.na) shows the first of them in one window, and [files.na](https://github.com/Noiraverse/Noice/blob/main/files.na) has the menus, a table, a list that folds open and sounds. [notes.na](https://github.com/Noiraverse/Noice/blob/main/notes.na) is a whole small app: it finds, writes and saves notes. Each works with the mouse and with the keys.
 
 | Name | What it is |
 |---|---|
@@ -168,10 +168,10 @@ fn main()
     noice.clear(window, noice.night())
     noice.draw_boxes(window, ui)
     noice.show(window)
-  noice.close_window()
+  noice.close_window(window)
 ```
 
-`next_input` waits up to 200 milliseconds for something to happen, so the program does nothing while nobody uses it. A game that always moves passes 0. The 32 lets the person change the size of the window, and 0 keeps it fixed.
+`next_input` waits up to 200 milliseconds for something to happen, so the program does nothing while nobody uses it. After a click or a key, the next call doesn't wait, because the frame after it often looks different. `window.busy` is false once nothing happened for that long, which is a good moment to save. A game that always moves passes 0. The 32 lets the person change the size of the window, and 0 keeps it fixed.
 
 Every place and size is a number with a point, from the top left. A widget gives its value back, so the program keeps it and hands it over again in the next frame. The three numbers at the end are left, top and width. Only `pixel_check`, `pixel_tabs` and `pixel_menu` work out their own width.
 
@@ -188,6 +188,17 @@ app.lives = noice.pixel_number(ui, font, "Lives", app.lives, 0.0, 9.0, 1.0, 240.
 noice.pixel_progress(ui, font, "Loading", 0.4, 240.0, 200.0, 160.0)
 ```
 
+A text box has no name in it, so write one into it while it is empty. `focus_next` gives the keys to the next widget, for example to a text box that just appeared. Call it once, not in every frame:
+
+```
+if app.adds
+  noice.focus_next(ui)
+  app.adds = false
+app.search = noice.pixel_edit(ui, font, app.search, 20.0, 60.0, 200.0)
+if app.search == ""
+  noice.write(ui, font, "Search", 32.0, 66.0, 1.0, noice.slate())
+```
+
 Menus give back which item was chosen in this frame, counted from 0, or -1. What comes after `\t` is at the right, and `-` is a line, which counts too. `pixel_context` is a menu for a right click in an area:
 
 ```
@@ -201,7 +212,7 @@ if noice.pixel_context(ui, font, ["Copy"], 20.0, 90.0, 200.0, 100.0) == 0
   noice.copy_text(app.notes)
 ```
 
-A table needs a `noice.Table()` that the program makes once, before its loop. It sorts by itself when somebody clicks on a name, and `table.chosen` is still the place in `rows`:
+A table needs a `noice.Table()` that the program makes once, before its loop. It sorts by itself when somebody clicks on a name, and `table.chosen` is still the place in `rows`. When the columns don't fit, it scrolls sideways:
 
 ```
 let rows = [["cat.png", "812"], ["dog.png", "96"]]
@@ -270,10 +281,10 @@ noice.end_top(ui)
 
 What is between `start_top` and `end_top` is drawn over everything else.
 
-Load a picture once, before the loop. `cat` is -1 when the file can't be read:
+Load a picture once, before the loop. Nothing is drawn for a picture that is 0:
 
 ```
-let cat = noice.load_picture(window, "cat.png", 64, 64)
+let cat = noice.load_picture(window, "cat.png", 64, 64) else 0
 ```
 
 ```
@@ -343,7 +354,7 @@ noice.stop_sound(speaker, music)
 
 `noice.free_sound(speaker, beep)` frees one sound, and `noice.close_speaker(speaker)` ends them all.
 
-Shaders need `noice.open_shader_window` in place of `open_window`, and `noice.close_shader_window(window)` at the end. Before the loop:
+Shaders need `noice.open_shader_window` in place of `open_window`. Before the loop:
 
 ```
 let colors = noice.load_shader(window, "float4 ps(Dot p) : SV_Target { return float4(p.at, 0.5 + 0.5 * sin(time), 1); }")
@@ -374,7 +385,7 @@ noice.draw_boxes(window, ui)
 noice.show(window)
 ```
 
-`noice.free_shader`, `noice.free_mesh`, `noice.free_copies`, `noice.free_picture` and `noice.free_canvas` free what isn't needed any more, as in `noice.free_mesh(window, ball)`. Shaders and meshes can't be used after `noice.close_shader_window`.
+`noice.free_shader`, `noice.free_mesh`, `noice.free_copies`, `noice.free_picture` and `noice.free_canvas` free what isn't needed any more, as in `noice.free_mesh(window, ball)`. Shaders and meshes can't be used after `noice.close_window`.
 
 ## The first version
 

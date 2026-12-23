@@ -17,15 +17,12 @@ fn main()
   while noice.next_input(window, input, 200) and not page.quits
     noice.fill_window(window, 480, 300)
     let said = page.said
-    # Twice, because a click changes what the next frame shows.
-    draw(window, font, ui, input, page, table)
-    noice.forget_input(input)
     draw(window, font, ui, input, page, table)
     noice.set_pointer(window, ui.pointer)
     if page.said != said and page.sound
       noice.play_sound(speaker, tick, 0.3)
   noice.close_speaker(speaker)
-  noice.close_window()
+  noice.close_window(window)
 
 # A twentieth of a second that gets quieter.
 fn beep() -> [number]

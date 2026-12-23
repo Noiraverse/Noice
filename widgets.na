@@ -14,14 +14,11 @@ fn main()
   while noice.next_input(window, input, 200)
     noice.fill_window(window, 480, 300)
     let full = page.full
-    # Twice, because a click changes what the next frame shows.
-    draw(window, font, ui, input, page)
-    noice.forget_input(input)
     draw(window, font, ui, input, page)
     noice.set_pointer(window, ui.pointer)
     if page.full != full
       noice.set_full(window, page.full)
-  noice.close_window()
+  noice.close_window(window)
 
 fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Input, page: Page)
   noice.begin(ui, input)

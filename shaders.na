@@ -57,7 +57,7 @@ fn main()
       free_scene(window, scene)
       noice.restart_card(window)
       desk.mistakes = "The graphics card had to start again. This shader probably takes too long.\nSave the file to try it once more."
-  noice.close_shader_window(window)
+  noice.close_window(window)
 
 # The file from the command line, or the first sample next to the program or in this folder.
 fn first_file() -> text

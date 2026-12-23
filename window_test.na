@@ -100,7 +100,7 @@ fn main()
   if length(args()) > 0 and args()[0] == "clipboard"
     noice.copy_text("đi")
     same(t, "copying", noice.copied_text(), "đi")
-  noice.close_window()
+  noice.close_window(window)
   if t.failed > 0
     exit(1)
   print("the window works")
@@ -155,7 +155,7 @@ fn canvases(window: noice.Window, t: Test)
   let file = "build/canvas_test.png"
   noice.save_canvas(window, light, file) else problem
     same(t, "saving a canvas", problem.message, "")
-  let again = noice.load_picture(window, file, 40, 30)
+  let again = noice.load_picture(window, file, 40, 30) else 0
   delete_file(file)
   noice.begin(ui, noice.Input())
   noice.box(ui, 0.0, 0.0, 320.0, 180.0, noice.rgb(255, 0, 0))

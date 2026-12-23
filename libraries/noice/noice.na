@@ -52,7 +52,8 @@ fn is_held(input: Input, name: text) -> bool
 #   boxes, colors   what to draw: left, top, width and height of each box, and its color as rgb() makes it
 #   focus           the widget that the keys work, counted from 0. Set it to 0 when another menu opens
 #   over, held      the widget under the mouse and the slider that it drags, or -1
-#   follow          whether the focus goes where the mouse goes. Without it, only a click moves the focus
+#   follow          whether the focus goes where the mouse goes, except out of a text box. Without it, only a click moves the
+#                   focus
 #   typing, cursor  the text box that the person types in, or -1, and how many bytes of its text are before the cursor
 #   mark            the other end of what is selected in it. The same as `cursor` when nothing is
 #   copied          what was copied in this frame. `finish` puts it on the clipboard
@@ -63,7 +64,7 @@ fn is_held(input: Input, name: text) -> bool
 #   w, h            the size that the window draws in, or 0 when nobody said
 #   scale           how many dots of the screen one of its dots is, for smooth edges and letters
 #   places          the widgets of this frame as left, top, width and height. `last` has those of the frame before
-record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false left=false right=false focus=0 over=-1 held=-1 count=0 step=0 places:[number] last:[number] mouse_x=-1.0 mouse_y=-1.0 follow=true space=false escape=false next=0 jump=0 wheel=0.0 typed="" typing=-1 cursor=0 mark=0 key="" ctrl=false shift=false down=false clicks=0 right_click=false w=0 h=0 copied="" pointer=Pointer.arrow patience=0.5 open=-1 modal=-1
+record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false left=false right=false focus=0 over=-1 held=-1 count=0 step=0 places:[number] last:[number] mouse_x=-1.0 mouse_y=-1.0 follow=true space=false escape=false next=0 jump=0 wheel=0.0 wheel_x=0.0 typed="" typing=-1 cursor=0 mark=0 key="" ctrl=false shift=false down=false clicks=0 right_click=false w=0 h=0 copied="" pointer=Pointer.arrow patience=0.5 open=-1 modal=-1
   # The rest is for the widgets themselves. The text box: how far its text is moved to the left, the text that it gave back
   # last, where the last typed letter ended, and the steps for Ctrl+Z and Ctrl+Y.
   aside=0.0
@@ -77,7 +78,8 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   top_boxes:[number]
   top_colors:[int]
   under_clip:[number]
-  # The items of the open dropdown: where they are, the one that the arrows chose, and the first one that is shown.
+  # The items of the open dropdown: where they are, the one that the arrows chose, and the first one that is shown. For a
+  # menu, `first` is how many dots it is scrolled.
   cover:[number]
   covered=false
   shown=false
@@ -221,6 +223,7 @@ fn begin(ui: Ui, input: Input)
   ui.next = input.next
   ui.jump = input.jump
   ui.wheel = input.wheel
+  ui.wheel_x = input.wheel_x
   ui.typed = input.typed
   ui.key = input.key
   ui.ctrl = input.ctrl
@@ -273,7 +276,9 @@ fn begin(ui: Ui, input: Input)
   if ui.tip != ui.over
     ui.tip = -1
   ui.moved = input.x != ui.mouse_x or input.y != ui.mouse_y
-  if ui.held < 0 and ui.bar < 0 and ui.over >= 0 and ui.over < 1000000 and (ui.moved and ui.follow or input.click)
+  # The person can go on typing with the mouse anywhere. Only a click leaves a text box.
+  let follows = ui.moved and ui.follow and (ui.typing < 0 or ui.typing != ui.focus)
+  if ui.held < 0 and ui.bar < 0 and ui.over >= 0 and ui.over < 1000000 and (follows or input.click)
     ui.focus = ui.over
   ui.mouse_x = input.x
   ui.mouse_y = input.y
@@ -309,6 +314,10 @@ fn finish(ui: Ui)
   let old_spots = take ui.last_spots
   ui.last_spots = take ui.spots
   ui.spots = old_spots
+
+# Gives the keys to the next widget, for example to a text box that just appeared. Call it once, right before that widget.
+fn focus_next(ui: Ui)
+  ui.focus = ui.count
 
 fn inside(area: [number], x: number, y: number) -> bool
   return x >= area[0] and x < area[0] + area[2] and y >= area[1] and y < area[1] + area[3]
@@ -523,6 +532,10 @@ fn place(ui: Ui, left: number, top: number, w: number, h: number) -> int
   ui.count += 1
   return ui.count - 1
 
+# Whether nothing of the last widget can be seen, because it is scrolled away. It needs no drawing then.
+fn hidden(ui: Ui) -> bool
+  return ui.places[length(ui.places) - 1] < 0.0
+
 # A white line around the widget that has the focus.
 fn outline(ui: Ui, me: int, left: number, top: number, w: number, h: number)
   if ui.focus != me
@@ -697,6 +710,8 @@ record Look icon=0 main=false off=false
 # 26 high. Its frame is lighter while it has the focus or the mouse is over it.
 fn pixel_button(ui: Ui, font: Shapes, what: text, look: Look, left: number, top: number, w: number) -> bool
   let me = place(ui, left, top, w, 26.0)
+  if hidden(ui)
+    return not look.off and pressed(ui, me)
   let line = edge()
   let inside = raised()
   let color = cream()
@@ -1112,6 +1127,8 @@ fn pixel_context(ui: Ui, font: Shapes, items: [text], left: number, top: number,
 # One row of a list, 22 high. Gives back whether it was pressed. `chosen` marks it.
 fn pixel_item(ui: Ui, font: Shapes, what: text, chosen: bool, left: number, top: number, w: number) -> bool
   let me = place(ui, left, top, w, 22.0)
+  if hidden(ui)
+    return pressed(ui, me)
   row_back(ui, me, chosen, left, top, w)
   let color = slate()
   if chosen or ui.over == me
@@ -1128,6 +1145,8 @@ fn pixel_fold(ui: Ui, font: Shapes, what: text, open: bool, left: number, top: n
     out = not open
   else if ui.focus == me and ui.left != ui.right
     out = ui.right
+  if hidden(ui)
+    return out
   row_back(ui, me, false, left, top, w)
   for i in 0..4
     if out
@@ -1148,15 +1167,17 @@ fn row_back(ui: Ui, me: int, chosen: bool, left: number, top: number, w: number)
 # What a table remembers from one frame to the next.
 #   chosen       the row that is marked, as its place in `rows`, or -1
 #   sort, down   the column that it is sorted by, or -1 for the order of `rows`, and whether the largest is first
-#   widths       how wide each column is. They always fill the table. Empty means that it works them out
-#   offset       how far it is scrolled
+#   widths       how wide each column is. Empty means that it works them out. When they don't fit, the table scrolls sideways
+#   offset       how far it is scrolled, and `aside` how far to the side
 #   order        the places in `rows` in the order in which they are shown
-record Table chosen=-1 sort=-1 down=false offset=0.0 widths:[number] order:[int]
-  # For sorting only when something changed, and the line between two columns that the mouse drags.
+record Table chosen=-1 sort=-1 down=false offset=0.0 aside=0.0 widths:[number] order:[int]
+  # For sorting only when something changed, the line between two columns that the mouse drags, and whether the person made
+  # the columns wider than the table.
   sorted_by=-1
   sorted_down=false
   cells:[text]
   drag=-1
+  wider=false
 
 # A table with a name over each column. A click on a name sorts by that column, and one more the other way around. Numbers
 # are sorted as numbers. The lines between the names can be moved, and the arrows, Page Up and Down, Home and End go through
@@ -1174,26 +1195,38 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
   if table.chosen >= count
     table.chosen = -1
   let out = false
+  let all = 0.0
+  for wide in table.widths
+    all += wide
+  # The bar for scrolling sideways takes some of the height.
+  let foot = 0.0
+  if all > room + 0.5
+    foot = 8.0
+    if ui.over == me
+      table.aside -= ui.wheel_x * 48.0
+      if ui.shift
+        table.aside -= ui.wheel * 48.0
+  frame(ui, left, top, w, h, line_color(ui, me), panel())
+  box(ui, left + 2.0, top + 2.0, w - 4.0, 22.0, raised())
   # The names over the columns.
   if not ui.down and not ui.click
     table.drag = -1
   let on_names = ui.over == me and ui.mouse_y < top + 26.0
-  let x = left + 2.0
+  table.aside = side_bar(ui, me, ui.count > ui.modal, left + 4.0, top + h - 8.0, room, table.aside, all)
+  let x = left + 2.0 - table.aside
   let named = -1
+  let last = length(names) - 1
   for i in 0..length(names)
     let end = x + table.widths[i]
-    if i + 1 < length(names) and (on_names and abs(ui.mouse_x - end) < 4.0 and table.drag < 0 or table.drag == i)
+    if (i < last or foot > 0.0) and (on_names and abs(ui.mouse_x - end) < 4.0 and table.drag < 0 or table.drag == i)
       ui.pointer = Pointer.wide
       named = -2
       if ui.click
         table.drag = i
     else if on_names and named == -1 and ui.mouse_x >= x and ui.mouse_x < end
       named = i
-    if table.drag == i and i + 1 < length(names)
-      let both = table.widths[i] + table.widths[i + 1]
-      let least = min(24.0, both / 2.0)
-      table.widths[i] = floor(clamp(ui.mouse_x - x, least, both - least))
-      table.widths[i + 1] = both - table.widths[i]
+    if table.drag == i
+      move_line(table, i, floor(ui.mouse_x - x), room)
     x += table.widths[i]
   if ui.click and named >= 0 and table.drag < 0
     table.down = table.sort == named and not table.down
@@ -1201,9 +1234,9 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
   sort_table(table, rows)
   # The rows.
   let y = top + 26.0
-  let high = h - 28.0
+  let high = h - 28.0 - foot
   let inside_h = number(count) * 22.0
-  if ui.over == me
+  if ui.over == me and not (ui.shift and foot > 0.0)
     table.offset -= ui.wheel * 66.0
   table.offset = scroll_bar(ui, me, ui.count > ui.modal, left + w - 8.0, y + 2.0, high - 4.0, table.offset, inside_h + 4.0)
   let under = -1
@@ -1236,9 +1269,8 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
     if ui.ok and table.chosen >= 0
       out = true
   table.offset = clamp(table.offset, 0.0, max(0.0, inside_h - high))
-  frame(ui, left, top, w, h, line_color(ui, me), panel())
-  box(ui, left + 2.0, top + 2.0, w - 4.0, 22.0, raised())
-  x = left + 2.0
+  start_clip(ui, left + 2.0, top + 2.0, room, h - 4.0)
+  x = left + 2.0 - table.aside
   for i, name in names
     let color = slate()
     if i == named or i == table.sort
@@ -1254,7 +1286,8 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
     if i > 0
       box(ui, x, top + 6.0, 1.0, 14.0, edge())
     x += wide
-  start_clip(ui, left + 2.0, y, w - 12.0, high)
+  end_clip(ui)
+  start_clip(ui, left + 2.0, y, room, high)
   let first = int(table.offset / 22.0)
   for i in first..min(count, first + int(high / 22.0) + 2)
     let line = y + number(i) * 22.0 - table.offset
@@ -1266,11 +1299,37 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
     else if i == under
       box(ui, left + 2.0, line, w - 12.0, 22.0, raised())
       color = cream()
-    x = left + 2.0
+    x = left + 2.0 - table.aside
     for k in 0..length(names)
       write(ui, font, start_of(font, cell(rows[which], k), table.widths[k] - 12.0), x + 8.0, line + 4.0, 1.0, color)
       x += table.widths[k]
   end_clip(ui)
+  return out
+
+# Like `scroll_bar`, along the bottom.
+fn side_bar(ui: Ui, me: int, free: bool, left: number, top: number, w: number, offset: number, inside: number) -> number
+  let most = inside - w
+  if most <= 0.5
+    return 0.0
+  # Numbers below are for the bars that go up and down.
+  let bar = 3000000 + me
+  let out = clamp(offset, 0.0, most)
+  let long = max(12.0, w * w / inside)
+  let at = left + out / most * (w - long)
+  let over = free and not ui.covered and ui.over == me and ui.mouse_y >= top - 2.0
+  if over and ui.click
+    ui.bar = bar
+    ui.grip = long / 2.0
+    if ui.mouse_x >= at and ui.mouse_x < at + long
+      ui.grip = ui.mouse_x - at
+  if ui.bar == bar and w > long
+    out = floor(clamp((ui.mouse_x - ui.grip - left) / (w - long) * most, 0.0, most))
+    at = left + out / most * (w - long)
+  let color = slate()
+  if over or ui.bar == bar
+    color = cream()
+  box(ui, left, top, w, 4.0, raised())
+  box(ui, at, top, long, 4.0, color)
   return out
 
 # Shows `what` next to the mouse when it stays on the last widget for `ui.patience` seconds. Call it right after that
@@ -1423,9 +1482,10 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, w: number, h: number) -> [num
 #   kept             keeps each frame, so that `look` can put it where SDL3 can read it. That is slower
 #   scale            how many dots of the screen one of the program's is, after `fit_window`. 0 stands for the whole number
 #                    that fits
+#   again            whether the next call doesn't wait
 #   canvases, before the pictures of all canvases, and what `finish_canvas` puts back. Empty while nothing draws into one
 #   the others       the graphics card, what shaders draw into and what they get. Only for shaders
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int]
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   let handle = new_window(title, w, h, flags)
@@ -1506,7 +1566,8 @@ fn forget_input(input: Input)
   input.wheel_x = 0.0
 
 # Waits for something to happen, `longest` milliseconds at most, and puts it into `input`. False when the person closed
-# the window. It stops after a click or a key, so each of them gets a frame of its own.
+# the window. It stops after a click or a key, so each of them gets a frame of its own. After anything that happened, the next
+# call doesn't wait, because a click often changes what the frame after it shows.
 fn next_input(window: Window, input: Input, longest: int) -> bool
   forget_input(input)
   input.w = window.w
@@ -1515,8 +1576,15 @@ fn next_input(window: Window, input: Input, longest: int) -> bool
   window.dropped = ""
   window.woke = false
   let e = window.event
-  let more = sdl_wait_event_timeout(e, longest)
-  window.busy = more
+  let wait = longest
+  if window.again
+    wait = 0
+  let more = sdl_wait_event_timeout(e, wait)
+  if window.again and not more
+    # The first look can end where SDL3 marked the end of the last one, with newer events after that.
+    more = sdl_poll_event(e)
+  window.busy = more or window.again
+  window.again = more
   while more
     sdl_convert_event_to_render_coordinates(window.renderer, e)
     let kind = get_int32(e, 0)
@@ -1608,17 +1676,17 @@ fn draw_corners(window: Window, ui: Ui, i: int)
     worked(window, sdl_render_geometry(window.renderer, picture, window.corners, count, 0, 0))
     first += count
 
-# A PNG on the graphics card, made `w` by `h` large, or -1 when it can't be read.
-fn load_picture(window: Window, file: text, w: int, h: int) -> int
+# A PNG on the graphics card, made `w` by `h` large.
+fn load_picture(window: Window, file: text, w: int, h: int) -> int or mistake
   let from = sdl_load_png(file)
   if from == 0
-    return -1
+    fail "can't read the picture " + file + ": " + sdl_get_error()
   # Halves first, because one large step would skip most dots. 1 mixes the dots.
   for size in [4, 2, 1]
     let smaller_one = sdl_scale_surface(from, w * size, h * size, 1)
     sdl_destroy_surface(from)
     if smaller_one == 0
-      return -1
+      fail "can't make the picture " + file + " fit: " + sdl_get_error()
     from = smaller_one
   let out = 0
   if window.device == 0
@@ -1628,7 +1696,7 @@ fn load_picture(window: Window, file: text, w: int, h: int) -> int
     # SDL3's own way waits for its next `show`, which windows for shaders rarely use.
     out = shared_picture(window, from)
   if out == 0
-    return -1
+    fail "can't put the picture " + file + " on the graphics card: " + sdl_get_error()
   must(sdl_set_texture_scale_mode(out, 0))
   return out
 
@@ -1824,8 +1892,10 @@ fn free_canvas(window: Window, canvas: Canvas)
   canvas.fine = 0
   canvas.depth = 0
 
-# Closes the window. The program goes on.
-fn close_window()
+# Closes the window. The program goes on, but shaders, meshes and pictures of the window can't be used any more.
+fn close_window(window: Window)
+  if window.device != 0
+    leave_card(window)
   sdl_quit()
 
 # Sound. A `Speaker` is where it comes out. Without one in the computer, everything here still works and nothing is heard.
@@ -1971,11 +2041,6 @@ fn open_shader_window(title: text, w: int, h: int, flags: int) -> Window
   use_card(out)
   out.by_keys = not sdl_start_text_input(out.handle)
   return out
-
-# Instead of `close_window`. Shaders, meshes and pictures of the window can't be used any more.
-fn close_shader_window(window: Window)
-  leave_card(window)
-  sdl_quit()
 
 # Windows resets the graphics card when a shader keeps it busy for too long, and `window.lost` is true then. This starts
 # again with the same window. Free all shaders, meshes and pictures before it, or the program has to stop, because Windows

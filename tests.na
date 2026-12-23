@@ -655,3 +655,95 @@ fn test_closed_rings()
       let much = (c[5] + c[13] + c[21]) / 3.0
       area += abs((c[8] - c[0]) * (c[17] - c[1]) - (c[16] - c[0]) * (c[9] - c[1])) / 2.0 * much
     expect(abs(area / (6.2831855 * (20.0 + number(i) * 0.3) * 3.0) - 1.0) < 0.01)
+
+fn wide_table(ui: noice.Ui, font: noice.Shapes, table: noice.Table, names: [text], w: number, input: noice.Input)
+  input.w = 400
+  input.h = 300
+  noice.begin(ui, input)
+  let row: [text] = []
+  for i in 0..length(names)
+    push(row, "some words here")
+  noice.pixel_table(ui, font, table, names, [row], 0.0, 0.0, w, 100.0)
+  noice.finish(ui)
+
+fn total(items: [number]) -> number
+  let out = 0.0
+  for x in items
+    out += x
+  return out
+
+fn test_wide_tables()
+  let ui = noice.Ui(follow=false)
+  let font = noice.pixel_letters("")
+  let table = noice.Table()
+  # Three columns fit, also in less room.
+  wide_table(ui, font, table, ["A", "B", "C"], 392.0, noice.Input())
+  expect(abs(total(table.widths) - 380.0) < 0.01)
+  wide_table(ui, font, table, ["A", "B", "C"], 212.0, noice.Input())
+  expect(abs(total(table.widths) - 200.0) < 0.01 and table.widths[0] > 50.0)
+  # The person makes the first one wider, and then narrower. The last one gives way first.
+  let line = table.widths[0] + 2.0
+  wide_table(ui, font, table, ["A", "B", "C"], 212.0, noice.Input(x=line, y=10.0, click=true, down=true))
+  wide_table(ui, font, table, ["A", "B", "C"], 212.0, noice.Input(x=line + 100.0, y=10.0, down=true))
+  expect(total(table.widths) > 220.0)
+  wide_table(ui, font, table, ["A", "B", "C"], 212.0, noice.Input(x=5.0, y=50.0, wheel_x=1.0))
+  expect(table.aside == 0.0)
+  wide_table(ui, font, table, ["A", "B", "C"], 212.0, noice.Input(x=5.0, y=50.0, wheel_x=-100.0))
+  expect(abs(table.aside + 200.0 - total(table.widths)) < 0.01)
+  # In more room, they fill it again.
+  wide_table(ui, font, table, ["A", "B", "C"], 392.0, noice.Input())
+  expect(abs(total(table.widths) - 380.0) < 0.01)
+  wide_table(ui, font, table, ["A", "B", "C"], 392.0, noice.Input())
+  expect(table.aside == 0.0)
+  # Eight don't fit. The bar at the bottom goes to the last one.
+  let many = ["A", "B", "C", "D", "E", "F", "G", "H"]
+  let other = noice.Table()
+  wide_table(ui, font, other, many, 212.0, noice.Input())
+  expect(other.widths[0] > 60.0)
+  wide_table(ui, font, other, many, 212.0, noice.Input(x=8.0, y=95.0, click=true, down=true))
+  wide_table(ui, font, other, many, 212.0, noice.Input(x=300.0, y=95.0, down=true))
+  expect(abs(other.aside + 200.0 - total(other.widths)) < 1.01)
+
+fn long_menu(ui: noice.Ui, font: noice.Shapes, input: noice.Input) -> int
+  let items: [text] = []
+  for i in 0..30
+    push(items, f"Item {i}")
+  input.w = 400
+  input.h = 300
+  noice.begin(ui, input)
+  let out = noice.pixel_menu(ui, font, "A", items, 0.0, 0.0)
+  noice.finish(ui)
+  return out
+
+fn test_long_menu()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  long_menu(ui, font, noice.Input())
+  long_menu(ui, font, noice.Input(x=5.0, y=5.0, click=true))
+  long_menu(ui, font, noice.Input(x=5.0, y=100.0, wheel=-100.0))
+  expect(long_menu(ui, font, noice.Input(x=5.0, y=290.0, click=true)) == 29)
+  # With the keys, what is chosen stays in view.
+  long_menu(ui, font, noice.Input(x=5.0, y=350.0, ok=true))
+  for i in 0..20
+    long_menu(ui, font, noice.Input(x=5.0, y=350.0, under=true))
+  expect(ui.first > 0)
+  expect(long_menu(ui, font, noice.Input(x=5.0, y=350.0, ok=true)) == 20)
+
+fn test_typing_with_the_mouse_elsewhere()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let value = ""
+  let steps = [noice.Input(x=5.0, y=5.0), noice.Input(x=5.0, y=5.0), noice.Input(x=5.0, y=45.0, typed="a"), noice.Input(x=6.0, y=46.0, typed="b"), noice.Input(x=6.0, y=46.0, click=true), noice.Input(x=6.0, y=46.0, typed="c")]
+  for input in steps
+    noice.begin(ui, input)
+    value = noice.pixel_edit(ui, font, value, 0.0, 0.0, 100.0)
+    noice.pixel_button(ui, font, "A", noice.Look(), 0.0, 40.0, 100.0)
+    noice.finish(ui)
+  expect(value == "ab" and ui.focus == 1)
+  # The program can give the keys to a text box itself.
+  noice.begin(ui, noice.Input(x=6.0, y=46.0))
+  noice.focus_next(ui)
+  value = noice.pixel_edit(ui, font, value, 0.0, 0.0, 100.0)
+  noice.pixel_button(ui, font, "A", noice.Look(), 0.0, 40.0, 100.0)
+  noice.finish(ui)
+  expect(ui.focus == 0)

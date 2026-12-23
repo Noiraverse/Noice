@@ -11,19 +11,16 @@ fn main()
   let window = noice.open_window("Noice drawing", 480, 300, 32)
   noice.fit_window(window, 480, 300)
   let font = letters_for(window)
-  let cat = noice.load_picture(window, "samples/cat.png", 64, 64)
+  let cat = noice.load_picture(window, "samples/cat.png", 64, 64) else 0
   let ui = noice.Ui()
   let input = noice.Input(x=-1.0, y=-1.0)
   let page = Page()
   while noice.next_input(window, input, 200)
     noice.fit_window(window, 480, 300)
-    # Twice, because a click changes what the next frame shows.
-    draw(window, font, ui, input, page, cat)
-    noice.forget_input(input)
     draw(window, font, ui, input, page, cat)
     noice.show(window)
     noice.set_pointer(window, ui.pointer)
-  noice.close_window()
+  noice.close_window(window)
 
 # The font that somebody named, or the one of the system, or else the pixel letters.
 fn letters_for(window: noice.Window) -> noice.Shapes

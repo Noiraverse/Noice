@@ -10,11 +10,8 @@ fn main()
   let input = noice.Input(x=-1.0, y=-1.0)
   let menu = Menu()
   while noice.next_input(window, input, 1000)
-    # Twice, because a click changes what the next frame shows.
     draw(window, ui, input, menu)
-    noice.forget_input(input)
-    draw(window, ui, input, menu)
-  noice.close_window()
+  noice.close_window(window)
 
 fn draw(window: noice.Window, ui: noice.Ui, input: noice.Input, menu: Menu)
   noice.begin(ui, input)
