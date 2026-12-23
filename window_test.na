@@ -1,0 +1,112 @@
+noira 2
+# Opens a real window, works a button and a text box in it with events that go through SDL3, and looks at the colors that
+# came out. It needs a screen, so `tests.na` has everything that works without one. With `clipboard` after its name, it also
+# pastes, which replaces what you copied last.
+use noice
+
+library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
+  fn sdl_get_platform() -> text = "SDL_GetPlatform"
+  fn sdl_get_current_video_driver() -> text = "SDL_GetCurrentVideoDriver"
+  fn sdl_push_event(event: bytes) -> bool = "SDL_PushEvent"
+  fn sdl_get_window_id(window: int) -> int32 = "SDL_GetWindowID"
+  fn sdl_set_clipboard_text(what: text) -> bool = "SDL_SetClipboardText"
+  fn sdl_render_read_pixels(renderer: int, part: int) -> int = "SDL_RenderReadPixels"
+  fn sdl_read_surface_pixel(surface: int, x: int32, y: int32, red: bytes, green: bytes, blue: bytes, alpha: bytes) -> bool = "SDL_ReadSurfacePixel"
+
+record Test failed=0 clicks=0 value=""
+
+fn main()
+  let window = noice.open_window("Noice", 320, 180, 0)
+  print(sdl_get_platform() + ", " + sdl_get_current_video_driver())
+  let t = Test()
+  let font = noice.pixel_letters("")
+  let ui = noice.Ui(follow=false)
+  let input = noice.Input(x=-1.0, y=-1.0)
+  steps(window, t, font, ui, input)
+  same(t, "the color behind everything", color_at(window, 300, 170), "27 27 42")
+  same(t, "the color of a box", color_at(window, 250, 100), "255 0 0")
+
+  mouse(window, 1025, 40.0, 20.0)
+  steps(window, t, font, ui, input)
+  same(t, "a click on the button", text(t.clicks), "1")
+  mouse(window, 1025, 40.0, 60.0)
+  steps(window, t, font, ui, input)
+  if length(args()) > 0 and args()[0] == "clipboard"
+    noice.must(sdl_set_clipboard_text("đường"))
+    key(window, 25, 64)
+    steps(window, t, font, ui, input)
+    same(t, "pasting with Ctrl", t.value, "đường")
+    key(window, 25, 1024)
+    steps(window, t, font, ui, input)
+    let expected = "đường"
+    if sdl_get_platform() == "macOS"
+      expected += "đường"
+    same(t, "pasting with Cmd, only on Macs", t.value, expected)
+  t.value = "đen"
+  key(window, 74, 0)
+  steps(window, t, font, ui, input)
+  key(window, 76, 0)
+  steps(window, t, font, ui, input)
+  same(t, "Home and Delete", t.value, "en")
+  noice.close_window()
+  if t.failed > 0
+    exit(1)
+  print("the window works")
+
+fn same(t: Test, what: text, got: text, expected: text)
+  if got != expected
+    t.failed += 1
+    print("FAILED: " + what + "\n  expected: " + expected + "\n  got: " + got)
+
+# Until nothing more happens. The last picture isn't shown, because SDL3 can only read it before that.
+fn steps(window: noice.Window, t: Test, font: noice.Shapes, ui: noice.Ui, input: noice.Input)
+  let left = 20
+  while left > 0
+    noice.must(noice.next_input(window, input, 20))
+    draw(window, t, font, ui, input)
+    noice.forget_input(input)
+    draw(window, t, font, ui, input)
+    if left > 1
+      noice.show(window)
+    left -= 1
+
+fn draw(window: noice.Window, t: Test, font: noice.Shapes, ui: noice.Ui, input: noice.Input)
+  noice.begin(ui, input)
+  if noice.pixel_button(ui, font, "Press", noice.Look(), 10.0, 10.0, 100.0)
+    t.clicks += 1
+  t.value = noice.pixel_edit(ui, font, t.value, 10.0, 50.0, 200.0)
+  noice.box(ui, 240.0, 90.0, 20.0, 20.0, noice.rgb(255, 0, 0))
+  noice.finish(ui)
+  noice.clear(window, noice.rgb(27, 27, 42))
+  noice.draw_boxes(window, ui)
+
+# In the size that the program draws in. The window has two dots for each.
+fn color_at(window: noice.Window, x: int, y: int) -> text
+  let picture = sdl_render_read_pixels(window.renderer, 0)
+  noice.must(picture != 0)
+  let red = bytes(1)
+  let green = bytes(1)
+  let blue = bytes(1)
+  noice.must(sdl_read_surface_pixel(picture, x * 2, y * 2, red, green, blue, bytes(1)))
+  return text(get_byte(red, 0)) + " " + text(get_byte(green, 0)) + " " + text(get_byte(blue, 0))
+
+fn new_event(window: noice.Window, kind: int) -> bytes
+  let e = bytes(128)
+  put_int32(e, 0, kind)
+  put_int32(e, 16, sdl_get_window_id(window.handle))
+  return e
+
+# The button comes up again right after it went down.
+fn mouse(window: noice.Window, kind: int, x: number, y: number)
+  for what in [kind, kind + 1]
+    let e = new_event(window, what)
+    put_byte(e, 24, 1)
+    put_number(e, 28, x * 2.0)
+    put_number(e, 32, y * 2.0)
+    noice.must(sdl_push_event(e))
+
+fn key(window: noice.Window, which: int, held: int)
+  let e = new_event(window, 768)
+  put_int32(e, 24, which)
+  put_int32(e, 32, held)
+  noice.must(sdl_push_event(e))

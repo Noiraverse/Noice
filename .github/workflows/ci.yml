@@ -1,4 +1,4 @@
-# Runs the tests, and builds the menu in main.na. It opens no window, because a server has no screen.
+# Runs the tests on each system, also in a real window, and builds the menu in main.na.
 name: CI
 
 on:
@@ -10,24 +10,55 @@ on:
 permissions:
   contents: read
 
+env:
+  NOIRA: https://github.com/Noiraverse/Noira/releases/download/compiler-v0.1.53
+  SDL3: https://github.com/libsdl-org/SDL/releases/download/release-3.4.22
+
 jobs:
-  windows:
-    name: test (windows)
-    runs-on: windows-latest
+  test:
+    name: test (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:
       run:
         shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, os: windows-latest, noira: noira.exe, sha: 29deab403f94fe881771144a2eb1b1686ee761fcd2b9acad34d3929ab09bc6f0 }
+          - { name: linux, os: ubuntu-26.04, noira: noira, sha: e7d99ec82350d120b99c055af194583254b2c0273c4a84b88e72b4d7a7521de5, screen: xvfb-run -a }
+          - { name: linux-arm, os: ubuntu-26.04-arm, noira: noira-linux-arm, sha: d29f5819891a42f5a794feb374a1340bf16229855beb1e8a52d7475331f9c279, screen: xvfb-run -a }
+          - { name: mac, os: macos-latest, noira: noira-mac, sha: 304f4af540b88e73594de16e2ff7a9f47981d90c18304d3a94834568acab4205 }
+          - { name: mac-intel, os: macos-15-intel, noira: noira-mac-intel, sha: baaedf5548ac41e4304af22439090ea9375bf77bf4f0aefc1c41eea28eef9e69 }
     steps:
       - uses: actions/checkout@v7
-      - name: Get Noira 0.1.36 and SDL 3.4.22
+      - name: Get Noira 0.1.53
         run: |
           mkdir -p build
-          curl -fsSL -o build/noira.exe https://github.com/Noiraverse/Noira/releases/download/compiler-v0.1.36/noira.exe
-          echo "8fd45cdd51224d7775d0e056a83801a31e3fddd7a01a4e652c5a7a85219d0edc *build/noira.exe" | sha256sum -c -
-          curl -fsSL -o build/sdl.zip https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22-win32-x64.zip
-          echo "274a51d063f1e66dc4a529af80e52e5f9de382be3f045b84f0560d76b277f417 *build/sdl.zip" | sha256sum -c -
+          curl -fsSL -o build/noira.exe "$NOIRA/${{ matrix.noira }}"
+          echo "${{ matrix.sha }}  build/noira.exe" | shasum -a 256 -c -
+          chmod +x build/noira.exe
+      - name: Get SDL 3.4.22 for Windows
+        if: runner.os == 'Windows'
+        run: |
+          curl -fsSL -o build/sdl.zip "$SDL3/SDL3-3.4.22-win32-x64.zip"
+          echo "274a51d063f1e66dc4a529af80e52e5f9de382be3f045b84f0560d76b277f417  build/sdl.zip" | shasum -a 256 -c -
           "$SYSTEMROOT/System32/tar.exe" -xf build/sdl.zip -C build SDL3.dll
+      # SDL has no ready file for Linux, so this is the one of Ubuntu.
+      - name: Get SDL3 for Linux, and a virtual screen
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libsdl3-0 xvfb
+      - name: Get SDL 3.4.22 for Macs
+        if: runner.os == 'macOS'
+        run: |
+          curl -fsSL -o build/sdl.dmg "$SDL3/SDL3-3.4.22.dmg"
+          echo "9f5e89a9280b25ed82fc74f647d56fc75e5aac10da3e79851db43c9725365231  build/sdl.dmg" | shasum -a 256 -c -
+          hdiutil attach -quiet -nobrowse -mountpoint build/sdl build/sdl.dmg
+          cp build/sdl/SDL3.xcframework/macos-arm64_x86_64/SDL3.framework/Versions/A/SDL3 build/libSDL3.dylib
+          hdiutil detach -quiet build/sdl
       - run: build/noira.exe build tests.na --out build/tests.exe
       - run: build/tests.exe
+      - run: build/noira.exe build window_test.na --out build/window.exe
+      - run: ${{ matrix.screen }} build/window.exe clipboard
       - run: build/noira.exe build main.na --window --out build/menu.exe
