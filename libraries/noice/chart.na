@@ -91,11 +91,11 @@ fn legend(ui: Ui, font: Shapes, series: [Series], left: number, top: number, w: 
     let wide = min(width_of(font, each.name) + 16.0, w)
     if x > left and x + wide > left + w
       x = left
-      y += 18.0
-    box(ui, x, y + 4.0, 8.0, 8.0, chart_color(ui, i))
+      y += 2.0 + line_high(font)
+    box(ui, x, y + 4.0 + floor(taller(font) / 2.0), 8.0, 8.0, chart_color(ui, i))
     put_text(ui, font, start_of(font, each.name, w - 16.0), x + 14.0, y + 1.0, 1.0, ui.front)
     x += wide + 12.0
-  return y - top + 22.0
+  return y - top + row_high(font)
 
 # The lines across, their numbers, and the names under the chart. Gives back the place for the data.
 fn chart_back(ui: Ui, font: Shapes, scale: Scale, labels: [text], count: int, bars: bool, left: number, top: number, w: number, h: number) -> [number]
@@ -106,7 +106,7 @@ fn chart_back(ui: Ui, font: Shapes, scale: Scale, labels: [text], count: int, ba
   aside = ceiling(aside) + 8.0
   let under = 6.0
   if length(labels) > 0
-    under = 22.0
+    under = row_high(font) + floor(taller(font) / 2.0)
   let area = [left + aside, top + 8.0, max(w - aside - 6.0, 1.0), max(h - 8.0 - under, 1.0)]
   for i in 0..lines_count + 1
     let value = scale.low + number(i) * scale.step
@@ -116,7 +116,7 @@ fn chart_back(ui: Ui, font: Shapes, scale: Scale, labels: [text], count: int, ba
       color = ui.edge
     box(ui, area[0], y, area[2], 1.0, color)
     let what = short_number(value, scale.step)
-    put_text(ui, font, what, area[0] - 8.0 - width_of(font, what), y - 7.0, 1.0, ui.quiet)
+    put_text(ui, font, what, area[0] - 8.0 - width_of(font, what), y - 7.0 - floor(taller(font) / 2.0), 1.0, ui.quiet)
   # As many names as there is room for.
   let widest = 0.0
   for label in labels
@@ -126,7 +126,7 @@ fn chart_back(ui: Ui, font: Shapes, scale: Scale, labels: [text], count: int, ba
   for i, label in labels
     if i % every == 0 and i < count
       let x = place_of(area, count, bars, i) - width_of(font, label) / 2.0
-      put_text(ui, font, label, floor(clamp(x, left, max(left, left + w - width_of(font, label)))), area[1] + area[3] + 6.0, 1.0, ui.quiet)
+      put_text(ui, font, label, floor(clamp(x, left, max(left, left + w - width_of(font, label)))), area[1] + area[3] + 6.0 + floor(taller(font) / 2.0), 1.0, ui.quiet)
   return area
 
 fn ceiling(x: number) -> number
@@ -165,8 +165,8 @@ fn values_box(ui: Ui, font: Shapes, series: [Series], label: text, i: int)
   let rows = length(series)
   let from = 6.0
   if label != ""
-    from = 22.0
-  let h = from + number(rows) * 16.0 + 6.0
+    from = row_high(font)
+  let h = from + number(rows) * line_high(font) + 6.0
   let x = floor(ui.mouse_x) + 12.0
   if ui.w > 0 and x + w > number(ui.w)
     x = max(0.0, floor(ui.mouse_x) - w - 12.0)
@@ -177,8 +177,8 @@ fn values_box(ui: Ui, font: Shapes, series: [Series], label: text, i: int)
   frame(ui, x, y, w, h, ui.quiet, ui.back)
   put_text(ui, font, label, x + 8.0, y + 6.0, 1.0, ui.quiet)
   for k, each in series
-    let row = y + from + number(k) * 16.0
-    box(ui, x + 8.0, row + 4.0, 8.0, 8.0, chart_color(ui, k))
+    let row = y + from + number(k) * line_high(font)
+    box(ui, x + 8.0, row + 4.0 + floor(taller(font) / 2.0), 8.0, 8.0, chart_color(ui, k))
     put_text(ui, font, each.name, x + 22.0, row, 1.0, ui.quiet)
     if i < length(each.values)
       let what = exact_number(each.values[i])

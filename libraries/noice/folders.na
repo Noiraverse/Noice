@@ -307,9 +307,11 @@ fn file_dialog(ui: Ui, files: Files, title: text, ends: [text], goal: int) -> in
       return finish_files(files, [in_folder(files.folder, files.name)])
     return -1
   let named = goal == to_save or files.makes
-  let parts = [26.0, 0.0, 16.0, 26.0]
+  let font = font_of(ui)
+  let high = box_high(font)
+  let parts = [high, 0.0, line_high(font), high]
   if named
-    parts = [26.0, 0.0, 26.0, 16.0, 26.0]
+    parts = [high, 0.0, high, line_high(font), high]
   let out = -1
   start_layout(ui, start_dialog(ui, font_of(ui), title, 560.0, 400.0), parts)
   start_row(ui, [0.0, 50.0, 60.0])
@@ -402,7 +404,7 @@ fn file_dialog(ui: Ui, files: Files, title: text, ends: [text], goal: int) -> in
 
 # One line, which is cut when it is too long.
 fn words_line(ui: Ui, what: text)
-  let at = next_place(ui, 0.0, 16.0)
+  let at = next_place(ui, 0.0, line_high(font_of(ui)))
   put_text(ui, font_of(ui), start_of(font_of(ui), what, at[2]), at[0], at[1] + 1.0, 1.0, ui.quiet)
 
 fn go_to(files: Files, ends: [text], goal: int, path: text)

@@ -2637,3 +2637,42 @@ fn some_widgets(ui: noice.Ui, seed: [int], deep: int)
       noice.check(ui, "Remember", true)
     else
       noice.button(ui, "Button")
+
+# Everything with a line of text in it gets higher with larger letters.
+fn test_larger_letters()
+  let window = noice.open_app("Larger", 200, 200)
+  let ui = noice.Ui()
+  let heights: [number] = []
+  for size in [13.0, 16.0, 26.0]
+    ui.font = noice.system_letters(window, size)
+    if ui.font.size == 0.0
+      # No smooth letters here.
+      noice.close_window(window)
+      return
+    for turn in 0..3
+      noice.begin(ui, noice.Input(w=400, h=400))
+      noice.start_page(ui, [])
+      noice.button(ui, "Gg")
+      noice.choice(ui, ["One", "Two"], 0)
+      noice.edit(ui, "", "Name")
+      noice.end_page(ui)
+      noice.finish(ui)
+    for i in 0..3
+      push(heights, ui.last[i * 4 + 3])
+  expect(slice(heights, 0, 3) == [26.0, 44.0, 26.0] and slice(heights, 3, 6) == [26.0, 44.0, 26.0])
+  expect(slice(heights, 6, 9) == [39.0, 70.0, 39.0])
+  noice.close_window(window)
+
+# A text in a table isn't the name of the text box under it.
+fn test_names_after_a_table()
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  let table = noice.Table()
+  for turn in 0..3
+    noice.begin(ui, noice.Input(w=300, h=140, tells=true))
+    noice.start_layout(ui, noice.page(ui, 10.0), [60.0, 26.0])
+    noice.table(ui, table, ["Name"], [["Apple"], ["Berry"], ["Cherry"]])
+    noice.edit(ui, "x", "")
+    noice.end_layout(ui)
+    noice.finish(ui)
+  expect(contains(noice.describe(ui), "text box = \"x\""))

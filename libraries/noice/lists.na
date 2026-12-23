@@ -6,16 +6,16 @@ use tools
 record Key at=0 value=0.0 words=""
 
 # How high an item of a menu is. "-" is a line between two groups.
-fn item_height(item: text) -> number
+fn item_height(font: Shapes, item: text) -> number
   if item == "-"
     return 9.0
-  return 22.0
+  return row_high(font)
 
 # The item that is `y` under the first one's top, or -1 for a line or none.
-fn item_at(items: [text], y: number) -> int
+fn item_at(font: Shapes, items: [text], y: number) -> int
   let top = 0.0
   for i, item in items
-    let high = item_height(item)
+    let high = item_height(font, item)
     if y >= top and y < top + high
       if item == "-"
         return -1
@@ -51,7 +51,7 @@ fn menu_items(ui: Ui, font: Shapes, items: [text], left: number, top: number) ->
   if length(ui.cover) == 4
     let row = -1
     if over
-      row = item_at(items, ui.mouse_y - ui.cover[1] - 2.0 + number(ui.first))
+      row = item_at(font, items, ui.mouse_y - ui.cover[1] - 2.0 + number(ui.first))
     if ui.step != 0
       ui.pick = next_item(items, ui.pick, ui.step)
     else if over and (ui.moved or ui.click)
@@ -77,7 +77,7 @@ fn menu_items(ui: Ui, font: Shapes, items: [text], left: number, top: number) ->
   let keys = 0.0
   let high = 4.0
   for item in items
-    high += item_height(item)
+    high += item_height(font, item)
     let parts = split(item, "\t")
     wide = max(wide, width_of(font, parts[0]))
     if length(parts) > 1
@@ -96,8 +96,8 @@ fn menu_items(ui: Ui, font: Shapes, items: [text], left: number, top: number) ->
   if by_keys
     let at = 0.0
     for i in 0..ui.pick
-      at += item_height(items[i])
-    ui.first = clamp(ui.first, int(at + 26.0 - high), int(at))
+      at += item_height(font, items[i])
+    ui.first = clamp(ui.first, int(at + 4.0 + row_high(font) - high), int(at))
   ui.first = clamp(ui.first, 0, int(all - high))
   empty(ui.cover)
   for n in [x, y, w, high]
@@ -113,12 +113,12 @@ fn menu_items(ui: Ui, font: Shapes, items: [text], left: number, top: number) ->
       let parts = split(item, "\t")
       let color = ui.quiet
       if i == ui.pick
-        box(ui, x + 2.0, line, w - 4.0, 22.0, ui.raised)
+        box(ui, x + 2.0, line, w - 4.0, row_high(font), ui.raised)
         color = ui.front
       put_text(ui, font, parts[0], x + 12.0, line + 4.0, 1.0, color)
       if length(parts) > 1
         put_text(ui, font, parts[1], x + w - 12.0 - width_of(font, parts[1]), line + 4.0, 1.0, ui.quiet)
-    line += item_height(item)
+    line += item_height(font, item)
   if all > high
     let long = (high - 8.0) * high / all
     box(ui, x + w - 6.0, y + 4.0 + (high - 8.0) * number(ui.first) / all, 2.0, long, ui.quiet)

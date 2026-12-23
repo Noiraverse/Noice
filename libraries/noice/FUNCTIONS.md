@@ -34,6 +34,8 @@ fn main()
   noice.close_window(window)
 ```
 
+With a size above 16, buttons, rows, lines and all other widgets get higher, so that the letters fit. In a layout with `[]` everything moves along. Heights that the program writes itself, such as `[26.0, 0.0]`, stay as they are.
+
 `next_input` waits up to 200 milliseconds for something to happen, so the program does nothing while nobody uses it. After a click or a key, the next call doesn't wait, because the frame after it often looks different. `window.busy` is false once nothing happened for that long, which is a good moment to save. A game that always moves passes 0. The 32 lets the person change the size of the window, and 0 keeps it fixed.
 
 ### The frame

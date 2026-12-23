@@ -293,7 +293,7 @@ fn put_late(ui: Ui, level: Level)
   let tells = ui.tells
   ui.tells = false
   for each in level.late
-    let top = each.top + 1.0 + down_in(level.cross, 16.0 * each.size)
+    let top = each.top + 1.0 + down_in(level.cross, line_high(font_of(ui)) * each.size)
     put_text(ui, font_of(ui), each.what, each.left, top, each.size, each.color)
     if each.told >= 0
       ui.said[each.told].top = top
@@ -337,7 +337,11 @@ fn next_part(level: Level) -> number
 fn find_place(ui: Ui, w: number, h: number, gap: number) -> [number]
   if length(ui.levels) == 0
     stop("This widget needs noice.start_layout before it")
-  return spot_for(ui, w, h, gap, w <= 0.0, h <= 0.0, least_wide, least_high)
+  let least = least_high
+  if h <= 0.0 and ui.font
+    # At least three rows of a table.
+    least += 3.0 * taller(ui.font)
+  return spot_for(ui, w, h, gap, w <= 0.0, h <= 0.0, least_wide, least)
 
 # `takes_w` and `takes_h` say whether it shares what is left with others, and `least_w` and `least_h` how much it needs then.
 fn spot_for(ui: Ui, w: number, h: number, gap: number, takes_w: bool, takes_h: bool, least_w: number, least_h: number) -> [number]
@@ -410,3 +414,25 @@ fn font_of(ui: Ui) -> Shapes
     if ui.font
       return ui.font
     stop("noice.start_layout needs a font: write `ui.font = font` once, after `let ui = noice.Ui()`")
+
+# Widgets fit letters up to a size of 16. With larger ones, everything that has a line of text in it is so much higher.
+fn taller(font: Shapes) -> number
+  if font.size <= 16.0
+    return 0.0
+  return ceiling(font.size * 1.25) - 20.0
+
+# How much lower the letters stand then, to be in the middle again.
+fn feet_down(font: Shapes) -> number
+  if font.size <= 16.0
+    return 0.0
+  return round(taller(font) / 2.0 + (font.size - 16.0) * 0.36)
+
+# How high a line of text is, a row of a table, a list or a menu, and a button or a text box.
+fn line_high(font: Shapes) -> number
+  return 16.0 + taller(font)
+
+fn row_high(font: Shapes) -> number
+  return 22.0 + taller(font)
+
+fn box_high(font: Shapes) -> number
+  return 26.0 + taller(font)

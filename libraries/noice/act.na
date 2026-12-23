@@ -24,9 +24,18 @@ fn say_widget(ui: Ui, kind: int, name: text, left: number, top: number, w: numbe
     let last = ui.said[count - 1]
     let above = last.top < top and last.top + last.h > top - 16.0 and last.left < left + w and last.left + last.w > left
     let beside = last.top < top + h and last.top + last.h > top and last.left < left
-    if above or beside
+    if (above or beside) and not in_widget(ui.said, count - 1)
       called = copy(last.name)
   push(ui.said, Said(kind=kind, name=called, left=left, top=top, w=w, h=h, widget=ui.count, off=off, front=ui.dialog >= 0))
+
+# Whether a text lies in the widget before it, such as one in a table.
+fn in_widget(said: [Said], which: int) -> bool
+  let what = said[which]
+  for i in 1..which + 1
+    let each = said[which - i]
+    if each.kind >= 0
+      return each.left <= what.left and each.top <= what.top and what.left < each.left + each.w and what.top < each.top + each.h
+  return false
 
 # What the last widget has in it, such as the text of a text box.
 fn say_value(ui: Ui, value: text)
