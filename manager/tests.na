@@ -13,6 +13,10 @@ fn main()
   same(t, "lines", join(lines_of("a" + from_bytes([13, 10, 10]) + "b"), "|"), "a||b")
   same(t, "good names", text(good_name("a_b-2")) + " " + text(good_name("2a")) + " " + text(good_name("Ab")) + " " + text(good_name("")), "true false false false")
   same(t, "the folder in a message", without("scene `C:/Trò/x" + from_bytes([92]) + "main.scene`: mê", "C:/Trò/x"), "scene `main.scene`: mê")
+  let quote = from_bytes([34])
+  let slash = from_bytes([92])
+  let said = "{" + quote + "status" + quote + ":" + quote + "fail" + quote + "," + quote + "reason" + quote + ":" + quote + "a" + slash + slash + "b " + slash + quote + "ế" + slash + quote + slash + "nc" + quote + "}"
+  same(t, "fields of JSON", field_in(said, "status") + "|" + field_in(said, "reason") + "|" + field_in(said, "missing"), "fail|a" + slash + "b " + quote + "ế" + quote + " c|")
   same(t, "a program that isn't on PATH", find_on("C:/nowhere;;C:/also nowhere", "noir.exe"), "")
   same(t, "a program on PATH", find_on("C:/nowhere;" + data, "saved.txt"), "")
   write_file(data + "saved.txt", "")
@@ -30,6 +34,9 @@ fn main()
   m.name = "a"
   create(m)
   same(t, "no NoirEngine", m.notice, "Can't find noir. Install NoirEngine first.")
+  m.noir = "C:/nowhere/noir.exe"
+  create(m)
+  same(t, "NoirEngine is gone", m.notice + " " + text(length(m.jobs)), "Can't start C:/nowhere/noir.exe 0")
   m.chosen = 1
   remove(m)
   same(t, "removed the last one", text(m.chosen) + " " + read_file(data + "projects.txt"), "0 C:/gone/one" + from_bytes([10]))

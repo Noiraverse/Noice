@@ -4,7 +4,7 @@
 
 An open-source, AI-first graphics and GUI framework for games and apps, made for [Noira](https://github.com/kynthesis/Noira) and inspired by Qt. Designed for less code, fast drawing and the same look on every system.
 
-**Status:** early, and there is nothing to install. The button, the slider, the list and the text box work and have tests. They draw into a window through SDL3, on Windows so far. The first real program is [NoirEngine's project manager](https://github.com/kynthesis/Noice/tree/main/manager). The window needs Noira 0.1.23, which has no download yet, so you have to build Noira yourself.
+**Status:** early, and there is nothing to install. The button, the slider, the list and the text box work and have tests. They draw into a window through SDL3, on Windows so far. The first real program is [NoirEngine's project manager](https://github.com/kynthesis/Noice/tree/main/manager). The window needs Noira 0.1.23 or later, which has no download yet, so you have to build Noira yourself.
 
 ## What it looks like
 

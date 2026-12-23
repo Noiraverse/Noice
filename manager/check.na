@@ -78,8 +78,10 @@ fn main()
   steps(window, m, font, ui, input)
   same(t, "the arrow down", m.projects[m.chosen].name, "broken")
   key(window, 40, 0)
-  until_done(window, m, font, ui, input, "run")
-  same(t, "Enter runs, and shows what went wrong", text(m.bad) + " " + m.notice, "true error: scene `main.scene`, line 3: Position: `x` must be a number, got `oops`.")
+  steps(window, m, font, ui, input)
+  while m.projects[m.chosen].result != ""
+    steps(window, m, font, ui, input)
+  same(t, "Enter runs, and shows what went wrong", text(m.bad) + " " + m.notice, "true broken: scene `main.scene`, line 3: Position: `x` must be a number, got `oops`.")
   picture(window, m, font, ui, input, data + "error.bmp")
 
   # All pictures, and a game whose folder is gone.

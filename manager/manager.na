@@ -9,17 +9,19 @@ use pixel
 #   picture, shown   the file with its picture, and that picture on the graphics card, or 0
 #   tried            whether a picture was asked for since the game changed
 #   built            whether a game written in Rust was run from here, so that its own code can make its picture
-record Project path="" name="" found=false rust=false changed=0 when="" picture="" shown=0 tried=false built=false
+#   result           the file that the running game writes when it ends, or ""
+record Project path="" name="" found=false rust=false changed=0 when="" picture="" shown=0 tried=false built=false result=""
 
-# A program that was started. `what` is "run", "new" or "picture", `path` the game it is for, and `output` what it said.
+# A program that was started. `what` is "build", "new" or "picture", `path` the game it is for, and `output` what it said.
 record Job id=0 what="" path="" output=""
 
 # `page` is "list", "new" or "import". `data` is the folder for the list and the pictures, and ends with a slash.
 # `noir` and `cargo` are where those programs are, or "". `open` is a folder that the system should show.
 #   top, visible     the first project on the screen, and how many fit
 #   notice, bad      a line for the person, and whether something went wrong
+#   launched         when the last game was started, as clock() gives it
 #   blocked          why the list can't be saved, or ""
-record Manager data="" noir="" cargo="" version="" home="" page="list" last_page="list" projects:[Project] chosen=0 top=0 visible=5 name="" folder="" notice="" bad=false blocked="" open="" jobs:[Job]
+record Manager data="" noir="" cargo="" version="" home="" page="list" last_page="list" projects:[Project] chosen=0 top=0 visible=5 name="" folder="" notice="" bad=false blocked="" open="" launched=0 jobs:[Job]
 
 fn new_manager(data: text, home: text, noir: text, cargo: text) -> Manager
   let m = Manager(data=data, home=home, noir=noir, cargo=cargo)
@@ -205,8 +207,8 @@ fn create(m: Manager)
     say(m, "Use only a-z, 0-9, - and _ in the name, and start with a letter.", true)
   else
     let path = folder + "/" + m.name
-    begin_job(m, "new", path, m.noir, ["new", path, "--noira"], "")
-    say(m, "Making " + m.name + "...", false)
+    if begin_job(m, "new", path, m.noir, ["new", path, "--noira"], "")
+      say(m, "Making " + m.name + "...", false)
 
 fn good_name(name: text) -> bool
   for i in 0..length(name)
@@ -217,26 +219,95 @@ fn good_name(name: text) -> bool
   return name != ""
 
 fn play(m: Manager)
-  if m.chosen >= length(m.projects) or busy(m, "run")
+  if m.chosen >= length(m.projects) or busy(m, "build")
     return
   let p = m.projects[m.chosen]
   refresh(m, p)
   if not p.found
     return
-  if p.rust and m.cargo == ""
+  if m.noir == ""
+    say(m, "Can't find noir. Install NoirEngine first.", true)
+  else if p.rust and m.cargo == ""
     say(m, "Can't find cargo, which builds games written in Rust.", true)
   else if p.rust
-    begin_job(m, "run", p.path, m.cargo, ["run", "--release", "--manifest-path", p.path + "/Cargo.toml", "--", "run", "--result", m.data + "run.json"], p.path)
-    say(m, "Building and running " + p.name + "...", false)
-  else if m.noir == ""
-    say(m, "Can't find noir. Install NoirEngine first.", true)
+    if begin_job(m, "build", p.path, m.cargo, ["build", "--release", "--manifest-path", p.path + "/Cargo.toml"], p.path)
+      say(m, "Building " + p.name + "...", false)
   else
-    begin_job(m, "run", p.path, m.noir, ["run", "--scene", p.path, "--result", m.data + "run.json"], p.path)
-    say(m, "Running " + p.name + "...", false)
+    launch_game(m, p)
 
-fn begin_job(m: Manager, what: text, path: text, program: text, given: [text], folder: text)
+# Starts a game that stays open when this program closes. It can't be asked how it is doing, but it writes a file when it
+# ends.
+fn launch_game(m: Manager, p: Project)
+  # A second click, or a key that is held down, doesn't open the game twice.
+  if p.result != "" and clock() - m.launched < 2000000
+    return
+  let result = m.data + "run-" + text(number_of(p.path)) + ".json"
+  delete_file(result)
+  let program = m.noir
+  let given = ["run", "--scene", p.path, "--result", result]
+  if p.rust
+    program = m.cargo
+    given = ["run", "--release", "--manifest-path", p.path + "/Cargo.toml", "--", "run", "--result", result]
+  if start_alone(program, given, p.path)
+    p.result = result
+    m.launched = clock()
+    say(m, running(p), false)
+  else
+    say(m, "Can't start " + program, true)
+
+fn running(p: Project) -> text
+  return "Running " + p.name + "..."
+
+# True when the game has ended.
+fn look_for_result(m: Manager, p: Project) -> bool
+  if p.result == "" or not can_read(p.result)
+    return false
+  let said = read_file(p.result)
+  # It may not be written to its end yet.
+  if not ends_with(said, "}") and not ends_with(said, "}" + from_bytes([10]))
+    return false
+  p.result = ""
+  let reason = field_in(said, "reason")
+  if field_in(said, "status") == "fail"
+    say(m, p.name + ": " + without(reason, p.path), true)
+  else if m.notice == running(p)
+    say(m, "", false)
+  if p.rust
+    p.built = true
+    p.tried = false
+  return true
+
+# The text of a field in JSON that `noir` wrote, or "".
+fn field_in(json: text, name: text) -> text
+  let start = from_bytes([34]) + name + from_bytes([34, 58, 34])
+  let i = 0
+  while i + length(start) <= length(json) and slice(json, i, i + length(start)) != start
+    i += 1
+  i += length(start)
+  let out: [int] = []
+  while i < length(json) and json[i] != 34
+    if json[i] == 92 and i + 1 < length(json)
+      i += 1
+      # A new line becomes a space.
+      if json[i] == 110
+        push(out, 32)
+      else
+        push(out, json[i])
+    else
+      push(out, json[i])
+    i += 1
+  return from_bytes(out)
+
+# False when it can't be started.
+fn begin_job(m: Manager, what: text, path: text, program: text, given: [text], folder: text) -> bool
   let output = m.data + what + ".log"
-  push(m.jobs, Job(id=start(program, given, folder, output), what=what, path=path, output=output))
+  let id = start(program, given, folder, output)
+  if id == 0
+    if what != "picture"
+      say(m, "Can't start " + program, true)
+    return false
+  push(m.jobs, Job(id=id, what=what, path=path, output=output))
+  return true
 
 fn busy(m: Manager, what: text) -> bool
   for j in m.jobs
@@ -263,7 +334,11 @@ fn work(m: Manager) -> bool
         if p.built or not exists(p.picture) or changed_at(p.picture) < p.changed
           take_picture(m, p)
           break
-  return length(ended) > 0
+  let changed = length(ended) > 0
+  for p in m.projects
+    if look_for_result(m, p)
+      changed = true
+  return changed
 
 # Half a second into the game, when there is something to see. A game written in Rust that wasn't built yet only has its
 # scene, and `noir` can't show that when it uses parts of the game's own.
@@ -289,15 +364,14 @@ fn job_ended(m: Manager, j: Job, code: int)
     if at >= 0
       m.projects[at].shown = 0
     return
-  if j.what == "run" and code == 0 and at >= 0 and m.projects[at].rust
-    m.projects[at].built = true
-    m.projects[at].tried = false
   if code == 0 and j.what == "new"
     add(m, j.path)
     if not m.bad
       say(m, "Made " + last_part(j.path) + ".", false)
   else if code == 0
     say(m, "", false)
+    if at >= 0
+      launch_game(m, m.projects[at])
   else
     say(m, mistake_in(j.output, j.path), true)
 
@@ -417,7 +491,7 @@ fn show_list(m: Manager, font: Shapes, ui: Ui)
     return
   let p = m.projects[m.chosen]
   write(ui, font, start_of(font, p.name, 128.0), 498.0, 81.0, 1.0, cream())
-  if pixel_button(ui, font, "Run", Look(icon=6, main=true, off=not p.found or busy(m, "run")), 498.0, 103.0, 128.0) or run_it
+  if pixel_button(ui, font, "Run", Look(icon=6, main=true, off=not p.found or busy(m, "build")), 498.0, 103.0, 128.0) or run_it
     play(m)
   if pixel_button(ui, font, "Open folder", Look(icon=7, off=not p.found), 498.0, 135.0, 128.0)
     m.open = p.path

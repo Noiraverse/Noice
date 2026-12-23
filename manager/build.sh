@@ -6,6 +6,7 @@ noira=${1:-noira}
 cd "$(dirname "$0")/.."
 mkdir -p build/manager
 cp source/noice.na source/pixel.na source/window.na source/letters.txt manager/*.na manager/art.txt build/manager/
-for name in projects check tests; do
+"$noira" build build/manager/projects.na --window --out build/manager/projects.exe
+for name in check tests; do
   "$noira" build build/manager/$name.na --out build/manager/$name.exe
 done

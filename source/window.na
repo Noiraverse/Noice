@@ -8,6 +8,7 @@ library "SDL3.dll"
   fn sdl_init(what: int32) -> bool = "SDL_Init"
   fn sdl_quit() = "SDL_Quit"
   fn sdl_get_error() -> text = "SDL_GetError"
+  fn sdl_show_simple_message_box(kind: int32, title: text, what: text, window: int) -> bool = "SDL_ShowSimpleMessageBox"
   fn sdl_free(what: int) = "SDL_free"
   fn sdl_create_window(title: text, w: int32, h: int32, flags: int) -> int = "SDL_CreateWindow"
   fn sdl_set_window_minimum_size(window: int, w: int32, h: int32) -> bool = "SDL_SetWindowMinimumSize"
@@ -53,7 +54,10 @@ fn open_window(title: text, w: int, h: int, flags: int) -> Window
 
 fn must(worked: bool)
   if not worked
-    print_error("SDL3: " + sdl_get_error())
+    # A program built with --window has nowhere to print. 16 is for a mistake.
+    let what = "SDL3: " + sdl_get_error()
+    print_error(what)
+    sdl_show_simple_message_box(16, "This program has to stop", what, 0)
     exit(1)
 
 fn forget_input(input: Input)
