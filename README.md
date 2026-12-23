@@ -4,7 +4,7 @@
 
 An open-source, AI-first graphics and GUI framework for games and apps, made for [Noira](https://github.com/Noiraverse/Noira) and inspired by Qt. Designed for less code, fast drawing and the same look on every system.
 
-**Status:** early, and there is nothing to install. The button, the slider, the list and the text box work and have tests. They draw into a window through SDL3, on Windows and Linux. The first real program is [NoirEngine's project manager](https://github.com/Noiraverse/NoirEngine/tree/main/manager). Noice needs Noira 0.1.53 or later, and programs that use it begin with `noira 2`.
+**Status:** early, and there is nothing to install. The button, the slider, the list and the text box work and have tests. They draw into a window through SDL3, on Windows. Linux and Macs are paused. The first real program is [NoirEngine's project manager](https://github.com/Noiraverse/NoirEngine/tree/main/manager). Noice needs Noira 0.1.53 or later, and programs that use it begin with `noira 2`.
 
 ## What it looks like
 
@@ -37,7 +37,7 @@ It will have what the menus of [NoirEngine](https://github.com/Noiraverse/NoirEn
 - a button, a slider and a list, which also work without a mouse
 - a text box, for the project manager
 
-It works on Windows and Linux with Intel and AMD processors. Version 0.0.16 also ran on Linux with ARM and on Macs with Apple's own chips, but those aren't tested for now. Anything else waits until a game or an app needs it.
+It works on Windows with Intel and AMD processors. Linux and Macs are paused: their code is still here, and version 0.0.16 passed its tests on both, but nobody tests newer versions there for now. In WSL, SDL3 can't turn on typing, so Noice works out the letters from the keys. That leaves out input methods such as Telex. Anything else waits until a game or an app needs it.
 
 ## Tests
 

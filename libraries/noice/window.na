@@ -14,6 +14,7 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_create_window(title: text, w: int32, h: int32, flags: int) -> int = "SDL_CreateWindow"
   fn sdl_set_window_minimum_size(window: int, w: int32, h: int32) -> bool = "SDL_SetWindowMinimumSize"
   fn sdl_start_text_input(window: int) -> bool = "SDL_StartTextInput"
+  fn sdl_get_key_from_scancode(key: int32, held: int32, as_event: bool) -> int32 = "SDL_GetKeyFromScancode"
   fn sdl_get_clipboard_text() -> int = "SDL_GetClipboardText"
   fn sdl_wait_event_timeout(event: bytes, longest: int32) -> bool = "SDL_WaitEventTimeout"
   fn sdl_poll_event(event: bytes) -> bool = "SDL_PollEvent"
@@ -37,7 +38,11 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
 fn take(window: Window, input: Input, kind: int) -> bool
   let e = window.event
   if kind == 768
-    return take_key(input, get_int32(e, 24), get_byte(e, 32) + get_byte(e, 33) * 256)
+    let held = get_byte(e, 32) + get_byte(e, 33) * 256
+    # Not with Ctrl, the left Alt or Cmd.
+    if window.by_keys and bit_and(held, 3520) == 0
+      input.typed += letter(sdl_get_key_from_scancode(get_int32(e, 24), held, false))
+    return take_key(input, get_int32(e, 24), held)
   if kind == 771
     input.typed += get_text(e, 24)
   else if kind == 1024
@@ -68,6 +73,19 @@ fn take(window: Window, input: Input, kind: int) -> bool
   else if kind == 526
     window.woke = true
   return false
+
+# A letter from its number in Unicode, or "" for keys such as Enter and the arrows.
+# shortcut: no accents that take two keys, and no input methods such as Telex. SDL3 sends those itself where it can.
+fn letter(n: int) -> text
+  if n < 32 or n == 127 or n >= 1114112
+    return ""
+  if n < 128
+    return from_bytes([n])
+  if n < 2048
+    return from_bytes([192 + n / 64, 128 + n % 64])
+  if n < 65536
+    return from_bytes([224 + n / 4096, 128 + n / 64 % 64, 128 + n % 64])
+  return from_bytes([240 + n / 262144, 128 + n / 4096 % 64, 128 + n / 64 % 64, 128 + n % 64])
 
 # Keys by their place on the keyboard. In `held`, bits 1 and 2 are Shift, 64 and 128 are Ctrl, and 1024 and 2048 are Cmd.
 fn take_key(input: Input, key: int, held: int) -> bool

@@ -17,7 +17,7 @@ record Test failed=0 clicks=0 value=""
 
 fn main()
   let window = noice.open_window("Noice", 320, 180, 0)
-  print(sdl_get_platform() + ", " + sdl_get_current_video_driver())
+  print(sdl_get_platform() + ", " + sdl_get_current_video_driver() + ", letters from keys: " + text(window.by_keys))
   let t = Test()
   let font = noice.pixel_letters("")
   let ui = noice.Ui(follow=false)
@@ -48,6 +48,14 @@ fn main()
   key(window, 76, 0)
   steps(window, t, font, ui, input)
   same(t, "Home and Delete", t.value, "en")
+
+  # Letters from keys, as in WSL: a, A with Shift, a space, and nothing with Ctrl.
+  window.by_keys = true
+  t.value = ""
+  for k in [[4, 0], [4, 1], [44, 0], [4, 64], [40, 0], [4, 0]]
+    key(window, k[0], k[1])
+    steps(window, t, font, ui, input)
+  same(t, "letters from keys", t.value, "aA a")
   noice.close_window()
   if t.failed > 0
     exit(1)

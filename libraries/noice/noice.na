@@ -429,7 +429,8 @@ fn pixel_edit(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
 #   dropped   a file or folder that was dropped on the window, or ""
 #   busy      whether anything happened in the last call
 #   woke      whether the window got the keyboard back since the last call
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false
+#   by_keys          whether Noice works out the typed letters from the keys, because the system doesn't send any
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   # Video and gamepads.
@@ -441,9 +442,10 @@ fn open_window(title: text, w: int, h: int, flags: int) -> Window
   # 4 scales by whole numbers only, so every dot has the same size.
   must(sdl_set_render_logical_presentation(renderer, w, h, 4))
   must(sdl_set_window_minimum_size(handle, w, h))
-  must(sdl_set_render_vsync(renderer, 1))
-  must(sdl_start_text_input(handle))
-  return Window(handle=handle, renderer=renderer, w=w, h=h, event=bytes(128), corners=bytes(192000))
+  # A window works without these two. Wayland can't turn on typing everywhere, as in WSL.
+  sdl_set_render_vsync(renderer, 1)
+  let types = sdl_start_text_input(handle)
+  return Window(handle=handle, renderer=renderer, w=w, h=h, event=bytes(128), corners=bytes(192000), by_keys=not types)
 
 fn must(worked: bool)
   if not worked

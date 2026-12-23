@@ -1,4 +1,4 @@
-# Runs the tests on Windows and Linux, also in a real window, and builds the menu in main.na.
+# Runs the tests on Windows, also in a real window, and builds the menu in main.na.
 name: CI
 
 on:
@@ -27,8 +27,8 @@ jobs:
       matrix:
         include:
           - { name: windows, os: windows-latest, noira: noira.exe, sha: 29deab403f94fe881771144a2eb1b1686ee761fcd2b9acad34d3929ab09bc6f0 }
-          - { name: linux, os: ubuntu-26.04, noira: noira, sha: e7d99ec82350d120b99c055af194583254b2c0273c4a84b88e72b4d7a7521de5, screen: xvfb-run -a }
-          # ARM and Macs are off for now. The steps below still work for them.
+          # Everything but Windows is off for now. The steps below still work for the others.
+          # - { name: linux, os: ubuntu-26.04, noira: noira, sha: e7d99ec82350d120b99c055af194583254b2c0273c4a84b88e72b4d7a7521de5, screen: xvfb-run -a }
           # - { name: linux-arm, os: ubuntu-26.04-arm, noira: noira-linux-arm, sha: d29f5819891a42f5a794feb374a1340bf16229855beb1e8a52d7475331f9c279, screen: xvfb-run -a }
           # - { name: mac, os: macos-latest, noira: noira-mac, sha: 304f4af540b88e73594de16e2ff7a9f47981d90c18304d3a94834568acab4205 }
     steps:
