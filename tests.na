@@ -1086,7 +1086,7 @@ fn test_file_dialogs()
   ask_for(ui, saved, 1, noice.Input())
   expect(ui.focus == 4)
   # An end that the person typed stays.
-  for pair in [["list.txt", "list.txt"], ["list", "list.txt"], ["Version 1.2", "Version 1.2.txt"], ["list.md", "list.md"], ["Dr. No", "Dr. No.txt"], ["C.TXT", "C.TXT"]]
+  for pair in [["list.txt", "list.txt"], ["list", "list.txt"], ["Version 1.2", "Version 1.2.txt"], ["list.md", "list.md"], ["Dr. No", "Dr. No.txt"], ["NEW.TXT", "NEW.TXT"]]
     let named = noice.Files(folder=base, name=pair[0])
     ask_for(ui, named, 1, noice.Input())
     expect(ask_for(ui, named, 1, noice.Input(ok=true)) == 0 and named.name == pair[1])
