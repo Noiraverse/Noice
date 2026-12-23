@@ -104,8 +104,12 @@ fn font_in(file: text, which: int) -> Font or mistake
       return out
   return try read_font(try read_file(file), which, [0, 0, 0])
 
+# The parts of a font that say something about all letters.
+const small_parts = "head hhea maxp cmap hmtx loca GSUB GPOS COLR CPAL CBLC kern"
+
 # The font in a large file without its outlines and pictures. `gap` gets where the outlines of an .otf file begin and end,
-# counted from the start of their part, and how much further they are in the file. "" when the file is broken.
+# counted from the start of their part, and how much further they are in the file. "" when the file is broken, or when so
+# much of it is needed that reading all of it takes less time, as with the emoji of Windows.
 fn little_font(file: text, which: int, gap: [int]) -> text
   let head = bytes_in_file(file, 0, 12)
   let start = 0
@@ -121,6 +125,12 @@ fn little_font(file: text, which: int, gap: [int]) -> text
   let rows: [text] = []
   let parts: [text] = []
   let next = 12 + count * 16
+  let needed = 0
+  for i in 0..count
+    if contains(small_parts, slice(list, i * 16, i * 16 + 4))
+      needed += long_at(list, i * 16 + 12)
+  if needed > file_size(file) // 3
+    return ""
   for i in 0..count
     let name = slice(list, i * 16, i * 16 + 4)
     let from = long_at(list, i * 16 + 8)
@@ -132,7 +142,7 @@ fn little_font(file: text, which: int, gap: [int]) -> text
         return ""
       gap[2] = from - next
       part = bytes_in_file(file, from, gap[0]) + bytes_in_file(file, from + gap[1], size - gap[1])
-    else if find(["head", "hhea", "maxp", "cmap", "hmtx", "loca", "GSUB", "GPOS", "COLR", "CPAL", "CBLC", "kern"], name) >= 0
+    else if contains(small_parts, name)
       part = bytes_in_file(file, from, size)
     if part == ""
       # Still where it is in the file.
