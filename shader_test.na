@@ -53,6 +53,8 @@ fn main()
   noice.show(window)
 
   canvases(window, t)
+  models(window, t)
+  in_a_page(t)
   paintings(window, t)
   # Shaders in a canvas, which the next shader reads: where the mouse is.
   let effect = noice.new_canvas(window, 64, 32)
@@ -399,8 +401,130 @@ fn paintings(window: noice.Window, t: Test)
   noice.free_painting(window, again)
   noice.free_painting(window, again)
 
+# Shaders in a part of the page of `next_frame`. The first frame comes several times until the widgets know their room.
+fn in_a_page(t: Test)
+  let window = noice.open_shader_window("Page", 640, 360, 8)
+  window.kept = true
+  let ui = noice.Ui()
+  noice.set_theme(ui, noice.light_theme())
+  let red = works(t, window, "float4 ps(Dot p) : SV_Target\n{\n  return float4(1, 0, 0, 1);\n}\n")
+  let view = noice.View()
+  window.wait = 1
+  let frames = 0
+  while frames < 4 and noice.next_frame(window, ui, [])
+    frames += 1
+    noice.start_row(ui, [100.0, 0.0])
+    noice.start_column(ui, [])
+    noice.button(ui, "One")
+    noice.words(ui, "A longer text that needs more than one line", ui.front)
+    noice.end_column(ui)
+    let at = noice.next_place(ui, 0.0, 0.0)
+    noice.end_row(ui)
+    noice.start_shaders(window, view)
+    noice.start_part(window, view, at[0], at[1], at[2], at[3])
+    noice.draw_shader(window, red, noice.Mesh(), noice.Spot(), [])
+    noice.finish_shaders(window)
+  same(t, "a part of a page", color_at(window, 200, 90), "255 0 0")
+  same(t, "the page around it", color_at(window, 40, 170), noice_color(ui.back))
+  noice.show(window)
+  noice.free_shader(window, red)
+  noice.close_window(window)
+
+fn noice_color(color: int) -> text
+  return f"{color // 65536} {color // 256 % 256} {color % 256}"
+
+# Six squares in two rows, each with another material, and what is said about files that aren't models.
+fn models(window: noice.Window, t: Test)
+  let places = "zczMvs3MzL4AAAAAzczMPs3MzL4AAAAAzczMPs3MzD4AAAAAzczMvs3MzD4AAAAAAAAAAAAAgD8AAIA/AACAPwAAgD8AAAAAAAAAAAAAAAAAAAEAAgAAAAIAAwA="
+  # Its upper half is green, and the lower one is purple.
+  let picture = "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAF0lEQVR42mNg+M+AHVFR4j/Df6yIihIAI1lfobUhZboAAAAASUVORK5CYII="
+  let nodes: [text] = []
+  let meshes: [text] = []
+  let stuffs: [text] = []
+  let plain = "\"extensions\": {\"KHR_materials_unlit\": {}}, \"pbrMetallicRoughness\": "
+  let kinds: [text] = []
+  push(kinds, plain + "{\"baseColorFactor\": [1, 0, 0, 1]}")
+  push(kinds, plain + "{\"baseColorTexture\": {\"index\": 0}}")
+  push(kinds, plain + "{\"baseColorFactor\": [0, 1, 0, 0.5]}, \"alphaMode\": \"BLEND\"")
+  push(kinds, plain + "{\"baseColorFactor\": [0, 0, 1, 1]}")
+  push(kinds, plain + "{\"baseColorFactor\": [0, 0, 1, 1]}, \"doubleSided\": true")
+  push(kinds, "\"pbrMetallicRoughness\": {\"baseColorFactor\": [1, 0, 0, 1], \"metallicFactor\": 0}")
+  for i, kind in kinds
+    let turned = ""
+    if i == 3 or i == 4
+      # Its back is in front.
+      turned = ", \"rotation\": [0, 1, 0, 0]"
+    push(nodes, f"{{\"mesh\": {i}, \"translation\": [{i % 3 - 1}, {0.5 - number(i // 3)}, 0]{turned}}}")
+    push(meshes, f"{{\"primitives\": [{{\"attributes\": {{\"POSITION\": 0, \"TEXCOORD_0\": 1}}, \"indices\": 2, \"material\": {i}}}]}}")
+    push(stuffs, "{" + kind + "}")
+  let what = "{\"asset\": {\"version\": \"2.0\"}, \"scene\": 0, \"scenes\": [{\"nodes\": [0, 1, 2, 3, 4, 5]}], "
+  what += "\"nodes\": [" + join(nodes, ", ") + "], \"meshes\": [" + join(meshes, ", ") + "], \"materials\": [" + join(stuffs, ", ") + "], "
+  what += "\"buffers\": [{\"byteLength\": 92, \"uri\": \"data:application/octet-stream;base64," + places + "\"}], "
+  what += "\"bufferViews\": [{\"buffer\": 0, \"byteLength\": 48}, {\"buffer\": 0, \"byteOffset\": 48, \"byteLength\": 32}, {\"buffer\": 0, \"byteOffset\": 80, \"byteLength\": 12}], "
+  what += "\"accessors\": [{\"bufferView\": 0, \"componentType\": 5126, \"count\": 4, \"type\": \"VEC3\"}, {\"bufferView\": 1, \"componentType\": 5126, \"count\": 4, \"type\": \"VEC2\"}, {\"bufferView\": 2, \"componentType\": 5123, \"count\": 6, \"type\": \"SCALAR\"}], "
+  what += "\"textures\": [{\"source\": 0}], \"images\": [{\"uri\": \"data:image/png;base64," + picture + "\"}]}"
+  same(t, "a model that isn't there", why(window, "build/none.gltf", ""), "true")
+  same(t, "a model of another kind", why(window, "samples/cat.png", "a model needs to be an .obj, .gltf or .glb file"), "true")
+  same(t, "a damaged model", why(window, "build/squares.gltf", slice(what, 0, length(what) // 2)), "true")
+  write_file("build/squares.gltf", what) else problem
+    print(problem.message)
+  let model = noice.load_model(window, "build/squares.gltf") else problem
+    print(problem.message)
+    t.failed += 1
+    return
+  same(t, "how large a model is", f"{noice.format_number(model.wide, 1)} {noice.format_number(model.high, 1)}", "2.8 1.8")
+  # As large as the file says.
+  model.fit = 1.0
+  model.x = 0.0
+  model.y = 0.0
+  noice.start_shaders(window, noice.View(turn=0.0, tilt=0.0))
+  noice.draw_model(window, model, noice.Spot())
+  noice.finish_shaders(window)
+  same(t, "a red side", color_at(window, 120, 70), "255 0 0")
+  same(t, "the top of a picture", color_at(window, 160, 62), "0 255 0")
+  same(t, "the bottom of a picture", color_at(window, 160, 78), "255 0 255")
+  let green = part_of(color_at(window, 200, 70), 1)
+  same(t, "a side that light goes through", text(green > 120 and green < 200), "true")
+  same(t, "a side from behind", color_at(window, 120, 110), "11 10 20")
+  same(t, "a side from behind that has two", color_at(window, 160, 110), "0 0 255")
+  let lit = color_at(window, 200, 110)
+  same(t, "a side in the light", text(part_of(lit, 0) > 3 * part_of(lit, 1) and part_of(lit, 0) > 80), "true")
+  noice.show(window)
+  # Another color goes over all of it.
+  noice.start_shaders(window, noice.View(turn=0.0, tilt=0.0))
+  noice.draw_model(window, model, noice.Spot(color=noice.rgb(0, 255, 0)))
+  noice.finish_shaders(window)
+  same(t, "a red side in green", color_at(window, 120, 70), "0 0 0")
+  same(t, "a purple one in green", color_at(window, 160, 78), "0 0 0")
+  noice.show(window)
+  noice.free_model(window, model)
+  # Nothing is left to draw, and freeing it twice does nothing.
+  noice.free_model(window, model)
+  noice.start_shaders(window, noice.View(turn=0.0, tilt=0.0))
+  noice.draw_model(window, model, noice.Spot())
+  noice.finish_shaders(window)
+  same(t, "after free_model", color_at(window, 120, 70), "11 10 20")
+  noice.show(window)
+
+# Red, green or blue of a `color_at`.
+fn part_of(color: text, which: int) -> int
+  let out = int(split(color, " ")[which]) else 0
+  return out
+
+# Whether loading fails, with this message when there is one. With text in `what` for a .gltf, that goes into the file first.
+fn why(window: noice.Window, file: text, what: text) -> text
+  if ends_with(file, ".gltf") and what != ""
+    write_file(file, what) else problem
+      return problem.message
+  let model = noice.load_model(window, file) else problem
+    if not ends_with(file, ".gltf") and problem.message != what
+      return problem.message
+    return "true"
+  noice.free_model(window, model)
+  return "it loads"
+
 # The shaders of Noice itself come compiled for Linux. Those that don't are made here, and have to go into
-# libraries/noice as boxes-vs.spv, boxes-ps.spv, shapes-vs.spv and shapes-ps.spv, with their new names in gpu.na
+# libraries/noice as boxes-vs.spv, boxes-ps.spv, shapes-vs.spv, shapes-ps.spv, model-vs.spv and model-ps.spv, with their new names in gpu.na
 # and without their last 4 bytes, which only say whether a kept file is whole.
 fn own_shaders(t: Test, window: noice.Window)
   if platform() != "linux"
@@ -415,8 +539,12 @@ fn own_shaders(t: Test, window: noice.Window)
   noice.box(ui, 0.0, 0.0, 20.0, 20.0, 0)
   noice.circle(ui, 60.0, 40.0, 10.0, 0)
   noice.finish(ui)
+  let tree = noice.load_model(window, "samples/tree.obj") else problem
+    print(problem.message)
+    exit(1)
   noice.start_shaders(window, noice.View())
   noice.draw_boxes(window, ui)
+  noice.draw_model(window, tree, noice.Spot())
   noice.finish_shaders(window)
   noice.show(window)
   let made = list_folder(folder) else []

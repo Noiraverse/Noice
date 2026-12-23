@@ -1,0 +1,780 @@
+# Models with the materials that their files give them: what a .gltf file says about them, and how they get onto the
+# graphics card. model.hlsl draws them.
+use noice
+use json
+use gltf
+use obj
+use tools
+use files
+use gpu
+use shapes
+
+# How large the values for one piece are: those of every shader, and then the ones that model.hlsl adds.
+const model_values = 624
+
+# How many pictures a material can have, and which of them are colors: the skin and the lamps, and the surface of an older kind.
+const model_pictures = 6
+
+# What a side is made of, with everything that glTF calls a metallic-roughness material. `cut` is the alpha below which
+# nothing is there, or -1. `pictures` are the places in `Model.pictures` of its skin, how much it is a metal and how rough, its bumps,
+# its shadows, its lamps and where it is glass, or -1. `ways` has 8 numbers for each of them, as model.hlsl wants them.
+record Stuff
+  color:[number]
+  glow:[number]
+  metal=1.0
+  rough=1.0
+  bumps=0.0
+  shadow=0.0
+  cut=-1.0
+  blends=false
+  both_sides=false
+  plain=false
+  clear=0.0
+  coat=0.0
+  coat_rough=0.0
+  sheen:[number]
+  sheen_rough=0.0
+  old=false
+  tint:[number]
+  back:[number]
+  pictures:[int]
+  ways:[number]
+
+# Triangles of one material on the graphics card. 44 bytes for each corner, and 4 for each of the three in `order`.
+record Piece corners=0 order=0 count=0 stuff=0 low:[number] high:[number]
+
+# A piece in its place, as 4 columns of 4 numbers. The same one can be in many places.
+record Placed piece=0 matrix:[number] mirror=false order=0
+
+fn plain_stuff() -> Stuff
+  let out = Stuff(color=[1.0, 1.0, 1.0, 1.0], glow=[0.0, 0.0, 0.0], sheen=[0.0, 0.0, 0.0], tint=[1.0, 1.0, 1.0], back=[1.0, 1.0, 1.0, 1.0], pictures=filled(model_pictures, -1))
+  for i in 0..model_pictures
+    for n in plain_way()
+      push(out.ways, n)
+  return out
+
+fn plain_way() -> [number]
+  return [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+
+fn model_in(window: Window, file: text, up: int) -> Model or mistake
+  needs_card(window, "load_model")
+  let out = Model()
+  if not is_there(window)
+    return out
+  add_model(window, out, file, up) else problem
+    # What is on the card already would stay there for good.
+    end_model(window, out)
+    fail problem.message
+  all_on_card(window, out)
+  fit_in(out)
+  put_in_order(out)
+  return out
+
+fn add_model(window: Window, out: Model, file: text, up: int) or mistake
+  let kind = lower(file)
+  if ends_with(kind, ".obj")
+    try add_obj(window, out, file, up)
+  else if ends_with(kind, ".gltf") or ends_with(kind, ".glb")
+    try add_gltf(window, out, file, up)
+  else
+    fail "a model needs to be an .obj, .gltf or .glb file"
+
+# Pieces with the same pictures come one after the other, because other pictures cost the card more than another place.
+# Those that show what is behind them stay as the file has them. They are drawn last anyway.
+fn put_in_order(model: Model)
+  let groups: {text: int} = {}
+  for i, each in model.placed
+    let piece = model.pieces[each.piece]
+    let stuff = model.stuffs[piece.stuff]
+    each.order = 1000000000000 + i
+    if not stuff.blends
+      let key = f"{stuff.both_sides} {each.mirror}"
+      for picture in stuff.pictures
+        key += f" {picture}"
+      if not contains(groups, key)
+        groups[key] = length(groups)
+      each.order = groups[key] * 1000000 + piece.stuff
+  sort(model.placed, by=order)
+
+fn end_model(window: Window, model: Model)
+  all_on_card(window, model)
+  for piece in model.pieces
+    sdl_release_gpu_buffer(window.device, piece.corners)
+    sdl_release_gpu_buffer(window.device, piece.order)
+  for texture in model.pictures
+    if texture != 0
+      sdl_release_gpu_texture(window.device, texture)
+  model.pieces = []
+  model.pictures = []
+  model.placed = []
+
+# How large it is, and where its middle is.
+fn fit_in(model: Model)
+  let least = [0.0, 0.0, 0.0]
+  let most = [0.0, 0.0, 0.0]
+  let first = true
+  for each in model.placed
+    let piece = model.pieces[each.piece]
+    for corner in 0..8
+      for row in 0..3
+        let n = each.matrix[12 + row]
+        for k in 0..3
+          let side = piece.low[k]
+          if bit_and(shift_right(corner, k), 1) == 1
+            side = piece.high[k]
+          n += each.matrix[k * 4 + row] * side
+        if first or n < least[row]
+          least[row] = n
+        if first or n > most[row]
+          most[row] = n
+      first = false
+  model.wide = most[0] - least[0]
+  model.high = most[1] - least[1]
+  model.deep = most[2] - least[2]
+  let longest = max(model.wide, max(model.high, model.deep))
+  if longest > 0.0
+    model.fit = 2.0 / longest
+  model.x = (least[0] + most[0]) / 2.0
+  model.y = (least[1] + most[1]) / 2.0
+  model.z = (least[2] + most[2]) / 2.0
+
+# An .obj file has a color and a picture for each material, and no more.
+fn add_obj(window: Window, out: Model, file: text, up: int) or mistake
+  for part in try obj_with_colors(file, up)
+    if length(part.corners) == 0
+      continue
+    let stuff = plain_stuff()
+    stuff.color = [as_light(shade(part.color, 65536)), as_light(shade(part.color, 256)), as_light(shade(part.color, 1)), 1.0]
+    stuff.metal = 0.0
+    stuff.rough = 0.8
+    stuff.both_sides = true
+    if part.picture != ""
+      stuff.pictures[0] = length(out.pictures)
+      push(out.pictures, try model_picture(window, try open_surface(part.picture, window.most_dots, 0, 0), part.picture, true))
+    push(out.stuffs, stuff)
+    let count = length(part.corners) // 8
+    let what = bytes(count * 44)
+    let order: [int] = []
+    for i in 0..count
+      for k in 0..8
+        put_number(what, i * 44 + k * 4, part.corners[i * 8 + k])
+      put_int32(what, i * 44 + 40, 4294967295)
+      push(order, i)
+    add_piece(window, out, what, order, length(out.stuffs) - 1)
+    push(out.placed, Placed(piece=length(out.pieces) - 1, matrix=[1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]))
+
+# The other way around than `for_screen`.
+fn as_light(shown: number) -> number
+  if shown <= 0.04045
+    return shown / 12.92
+  let c = (shown + 0.055) / 1.055
+  # To the power of 2.4: its square, and the fifth root of its square.
+  let square = c * c
+  let root = 1.0
+  for i in 0..30
+    root = (4.0 * root + square / (root * root * root * root)) / 5.0
+  return square * root
+
+fn add_piece(window: Window, out: Model, what: bytes, order: [int], stuff: int)
+  let piece = Piece(stuff=stuff, count=length(order), low=[0.0, 0.0, 0.0], high=[0.0, 0.0, 0.0])
+  for i in 0..length(what) // 44
+    for k in 0..3
+      let n = get_number(what, i * 44 + k * 4)
+      if i == 0 or n < piece.low[k]
+        piece.low[k] = n
+      if i == 0 or n > piece.high[k]
+        piece.high[k] = n
+  let list = bytes(length(order) * 4)
+  for i, n in order
+    put_int32(list, i * 4, n)
+  piece.corners = kept_on_card(window, out, what, 1)
+  piece.order = kept_on_card(window, out, list, 2)
+  push(out.pieces, piece)
+
+# A buffer on the graphics card with this in it, or 0 when the card was reset.
+# Many of them go there together, because the card needs long to begin.
+fn kept_on_card(window: Window, model: Model, what: bytes, what_for: int) -> int
+  let through = handed_over(window, what)
+  let out = room_for(window, length(what), what_for)
+  if not worked(window, through != 0 and out != 0)
+    return 0
+  if model.commands == 0
+    model.commands = send(window, through, out, length(what), false)
+  else
+    put_into(model.commands, through, out, length(what), false)
+  # SDL3 keeps it until the card has read it.
+  sdl_release_gpu_transfer_buffer(window.device, through)
+  model.waiting += length(what)
+  if model.waiting > 50000000
+    all_on_card(window, model)
+  return out
+
+# Waits until the card has everything that `kept_on_card` gave it.
+fn all_on_card(window: Window, model: Model)
+  if model.commands != 0
+    done(window, model.commands)
+  model.commands = 0
+  model.waiting = 0
+
+# A node of the file that has a mesh, where it is, and its bones, or -1.
+record Standing node=0 mesh=0 skin=-1 matrix:[number]
+
+fn add_gltf(window: Window, out: Model, file: text, up: int) or mistake
+  let model = Gltf()
+  let json = try open_gltf(model, file, up)
+  let folder = slice(file, 0, last_slash(replace(file, "\\", "/")) + 1)
+  # Where each node is, and which of them have a mesh.
+  let worlds: [[number]] = []
+  for i in 0..length(model.nodes)
+    push(worlds, [])
+  let standing: [Standing] = []
+  let none_moved = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+  let scenes = all_in(json, inside_of(json, 0, "scenes"))
+  let which = int_of(json, inside_of(json, 0, "scene"), 0)
+  if which >= 0 and which < length(scenes)
+    for node in all_in(json, inside_of(json, scenes[which], "nodes"))
+      try stand(json, model, int_of(json, node, -1), none_moved, 0, worlds, standing)
+  else
+    for i in 0..length(model.meshes)
+      push(standing, Standing(node=-1, mesh=i, matrix=copy(none_moved)))
+  try add_stuffs(window, json, model, out, folder, up)
+  # The pieces of each mesh, for those that are in more than one place.
+  let known: {int: [int]} = {}
+  for each in standing
+    if each.mesh >= length(model.meshes)
+      fail "this file names a mesh that isn't there"
+    let pieces: [int] = []
+    let weights = number_list(json, inside_of(json, model.meshes[each.mesh], "weights"), [])
+    if each.node >= 0
+      weights = number_list(json, inside_of(json, model.nodes[each.node], "weights"), weights)
+    if each.skin < 0 and contains(known, each.mesh)
+      pieces = copy(known[each.mesh])
+    else
+      let bones: [[number]] = []
+      if each.skin >= 0
+        bones = try bones_of(json, model, each.skin, worlds)
+      for part in all_in(json, inside_of(json, model.meshes[each.mesh], "primitives"))
+        if try add_part(window, json, model, out, part, weights, bones)
+          push(pieces, length(out.pieces) - 1)
+      if each.skin < 0
+        known[each.mesh] = copy(pieces)
+    let matrix = copy(each.matrix)
+    if each.skin >= 0
+      # Its bones say where it is.
+      matrix = copy(none_moved)
+    for one in try copies_in(json, model, each.node, matrix)
+      for piece in pieces
+        push(out.placed, Placed(piece=piece, matrix=copy(one), mirror=is_mirror(one)))
+  if length(out.placed) == 0
+    fail "this file has no mesh"
+
+# A node can say that its mesh is in many places at once. Most have only their own.
+fn copies_in(json: Json, model: Gltf, node: int, matrix: [number]) -> [[number]] or mistake
+  let more = -1
+  if node >= 0
+    more = inside_of(json, inside_of(json, inside_of(json, model.nodes[node], "extensions"), "EXT_mesh_gpu_instancing"), "attributes")
+  if more < 0
+    return [copy(matrix)]
+  let at = try numbers_named(json, model, more, "TRANSLATION", 3, -1)
+  let turn = try numbers_named(json, model, more, "ROTATION", 4, -1)
+  let size = try numbers_named(json, model, more, "SCALE", 3, -1)
+  let out: [[number]] = []
+  for i in 0..max(length(at) // 3, max(length(turn) // 4, length(size) // 3))
+    push(out, both(matrix, placed_by(some_of(at, i, 3, 0.0), some_of(turn, i, 4, 0.0), some_of(size, i, 3, 1.0))))
+  return out
+
+fn some_of(from: [number], i: int, each: int, otherwise: number) -> [number]
+  if length(from) >= i * each + each
+    return slice(from, i * each, i * each + each)
+  let out = filled(each, otherwise)
+  if each == 4
+    out[3] = 1.0
+  return out
+
+fn is_mirror(m: [number]) -> bool
+  return m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]) < 0.0
+
+fn stand(json: Json, model: Gltf, which: int, around: [number], deep: int, worlds: [[number]], standing: [Standing]) or mistake
+  model.steps += 1
+  if which < 0 or which >= length(model.nodes) or deep > 200 or model.steps > 1000000
+    fail "this file names a node that isn't there, or one that is inside of itself"
+  let node = model.nodes[which]
+  if text_of(json, inside_of(json, inside_of(json, inside_of(json, node, "extensions"), "KHR_node_visibility"), "visible")) == "false"
+    return
+  let here = both(around, moved_by(json, node))
+  worlds[which] = copy(here)
+  let mesh = int_of(json, inside_of(json, node, "mesh"), -1)
+  if mesh >= 0
+    push(standing, Standing(node=which, mesh=mesh, skin=int_of(json, inside_of(json, node, "skin"), -1), matrix=copy(here)))
+  for child in all_in(json, inside_of(json, node, "children"))
+    try stand(json, model, int_of(json, child, -1), here, deep + 1, worlds, standing)
+
+# Where each bone moves what hangs on it.
+fn bones_of(json: Json, model: Gltf, which: int, worlds: [[number]]) -> [[number]] or mistake
+  let skins = all_in(json, inside_of(json, 0, "skins"))
+  if which >= length(skins)
+    fail "this file names bones that aren't there"
+  let joints = all_in(json, inside_of(json, skins[which], "joints"))
+  let before: [number] = []
+  let accessor = int_of(json, inside_of(json, skins[which], "inverseBindMatrices"), -1)
+  if accessor >= 0
+    before = try numbers_at(json, model, accessor, 16)
+  let out: [[number]] = []
+  for i, joint in joints
+    let node = int_of(json, joint, -1)
+    if node < 0 or node >= length(worlds) or length(worlds[node]) == 0
+      fail "this file names a bone that isn't there"
+    if length(before) >= i * 16 + 16
+      push(out, both(worlds[node], slice(before, i * 16, i * 16 + 16)))
+    else
+      push(out, copy(worlds[node]))
+  return out
+
+# The numbers that a corner has under this name, or [] for none.
+fn numbers_named(json: Json, model: Gltf, has: int, name: text, each: int, count: int) -> [number] or mistake
+  let which = int_of(json, inside_of(json, has, name), -1)
+  if which < 0
+    return []
+  let out = try numbers_at(json, model, which, each)
+  if count >= 0 and length(out) < count * each
+    fail "this file has fewer numbers than it says"
+  return out
+
+# One primitive of a mesh. False for points and lines, which aren't drawn.
+fn add_part(window: Window, json: Json, model: Gltf, out: Model, part: int, weights: [number], bones: [[number]]) -> bool or mistake
+  let how = int_of(json, inside_of(json, part, "mode"), 4)
+  let has = inside_of(json, part, "attributes")
+  if how < 4 or how > 6 or inside_of(json, has, "POSITION") < 0
+    return false
+  let places = try numbers_named(json, model, has, "POSITION", 3, -1)
+  let count = length(places) // 3
+  if count == 0
+    return false
+  let normals = try numbers_named(json, model, has, "NORMAL", 3, count)
+  let first = try numbers_named(json, model, has, "TEXCOORD_0", 2, count)
+  let second = try numbers_named(json, model, has, "TEXCOORD_1", 2, count)
+  # Shapes that it can take on, each as much as its weight says.
+  for i, target in all_in(json, inside_of(json, part, "targets"))
+    if i >= length(weights) or weights[i] == 0.0
+      continue
+    add_to(places, try numbers_named(json, model, target, "POSITION", 3, count), weights[i])
+    if length(normals) > 0
+      add_to(normals, try numbers_named(json, model, target, "NORMAL", 3, count), weights[i])
+  if length(bones) > 0
+    try hang(json, model, has, places, normals, bones)
+  let colors: [number] = []
+  let parts = 4
+  let color = int_of(json, inside_of(json, has, "COLOR_0"), -1)
+  if color >= 0 and color < length(model.accessors)
+    if text_of(json, inside_of(json, model.accessors[color], "type")) == "VEC3"
+      parts = 3
+    colors = try numbers_named(json, model, has, "COLOR_0", parts, count)
+  let what = bytes(count * 44)
+  for i in 0..count
+    let at = i * 44
+    for k in 0..3
+      put_number(what, at + k * 4, places[i * 3 + k])
+      if length(normals) > 0
+        put_number(what, at + 12 + k * 4, normals[i * 3 + k])
+    for k in 0..2
+      if length(first) > 0
+        put_number(what, at + 24 + k * 4, first[i * 2 + k])
+      if length(second) > 0
+        put_number(what, at + 32 + k * 4, second[i * 2 + k])
+    for k in 0..4
+      let much = 255
+      if k < parts and length(colors) > 0
+        much = int(clamp(colors[i * parts + k], 0.0, 1.0) * 255.0 + 0.5)
+      put_byte(what, at + 40 + k, much)
+  let order: [int] = []
+  let indices = int_of(json, inside_of(json, part, "indices"), -1)
+  if indices >= 0
+    order = try order_at(json, model, indices, count)
+  else
+    for i in 0..count
+      push(order, i)
+  let three = threes(order, how)
+  if length(three) == 0
+    return false
+  let stuff = int_of(json, inside_of(json, part, "material"), -1)
+  if stuff < 0 or stuff >= length(out.stuffs)
+    stuff = length(out.stuffs) - 1
+  add_piece(window, out, what, three, stuff)
+  return true
+
+# The corners of single triangles, from those of a strip (5) or a fan (6).
+fn threes(order: [int], how: int) -> [int]
+  if how == 4
+    return slice(order, 0, length(order) // 3 * 3)
+  let out: [int] = []
+  for i in 0..length(order) - 2
+    if how == 5
+      push(out, order[i])
+      push(out, order[i + 1 + i % 2])
+      push(out, order[i + 2 - i % 2])
+    else
+      push(out, order[0])
+      push(out, order[i + 1])
+      push(out, order[i + 2])
+  return out
+
+fn add_to(to: [number], more: [number], much: number)
+  for i in 0..min(length(to), length(more))
+    to[i] += more[i] * much
+
+# Moves each corner as its bones say, 4 or 8 of them.
+fn hang(json: Json, model: Gltf, has: int, places: [number], normals: [number], bones: [[number]]) or mistake
+  let count = length(places) // 3
+  let sums = filled(count * 12, 0.0)
+  for set in 0..2
+    let joints = try numbers_named(json, model, has, f"JOINTS_{set}", 4, count)
+    let much = try numbers_named(json, model, has, f"WEIGHTS_{set}", 4, count)
+    if length(joints) == 0 or length(much) == 0
+      if set == 0
+        return
+      continue
+    for i in 0..count
+      for k in 0..4
+        let w = much[i * 4 + k]
+        if w == 0.0
+          continue
+        let bone = int(joints[i * 4 + k])
+        if bone < 0 or bone >= length(bones)
+          fail "this file names a bone that isn't there"
+        for column in 0..4
+          for row in 0..3
+            sums[i * 12 + column * 3 + row] += bones[bone][column * 4 + row] * w
+  for i in 0..count
+    let x = places[i * 3]
+    let y = places[i * 3 + 1]
+    let z = places[i * 3 + 2]
+    let m = i * 12
+    for row in 0..3
+      places[i * 3 + row] = sums[m + row] * x + sums[m + 3 + row] * y + sums[m + 6 + row] * z + sums[m + 9 + row]
+    if length(normals) > 0
+      let a = normals[i * 3]
+      let b = normals[i * 3 + 1]
+      let c = normals[i * 3 + 2]
+      for row in 0..3
+        normals[i * 3 + row] = sums[m + row] * a + sums[m + 3 + row] * b + sums[m + 6 + row] * c
+
+# All materials of a file, and one more for what has none.
+fn add_stuffs(window: Window, json: Json, model: Gltf, out: Model, folder: text, up: int) or mistake
+  let images = all_in(json, inside_of(json, 0, "images"))
+  let textures = all_in(json, inside_of(json, 0, "textures"))
+  let samplers = all_in(json, inside_of(json, 0, "samplers"))
+  for image in images
+    push(out.pictures, 0)
+    push(out.pictures, 0)
+  for material in all_in(json, inside_of(json, 0, "materials"))
+    let stuff = plain_stuff()
+    let look = inside_of(json, material, "pbrMetallicRoughness")
+    let more = inside_of(json, material, "extensions")
+    let skin = "baseColorTexture"
+    stuff.color = number_list(json, inside_of(json, look, "baseColorFactor"), stuff.color)
+    stuff.metal = number_of(json, inside_of(json, look, "metallicFactor"), 1.0)
+    stuff.rough = number_of(json, inside_of(json, look, "roughnessFactor"), 1.0)
+    let old = inside_of(json, more, "KHR_materials_pbrSpecularGlossiness")
+    if old >= 0
+      # An older way to say it, of which the color and a mean roughness are left.
+      look = old
+      skin = "diffuseTexture"
+      stuff.color = number_list(json, inside_of(json, old, "diffuseFactor"), [1.0, 1.0, 1.0, 1.0])
+      stuff.old = true
+      stuff.rough = number_of(json, inside_of(json, old, "glossinessFactor"), 1.0)
+      stuff.back = number_list(json, inside_of(json, old, "specularFactor"), [1.0, 1.0, 1.0])
+      push(stuff.back, 1.0)
+    stuff.glow = number_list(json, inside_of(json, material, "emissiveFactor"), stuff.glow)
+    let strength = number_of(json, inside_of(json, inside_of(json, more, "KHR_materials_emissive_strength"), "emissiveStrength"), 1.0)
+    for i in 0..3
+      stuff.glow[i] *= strength
+    let alpha = text_of(json, inside_of(json, material, "alphaMode"))
+    if alpha == "MASK"
+      stuff.cut = number_of(json, inside_of(json, material, "alphaCutoff"), 0.5)
+    stuff.blends = alpha == "BLEND"
+    stuff.both_sides = text_of(json, inside_of(json, material, "doubleSided")) == "true"
+    stuff.plain = inside_of(json, more, "KHR_materials_unlit") >= 0
+    let glass = inside_of(json, more, "KHR_materials_transmission")
+    stuff.clear = number_of(json, inside_of(json, glass, "transmissionFactor"), 0.0)
+    if stuff.clear > 0.0
+      stuff.blends = true
+      stuff.tint = tint_of(json, inside_of(json, more, "KHR_materials_volume"))
+    let coat = inside_of(json, more, "KHR_materials_clearcoat")
+    stuff.coat = number_of(json, inside_of(json, coat, "clearcoatFactor"), 0.0)
+    stuff.coat_rough = number_of(json, inside_of(json, coat, "clearcoatRoughnessFactor"), 0.0)
+    let sheen = inside_of(json, more, "KHR_materials_sheen")
+    if inside_of(json, sheen, "sheenColorTexture") < 0
+      stuff.sheen = number_list(json, inside_of(json, sheen, "sheenColorFactor"), stuff.sheen)
+      stuff.sheen_rough = number_of(json, inside_of(json, sheen, "sheenRoughnessFactor"), 0.0)
+    let specular = inside_of(json, more, "KHR_materials_specular")
+    # shortcut: without its pictures, which say where on the model it is so. Then it is better left out.
+    if specular >= 0 and inside_of(json, specular, "specularTexture") < 0 and inside_of(json, specular, "specularColorTexture") < 0
+      stuff.back = number_list(json, inside_of(json, specular, "specularColorFactor"), [1.0, 1.0, 1.0])
+      push(stuff.back, number_of(json, inside_of(json, specular, "specularFactor"), 1.0))
+    let surface = "metallicRoughnessTexture"
+    if stuff.old
+      surface = "specularGlossinessTexture"
+    let places = [inside_of(json, look, skin), inside_of(json, look, surface), inside_of(json, material, "normalTexture"), inside_of(json, material, "occlusionTexture"), inside_of(json, material, "emissiveTexture"), inside_of(json, glass, "transmissionTexture")]
+    for i, place in places
+      let texture = int_of(json, inside_of(json, place, "index"), -1)
+      if texture < 0 or texture >= length(textures)
+        continue
+      let source = int_of(json, inside_of(json, textures[texture], "source"), -1)
+      if source < 0 or source >= length(images)
+        fail "the pictures of this model are WebP or of another kind that Noice can't read. It reads PNG, JPEG and BMP"
+      # The same picture can be a color for one material and numbers for another.
+      let light = i == 0 or i == 4 or i == 1 and stuff.old
+      let where = source * 2
+      if light
+        where += 1
+      stuff.pictures[i] = where
+      if out.pictures[where] == 0
+        out.pictures[where] = try picture_of_model(window, json, model, images[source], folder, up, light)
+      let way = picture_way(json, place, textures[texture], samplers)
+      for k in 0..8
+        stuff.ways[i * 8 + k] = way[k]
+    if stuff.pictures[2] >= 0
+      stuff.bumps = number_of(json, inside_of(json, places[2], "scale"), 1.0)
+    if stuff.pictures[3] >= 0
+      stuff.shadow = number_of(json, inside_of(json, places[3], "strength"), 1.0)
+    push(out.stuffs, stuff)
+  push(out.stuffs, plain_stuff())
+
+fn picture_of_model(window: Window, json: Json, model: Gltf, image: int, folder: text, up: int, light: bool) -> int or mistake
+  let where = text_of(json, inside_of(json, image, "uri"))
+  if where != "" and not starts_with(where, "data:")
+    let file = try file_in(folder, plain_address(where), up)
+    return try model_picture(window, try open_surface(file, window.most_dots, 0, 0), file, light)
+  let data = ""
+  if where != ""
+    data = try data_at(folder, up, where)
+  else
+    let from = try view_of(json, model, int_of(json, inside_of(json, image, "bufferView"), -1))
+    data = slice(model.buffers[from[0]], from[1], from[1] + from[2])
+  return try model_picture(window, try surface_in(data, window.most_dots), "in the model", light)
+
+fn model_picture(window: Window, surface: int, file: text, light: bool) -> int or mistake
+  let form = plain_form
+  if light
+    form = light_form
+  let picture = try picture_on_shaders(window, surface, file, form)
+  return picture.texture
+
+# What is left of the light after the glass, for something as thick as the file says.
+fn tint_of(json: Json, volume: int) -> [number]
+  let out = number_list(json, inside_of(json, volume, "attenuationColor"), [1.0, 1.0, 1.0])
+  let far = number_of(json, inside_of(json, volume, "attenuationDistance"), 0.0)
+  let thick = number_of(json, inside_of(json, volume, "thicknessFactor"), 0.0)
+  if far <= 0.0 or thick <= 0.0
+    return [1.0, 1.0, 1.0]
+  # Most things are thinner than their thickest place.
+  let times = clamp(int(thick * 0.5 / far + 0.5), 1, 12)
+  let left = [1.0, 1.0, 1.0]
+  for i in 0..times
+    for k in 0..3
+      left[k] *= out[k]
+  return left
+
+# Two rows of 4 numbers for model.hlsl: how a place becomes one on the picture, and what happens outside of it.
+fn picture_way(json: Json, place: int, texture: int, samplers: [int]) -> [number]
+  let out = plain_way()
+  let set = int_of(json, inside_of(json, place, "texCoord"), 0)
+  let moved = inside_of(json, inside_of(json, place, "extensions"), "KHR_texture_transform")
+  if moved >= 0
+    let at = number_list(json, inside_of(json, moved, "offset"), [0.0, 0.0])
+    let size = number_list(json, inside_of(json, moved, "scale"), [1.0, 1.0])
+    let turn = number_of(json, inside_of(json, moved, "rotation"), 0.0)
+    set = int_of(json, inside_of(json, moved, "texCoord"), set)
+    out = [cos(turn) * size[0], sin(turn) * size[1], at[0], 0.0, -sin(turn) * size[0], cos(turn) * size[1], at[1], 0.0]
+  if set == 1
+    out[3] = 1.0
+  let how = int_of(json, inside_of(json, texture, "sampler"), -1)
+  if how >= 0 and how < length(samplers)
+    let code = 0
+    for i, name in ["wrapS", "wrapT"]
+      let wrap = int_of(json, inside_of(json, samplers[how], name), 10497)
+      let kind = 0
+      if wrap == 33071
+        kind = 1
+      else if wrap == 33648
+        kind = 2
+      code += kind * (1 + i * 3)
+    if int_of(json, inside_of(json, samplers[how], "magFilter"), 9729) == 9728
+      code += 16
+    out[7] = number(code)
+  return out
+
+# The pipelines for models: 0 and 1 for what is solid, 2 and 3 for what light goes through, each for sides that are seen from the
+# front only and from both, and 4 and 5 as 0 and 2 in a mirror.
+fn model_pipeline(window: Window, which: int) -> int
+  if contains(window.models, which)
+    return window.models[which]
+  if length(window.model_shaders) == 0
+    window.model_shaders = shaders_for_models(window)
+  let first = window.model_shaders[0]
+  let second = window.model_shaders[1]
+  let out = 0
+  if first != 0 and second != 0
+    out = pipeline_for_models(window, first, second, which)
+  if worked(window, out != 0)
+    window.models[which] = out
+  return out
+
+# All pipelines share these two. They stay, because Windows needs long to compile them.
+fn shaders_for_models(window: Window) -> [int]
+  let source = embed("model.hlsl")
+  let corners = compiled(window, replace(source, "VALUES)", "b0, space1)"), "vs", "vs_5_1")
+  let dots = compiled(window, replace(source, "VALUES)", "b0, space3)"), "ps", "ps_5_1")
+  if corners.mistakes + dots.mistakes != ""
+    stop(corners.mistakes + dots.mistakes)
+  let out = [on_card(window.device, corners, 0, 0, 0), on_card(window.device, dots, 1, model_pictures, 0)]
+  let_go(corners)
+  let_go(dots)
+  return out
+
+fn pipeline_for_models(window: Window, corners: int, dots: int, which: int) -> int
+  let blends = which == 2 or which == 3 or which == 5
+  let buffer = bytes(16)
+  put_int32(buffer, 4, 44)
+  # Three numbers, three, two, two, and 4 bytes for a color.
+  let fields = bytes(80)
+  let from = 0
+  for i, kind in [11, 11, 10, 10, 20]
+    put_int32(fields, i * 16, i)
+    put_int32(fields, i * 16 + 8, kind)
+    put_int32(fields, i * 16 + 12, from)
+    from += [12, 12, 8, 8, 4][i]
+  let cull = 2
+  if which == 1 or which == 3
+    cull = 0
+  else if which > 3
+    cull = 1
+  return pipeline_with(window, corners, dots, buffer, fields, 5, blends, cull)
+
+# Draws the solid pieces first, and then those that light goes through, from the farthest to the nearest.
+fn put_model(window: Window, model: Model, spot: Spot, view_eye: [number])
+  let values = bytes(model_values)
+  for i in 0..56
+    put_int32(values, i * 4, get_int32(window.known, i * 4))
+  # The model first gets as large as `cube`, and then to its spot.
+  let c = cos(spot.turn * one_degree)
+  let s = sin(spot.turn * one_degree)
+  let size = spot.size * model.fit
+  let matrix = [c * size, 0.0, s * size, 0.0, 0.0, size, 0.0, 0.0, -s * size, 0.0, c * size, 0.0]
+  let place = [spot.x, spot.y, spot.z]
+  for row in 0..3
+    matrix[row * 4 + 3] = place[row] - matrix[row * 4] * model.x - matrix[row * 4 + 1] * model.y - matrix[row * 4 + 2] * model.z
+  for i in 0..12
+    put_number(values, 64 + i * 4, matrix[i])
+  put_number(values, 176, shade(spot.color, 65536))
+  put_number(values, 180, shade(spot.color, 256))
+  put_number(values, 184, shade(spot.color, 1))
+  for i in 0..4
+    put_number(values, 336 + i * 4, window.light[i])
+  let later: [Later] = []
+  let now = Now()
+  for i, each in model.placed
+    let piece = model.pieces[each.piece]
+    if model.stuffs[piece.stuff].blends
+      let far = 0.0
+      let middle = middle_of(each.matrix, piece)
+      for row in 0..3
+        let n = matrix[row * 4 + 3] - view_eye[row]
+        for k in 0..3
+          n += matrix[row * 4 + k] * middle[k]
+        far += n * n
+      push(later, Later(at=i, far=far))
+    else
+      put_piece(window, model, each, values, now)
+  sort(later, by=far)
+  reverse(later)
+  for each in later
+    put_piece(window, model, model.placed[each.at], values, now)
+
+record Later at=0 far=0.0
+
+# What the card uses at the moment: the pipeline, the piece and what that is made of. Most pieces need only a new place.
+record Now pipeline=-1 piece=-1 stuff=-1
+
+fn middle_of(m: [number], piece: Piece) -> [number]
+  let out = [m[12], m[13], m[14]]
+  for k in 0..3
+    let n = (piece.low[k] + piece.high[k]) / 2.0
+    for row in 0..3
+      out[row] += m[k * 4 + row] * n
+  return out
+
+fn put_piece(window: Window, model: Model, placed: Placed, values: bytes, now: Now)
+  let piece = model.pieces[placed.piece]
+  let stuff = model.stuffs[piece.stuff]
+  if piece.corners == 0 or piece.order == 0
+    return
+  let which = 0
+  if stuff.blends
+    which = 2
+  if stuff.both_sides
+    which += 1
+  else if placed.mirror
+    which = 4 + which // 2
+  let out = model_pipeline(window, which)
+  if out == 0
+    return
+  if out != now.pipeline
+    sdl_bind_gpu_graphics_pipeline(window.pass, out)
+    now.pipeline = out
+  for column in 0..4
+    for row in 0..4
+      put_number(values, 224 + row * 16 + column * 4, placed.matrix[column * 4 + row])
+  # Corners need nothing after the place of the piece.
+  sdl_push_gpu_vertex_uniform_data(window.commands, 0, values, 288)
+  if piece.stuff != now.stuff
+    put_stuff(window, model, stuff, values)
+    now.stuff = piece.stuff
+  if placed.piece != now.piece
+    let from = bytes(16)
+    put_address(from, 0, piece.corners)
+    sdl_bind_gpu_vertex_buffers(window.pass, 0, from, 1)
+    put_address(from, 0, piece.order)
+    sdl_bind_gpu_index_buffer(window.pass, from, 1)
+    now.piece = placed.piece
+  sdl_draw_gpu_indexed_primitives(window.pass, piece.count, 1, 0, 0, 0)
+
+fn put_stuff(window: Window, model: Model, stuff: Stuff, values: bytes)
+  for i in 0..4
+    put_number(values, 288 + i * 4, stuff.color[i])
+  for i in 0..3
+    put_number(values, 304 + i * 4, stuff.glow[i])
+  put_number(values, 316, stuff.cut)
+  put_number(values, 320, stuff.metal)
+  put_number(values, 324, stuff.rough)
+  put_number(values, 328, stuff.bumps)
+  put_number(values, 332, stuff.shadow)
+  put_number(values, 352, 0.0)
+  if stuff.blends
+    put_number(values, 352, 1.0)
+  put_number(values, 356, 0.0)
+  if stuff.plain
+    put_number(values, 356, 1.0)
+  put_number(values, 360, stuff.clear)
+  for i in 0..48
+    put_number(values, 368 + i * 4, stuff.ways[i])
+  put_number(values, 560, stuff.coat)
+  put_number(values, 564, stuff.coat_rough)
+  put_number(values, 568, stuff.sheen_rough)
+  put_number(values, 572, 0.0)
+  if stuff.old
+    put_number(values, 572, 1.0)
+  for i in 0..3
+    put_number(values, 576 + i * 4, stuff.sheen[i])
+    put_number(values, 592 + i * 4, stuff.tint[i])
+  for i in 0..4
+    put_number(values, 608 + i * 4, stuff.back[i])
+  sdl_push_gpu_fragment_uniform_data(window.commands, 0, values, model_values)
+  let seen = bytes(model_pictures * 16)
+  for i in 0..model_pictures
+    let texture = window.white
+    if stuff.pictures[i] >= 0 and model.pictures[stuff.pictures[i]] != 0
+      texture = model.pictures[stuff.pictures[i]]
+    put_address(seen, i * 16, texture)
+    put_address(seen, i * 16 + 8, window.sampler)
+  sdl_bind_gpu_fragment_samplers(window.pass, 0, seen, model_pictures)

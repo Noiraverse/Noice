@@ -88,7 +88,7 @@ if did
     app.x -= 2.0
 ```
 
-Colors, pictures, shapes and everything else below work with this loop too. It opens and closes the layout by itself, so leave out `start_layout` and `end_layout` then. A loop of your own is for shaders and for several windows.
+Colors, pictures, shapes and everything else below work with this loop too. It opens and closes the layout by itself, so leave out `start_layout` and `end_layout` then. A loop of your own is for several windows.
 
 ### Widgets that find their own place
 
@@ -716,7 +716,58 @@ noice.stop_sound(speaker, music)
 
 `noice.free_sound(speaker, beep)` frees one sound, and `noice.close_speaker(speaker)` ends them all.
 
-Shaders need `noice.open_shader_window` in place of `open_window`. Before the loop:
+### Models in 3D
+
+This is a whole program. It shows a model with the materials from its file, and the person turns it with the mouse and comes closer with the wheel:
+
+```
+use noice
+
+fn main()
+  let window = noice.open_shader_window("My model", 640, 400, 32)
+  let ui = noice.Ui()
+  let model = noice.load_model(window, "samples/tree.obj") else problem
+    print(problem.message)
+    return
+  let view = noice.View()
+  let size = 1.0
+  while noice.next_frame(window, ui, [26.0, 0.0])
+    size = noice.slider(ui, "Size", size, 0.2, 2.0)
+    let at = noice.next_place(ui, 0.0, 0.0)
+    noice.turn_view(ui, view, at[0], at[1], at[2], at[3])
+    noice.start_shaders(window, view)
+    noice.start_part(window, view, at[0], at[1], at[2], at[3])
+    noice.draw_model(window, model, noice.Spot(size=size, color=noice.rgb(90, 170, 90)))
+    noice.finish_shaders(window)
+```
+
+The first three values of `noice.open_shader_window` are those of `open_app`. The last one is 32 when the person may change the size of the window, and 0 when not. `next_frame` works with this window as it does with `open_app`: draw in 3D anywhere in the frame, and the widgets go on top. When something moves by itself, set `ui.soon = 1` in each frame.
+
+`noice.load_model` reads .gltf, .glb and .obj files, which Blender and most other programs for 3D write. Load each model once, before the loop. `samples/tree.obj` has no materials, so it would be white without the `color` of the spot. A color goes over all of a model, and white changes nothing. Models with metal, bumps, glass, cloth and lamps look as their files say, with a light that `view` places and a plain room around them that metals and glass show.
+
+What a model can't do yet: its movements stand still, as in their first moment. The lights and cameras of a file, points and lines, WebP pictures, bent light in glass and colors that change with the angle are left out.
+
+Every model is first made as large as `noice.cube()`, which goes from -1 to 1, and moved into the middle. For the size that the file says, set `model.fit = 1.0` and `model.x`, `model.y` and `model.z` to 0. `model.wide`, `model.high` and `model.deep` are its size in the file. `noice.free_model(window, model)` frees it.
+
+`noice.View` is the camera:
+
+| Field | What it is |
+|---|---|
+| `turn`, `tilt` | How many degrees the camera went around the middle, and up. 0 and 0 looks from the front |
+| `away` | How far it is from there. At 4, it sees about 4.4 from top to bottom. It sees nothing that is farther away than 100 |
+| `at_x`, `at_y`, `at_z` | The place that it looks at, when that isn't the middle |
+| `light`, `light_turn`, `light_tilt` | How strong the light for models is, and the degrees around the middle and up where it comes from |
+| `time`, `x`, `y`, `down`, `numbers` | What shaders get to know, as below. `turn_view` sets all but the numbers |
+
+`noice.Spot` is where one thing goes: `x` to the right, `y` up and `z` to the front, `size`, and `turn` in degrees around itself. `color` is for its color, and `which` is a number for your own shader. Draw a model as often as you like, each time at another spot.
+
+A model can only name files in its own folder and in those below it, so one from somewhere else can't read what is on the computer. When its pictures are in a folder next to its own, say how far it may look: `noice.load_model_in(window, "things", "things/house/house.gltf")` allows all of `things`.
+
+[viewer.na](https://github.com/Noiraverse/Noice/blob/main/viewer.na) is a little more: it has a light to move and a floor from a shader of its own, and it opens the files that someone drops on it.
+
+### Shaders of your own
+
+Shaders need `noice.open_shader_window` too. Before the loop:
 
 ```
 let colors = noice.load_shader(window, "float4 ps(Dot p) : SV_Target { return float4(p.at, 0.5 + 0.5 * sin(time), 1); }")
@@ -758,10 +809,7 @@ noice.draw_boxes(window, ui)
 noice.show(window)
 ```
 
-`noice.read_model` reads an .obj file with the colors of its .mtl file, or a .gltf or .glb file, which Blender and most other programs for 3D write. It gives back one part for each material, with `material`, `color`, `corners` and a picture for `noice.load_part_picture`. That one is white when the part has none. `noice.fit_model` makes the model as large as `noice.cube()` and moves it into the middle. Models stand still, because the movements in a file don't count. Load them once, before the loop.
-
-A model can only name files in its own folder and in those below it, so one from somewhere else can't read what is on the computer. When its pictures are in a folder next to its own, say how far it may look: `noice.read_model_in("things", "things/house/house.gltf")` allows all of `things`.
-
+For a model with a shader of your own in place of its materials, `noice.read_model` reads the same files as `load_model`. It gives back one part for each material, with `material`, `color`, `corners` and a picture for `noice.load_part_picture`. That one is white when the part has none. `noice.fit_model` makes the model as large as `noice.cube()` and moves it into the middle. `noice.read_model_in` allows a wider folder, as `load_model_in` does.
 
 ```
 let parts = try noice.read_model("samples/tree.obj")
@@ -960,11 +1008,27 @@ float4 ps(Dot p) : SV_Target
 | `picture0` to `picture3`, `smooth` | Up to 4 pictures, as in `picture0.Sample(smooth, p.at)` |
 | `eye`, `camera` | Where the camera is, and the matrix that turns a place in space into one on the screen |
 | `which` | The number of the mesh, from 0 |
+| `p.place` | In 3D, where this dot is in space |
+| `p.normal` | In 3D, the way that the side looks at this dot: `normalize(p.normal).y` is 1 for a side that looks up. Its length changes with the size of the spot |
+| `c.place`, `c.normal`, `c.at` | In `vs`, the same for a corner before its mesh is at its spot. Change them there to bend or move the mesh |
 | `p.color` | The color of the mesh, which is white unless the program gives one |
 | `p.copy` | The number of the copy, from 0, when a program draws many copies of a mesh at once |
 | `numbers` | 8 numbers from the program, as in `numbers[0].x`. The app fills them from sliders and buttons |
 
-With a function `vs` too, the shader draws meshes in 3D. `vs` gets each corner as a `Corner c`, can move `c.place`, and ends with `return seen(c);`. [samples/light.hlsl](https://github.com/Noiraverse/Noice/blob/main/samples/light.hlsl) is a short one.
+With a function `vs` too, the shader draws meshes in 3D. `vs` gets each corner as a `Corner c`, can move `c.place`, and ends with `return seen(c);`. This one lets a mesh sway, and its light comes from above. [samples/light.hlsl](https://github.com/Noiraverse/Noice/blob/main/samples/light.hlsl) is another short one:
+
+```hlsl
+Dot vs(Corner c)
+{
+  c.place.x += 0.05 * sin(time * 3 + c.place.y * 4);
+  return seen(c);
+}
+
+float4 ps(Dot p) : SV_Target
+{
+  return float4(p.color * (0.6 + 0.4 * normalize(p.normal).y), 1);
+}
+```
 
 Lines like these at the start tell the app which pictures and meshes to use, from the folder of the shader:
 
@@ -996,7 +1060,7 @@ To draw one mesh hundreds of times, give all the places, sizes and colors to `no
 
 Windows resets the graphics card when a shader keeps it busy for too long. `window.lost` is true then, and `noice.restart_card` starts again. The app does that by itself and says so.
 
-On Windows, shaders need a graphics card with Direct3D 12. The compiler for them is a part of Windows, so programs need no file for it. On Linux, they need a driver with Vulkan and the program `glslc`, which compiles the same shaders. On Ubuntu, `sudo apt install glslc mesa-vulkan-drivers` installs both. The people who get your program don't need `glslc` when it comes with its compiled shaders: call `noice.keep_shaders(window, "shaders")` before the first `load_shader`, start the program once on your computer so that it loads all of them, and hand on the folder `shaders` with it. Without a graphics card, the processor draws them, which is slow. Programs without shaders need neither. The edges of meshes are smoothed, with 4 samples for each dot. A program that draws no meshes can turn that off with `window.smooth = false`, before it loads a shader. `noice.obj_corners` leaves out the materials in `.obj` files, and `noice.read_model` reads them.
+On Windows, shaders need a graphics card with Direct3D 12. The compiler for them is a part of Windows, so programs need no file for it. On Linux, they need a driver with Vulkan and the program `glslc`, which compiles the same shaders. `draw_model` alone needs no `glslc`. On Ubuntu, `sudo apt install glslc mesa-vulkan-drivers` installs both. The people who get your program don't need `glslc` when it comes with its compiled shaders: call `noice.keep_shaders(window, "shaders")` before the first `load_shader`, start the program once on your computer so that it loads all of them, and hand on the folder `shaders` with it. Without a graphics card, the processor draws them, which is slow. Programs without shaders need neither. The edges of meshes are smoothed, with 4 samples for each dot. A program that draws no meshes can turn that off with `window.smooth = false`, before it loads a shader. `noice.obj_corners` leaves out the materials in `.obj` files, and `noice.read_model` reads them.
 
 ## Small widgets for menus of games
 

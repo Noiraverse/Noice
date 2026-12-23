@@ -33,6 +33,7 @@ use preview
 use sound
 use vorbis
 use gpu
+use models
 use reset
 
 # Buttons, sliders and lists. A program calls them between `begin` and `finish` in every frame, in the same order. They
@@ -3777,6 +3778,14 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
 #                    `closes` is true for one frame, so that the program can ask first
 #   the others       the graphics card, what shaders draw into and what they get. Only for shaders
 record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes text_parts:bytes text_ink:bytes sheets:{int: int} most_dots=67108864 input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false soon=0 script:Script shaders="" timers:{int: int} fired:{int: int} turn=0 settling=false unseen=0 was_reset=false sources:{int: Source} renewed:{int: int} last_number=0 failing=0 fails=false remade=false previews:Previews
+  # The pipelines and the shaders of model.hlsl, and the light for models: its direction, and how strong it is.
+  models:{int: int}
+  model_shaders:[int]
+  light:[number]
+  eye:[number]
+  # What shaders draw into in this frame, for a frame of `next_frame` that comes again, and the color behind them, or -1.
+  target=0
+  paper=-1
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   let handle = new_window(title, w, h, flags)
@@ -4043,7 +4052,13 @@ fn next_frame(window: Window, ui: Ui, parts: [number]) -> bool
       draw_boxes(window, ui)
       show(window)
       set_pointer(window, ui.pointer)
+    else if window.pass != 0
+      # The same frame comes again, and its shaders start again with an empty picture.
+      sdl_end_gpu_render_pass(window.pass)
+      window.pass = 0
+      window.parted = false
   if window.input
+    window.paper = ui.back
     let input = window.input
     window.closes = not window.quits and not next_input(window, input, window.wait)
     window.began = not window.quits and (window.asks or not window.closes)
@@ -4056,7 +4071,7 @@ fn next_frame(window: Window, ui: Ui, parts: [number]) -> bool
       return true
     close_window(window)
     return false
-  stop("noice.next_frame needs a window of noice.open_app")
+  stop("noice.next_frame needs a window of noice.open_app or noice.open_shader_window")
   return false
 
 # For a loop of your own with a layout, after `finish`: whether to draw this frame. When it is false, the widgets didn't know yet
@@ -4576,6 +4591,7 @@ fn show(window: Window)
     let commands = window.commands
     window.pass = 0
     window.commands = 0
+    window.target = 0
     if not done_before(window, commands) or shaders
       return
   to_renderer(window)
@@ -4988,11 +5004,20 @@ record Copies buffer=0 through=0 count=0 most=0
 record Picture texture=0
 
 # What a shader gets to know, and where the camera is. The camera looks at the middle of the space, from `away`.
+#   at_x, at_y, at_z     the place that the camera looks at, when that isn't the middle
+#   light, light_turn, light_tilt    how strong the light for `draw_model` is, and where it comes from, as degrees around the
+#                middle and up. Shaders of your own don't get it
 #   time         in seconds
 #   x, y, down   the mouse, as `Input` has it
 #   turn, tilt   how many degrees the camera went around the middle, and up
 #   numbers      up to 8 numbers of your own. The shader has the first as `numbers[0].x`, and the fifth as `numbers[1].x`
 record View time=0.0 x=0.0 y=0.0 down=false turn=35.0 tilt=23.0 away=4.0 numbers:[number]
+  at_x=0.0
+  at_y=0.0
+  at_z=0.0
+  light=3.0
+  light_turn=40.0
+  light_tilt=50.0
 
 # Where a mesh is, how large, and how many degrees it is turned around itself. The shader gets the color as `p.color`, and the number
 # `which` too. Copies don't have a `which`: the shader counts them with `p.copy`.
@@ -5007,6 +5032,9 @@ fn open_shader_window(title: text, w: int, h: int, flags: int) -> Window
   says_letters("C.UTF-8")
   out.by_keys = not sdl_start_text_input(out.handle)
   read_script(out)
+  out.first_w = w
+  out.first_h = h
+  out.input = Input(x=-1.0, y=-1.0)
   return out
 
 # Windows resets the graphics card when a shader keeps it busy for too long, and `window.lost` is true then. This starts
@@ -5146,17 +5174,17 @@ fn free_copies(window: Window, copies: Copies)
 
 # A PNG, JPEG or BMP file for shaders.
 fn load_shader_picture(window: Window, file: text) -> Picture or mistake
-  return try picture_on_shaders(window, try open_surface(file, window.most_dots, 0, 0), file)
+  return try picture_on_shaders(window, try open_surface(file, window.most_dots, 0, 0), file, plain_form)
 
 # The picture of a part of a model, or a white one when it has none.
 fn load_part_picture(window: Window, part: ModelPart) -> Picture or mistake
   if part.data != ""
-    return try picture_on_shaders(window, try surface_in(part.data, window.most_dots), "in the model")
+    return try picture_on_shaders(window, try surface_in(part.data, window.most_dots), "in the model", plain_form)
   if part.picture != ""
     return try load_shader_picture(window, part.picture)
   return Picture()
 
-fn picture_on_shaders(window: Window, surface: int, file: text) -> Picture or mistake
+fn picture_on_shaders(window: Window, surface: int, file: text, form: int) -> Picture or mistake
   needs_card(window, "load_shader_picture")
   let about = bytes(32)
   sdl_memcpy_from(about, surface, 32)
@@ -5164,7 +5192,7 @@ fn picture_on_shaders(window: Window, surface: int, file: text) -> Picture or mi
   if get_int32(about, 8) > 16384 or get_int32(about, 12) > 16384
     sdl_destroy_surface(surface)
     fail "the picture " + file + " is larger than 16384 dots"
-  let out = surface_on_card(window, surface)
+  let out = surface_on_card(window, surface, form)
   if out < 0
     fail "can't read the picture " + file + ": " + sdl_get_error()
   return Picture(texture=out)
@@ -5252,6 +5280,46 @@ fn keep_room(window: Window)
       sdl_set_window_position(window.handle, left, top)
   sdl_sync_window(window.handle)
 
+# Turns the camera around while the left button is down in this place of the window, and the wheel brings it closer or farther away.
+# When it has the keys, the arrows turn it too. It also gives the view the mouse and the time for shaders, so call it before
+# `start_shaders`. With a layout, `noice.next_place` finds the place:
+#
+#   let at = noice.next_place(ui, 0.0, 0.0)
+#   noice.turn_view(ui, view, at[0], at[1], at[2], at[3])
+fn turn_view(ui: Ui, view: View, left: number, top: number, w: number, h: number)
+  let me = place(ui, left, top, w, h)
+  if ui.click and ui.over == me
+    ui.held = me
+    view.x = ui.mouse_x
+    view.y = ui.mouse_y
+  if ui.held == me
+    view.turn -= (ui.mouse_x - view.x) * 0.5
+    view.tilt += (ui.mouse_y - view.y) * 0.5
+    ui.pointer = Pointer.move
+  if ui.over == me
+    ui.turns = true
+    let much = pick(ui.wheel > 0.0, 0.9, 1.0 / 0.9)
+    for i in 0..int(min(abs(ui.wheel) + 0.5, 20.0))
+      view.away *= much
+  if ui.focus == me
+    if ui.left != ui.right
+      view.turn += pick(ui.left, 10.0, -10.0)
+    if ui.step != 0
+      view.tilt -= number(ui.step) * 10.0
+      ui.step = 0
+  view.tilt = clamp(view.tilt, -89.0, 89.0)
+  view.away = clamp(view.away, 0.2, 60.0)
+  view.x = ui.mouse_x
+  view.y = ui.mouse_y
+  view.down = ui.held == me
+  view.time = number(clock()) / 1000000.0
+  if ui.focus == me
+    # On the inside, because it often fills the window.
+    box(ui, left, top, w, 1.0, ui.quiet)
+    box(ui, left, top + h - 1.0, w, 1.0, ui.quiet)
+    box(ui, left, top, 1.0, h, ui.quiet)
+    box(ui, left + w - 1.0, top, 1.0, h, ui.quiet)
+
 # Between these two, `draw_shader` draws into the same space, and what is nearer hides what is behind it. They cover what
 # was drawn before. Boxes and pictures go on top after `finish_shaders`, and `show` puts all of it on the screen.
 fn start_shaders(window: Window, view: View)
@@ -5262,15 +5330,19 @@ fn start_shaders(window: Window, view: View)
     sdl_flush_renderer(window.renderer)
   window.behind = false
   window.back = -1
-  let picture = target_of(window)
+  let picture = window.target
+  if picture == 0
+    picture = target_of(window)
   if window.lost or picture == 0
     return
+  window.target = picture
+  let behind = pick_int(window.paper >= 0, window.paper, night())
   let color = bytes(64)
   put_address(color, 0, picture)
-  # Empty it first. The color behind everything is `night`.
-  put_number(color, 16, shade(night(), 65536))
-  put_number(color, 20, shade(night(), 256))
-  put_number(color, 24, shade(night(), 1))
+  # Empty it first. The color behind everything is `night`, or that of the theme with `next_frame`.
+  put_number(color, 16, shade(behind, 65536))
+  put_number(color, 20, shade(behind, 256))
+  put_number(color, 24, shade(behind, 1))
   put_number(color, 28, 1.0)
   put_int32(color, 32, 1)
   if window.smooth
@@ -5279,6 +5351,7 @@ fn start_shaders(window: Window, view: View)
     put_int32(color, 36, 2)
     put_address(color, 40, picture)
   window.known = values(window, view)
+  see_from(window, view)
   window.pass = sdl_begin_gpu_render_pass(window.commands, color, 1, empty_depth(window.depth))
   worked(window, window.pass != 0)
 
@@ -5329,6 +5402,7 @@ fn start_part(window: Window, view: View, left: number, top: number, w: number, 
   let right = clamp(round(all[0] + (left + w) * across), x + 1.0, number(window.picture_w))
   let bottom = clamp(round(all[1] + (top + h) * down), y + 1.0, number(window.picture_h))
   window.known = values_in(window, view, [x, y, right - x, bottom - y])
+  see_from(window, view)
   only_in(window, [x, y, right - x, bottom - y])
   window.parted = true
 
@@ -5362,9 +5436,12 @@ fn look(window: Window)
   let commands = window.commands
   window.pass = 0
   window.commands = 0
+  window.target = 0
   if not done_before(window, commands)
     return
   window.behind = true
+  # It covers all of the window, so `clear` has nothing left to do.
+  window.back = -1
   let all = bytes(16)
   put_number(all, 8, number(window.picture_w))
   put_number(all, 12, number(window.picture_h))
@@ -5484,3 +5561,33 @@ fn fit_model(parts: [ModelPart])
     for i in 0..length(part.corners) // 8
       for k in 0..3
         part.corners[i * 8 + k] = (part.corners[i * 8 + k] - (least[k] + most[k]) / 2.0) * 2.0 / longest
+
+# A model on the graphics card, with all of its materials. Its size in its file is `wide`, `high` and `deep`. `draw_model` moves its middle
+# (`x`, `y`, `z`) into the spot and makes it `fit` times as large, so that it is as large as `cube` where it is longest. For the size and the
+# place that the file says, set `fit` to 1 and the middle to 0.
+record Model wide=0.0 high=0.0 deep=0.0 fit=1.0 x=0.0 y=0.0 z=0.0 pieces:[Piece] placed:[Placed] stuffs:[Stuff] pictures:[int] commands=0 waiting=0
+
+# Loads a .gltf, .glb or .obj file with its pictures, for `draw_model`. A model can only name files in its own folder and those below it.
+# shortcut: a model stands still, as its first moment without a movement is.
+fn load_model(window: Window, file: text) -> Model or mistake
+  return try model_in(window, file, 0)
+
+# The same for a model whose pictures are outside of its own folder. It may name every file in `folder`, as in `read_model_in`.
+fn load_model_in(window: Window, folder: text, file: text) -> Model or mistake
+  return try model_in(window, file, try depth_in(slice(file, 0, last_slash(replace(file, "\\", "/")) + 1), folder))
+
+# Draws a model with its own colors, metals, bumps and glass, between `start_shaders` and `finish_shaders`. Light comes from a lamp,
+# which `View` places, and from a room around it. The color of the spot goes over all of it, and white changes nothing.
+fn draw_model(window: Window, model: Model, spot: Spot)
+  if window.pass != 0 and length(model.placed) > 0
+    put_model(window, model, spot, window.eye)
+
+fn free_model(window: Window, model: Model)
+  end_model(window, model)
+
+# Where the camera and the light are, for models.
+fn see_from(window: Window, view: View)
+  window.eye = eye_of(view)
+  let turn = view.light_turn * one_degree
+  let tilt = view.light_tilt * one_degree
+  window.light = [cos(tilt) * sin(turn), sin(tilt), cos(tilt) * cos(turn), view.light]

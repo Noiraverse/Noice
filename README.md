@@ -106,7 +106,7 @@ noira build tasks.na --window --out tasks.exe
 | The window | `fill_window`, `set_title`, `set_icon`, `set_full`, `set_pointer`, `save_window`, `copy_text`, `open_link`, `open_file`, `every` for something that happens once a second, and `other_input` for a second window |
 | Themes | `dark_theme`, `light_theme`, `system_is_light`, `set_theme` |
 | Trying a program without a person | `describe`, `act`, and `NOICE_SCRIPT` below |
-| Shaders and 3D | `open_shader_window`, `load_shader`, `load_mesh`, `read_model`, `start_shaders`, `start_part`, `draw_shader`, `draw_copies` |
+| Shaders and 3D | `open_shader_window`, `load_model` and `draw_model` for .gltf, .glb and .obj files, `turn_view` for the mouse, `start_shaders`, `start_part`. For shaders of your own: `load_shader`, `load_mesh`, `read_model`, `draw_shader`, `draw_copies` |
 
 ## Try an app without looking at it
 
@@ -148,6 +148,7 @@ The app ends after the last step, or with the exit code 1 when something isn't t
 - [files.na](https://github.com/Noiraverse/Noice/blob/main/files.na) has menus, a table, a list that folds open, sounds and file dialogs.
 - [widgets.na](https://github.com/Noiraverse/Noice/blob/main/widgets.na) shows widgets at places of their own, and [drawing.na](https://github.com/Noiraverse/Noice/blob/main/drawing.na) shapes and smooth letters.
 - [main.na](https://github.com/Noiraverse/Noice/blob/main/main.na) is the menu of a game.
+- [viewer.na](https://github.com/Noiraverse/Noice/blob/main/viewer.na) shows a 3D model from all sides.
 - [shaders.na](https://github.com/Noiraverse/Noice/blob/main/shaders.na) runs shaders while you write them.
 
 ## SDL3

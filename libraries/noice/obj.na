@@ -4,11 +4,11 @@ use noice
 use tools
 
 # The corners of a file so far: numbers of places, directions and spots on a picture.
-record Model places:[number] normals:[number] spots:[number]
+record Written places:[number] normals:[number] spots:[number]
 
 # One part for each material that has sides. `files` gets the names of the .mtl files.
 fn obj_parts(source: text, files: [text]) -> [ModelPart] or mistake
-  let model = Model()
+  let model = Written()
   let parts = [ModelPart()]
   let known: {text: int} = {"": 0}
   let now = 0
@@ -57,7 +57,7 @@ fn rest_of(words: [text]) -> text
     out += words[i]
   return out
 
-fn add_obj_line(model: Model, out: [number], words: [text]) or mistake
+fn add_obj_line(model: Written, out: [number], words: [text]) or mistake
   if words[0] == "v"
     try add_numbers(model.places, words, 3)
   else if words[0] == "vn"
@@ -81,7 +81,7 @@ fn add_numbers(to: [number], words: [text], count: int) or mistake
     push(to, try number(words[i]))
 
 # A side with more than 3 corners is a fan of triangles, or is cut into them when it has dents.
-fn add_side(model: Model, out: [number], words: [text]) or mistake
+fn add_side(model: Written, out: [number], words: [text]) or mistake
   let count = length(words) - 1
   let at: [number] = []
   for i in 1..count + 1
@@ -99,7 +99,7 @@ fn add_side(model: Model, out: [number], words: [text]) or mistake
     i += 3
 
 # Each corner is `place/spot/normal`, and the last two can be missing.
-fn add_triangle(model: Model, out: [number], words: [text], places: [number], which: [int]) or mistake
+fn add_triangle(model: Written, out: [number], words: [text], places: [number], which: [int]) or mistake
   let at: [number] = []
   for i in which
     for k in 0..3

@@ -51,6 +51,8 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_bind_gpu_graphics_pipeline(pass: int, pipeline: int) = "SDL_BindGPUGraphicsPipeline"
   fn sdl_bind_gpu_vertex_buffers(pass: int, first: int32, buffers: bytes, count: int32) = "SDL_BindGPUVertexBuffers"
   fn sdl_bind_gpu_vertex_storage_buffers(pass: int, first: int32, buffers: bytes, count: int32) = "SDL_BindGPUVertexStorageBuffers"
+  fn sdl_bind_gpu_index_buffer(pass: int, buffer: bytes, size: int32) = "SDL_BindGPUIndexBuffer"
+  fn sdl_draw_gpu_indexed_primitives(pass: int, count: int32, copies: int32, first: int32, first_corner: int32, first_copy: int32) = "SDL_DrawGPUIndexedPrimitives"
   fn sdl_draw_gpu_primitives(pass: int, corners: int32, copies: int32, first: int32, first_copy: int32) = "SDL_DrawGPUPrimitives"
   fn sdl_end_gpu_render_pass(pass: int) = "SDL_EndGPURenderPass"
   fn sdl_get_render_output_size(renderer: int, w: bytes, h: bytes) -> bool = "SDL_GetRenderOutputSize"
@@ -90,6 +92,10 @@ library "oleaut32.dll"
 
 # How far away each dot is, as a number with 32 bits.
 const depth_form = 60
+
+# Pictures with a byte for each color, as they are, and as colors that shaders get as light.
+const plain_form = 4
+const light_form = 52
 
 # SDL3's name for 4 samples in each dot, which smooth the edges of meshes. Every card with Direct3D 12 can do that.
 const samples = 2
@@ -167,7 +173,7 @@ fn shader_name(source: text, start: text, form: text) -> text
   return f"{start}-{a}-{b}.spv"
 
 # The shaders of Noice itself are in the library, so what only draws shapes over shaders needs no compiler. After a change to
-# shapes.hlsl or boxes.hlsl, shader_test.na says that these don't fit any more, and how to make them again.
+# shapes.hlsl, boxes.hlsl or model.hlsl, shader_test.na says that these don't fit any more, and how to make them again.
 fn own_code(name: text) -> text
   if name == "vs-111744286257028-120820912988182.spv"
     return embed("boxes-vs.spv")
@@ -177,6 +183,10 @@ fn own_code(name: text) -> text
     return embed("shapes-vs.spv")
   if name == "ps-151236486209713-112832845369941.spv"
     return embed("shapes-ps.spv")
+  if name == "vs-203746808704261-268344626969172.spv"
+    return embed("model-vs.spv")
+  if name == "ps-135760351378491-27338696527494.spv"
+    return embed("model-ps.spv")
   return ""
 
 # From the folder of `keep_shaders`, or compiled and put there.
@@ -286,8 +296,9 @@ fn let_go(part: Part)
   if platform() == "linux"
     sdl_free(part.code)
 
-# `stage` is 0 for the corners and 1 for the dots. 0 when the graphics card doesn't take it.
-fn on_card(device: int, part: Part, stage: int) -> int
+# `stage` is 0 for the corners and 1 for the dots, which use so many `pictures`. `copies` is 1 when it reads the places of copies.
+# 0 when the graphics card doesn't take it.
+fn on_card(device: int, part: Part, stage: int, pictures: int, copies: int) -> int
   let what = bytes(56)
   # The code, and the form that D3DCompile or glslc makes.
   if platform() == "windows"
@@ -300,10 +311,10 @@ fn on_card(device: int, part: Part, stage: int) -> int
     put_int32(what, 24, 2)
   let name = keep_text(part.start)
   put_address(what, 16, name)
-  # The stage, 4 pictures for the dots, the copies for the corners, and one block of values.
+  # The last one is for a block of values.
   put_int32(what, 28, stage)
-  put_int32(what, 32, stage * 4)
-  put_int32(what, 40, 1 - stage)
+  put_int32(what, 32, pictures)
+  put_int32(what, 40, copies)
   put_int32(what, 44, 1)
   let out = sdl_create_gpu_shader(device, what)
   sdl_free(name)
@@ -312,6 +323,22 @@ fn on_card(device: int, part: Part, stage: int) -> int
 # Puts both parts together. A solid takes corners from a mesh, and hides what is behind it. Something `clear` lets what is
 # behind it show through.
 fn pipeline(window: Window, corners: int, dots: int, solid: bool, clear: bool) -> int
+  # A corner has 32 bytes: 3 numbers for its place, 3 for where its side looks, and 2 for its place on a picture.
+  let buffer = bytes(16)
+  let fields = bytes(48)
+  put_int32(buffer, 4, 32)
+  put_int32(fields, 8, 11)
+  put_int32(fields, 16, 1)
+  put_int32(fields, 24, 11)
+  put_int32(fields, 28, 12)
+  put_int32(fields, 32, 2)
+  put_int32(fields, 40, 10)
+  put_int32(fields, 44, 24)
+  return pipeline_with(window, corners, dots, buffer, fields, pick_int(solid, 3, 0), clear, 0)
+
+# `buffer` says how large a corner is, and `fields` what is in it, `count` things. Without any, there is no mesh, and nothing hides
+# what is behind it. `cull` is 0 to draw each side, 1 for those that are seen from behind and 2 for the others.
+fn pipeline_with(window: Window, corners: int, dots: int, buffer: bytes, fields: bytes, count: int, clear: bool, cull: int) -> int
   let target = bytes(36)
   put_int32(target, 0, window.form)
   if clear
@@ -324,33 +351,25 @@ fn pipeline(window: Window, corners: int, dots: int, solid: bool, clear: bool) -
     put_int32(target, 24, 1)
     put_byte(target, 29, 1)
   let target_at = keep(target)
-  # A corner has 32 bytes: 3 numbers for its place, 3 for where its side looks, and 2 for its place on a picture.
-  let buffer = bytes(16)
-  put_int32(buffer, 4, 32)
   let buffer_at = keep(buffer)
-  let fields = bytes(48)
-  put_int32(fields, 8, 11)
-  put_int32(fields, 16, 1)
-  put_int32(fields, 24, 11)
-  put_int32(fields, 28, 12)
-  put_int32(fields, 32, 2)
-  put_int32(fields, 40, 10)
-  put_int32(fields, 44, 24)
   let fields_at = keep(fields)
   let what = bytes(168)
   put_address(what, 0, corners)
   put_address(what, 8, dots)
   put_byte(what, 77, 1)
+  put_int32(what, 56, cull)
   put_int32(what, 80, samples_of(window))
-  if solid
+  if count > 0
     put_address(what, 16, buffer_at)
     put_int32(what, 24, 1)
     put_address(what, 32, fields_at)
-    put_int32(what, 40, 3)
+    put_int32(what, 40, count)
     # Only what is nearer than what was drawn before.
     put_int32(what, 92, 2)
     put_byte(what, 130, 1)
-    put_byte(what, 131, 1)
+    # What light goes through doesn't hide what is behind it.
+    if not clear
+      put_byte(what, 131, 1)
   put_address(what, 136, target_at)
   put_int32(what, 144, 1)
   put_int32(what, 148, depth_form)
@@ -473,7 +492,7 @@ fn use_card(window: Window)
   must(window.sampler != 0)
   let dot = bytes(4)
   put_int32(dot, 0, 4294967295)
-  window.white = picture_on_card(window, dot, 1, 1, 1)
+  window.white = picture_on_card(window, dot, 1, 1, 1, plain_form)
   must(window.white != 0)
   # For meshes without copies, because every shader needs something there.
   window.no_copies = room_for(window, 24, 8)
@@ -490,6 +509,7 @@ fn leave_card(window: Window)
     sdl_release_gpu_fence(window.device, sdl_submit_gpu_command_buffer_and_acquire_fence(window.commands))
   window.pass = 0
   window.commands = 0
+  window.target = 0
   drop_picture(window)
   if window.boxes != 0
     sdl_release_gpu_graphics_pipeline(window.device, window.boxes)
@@ -497,6 +517,13 @@ fn leave_card(window: Window)
   if window.shapes != 0
     sdl_release_gpu_graphics_pipeline(window.device, window.shapes)
   window.shapes = 0
+  for which, each in window.models
+    sdl_release_gpu_graphics_pipeline(window.device, each)
+  window.models = {}
+  for each in window.model_shaders
+    if each != 0
+      sdl_release_gpu_shader(window.device, each)
+  window.model_shaders = []
   for each in window.shared
     sdl_release_gpu_texture(window.device, each)
   window.shared = []
@@ -550,7 +577,7 @@ fn handed_over(window: Window, what: bytes) -> int
 
 # A texture with these dots, and with copies that are half as large each, for meshes that are far away. 0 when the
 # graphics card was reset.
-fn picture_on_card(window: Window, dots: bytes, w: int, h: int, in_row: int) -> int
+fn picture_on_card(window: Window, dots: bytes, w: int, h: int, in_row: int, form: int) -> int
   if not is_there(window)
     return 0
   let levels = 1
@@ -559,7 +586,7 @@ fn picture_on_card(window: Window, dots: bytes, w: int, h: int, in_row: int) -> 
     size = size // 2
     levels += 1
   let what = bytes(36)
-  put_int32(what, 4, 4)
+  put_int32(what, 4, form)
   # For shaders to read, and for the graphics card to draw the copies in.
   put_int32(what, 8, 3)
   put_int32(what, 12, w)
@@ -580,7 +607,7 @@ fn picture_on_card(window: Window, dots: bytes, w: int, h: int, in_row: int) -> 
 
 # A texture with the dots of this surface, which ends here. 0 when the graphics card was reset, and -1 when SDL3 can't read
 # the surface.
-fn surface_on_card(window: Window, surface: int) -> int
+fn surface_on_card(window: Window, surface: int, form: int) -> int
   # Red, green, blue and alpha with a byte each.
   let plain = sdl_convert_surface(surface, 376840196)
   sdl_destroy_surface(surface)
@@ -594,13 +621,13 @@ fn surface_on_card(window: Window, surface: int) -> int
   let dots = bytes(row * h)
   sdl_memcpy_from(dots, address_in(about, 24), row * h)
   sdl_destroy_surface(plain)
-  return picture_on_card(window, dots, get_int32(about, 8), h, row // 4)
+  return picture_on_card(window, dots, get_int32(about, 8), h, row // 4, form)
 
 # A picture for SDL3's own drawing that shaders can read too, or 0.
 fn shared_picture(window: Window, surface: int) -> int
   let about = bytes(16)
   sdl_memcpy_from(about, surface, 16)
-  let texture = surface_on_card(window, surface)
+  let texture = surface_on_card(window, surface, plain_form)
   if texture <= 0
     return 0
   push(window.shared, texture)
@@ -797,14 +824,19 @@ fn values_in(window: Window, view: View, area: [number]) -> bytes
   let far = 100.0
   let deep = far / (far - near)
   let across = zoom * area[3] / area[2]
+  let eye = eye_of(view)
   for i in 0..3
     put_number(out, i * 4, right[i] * across)
     put_number(out, 16 + i * 4, up[i] * zoom)
     put_number(out, 32 + i * 4, ahead[i] * deep)
     put_number(out, 48 + i * 4, ahead[i])
-    put_number(out, 128 + i * 4, -ahead[i] * view.away)
-  put_number(out, 44, (view.away - near) * deep)
-  put_number(out, 60, view.away)
+    put_number(out, 128 + i * 4, eye[i])
+  # How far the middle of everything is from the camera, in each of its directions.
+  let middle = dot_of(ahead, eye)
+  put_number(out, 12, -dot_of(right, eye) * across)
+  put_number(out, 28, -dot_of(up, eye) * zoom)
+  put_number(out, 44, (-middle - near) * deep)
+  put_number(out, 60, -middle)
   put_number(out, 140, view.time)
   put_number(out, 144, area[2])
   put_number(out, 148, area[3])
@@ -826,6 +858,15 @@ fn values_in(window: Window, view: View, area: [number]) -> bytes
   for i in 0..min(length(view.numbers), 8)
     put_number(out, 192 + i * 4, view.numbers[i])
   return out
+
+fn dot_of(a: [number], b: [number]) -> number
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+# Where the camera of a view is.
+fn eye_of(view: View) -> [number]
+  let turn = view.turn * one_degree
+  let tilt = view.tilt * one_degree
+  return [view.at_x + cos(tilt) * sin(turn) * view.away, view.at_y + sin(tilt) * view.away, view.at_z + cos(tilt) * cos(turn) * view.away]
 
 # Draws into this part of the picture, and nowhere else.
 fn only_in(window: Window, area: [number])
@@ -853,8 +894,8 @@ fn put_spot(known: bytes, spot: Spot)
 
 # The pipeline of both parts, or 0. They aren't needed after it.
 fn put_together(window: Window, corners: Part, dots: Part, solid: bool, clear: bool) -> int
-  let first = on_card(window.device, corners, 0)
-  let second = on_card(window.device, dots, 1)
+  let first = on_card(window.device, corners, 0, 0, 1)
+  let second = on_card(window.device, dots, 1, 4, 0)
   let out = 0
   if first != 0 and second != 0
     out = pipeline(window, first, second, solid, clear)

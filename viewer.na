@@ -1,0 +1,61 @@
+# Looks at a model from all sides: drag to turn it, and use the wheel to come closer. Drop another model onto the window.
+#
+#   viewer samples/tree.obj
+use noice
+
+record App file="samples/tree.obj" trouble="" size=1.0 spins=false
+
+# A file that doesn't load leaves an empty model, and the app says why.
+fn load(window: noice.Window, app: App) -> noice.Model
+  app.trouble = ""
+  return noice.load_model(window, app.file) else problem
+    app.trouble = problem.message
+    return noice.Model()
+
+fn main()
+  let window = noice.open_shader_window("Viewer", 800, 500, 32)
+  let ui = noice.Ui()
+  let app = App()
+  if length(args()) > 0
+    app.file = args()[0]
+  let model = load(window, app)
+  let view = noice.View()
+  # A shader of our own for the ground: squares in two dark colors.
+  let corners = "Dot vs(Corner c) { return seen(c); }"
+  let dots = "float4 ps(Dot p) : SV_Target { float2 tile = floor(p.place.xz * 2); float light = 0.06 + 0.03 * abs(fmod(tile.x + tile.y, 2)); return float4(light, light, light * 1.4, 1); }"
+  let squares = noice.load_shader(window, corners + dots)
+  if squares.mistakes != ""
+    print(squares.mistakes)
+  let ground = noice.load_mesh(window, noice.cube())
+  while noice.next_frame(window, ui, [])
+    if window.dropped != ""
+      app.file = window.dropped
+      noice.free_model(window, model)
+      model = load(window, app)
+    noice.start_row(ui, [180.0, 0.0])
+    noice.start_column(ui, [])
+    noice.words(ui, last_part(app.file), ui.front)
+    if app.trouble != ""
+      noice.words(ui, app.trouble, noice.rgb(255, 120, 120))
+    app.size = noice.slider(ui, "Size", app.size, 0.2, 2.0)
+    view.light = noice.slider(ui, "Light", view.light, 0.0, 6.0)
+    view.light_turn = noice.slider(ui, "Light from", view.light_turn, -180.0, 180.0)
+    app.spins = noice.check(ui, "Spin", app.spins)
+    if noice.button(ui, "From the front")
+      view = noice.View(turn=0.0, tilt=10.0)
+    noice.end_column(ui)
+    let at = noice.next_place(ui, 0.0, 0.0)
+    noice.turn_view(ui, view, at[0], at[1], at[2], at[3])
+    noice.end_row(ui)
+    if app.spins
+      view.turn += 0.5
+      ui.soon = 1
+    noice.start_shaders(window, view)
+    noice.start_part(window, view, at[0], at[1], at[2], at[3])
+    noice.draw_shader(window, squares, ground, noice.Spot(y=-4.0, size=3.0), [])
+    noice.draw_model(window, model, noice.Spot(size=app.size))
+    noice.finish_shaders(window)
+
+fn last_part(file: text) -> text
+  let parts = split(replace(file, "\\", "/"), "/")
+  return parts[length(parts) - 1]

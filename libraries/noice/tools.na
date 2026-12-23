@@ -42,3 +42,8 @@ fn larger(a: int, b: int) -> int
 
 fn round_up(x: number) -> number
   return -floor(-x)
+
+fn pick_int(yes: bool, a: int, b: int) -> int
+  if yes
+    return a
+  return b

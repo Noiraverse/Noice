@@ -3686,3 +3686,41 @@ fn test_previews()
   expect(there == [true, true, true, false, false, false])
   noice.forget_previews(window)
   noice.close_window(window)
+
+fn turning(ui: noice.Ui, input: noice.Input, view: noice.View)
+  noice.begin(ui, input)
+  noice.place(ui, 0.0, 0.0, 80.0, 20.0)
+  noice.turn_view(ui, view, 100.0, 0.0, 200.0, 200.0)
+  noice.finish(ui)
+
+# The mouse only turns the camera when it was pressed in the place for that, also when it leaves it then.
+fn test_turning_a_view()
+  let ui = noice.Ui()
+  let input = noice.Input(w=400, h=300)
+  let view = noice.View(turn=0.0, tilt=0.0)
+  turning(ui, input, view)
+  for step in ["press 50,100", "move 200,100", "release"]
+    noice.act(ui, input, step)
+    turning(ui, input, view)
+  expect(view.turn == 0.0 and view.tilt == 0.0)
+  for step in ["press 200,100", "move 180,110", "move 90,110"]
+    noice.act(ui, input, step)
+    turning(ui, input, view)
+  expect(view.turn == 55.0 and view.tilt == 5.0 and view.down)
+  for step in ["release", "move 200,100"]
+    noice.act(ui, input, step)
+    turning(ui, input, view)
+  expect(view.turn == 55.0 and not view.down)
+  # Not over the top.
+  for step in ["press 200,100", "move 200,900", "release", "move 200,100", "scroll 1"]
+    noice.act(ui, input, step)
+    turning(ui, input, view)
+  expect(view.tilt == 89.0)
+  expect(abs(view.away - 3.6) < 0.001)
+  noice.act(ui, input, "scroll -1")
+  turning(ui, input, view)
+  expect(abs(view.away - 4.0) < 0.001)
+  # The arrows, once the view has the keys.
+  noice.act(ui, input, "key Right")
+  turning(ui, input, view)
+  expect(view.turn == 45.0)

@@ -16,7 +16,8 @@ fn bytes_each(kind: int) -> int
     return 2
   return 4
 
-fn read_gltf(file: text, up: int) -> [ModelPart] or mistake
+# Reads what a file says about itself, and puts its numbers and the places of its parts into `model`.
+fn open_gltf(model: Gltf, file: text, up: int) -> Json or mistake
   let source = try read_part(file)
   let folder = slice(file, 0, last_slash(replace(file, "\\", "/")) + 1)
   let inner = ""
@@ -40,7 +41,6 @@ fn read_gltf(file: text, up: int) -> [ModelPart] or mistake
     let what = text_of(json, name)
     if contains(what, "draco") or contains(what, "meshopt")
       fail f"this file is packed with {what}, which Noice can't read. Save it without compression"
-  let model = Gltf()
   for each in all_in(json, inside_of(json, 0, "buffers"))
     let where = inside_of(json, each, "uri")
     if where < 0
@@ -51,6 +51,12 @@ fn read_gltf(file: text, up: int) -> [ModelPart] or mistake
   model.views = all_in(json, inside_of(json, 0, "bufferViews"))
   model.nodes = all_in(json, inside_of(json, 0, "nodes"))
   model.meshes = all_in(json, inside_of(json, 0, "meshes"))
+  return json
+
+fn read_gltf(file: text, up: int) -> [ModelPart] or mistake
+  let model = Gltf()
+  let json = try open_gltf(model, file, up)
+  let folder = slice(file, 0, last_slash(replace(file, "\\", "/")) + 1)
   try add_materials(json, model, folder, up)
   let scenes = all_in(json, inside_of(json, 0, "scenes"))
   let which = int_of(json, inside_of(json, 0, "scene"), 0)
@@ -180,11 +186,12 @@ fn numbers_at(json: Json, model: Gltf, which: int, each: int) -> [number] or mis
   if which < 0 or which >= length(model.accessors)
     fail "this file names numbers that aren't there"
   let accessor = model.accessors[which]
-  if inside_of(json, accessor, "sparse") >= 0
-    fail "this file has sparse numbers, which Noice can't read"
   let kind = int_of(json, inside_of(json, accessor, "componentType"), 5126)
-  let view = try view_of(json, model, int_of(json, inside_of(json, accessor, "bufferView"), -1))
   let count = int_of(json, inside_of(json, accessor, "count"), 0)
+  let sparse = inside_of(json, accessor, "sparse")
+  if sparse >= 0
+    return try sparse_numbers(json, model, accessor, sparse, kind, count, each)
+  let view = try view_of(json, model, int_of(json, inside_of(json, accessor, "bufferView"), -1))
   let wide = bytes_each(kind)
   let step = view[3]
   if step <= 0
@@ -192,15 +199,59 @@ fn numbers_at(json: Json, model: Gltf, which: int, each: int) -> [number] or mis
   let from = int_of(json, inside_of(json, accessor, "byteOffset"), 0)
   if count < 0 or from < 0 or count > 0 and from + (count - 1) * step + wide * each > view[2]
     fail "this file has fewer numbers than it says"
-  # From 0 to 1, or from -1 to 1.
-  let most = 1.0
-  if text_of(json, inside_of(json, accessor, "normalized")) == "true"
-    most = number([127, 255, 32767, 65535, 1, 1, 1][clamp(kind - 5120, 0, 6)])
-  let source = model.buffers[view[0]]
+  add_plain(out, model.buffers[view[0]], view[1] + from, step, count, each, kind, most_of(json, accessor, kind))
+  return out
+
+# What stands for 1 in whole numbers that go from 0 to 1, or from -1 to 1.
+fn most_of(json: Json, accessor: int, kind: int) -> number
+  if text_of(json, inside_of(json, accessor, "normalized")) != "true"
+    return 1.0
+  return number([127, 255, 32767, 65535, 1, 1, 1][clamp(kind - 5120, 0, 6)])
+
+# Only some of these numbers are in the file, with their places. The others are 0, or come from somewhere else.
+fn sparse_numbers(json: Json, model: Gltf, accessor: int, sparse: int, kind: int, count: int, each: int) -> [number] or mistake
+  if count < 0 or count > 50000000
+    fail "this file has fewer numbers than it says"
+  let out: [number] = []
+  let most = most_of(json, accessor, kind)
+  let wide = bytes_each(kind)
+  let whole = int_of(json, inside_of(json, accessor, "bufferView"), -1)
+  if whole >= 0
+    let view = try view_of(json, model, whole)
+    let step = pick_int(view[3] > 0, view[3], wide * each)
+    let from = int_of(json, inside_of(json, accessor, "byteOffset"), 0)
+    if from < 0 or count > 0 and from + (count - 1) * step + wide * each > view[2]
+      fail "this file has fewer numbers than it says"
+    add_plain(out, model.buffers[view[0]], view[1] + from, step, count, each, kind, most)
+  else
+    out = filled(count * each, 0.0)
+  let some = int_of(json, inside_of(json, sparse, "count"), 0)
+  let places = inside_of(json, sparse, "indices")
+  let place_kind = int_of(json, inside_of(json, places, "componentType"), 5123)
+  let place_from = int_of(json, inside_of(json, places, "byteOffset"), 0)
+  let place_view = try view_of(json, model, int_of(json, inside_of(json, places, "bufferView"), -1))
+  let news = inside_of(json, sparse, "values")
+  let new_from = int_of(json, inside_of(json, news, "byteOffset"), 0)
+  let new_view = try view_of(json, model, int_of(json, inside_of(json, news, "bufferView"), -1))
+  let place_wide = bytes_each(place_kind)
+  if some < 0 or place_from < 0 or new_from < 0 or place_from + some * place_wide > place_view[2] or new_from + some * wide * each > new_view[2]
+    fail "this file has fewer numbers than it says"
+  let new: [number] = []
+  add_plain(new, model.buffers[new_view[0]], new_view[1] + new_from, wide * each, some, each, kind, most)
+  for i in 0..some
+    let at = low_first(model.buffers[place_view[0]], place_view[1] + place_from + i * place_wide, place_wide)
+    if at >= count
+      fail "this file names a corner that isn't there"
+    for k in 0..each
+      out[at * each + k] = new[i * each + k]
+  return out
+
+fn add_plain(out: [number], source: text, start: int, step: int, count: int, each: int, kind: int, most: number)
+  let wide = bytes_each(kind)
   let four = bytes(4)
   for i in 0..count
     for k in 0..each
-      let at = view[1] + from + i * step + k * wide
+      let at = start + i * step + k * wide
       if kind == 5126
         for b in 0..4
           put_byte(four, b, source[at + b])
@@ -212,7 +263,6 @@ fn numbers_at(json: Json, model: Gltf, which: int, each: int) -> [number] or mis
         else if kind == 5122 and n > 32767
           n -= 65536
         push(out, number(n) / most)
-  return out
 
 fn add_node(json: Json, model: Gltf, which: int, around: [number], deep: int) or mistake
   model.steps += 1
@@ -233,7 +283,10 @@ fn moved_by(json: Json, node: int) -> [number]
     return matrix
   let at = number_list(json, inside_of(json, node, "translation"), [0.0, 0.0, 0.0])
   let q = number_list(json, inside_of(json, node, "rotation"), [0.0, 0.0, 0.0, 1.0])
-  let size = number_list(json, inside_of(json, node, "scale"), [1.0, 1.0, 1.0])
+  return placed_by(at, q, number_list(json, inside_of(json, node, "scale"), [1.0, 1.0, 1.0]))
+
+# `q` is a turn as a quaternion.
+fn placed_by(at: [number], q: [number], size: [number]) -> [number]
   let x = q[0]
   let y = q[1]
   let z = q[2]
