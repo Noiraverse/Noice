@@ -37,7 +37,7 @@ It will have what the menus of [NoirEngine](https://github.com/Noiraverse/NoirEn
 - a button, a slider and a list, which also work without a mouse
 - a text box, for the project manager
 
-It works on Windows, Linux and Macs. Anything else waits until a game or an app needs it.
+It works on Windows, Linux and Macs with Apple's own chips. Anything else waits until a game or an app needs it.
 
 ## Tests
 
