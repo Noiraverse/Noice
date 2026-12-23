@@ -27,7 +27,7 @@ jobs:
           echo "8fd45cdd51224d7775d0e056a83801a31e3fddd7a01a4e652c5a7a85219d0edc *build/noira.exe" | sha256sum -c -
           curl -fsSL -o build/sdl.zip https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22-win32-x64.zip
           echo "274a51d063f1e66dc4a529af80e52e5f9de382be3f045b84f0560d76b277f417 *build/sdl.zip" | sha256sum -c -
-          unzip -q build/sdl.zip SDL3.dll -d build
+          "$SYSTEMROOT/System32/tar.exe" -xf build/sdl.zip -C build SDL3.dll
       - run: build/noira.exe build tests.na --out build/tests.exe
       - run: build/tests.exe
       - run: build/noira.exe build main.na --window --out build/menu.exe
