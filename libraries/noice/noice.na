@@ -37,6 +37,7 @@ use gpu
 #                                and 127 the one after the cursor
 #   key, again                   the name of the key that was pressed, such as "S", "F5", "Return" or "Pad X", and whether
 #                                that came from holding it. `is_held` says which keys are down
+#   outside                      whether the mouse left the window. `x` and `y` stay where it did
 #   ctrl, shift, alt             these keys are down. All three stay true for as long as they are
 #   clicks                       2 for a double click, 3 for a third one right after it
 #   let_go                       the left button came up
@@ -52,7 +53,7 @@ use gpu
 #   composing, composed          the letters that an input method still works on, such as one for Vietnamese or Japanese,
 #                                and how many bytes of them are before its cursor. Text boxes show them. They come in `typed`
 #                                when they are done
-record Input x=0.0 y=0.0 click=false down=false ok=false up=false under=false left=false right=false space=false escape=false next=0 jump=0 wheel=0.0 typed="" key="" again=false ctrl=false shift=false alt=false clicks=0 let_go=false right_click=false right_down=false middle_click=false middle_down=false wheel_x=0.0 stick_x=0.0 stick_y=0.0 look_x=0.0 look_y=0.0 pull_left=0.0 pull_right=0.0 w=0 h=0 scale=0.0 keys:{int: text} trail:[number] composing="" composed=0
+record Input x=0.0 y=0.0 click=false down=false ok=false up=false under=false left=false right=false space=false escape=false next=0 jump=0 wheel=0.0 typed="" key="" again=false ctrl=false shift=false alt=false clicks=0 let_go=false right_click=false right_down=false middle_click=false middle_down=false wheel_x=0.0 stick_x=0.0 stick_y=0.0 look_x=0.0 look_y=0.0 pull_left=0.0 pull_right=0.0 w=0 h=0 scale=0.0 keys:{int: text} trail:[number] composing="" composed=0 outside=false
 
 # Whether a key or a button of a gamepad is down, for moving something as long as it is. The names are those of `key`:
 # the letters and digits, "Space", "Return", "Escape", "Tab", "Left", "Right", "Up", "Down", "Left Shift", "Left Ctrl",
@@ -276,25 +277,70 @@ fn blend_box(ui: Ui, left: number, top: number, w: number, h: number, above: int
 
 # A picture of `load_picture` between boxes and text. `draw_picture` draws it right away instead, on top of what is there.
 fn picture(ui: Ui, which: int, left: number, top: number, w: number, h: number)
-  picture_part(ui, which, [0.0, 0.0, 1.0, 1.0], left, top, w, h, 0.0, rgb(255, 255, 255))
+  if which <= 0
+    return
+  let cuts = length(ui.clip)
+  if cuts > 0 and (left < ui.clip[cuts - 4] or top < ui.clip[cuts - 3] or left + w > ui.clip[cuts - 2] or top + h > ui.clip[cuts - 1] or w < 0.0 or h < 0.0)
+    picture_part(ui, which, [0.0, 0.0, 1.0, 1.0], left, top, w, h, 0.0, rgb(255, 255, 255))
+    return
+  # Only its place, because corners would take 10 times as long.
+  let at = length(ui.pictures) - 1
+  if at < 0 or ui.pictures[at] != which
+    at = find(ui.pictures, which)
+    if at < 0
+      push(ui.pictures, which)
+      at = length(ui.pictures) - 1
+  push(ui.boxes, left)
+  push(ui.boxes, top)
+  push(ui.boxes, w)
+  push(ui.boxes, h)
+  push(ui.colors, pictured + at)
 
 # A part of a picture: its left, top, right and bottom, each from 0 to 1. It is turned around its middle, a quarter to the
 # right with 1.57. White leaves its colors as they are, others tint it, and `faded` lets what is behind show through.
 fn picture_part(ui: Ui, which: int, area: [number], left: number, top: number, w: number, h: number, turn: number, color: int)
   if which <= 0
     return
-  let c = cos(turn)
-  let s = sin(turn)
   let from = length(ui.corners)
-  for k in [0, 1, 2, 2, 1, 3]
-    let x = (number(k % 2) - 0.5) * w
-    let y = (number(k // 2) - 0.5) * h
-    let u = area[k % 2 * 2]
-    let v = area[k // 2 * 2 + 1]
-    add_corner(ui, left + w / 2.0 + x * c - y * s, top + h / 2.0 + x * s + y * c, ink(color), 1.0, u, v)
+  let across = w / 2.0
+  let down = h / 2.0
+  let x = left + across
+  let y = top + down
+  let c = 1.0
+  let s = 0.0
+  if turn != 0.0
+    c = cos(turn)
+    s = sin(turn)
+  let red = shade(color, 65536)
+  let green = shade(color, 256)
+  let blue = shade(color, 1)
+  let alpha = alpha_of(color)
+  picture_corner(ui, x - across * c + down * s, y - across * s - down * c, red, green, blue, alpha, area[0], area[1])
+  for twice in 0..2
+    # The corners at the top right and at the bottom left are in both triangles.
+    let way = number(1 - twice * 2)
+    picture_corner(ui, x + (across * c + down * s) * way, y + (across * s - down * c) * way, red, green, blue, alpha, area[2 - twice * 2], area[1 + twice * 2])
+    picture_corner(ui, x - (across * c + down * s) * way, y - (across * s - down * c) * way, red, green, blue, alpha, area[twice * 2], area[3 - twice * 2])
+  picture_corner(ui, x + across * c - down * s, y + across * s + down * c, red, green, blue, alpha, area[2], area[3])
   end_shape(ui, from, which)
 
+fn picture_corner(ui: Ui, x: number, y: number, red: number, green: number, blue: number, alpha: number, u: number, v: number)
+  push(ui.corners, x)
+  push(ui.corners, y)
+  push(ui.corners, red)
+  push(ui.corners, green)
+  push(ui.corners, blue)
+  push(ui.corners, alpha)
+  push(ui.corners, u)
+  push(ui.corners, v)
+
 fn begin(ui: Ui, input: Input)
+  let x = input.x
+  let y = input.y
+  if input.outside and not input.down
+    # Nothing is under a mouse that left the window.
+    x = -1.0
+    y = -1.0
   ui.click = input.click
   ui.ok = input.ok
   ui.left = input.left
@@ -349,24 +395,24 @@ fn begin(ui: Ui, input: Input)
   # also what the person saw.
   ui.over = -1
   for i in max(ui.modal, 0)..length(ui.last) // 4
-    if input.x >= ui.last[i * 4] and input.x <= ui.last[i * 4] + ui.last[i * 4 + 2]
-      if input.y >= ui.last[i * 4 + 1] and input.y <= ui.last[i * 4 + 1] + ui.last[i * 4 + 3]
+    if x >= ui.last[i * 4] and x <= ui.last[i * 4] + ui.last[i * 4 + 2]
+      if y >= ui.last[i * 4 + 1] and y <= ui.last[i * 4 + 1] + ui.last[i * 4 + 3]
         ui.over = i
   # The items of an open dropdown are over everything, and nothing else works until it closes.
   ui.covered = ui.open >= 0
-  if ui.covered and (ui.over != ui.open or length(ui.cover) == 4 and inside(ui.cover, input.x, input.y))
+  if ui.covered and (ui.over != ui.open or length(ui.cover) == 4 and inside(ui.cover, x, y))
     ui.over = -1
-    if length(ui.cover) == 4 and inside(ui.cover, input.x, input.y)
+    if length(ui.cover) == 4 and inside(ui.cover, x, y)
       ui.over = ui.open
   if ui.tip != ui.over
     ui.tip = -1
-  ui.moved = input.x != ui.mouse_x or input.y != ui.mouse_y
+  ui.moved = x != ui.mouse_x or y != ui.mouse_y
   # The person can go on typing with the mouse anywhere. Only a click leaves a text box.
   let follows = ui.moved and ui.follow and (ui.typing < 0 or ui.typing != ui.focus)
   if ui.held < 0 and ui.bar < 0 and ui.over >= 0 and ui.over < 1000000 and (follows or input.click)
     ui.focus = ui.over
-  ui.mouse_x = input.x
-  ui.mouse_y = input.y
+  ui.mouse_x = x
+  ui.mouse_y = y
   if follows or input.click
     if ui.focus == ui.over
       ui.kept_focus = ui.focus
@@ -2223,7 +2269,7 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
 #   least_w, least_h  how small the person can make it, after `set_smallest`
 #   canvases, before the pictures of all canvases, and what `finish_canvas` puts back. Empty while nothing draws into one
 #   the others       the graphics card, what shaders draw into and what they get. Only for shaders
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int]
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   let handle = new_window(title, w, h, flags)
@@ -2237,6 +2283,8 @@ fn new_window(title: text, w: int, h: int, flags: int) -> int
   if says_letters("C.UTF-8")
     # Text boxes show the letters that an input method still works on.
     sdl_set_hint("SDL_IME_IMPLEMENTED_UI", "composition")
+  # The first window ends the program, also while others are open.
+  sdl_set_hint("SDL_QUIT_ON_LAST_WINDOW_CLOSE", "0")
   # Video and gamepads.
   must(sdl_init(8224))
   let size = first_size(w, h)
@@ -2265,7 +2313,8 @@ fn ready(window: Window)
   set_size(window)
   must(sdl_set_window_minimum_size(window.handle, window.w, window.h))
   # A window works without this and without typing. Wayland can't turn on typing everywhere, as in WSL.
-  sdl_set_render_vsync(window.renderer, 1)
+  # Only the first window waits for the screen, because each one would wait for a picture of its own.
+  sdl_set_render_vsync(window.renderer, clamp(2 - count_windows(), 0, 1))
 
 # Tells SDL3 the size that the program draws in.
 fn set_size(window: Window)
@@ -2341,6 +2390,7 @@ fn next_input(window: Window, input: Input, longest: int) -> bool
   let wait = longest
   if window.again
     wait = 0
+  let own = sdl_get_window_id(window.handle)
   let more = window.put_back or sdl_wait_event_timeout(e, wait)
   window.put_back = false
   if window.again and not more
@@ -2349,24 +2399,63 @@ fn next_input(window: Window, input: Input, longest: int) -> bool
   window.busy = more or window.again
   window.again = more
   while more
-    if input.composing != "" and window.typed_in and get_int32(e, 0) == 1025
-      # A click ends it, and what is there already goes into the text box before the click does anything.
-      input.typed += input.composing
-      input.composing = ""
-      sdl_clear_composition(window.handle)
-      # The input method itself only forgets them when typing begins anew.
-      sdl_stop_text_input(window.handle)
-      sdl_start_text_input(window.handle)
-      window.put_back = true
-      return true
-    sdl_convert_event_to_render_coordinates(window.renderer, e)
     let kind = get_int32(e, 0)
-    if kind == 256
+    let whose = window_of(e, kind)
+    if whose != 0 and whose != own
+      keep_event(window, kind)
+      more = sdl_poll_event(e)
+      continue
+    let next = look_at(window, input, said_in(e, kind))
+    if next == Next.closed
       return false
-    if take(window, input, kind)
+    window.put_back = next == Next.once_more
+    if next != Next.more
       return true
     more = sdl_poll_event(e)
   return true
+
+# The same for another window of the program, after `next_input` for the first one, which waits for all of them. `input` is
+# one of its own. False when the person closed it, and when it isn't open. A new window goes beside the first one.
+fn other_input(first: Window, window: Window, input: Input) -> bool
+  forget_input(input)
+  if window.handle == 0
+    return false
+  if window.beside == 0
+    window.beside = first.handle
+    put_beside(window, first.handle)
+  input.w = window.w
+  input.h = window.h
+  input.scale = scale_of(window)
+  window.dropped = ""
+  window.woke = false
+  window.typed_in = window.types
+  window.types = false
+  window.busy = false
+  let own = sdl_get_window_id(window.handle)
+  let i = 0
+  while i < length(first.later)
+    let kept = first.later[i]
+    if get_int32(kept, 16) != own
+      i += 1
+      continue
+    window.busy = true
+    # A click often changes what the next frame shows.
+    first.again = true
+    for k in 0..32
+      put_int32(window.event, k * 4, get_int32(kept, k * 4))
+    let next = look_at(window, input, first.later_said[i])
+    if next == Next.once_more
+      return true
+    remove(first.later, i)
+    remove(first.later_said, i)
+    if next == Next.closed
+      return false
+    if next == Next.frame
+      return true
+  return true
+
+fn is_open(window: Window) -> bool
+  return window.handle != 0
 
 fn clear(window: Window, back: int)
   if window.device != 0 and not is_there(window)
@@ -2396,8 +2485,17 @@ fn draw_boxes(window: Window, ui: Ui)
   to_renderer(window)
   hand_letters(window, ui)
   let at = 0
-  for i in 0..length(ui.colors)
+  let next = 0
+  while next < length(ui.colors)
+    let i = next
+    next += 1
     let color = ui.colors[i]
+    if color >= pictured
+      if at > 0
+        worked(window, sdl_render_geometry(window.renderer, 0, window.corners, at, 0, 0))
+        at = 0
+      next = draw_pictures(window, ui, i)
+      continue
     if color >= 16777216 and not window.mixes
       # Only when something needs it, because plain boxes are faster without.
       window.mixes = true
@@ -2431,6 +2529,22 @@ fn draw_boxes(window: Window, ui: Ui)
   if window.mixes
     window.mixes = false
     sdl_set_render_draw_blend_mode(window.renderer, 0)
+
+# Entry `i` of the boxes and all after it with the same picture. Gives back the first one that isn't.
+fn draw_pictures(window: Window, ui: Ui, i: int) -> int
+  if length(window.many) == 0
+    fill_known(window)
+  let color = ui.colors[i]
+  let end = min(length(ui.colors), i + many_at_once)
+  let to = window.many
+  let n = i
+  while n < end and ui.colors[n] == color
+    let left = ui.boxes[n * 4]
+    let top = ui.boxes[n * 4 + 1]
+    put_corners(to, (n - i) * 32, left, top, left + ui.boxes[n * 4 + 2], top + ui.boxes[n * 4 + 3])
+    n += 1
+  hand_many(window, ui.pictures[color - pictured], n - i)
+  return n
 
 # The triangles that entry `i` of the boxes stands for.
 fn draw_corners(window: Window, ui: Ui, i: int)
@@ -2495,6 +2609,40 @@ fn draw_picture(window: Window, picture: int, left: number, top: number, w: numb
   put_number(to, 12, h)
   worked(window, sdl_render_texture(window.renderer, picture, 0, to))
 
+# As many whole pictures as SDL3 gets in one call.
+const many_at_once = 5000
+
+fn put_corners(to: bytes, at: int, left: number, top: number, right: number, bottom: number)
+  put_number(to, at, left)
+  put_number(to, at + 4, top)
+  put_number(to, at + 8, right)
+  put_number(to, at + 12, top)
+  put_number(to, at + 16, left)
+  put_number(to, at + 20, bottom)
+  put_number(to, at + 24, right)
+  put_number(to, at + 28, bottom)
+
+# The first `count` pictures in `window.many`. Their corners are the only thing that changes. All have the same color, so
+# it's there once.
+fn hand_many(window: Window, picture: int, count: int)
+  worked(window, sdl_render_many(window.renderer, picture, window.many, 8, window.many_white, 0, window.many_parts, 8, count * 4, window.many_order, count * 6, 4))
+
+# What stays the same for all whole pictures: the color, the places on the picture for each corner, and which corners make the
+# triangles.
+fn fill_known(window: Window)
+  window.many = bytes(many_at_once * 32)
+  window.many_white = bytes(16)
+  for k in 0..4
+    put_number(window.many_white, k * 4, 1.0)
+  window.many_parts = bytes(many_at_once * 32)
+  window.many_order = bytes(many_at_once * 24)
+  for i in 0..many_at_once
+    for k in 0..4
+      put_number(window.many_parts, i * 32 + k * 8, number(k % 2))
+      put_number(window.many_parts, i * 32 + k * 8 + 4, number(k // 2))
+    for k, corner in [0, 1, 2, 2, 1, 3]
+      put_int32(window.many_order, i * 24 + k * 4, i * 4 + corner)
+
 # Draws as many frames as the computer can, and not one for each picture of the screen. That is for measuring: it needs
 # all of the processor, and pictures can tear.
 fn hurry(window: Window)
@@ -2530,6 +2678,16 @@ fn set_full(window: Window, full: bool) -> bool
 
 # Call it after `finish` with `ui.pointer`, which the widgets set, or with one of your own.
 fn set_pointer(window: Window, pointer: Pointer)
+  let under = sdl_get_mouse_focus()
+  if under != 0 and under != window.handle
+    # The mouse is over another window of the program, which has its own.
+    window.pointed = false
+    return
+  if not window.pointed
+    window.pointed = true
+    if pointer == Pointer.arrow
+      sdl_set_cursor(sdl_get_default_cursor())
+    window.pointer = Pointer.arrow
   if pointer == window.pointer
     return
   window.pointer = pointer
@@ -2749,11 +2907,25 @@ fn free_painting(window: Window, painting: Painting)
     sdl_release_gpu_texture(window.device, texture)
   painting.picture = 0
 
-# Closes the window. The program goes on, but shaders, meshes and pictures of the window can't be used any more.
+# Closes the window. The program goes on, but shaders, meshes and pictures of the window can't be used any more. Put
+# `Window()` in its place, or a new one later.
 fn close_window(window: Window)
+  if window.handle == 0
+    return
   if window.device != 0
     leave_card(window)
-  sdl_quit()
+  else
+    sdl_destroy_renderer(window.renderer)
+  sdl_destroy_window(window.handle)
+  window.handle = 0
+  window.renderer = 0
+  if count_windows() == 0
+    sdl_quit()
+
+fn count_windows() -> int
+  let count = bytes(4)
+  sdl_free(sdl_get_windows(count))
+  return get_int32(count, 0)
 
 # Sound. A `Speaker` is where it comes out. Without one in the computer, everything here still works and nothing is heard.
 record Speaker device=0 last=0 voices:{int: Voice}
@@ -3099,6 +3271,8 @@ fn fit_window(window: Window, w: int, h: int)
     sdl_set_window_size(window.handle, int(number(w) * scale / dense), int(number(h) * scale / dense))
     # It gets smaller from its top left corner, so it has to go back to the middle of the screen.
     sdl_set_window_position(window.handle, 805240832, 805240832)
+    if window.beside != 0
+      put_beside(window, window.beside)
     sdl_sync_window(window.handle)
   if window.scale != scale
     window.scale = scale

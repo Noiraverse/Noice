@@ -111,9 +111,9 @@ noira build tasks.na --window --out tasks.exe
 | Widgets at places of your own | `pixel_button`, `pixel_edit` and so on, `start_scroll`, and `place` for a widget that you draw yourself |
 | Keys, names and steps | `focus_next`, `entered`, `set_name`, `step_next`, `is_held` |
 | Text and shapes | `write`, `wrapped`, `width_of`, `box`, `round_box`, `line`, `lines_through`, `bend`, `polygon`, `circle`, `arc`, `start_clip`, `smooth_letters` |
-| Pictures | `load_picture`, `picture`, `new_canvas` to draw into, `new_painting` to set dots |
+| Pictures | `load_picture` for PNG, JPEG and BMP files, `picture`, `new_canvas` to draw into, `new_painting` to set dots |
 | Sound | `open_speaker`, `load_sound`, `make_sound`, `play_sound`, `repeat_sound` |
-| The window | `open_window`, `fit_window`, `fill_window`, `set_title`, `set_icon`, `set_full`, `set_pointer`, `save_window`, `copy_text`, `open_link` |
+| The window | `open_window`, `fit_window`, `fill_window`, `set_title`, `set_icon`, `set_full`, `set_pointer`, `save_window`, `copy_text`, `open_link`, and `other_input` for a second window |
 | Themes | `dark_theme`, `light_theme`, `system_is_light`, `set_theme` |
 | Shaders and 3D | `open_shader_window`, `load_shader`, `load_mesh`, `read_model`, `start_shaders`, `start_part`, `draw_shader`, `draw_copies` |
 

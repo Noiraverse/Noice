@@ -7,6 +7,9 @@ use tools
 
 const drawn = 1099511627776
 
+# A color from here on is a whole picture in the place of a box. What comes on top says which of `ui.pictures` it is.
+const pictured = 2199023255552
+
 # A color as numbers from 0 to 1, with its alpha.
 fn ink(color: int) -> [number]
   return [shade(color, 65536), shade(color, 256), shade(color, 1), alpha_of(color)]

@@ -1483,3 +1483,23 @@ fn model_mistake(file: text) -> text
   noice.read_model(file) else problem
     return problem.message
   return ""
+
+fn test_two_windows()
+  let first = noice.open_window("First", 64, 64, 0)
+  let second = noice.Window()
+  let input = noice.Input()
+  let there = noice.Input()
+  expect(not noice.is_open(second) and not noice.other_input(first, second, there))
+  second = noice.open_window("Second", 48, 32, 0)
+  for i in 0..3
+    expect(noice.next_input(first, input, 0) and noice.other_input(first, second, there))
+    noice.clear(second, 0)
+    noice.show(second)
+  expect(there.w == 48 and there.h == 32 and input.w == 64)
+  noice.close_window(second)
+  expect(not noice.is_open(second) and not noice.other_input(first, second, there))
+  # The first one still works.
+  noice.clear(first, 0)
+  noice.show(first)
+  expect(noice.next_input(first, input, 0))
+  noice.close_window(first)

@@ -350,6 +350,35 @@ noice.save_window(window, "picture.png") else problem
   print(problem.message)
 ```
 
+A program can have several windows. Each needs a `Ui`, letters and an `Input` of its own, and pictures belong to the window that they were loaded for. Before the loop:
+
+```
+let tools = noice.Window()
+let tools_ui = noice.Ui()
+tools_ui.font = noice.pixel_letters("")
+let tools_input = noice.Input()
+```
+
+In each frame, `noice.next_input` for the first window waits for all of them, and `noice.other_input` says what happened in another one. It is false when that one isn't open or when the person closed it. A new window goes beside the first one. When the person closes the first one, `next_input` is false, as always:
+
+```
+if noice.button(ui, "Tools") and not noice.is_open(tools)
+  tools = noice.open_window("Tools", 200, 160, 32)
+if noice.other_input(window, tools, tools_input)
+  noice.fit_window(tools, 200, 160)
+  noice.begin(tools_ui, tools_input)
+  noice.start_layout(tools_ui, noice.page(tools_ui, 16.0), [])
+  if noice.button(tools_ui, "Add one")
+    app.size += 1
+  noice.end_layout(tools_ui)
+  noice.finish(tools_ui)
+  noice.clear(tools, tools_ui.back)
+  noice.draw_boxes(tools, tools_ui)
+  noice.show(tools)
+else if noice.is_open(tools)
+  noice.close_window(tools)
+```
+
 A canvas is a picture that the program draws itself. Use one for an effect, for a painting, or for something that takes long to draw and rarely changes. Make it once. This one keeps what is in it, because of the -1. A color there, such as `noice.night()`, fills it first:
 
 ```

@@ -800,20 +800,34 @@ fn boxes_over(window: Window, ui: Ui)
   hand_letters(window, ui)
   let what = bytes(boxes_size)
   let count = 0
+  # What is on the boxes that wait: white, or the picture that they are.
+  let texture = window.white
   for i in 0..length(ui.colors)
-    if ui.colors[i] == drawn
-      if count > 0
-        draw_over(window, what, count, window.white)
-        count = 0
+    let color = ui.colors[i]
+    let needs = window.white
+    if color >= pictured
+      needs = texture_of(ui.pictures[color - pictured])
+    if count > 0 and (color == drawn or needs != texture)
+      draw_over(window, what, count, texture)
+      count = 0
+    texture = needs
+    if color == drawn
       corners_over(window, ui, i)
       continue
-    put_box(what, count, ui.boxes, i * 4, ui.colors[i])
+    if color >= pictured
+      if contains(window.canvases, ui.pictures[color - pictured])
+        let one = Ui()
+        picture_part(one, ui.pictures[color - pictured], [0.0, 0.0, 1.0, 1.0], ui.boxes[i * 4], ui.boxes[i * 4 + 1], ui.boxes[i * 4 + 2], ui.boxes[i * 4 + 3], 0.0, 16777215)
+        corners_over(window, one, 0)
+        continue
+      color = 16777215
+    put_box(what, count, ui.boxes, i * 4, color)
     count += 1
     if count == 200
-      draw_over(window, what, count, window.white)
+      draw_over(window, what, count, texture)
       count = 0
   if count > 0
-    draw_over(window, what, count, window.white)
+    draw_over(window, what, count, texture)
 
 # As many corners as shapes.hlsl takes in one draw, and its size.
 const corners_at_once = 204
