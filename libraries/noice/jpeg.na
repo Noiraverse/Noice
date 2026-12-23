@@ -1,5 +1,6 @@
 # Reads .jpg pictures: the plain and the progressive ones, gray, in color and for print, turned as the camera was held.
 # shortcut: pictures with 12 bits and lossless ones don't work.
+use files
 use noice
 use tools
 
@@ -82,8 +83,7 @@ fn begin_planes(out: Jpeg, s: text, from: int, end: int) or mistake
     out.most_across = max(out.most_across, plane.across)
     out.most_down = max(out.most_down, plane.down)
     push(out.planes, plane)
-  if out.w * out.h > 268435456
-    fail "this .jpg is too large"
+  try check_size(out.w, out.h)
   let units_w = (out.w + 8 * out.most_across - 1) // (8 * out.most_across)
   let units_h = (out.h + 8 * out.most_down - 1) // (8 * out.most_down)
   for plane in out.planes

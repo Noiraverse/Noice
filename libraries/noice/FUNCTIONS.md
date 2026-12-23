@@ -467,7 +467,7 @@ if noice.dot_at(art, 0, 0) == noice.cream()
     print(problem.message)
 ```
 
-`noice.free_painting(window, art)` frees it. For lines and circles, a canvas is easier.
+`noice.free_painting(window, art)` frees it. Pictures can have up to 268 million dots, such as 16384 by 16384, and larger ones are a mistake before they take any memory. `save_painting` and `save_window` write a new file first, so the old one stays whole when something goes wrong. For lines and circles, a canvas is easier.
 
 Things about the window. `save_window` comes after `draw_boxes` and before `show`:
 
@@ -605,7 +605,10 @@ noice.draw_boxes(window, ui)
 noice.show(window)
 ```
 
-`noice.read_model` reads an .obj file with the colors of its .mtl file, or a .gltf or .glb file, which Blender and most other programs for 3D write. It gives back one part for each material, with `material`, `color`, `corners` and a picture for `noice.load_part_picture`. That one is white when the part has none. `noice.fit_model` makes the model as large as `noice.cube()` and moves it into the middle. Models stand still, because the movements in a file don't count. Load them once, before the loop:
+`noice.read_model` reads an .obj file with the colors of its .mtl file, or a .gltf or .glb file, which Blender and most other programs for 3D write. It gives back one part for each material, with `material`, `color`, `corners` and a picture for `noice.load_part_picture`. That one is white when the part has none. `noice.fit_model` makes the model as large as `noice.cube()` and moves it into the middle. Models stand still, because the movements in a file don't count. Load them once, before the loop.
+
+A model can only name files in its own folder and in those below it, so one from somewhere else can't read what is on the computer. When its pictures are in a folder next to its own, say how far it may look: `noice.read_model_in("things", "things/house/house.gltf")` allows all of `things`.
+
 
 ```
 let parts = try noice.read_model("samples/tree.obj")
@@ -650,10 +653,10 @@ A script does what a person would do. The environment variable `NOICE_SCRIPT` na
 | `wait 500` | Lets milliseconds go by, for something that loads or moves |
 | `skip 60000` | Moves the clock of `noice.every` ahead by so many milliseconds, without waiting. `clock()` stays as it is |
 | `size 800 600` | Makes the window another size, in the dots that the program counts with |
-| `expect Saved`, `missing Error` | Ends the program with the exit code 1 when this text isn't on the screen, or when it is. `expect check "Sound" = "on"` compares with the beginning of a line of `show` |
+| `expect Saved`, `missing Error` | Ends the program with the exit code 1 when this text isn't on the screen, or when it is. `expect check "Sound" = "on"` compares with the beginning of a line of `show`, and `expect An \| 28` with the cells of a row |
 | `close` | Closes the window as a person would. The end of the script does it too |
 
-A widget without a name, such as a `pixel_edit`, has the name of the text right before it. In a dialog, only what is in the dialog can be clicked.
+A widget without a name, such as a `pixel_edit`, has the name of the text right before it. In a dialog, only what is in the dialog can be clicked. An app for others can call `noice.ignore_scripts()` before it opens its window, and then `NOICE_SCRIPT` does nothing.
 
 Tests do the same without a window. `noice.act` puts one step into an `Input`, and `noice.describe` gives the text that `show` prints. Both need `tells=true`, and one frame before the first step:
 
@@ -712,7 +715,7 @@ Text boxes take what an input method such as Telex writes, and show its letters 
 
 `input.key` is the name of the key that was pressed, so a shortcut is `if input.key == "S" and input.ctrl`. `noice.is_held(input, "W")` is true for as long as a key is down. `input` also has the right and middle buttons of the mouse, double clicks, and the sticks of a gamepad.
 
-`noice.set_title`, `noice.set_full` and `noice.set_pointer` change the window's title, make it cover the screen and change the mouse pointer. `noice.copy_text` and `noice.copied_text` use the clipboard, and `noice.open_link` opens a page in the browser.
+`noice.set_title`, `noice.set_full` and `noice.set_pointer` change the window's title, make it cover the screen and change the mouse pointer. `noice.copy_text` and `noice.copied_text` use the clipboard, and `noice.open_link` opens a page in the browser or a new mail. It does nothing with other addresses. `noice.open_file("report.pdf")` opens a file or a folder with the program that the system has for it. That starts programs too, so don't give it a name that came from someone else.
 
 ## Shapes and smooth letters
 

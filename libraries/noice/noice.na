@@ -10,6 +10,7 @@ use tools
 use act
 use who
 use edit
+use files
 use shapes
 use font
 use lists
@@ -2095,6 +2096,8 @@ fn table_name(ui: Ui, font: Shapes, table: Table, i: int, name: text, bright: bo
   if bright
     color = ui.front
   let wide = table.widths[i]
+  if name == "" and ui.tells
+    say_empty(ui, x + 8.0, top + 6.0, wide - 26.0)
   put_text(ui, font, start_of(font, name, wide - 26.0), x + 8.0, top + 6.0, 1.0, color)
   if i == table.sort
     for k in 0..4
@@ -3054,7 +3057,7 @@ fn new_window(title: text, w: int, h: int, flags: int) -> int
   sdl_set_hint("SDL_QUIT_ON_LAST_WINDOW_CLOSE", "0")
   # Video and gamepads.
   let shown = flags
-  if environment("NOICE_SCRIPT") != ""
+  if sdl_variable("NOICE_SCRIPT") != ""
     # Nobody has to see or hear a program that a script works.
     sdl_set_hint("SDL_AUDIO_DRIVER", "dummy")
     if platform() == "windows"
@@ -3637,12 +3640,43 @@ fn set_pointer(window: Window, pointer: Pointer)
   if made != 0
     sdl_set_cursor(made)
 
-# Opens a page in the browser, or a file with the program that it belongs to. A file needs `file:///` in front.
+# Opens a page in the browser, or a new mail. The address begins with http://, https:// or mailto:, and with any other one,
+# nothing happens and this is false. So a link in someone else's text can't start a program.
 fn open_link(address: text) -> bool
-  if environment("NOICE_SCRIPT") != ""
+  let start = lower(slice(address, 0, min(8, length(address))))
+  if not (starts_with(start, "http://") or starts_with(start, "https://") or starts_with(start, "mailto:"))
+    return false
+  return open_address(address)
+
+# Opens a file or a folder with the program that the system has for it. A file that is a program starts, so only give it
+# files that your own program made, or that the person chose.
+fn open_file(file: text) -> bool
+  let all = file
+  if not is_absolute(file)
+    all = sdl_current_folder() + file
+  let out = "file://"
+  # On Windows, a path starts with its drive, and the third slash is missing.
+  if not starts_with(replace(all, "\\", "/"), "/")
+    out += "/"
+  let plain = replace(all, "\\", "/")
+  for i in 0..length(plain)
+    let c = plain[i]
+    if c <= 32 or c >= 127 or contains("%#?\"<>^`{|}", from_bytes([c]))
+      out += "%" + slice("0123456789ABCDEF", c // 16, c // 16 + 1) + slice("0123456789ABCDEF", c % 16, c % 16 + 1)
+    else
+      out += slice(plain, i, i + 1)
+  return open_address(out)
+
+fn open_address(address: text) -> bool
+  if sdl_variable("NOICE_SCRIPT") != ""
     print("(opens " + address + ")")
     return true
   return sdl_open_url(address)
+
+# From here on, the program ignores NOICE_SCRIPT. An app for others can call it before `open_window`, so that nobody works it
+# through a script.
+fn ignore_scripts()
+  sdl_set_variable(sdl_variables(), "NOICE_SCRIPT", "", true)
 
 # Puts everything that was drawn since `clear` on the screen.
 fn show(window: Window)
@@ -3682,10 +3716,10 @@ fn save_window(window: Window, file: text) or mistake
   let dots = sdl_render_read_pixels(window.renderer, 0)
   if dots == 0
     fail "can't read the window: " + sdl_get_error()
-  let saved = sdl_save_png(dots, file)
+  save_surface(dots, file) else problem
+    sdl_destroy_surface(dots)
+    fail problem.message
   sdl_destroy_surface(dots)
-  if not saved
-    fail "can't write " + file + ": " + sdl_get_error()
 
 # A picture that a program draws itself, for effects, for a painting that stays, or for something that takes long to draw
 # and rarely changes. `picture` is for `picture` and `draw_picture`, and `picture_of` gives it to shaders.
@@ -3835,10 +3869,10 @@ fn save_painting(painting: Painting, file: text) or mistake
   let surface = sdl_create_surface_from(painting.w, painting.h, 376840196, painting.dots, painting.w * 4)
   if surface == 0
     fail "can't save the picture: " + sdl_get_error()
-  let saved = sdl_save_png(surface, file)
+  save_surface(surface, file) else problem
+    sdl_destroy_surface(surface)
+    fail problem.message
   sdl_destroy_surface(surface)
-  if not saved
-    fail "can't write " + file + ": " + sdl_get_error()
 
 # Frees a picture of `load_picture`. A program that shows one file after another needs this.
 fn forget_picture(window: Window, picture: int)
@@ -3910,7 +3944,7 @@ fn load_sound(file: text) -> Sound or mistake
   let data = bytes(8)
   let size = bytes(4)
   if not sdl_load_wav(file, how, data, size)
-    fail "can't read the sound " + file + ": " + sdl_get_error()
+    fail "can't read the sound " + file + ". Noice reads .wav and .ogg with Vorbis: " + sdl_get_error()
   let out = Sound(data=address_in(data, 0), size=get_int32(size, 0), how=how)
   # The lowest 8 bits of the form are the bits of one number.
   let each = get_int32(out.how, 0) % 256 // 8 * get_int32(out.how, 4)
@@ -4437,13 +4471,21 @@ fn obj_corners(source: text) -> [number] or mistake
 record ModelPart material="" color=16777215 picture="" data="" corners:[number]
 
 # A model from an .obj, .gltf or .glb file, with one part for each material in it. The colors of an .obj file come from the
-# .mtl files that it names. A part is white without one.
+# .mtl files that it names. A part is white without one. A model can only name files in its own folder and those below it.
 # shortcut: a model stands still, because its bones and movements don't count.
 fn read_model(file: text) -> [ModelPart] or mistake
+  return try model_from(file, 0)
+
+# The same for a model whose pictures are outside of its own folder, such as in "../textures". It may name every file in
+# `folder`, which has to be one that the model is in.
+fn read_model_in(folder: text, file: text) -> [ModelPart] or mistake
+  return try model_from(file, try depth_in(slice(file, 0, last_slash(replace(file, "\\", "/")) + 1), folder))
+
+fn model_from(file: text, up: int) -> [ModelPart] or mistake
   if ends_with(lower(file), ".obj")
-    return try obj_with_colors(file)
+    return try obj_with_colors(file, up)
   if ends_with(lower(file), ".gltf") or ends_with(lower(file), ".glb")
-    return try read_gltf(file)
+    return try read_gltf(file, up)
   fail "a model needs to be an .obj, .gltf or .glb file"
 
 # Moves a model into the middle, and makes it as large as `cube` and `ball` are: from -1 to 1 where it is longest. Files

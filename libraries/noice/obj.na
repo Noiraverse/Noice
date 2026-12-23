@@ -1,4 +1,5 @@
 # Models in .obj files, and their materials in .mtl files.
+use files
 use noice
 use tools
 
@@ -197,17 +198,25 @@ fn can_cut(flat: [number], left: [int], a: int, b: int, c: int) -> bool
       return false
   return true
 
-fn obj_with_colors(file: text) -> [ModelPart] or mistake
+fn obj_with_colors(file: text, up: int) -> [ModelPart] or mistake
   let names: [text] = []
-  let out = try obj_parts(try read_file(file), names)
+  let out = try obj_parts(try read_part(file), names)
   let folder = slice(file, 0, max(last_slash(replace(file, "\\", "/")), -1) + 1)
   for name in names
-    let source = read_file(folder + name) else ""
-    add_colors(out, folder, source)
+    let path = try file_in(folder, own_name(name), up)
+    let source = read_part(path) else ""
+    try add_colors(out, folder, up, source)
   return out
 
+# Many programs write where a file was on the computer of whoever made the model. It mostly comes along with it, so only its
+# name counts then.
+fn own_name(where: text) -> text
+  if is_absolute(where)
+    return slice(where, last_slash(replace(where, "\\", "/")) + 1, length(where))
+  return copy(where)
+
 # Kd is the color of a material, from 0 to 1, and map_Kd its picture. What it doesn't know, it leaves out.
-fn add_colors(parts: [ModelPart], folder: text, source: text)
+fn add_colors(parts: [ModelPart], folder: text, up: int, source: text) or mistake
   let name = ""
   for row in lines(source)
     let words = split(row)
@@ -230,4 +239,4 @@ fn add_colors(parts: [ModelPart], folder: text, source: text)
           let picture = rest_of(words)
           if starts_with(picture, "-")
             picture = words[length(words) - 1]
-          one.picture = folder + replace(picture, "\\", "/")
+          one.picture = try file_in(folder, own_name(picture), up)

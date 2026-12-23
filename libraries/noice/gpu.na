@@ -4,6 +4,7 @@ use noice
 use tools
 use shapes
 use font
+use files
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_malloc(size: int) -> int = "SDL_malloc"
@@ -182,8 +183,12 @@ fn kept_shader(file: text, source: text, start: text, form: text) -> Part
   if exists(file)
     let code = sdl_load_file(file, size)
     let out = Part(code=code, size=address_in(size, 0), start=start)
-    if code != 0 and out.size % 4 == 0 and out.size > 0
-      return out
+    # The last 4 bytes tell whether the file is whole, because a card can't be asked: some drivers end the program.
+    if code != 0 and out.size % 4 == 0 and out.size > 8
+      out.size -= 4
+      if sum_of(out) == end_of_part(out)
+        return out
+      out.size += 4
     if code != 0
       sdl_free(code)
       if out.size == 5
@@ -191,11 +196,32 @@ fn kept_shader(file: text, source: text, start: text, form: text) -> Part
         return Part(mistakes="error X3501")
   let out = compiled_by_glslc(source, start, form)
   if out.mistakes == ""
-    sdl_save_file(file, out.code, out.size)
+    let whole = bytes(out.size + 4)
+    sdl_memcpy_from(whole, out.code, out.size)
+    put_int32(whole, out.size, sum_of(out))
+    let kept = keep(whole)
+    # Under another name first, so that a program that ends in between leaves no half of a file.
+    if sdl_save_file(file + ".saving", kept, out.size + 4)
+      sdl_rename_path(file + ".saving", file)
+    sdl_free(kept)
   else if contains(out.mistakes, "X3501")
     write_file(file, "X3501") else problem
       return out
   return out
+
+# A number that is another one when a byte of the code is.
+fn sum_of(part: Part) -> int
+  let code = bytes(part.size)
+  sdl_memcpy_from(code, part.code, part.size)
+  let out = 5381
+  for i in 0..part.size // 4
+    out = bit_and(out * 33 + bit_and(get_int32(code, i * 4), 4294967295), 1152921504606846)
+  return out % 2147483647
+
+fn end_of_part(part: Part) -> int
+  let all = bytes(part.size + 4)
+  sdl_memcpy_from(all, part.code, part.size + 4)
+  return get_int32(all, part.size)
 
 # glslc makes SPIR-V, which Vulkan takes, from the same HLSL.
 fn compiled_by_glslc(source: text, start: text, form: text) -> Part
@@ -990,6 +1016,8 @@ fn open_surface(file: text) -> int or mistake
     let jpeg = jpeg_surface(data) else problem
       fail "can't read the picture " + file + ": " + problem.message
     return jpeg
+  check_picture(data) else problem
+    fail "can't read the picture " + file + ": " + problem.message
   let out = sdl_load_surface(file)
   if out == 0
     fail "can't read the picture " + file + ": " + sdl_get_error()
@@ -999,6 +1027,7 @@ fn open_surface(file: text) -> int or mistake
 fn surface_in(data: text) -> int or mistake
   if is_jpeg(data)
     return try jpeg_surface(data)
+  try check_picture(data)
   # Bytes, because a text with zeros in it can't go to a library.
   let all = bytes(length(data))
   for i in 0..length(data)

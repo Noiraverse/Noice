@@ -85,7 +85,7 @@ fn say_table(ui: Ui, table: Table, names: [text], count: int)
     out += f", {table.first_row + 1} to {table.end_row} can be seen"
   if length(table.marked) > 1
     out += f", {length(table.marked)} chosen"
-  if table.sort >= 0
+  if table.sort >= 0 and table.sort < length(names)
     out += ", sorted by " + names[table.sort]
     if table.down
       out += ", the largest first"
@@ -138,31 +138,37 @@ fn described(said: [Said]) -> text
   let out: [text] = []
   let away = 0
   let behind = 0
-  let i = 0
-  while i < length(said)
-    let each = said[i]
-    i += 1
+  for each in rows_said(said)
     if each.behind
       behind += 1
-      continue
-    if each.w < 0.0
+    else if each.w < 0.0
       away += 1
-      continue
-    if each.kind >= 0
+    else
       push(out, said_line(each))
-      continue
-    # The cells of a row in a table are one line.
-    let row = Said(kind=-1, name=copy(each.name), value=copy(each.value), left=each.left, top=each.top, w=each.w, h=each.h)
-    while i < length(said) and said[i].kind < 0 and said[i].top == row.top and said[i].left > row.left and not said[i].behind
-      row.name += " | " + said[i].name
-      row.w = said[i].left + said[i].w - row.left
-      i += 1
-    push(out, said_line(row))
   if away > 0
     push(out, f"({away} more are scrolled out of sight)")
   if behind > 0
     push(out, f"({behind} more are behind the dialog)")
   return join(out, "\n")
+
+# The same, with the cells of a row in a table as one text.
+fn rows_said(said: [Said]) -> [Said]
+  let out: [Said] = []
+  let i = 0
+  while i < length(said)
+    let row = copy(said[i])
+    i += 1
+    if row.kind < 0 and row.w >= 0.0 and not row.behind
+      let empty = row.name == ""
+      while i < length(said) and said[i].kind < 0 and said[i].top == row.top and said[i].left > row.left and not said[i].behind
+        row.name += " | " + said[i].name
+        row.w = said[i].left + said[i].w - row.left
+        empty = empty and said[i].name == ""
+        i += 1
+      if empty
+        continue
+    push(out, row)
+  return out
 
 # Stands for a text that is no number.
 const none_said = -987654321.5
@@ -197,15 +203,17 @@ fn place_said(said: [Said], what: text) -> [number]
       which = n
       name = slice(what, 0, at)
   # First a widget with this name, then a text, then either with this as a part of it.
-  for round in 0..4
+  # And last the lines of `show`, such as: button "Save"
+  for round in 0..5
     let found: [int] = []
-    for i, each in said
-      if each.behind or (each.kind < 0) != (round % 2 == 1)
+    let all = copy(said)
+    if round == 4
+      all = rows_said(said)
+    for i, each in all
+      if round == 4 and not each.behind and in_line(each, name)
+        push(found, i)
         continue
-      if contains(name, "\"")
-        # As `show` writes it, such as: button "Save"
-        if starts_with(said_line(each), name)
-          push(found, i)
+      if round == 4 or each.behind or (each.kind < 0) != (round % 2 == 1)
         continue
       if each.name == name or round >= 2 and (contains(each.name, name) or contains(each.value, name))
         push(found, i)
@@ -215,7 +223,7 @@ fn place_said(said: [Said], what: text) -> [number]
       give_up(f"{length(found)} on the screen say \"{name}\". Write \"{name} #1\" for the first one, and so on.", said)
     if which > length(found)
       give_up(f"only {length(found)} on the screen say \"{name}\".", said)
-    let it = said[found[max(which - 1, 0)]]
+    let it = all[found[max(which - 1, 0)]]
     if it.w < 0.0
       give_up(f"\"{name}\" is scrolled out of sight. Move the mouse over its list and scroll first.", said)
     if it.off
@@ -226,11 +234,16 @@ fn place_said(said: [Said], what: text) -> [number]
 
 fn is_said(said: [Said], what: text) -> bool
   for each in said
-    if each.w >= 0.0 and not each.behind and contains(what, "\"") and starts_with(said_line(each), what)
-      return true
     if each.w >= 0.0 and not each.behind and (contains(each.name, what) or contains(each.value, what))
       return true
+  for each in rows_said(said)
+    if each.w >= 0.0 and not each.behind and in_line(each, what)
+      return true
   return false
+
+# Whether `what` is the beginning of this line as `show` writes it, or some of the cells of a row.
+fn in_line(each: Said, what: text) -> bool
+  return contains(what, "\"") and starts_with(said_line(each), what) or contains(what, " | ") and contains(each.name, what)
 
 fn give_up(what: text, said: [Said])
   let shown = described(said)
@@ -337,7 +350,7 @@ fn pick_text(yes: bool, a: text, b: text) -> text
 
 # Reads the script that the environment variable NOICE_SCRIPT names. It has one step on each line.
 fn read_script(window: Window)
-  let file = environment("NOICE_SCRIPT")
+  let file = sdl_variable("NOICE_SCRIPT")
   if file == ""
     return
   let steps = lines(read_file(file)) else problem

@@ -420,9 +420,14 @@ fn own_shaders(t: Test, window: noice.Window)
   noice.show(window)
   let made = list_folder(folder) else []
   same(t, "the compiled shaders of Noice", join(made, " "), "")
-  # The next one is kept, and the third one comes from the folder.
+  # The next one is kept, the one after it comes from the folder, and the last one finds damaged files there.
   let source = "float4 ps(Dot p) : SV_Target\n{\n  return float4(0, 0, 1, 1);\n}\n"
-  for i in 0..2
+  for i in 0..3
+    if i == 2
+      let files = list_folder(folder) else []
+      for name in files
+        write_file(folder + "/" + name, "no shader at all") else problem
+          print(problem.message)
     let blue = works(t, window, source)
     draw(window, blue, noice.Mesh(), noice.Spot(), [], noice.View())
     same(t, "a kept shader", color_at(window, 20, 90), "0 0 255")

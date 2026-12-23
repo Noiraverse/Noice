@@ -1,0 +1,120 @@
+# Files that others made. A model may only name files in its own folder, and nothing is read or decoded before its size is known.
+use noice
+use tools
+use window
+
+library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
+  fn sdl_path_info(path: text, info: bytes) -> bool = "SDL_GetPathInfo"
+  fn sdl_rename_path(from: text, to: text) -> bool = "SDL_RenamePath"
+  fn sdl_remove_path(path: text) -> bool = "SDL_RemovePath"
+
+# As many bytes as a file of a model may have, and as many dots as a picture: those of the largest one that fits a card.
+const largest_file = 1073741824
+const most_dots = 268435456
+
+# Reads a file that a model names. Something without an end, such as /dev/zero, is no file here.
+fn read_part(file: text) -> text or mistake
+  let info = bytes(40)
+  if sdl_path_info(file, info)
+    if get_int32(info, 0) != 1
+      fail file + " isn't a file"
+    if get_int32(info, 12) != 0 or get_int32(info, 8) < 0 or get_int32(info, 8) > largest_file
+      fail file + " is larger than 1 GB"
+  return try read_file(file)
+
+# The parts of a path, without "." and with ".." taken together with the folder before it.
+fn steps_in(path: text) -> [text]
+  let out: [text] = []
+  for step in split(replace(path, "\\", "/"), "/")
+    if step == "" or step == "."
+      continue
+    if step == ".." and length(out) > 0 and out[length(out) - 1] != ".."
+      pop(out)
+    else
+      push(out, copy(step))
+  return out
+
+# How many folders below `wide` a model's folder is, so that ".." may go up as often.
+fn depth_in(folder: text, wide: text) -> int or mistake
+  let all = steps_in(folder)
+  let start = steps_in(wide)
+  let inside = length(all) >= length(start) and starts_with(folder, "/") == starts_with(wide, "/")
+  for i, step in start
+    if inside and all[i] != step
+      inside = false
+  if not inside
+    fail f"the model isn't in the folder {wide}"
+  for i in length(start)..length(all)
+    if all[i] == ".."
+      fail f"the model isn't in the folder {wide}"
+  return length(all) - length(start)
+
+fn is_absolute(where: text) -> bool
+  return starts_with(where, "/") or starts_with(where, "\\") or contains(where, ":")
+
+# The path of a file that a model names. `up` is how many folders above the model's own one are allowed too.
+fn file_in(folder: text, where: text, up: int) -> text or mistake
+  let plain = replace(where, "\\", "/")
+  if is_absolute(plain)
+    fail f"this model names the file {where}, and models may only name files next to them or in folders there"
+  for i in 0..length(plain)
+    if plain[i] < 32
+      fail "this model names a file with a letter that no name can have"
+  let deep = up
+  for step in split(plain, "/")
+    if step == ".."
+      deep -= 1
+      if deep < 0
+        fail f"this model names the file {where}, which is outside of its folder. `noice.read_model_in` allows a wider one"
+    else if step != "" and step != "."
+      deep += 1
+      if is_device(step)
+        fail f"this model names {where}, which is a device on Windows and no file"
+  return folder + plain
+
+# Windows opens a device for these names, in every folder and with every ending.
+fn is_device(name: text) -> bool
+  let start = lower(trim(split(name, ".")[0]))
+  if start == "con" or start == "prn" or start == "aux" or start == "nul" or start == "conin$" or start == "conout$"
+    return true
+  return length(start) == 4 and (starts_with(start, "com") or starts_with(start, "lpt")) and start[3] >= 48 and start[3] <= 57
+
+# Reads the size of a PNG or BMP from its first bytes, and refuses one that would fill the memory. Reading a .jpg checks that by itself.
+fn check_picture(data: text) or mistake
+  let w = 0
+  let h = 0
+  if length(data) >= 24 and data[0] == 137 and slice(data, 1, 4) == "PNG"
+    for i in 0..4
+      w = w * 256 + data[16 + i]
+      h = h * 256 + data[20 + i]
+  else if length(data) >= 26 and starts_with(data, "BM")
+    if low_first(data, 14, 4) == 12
+      w = low_first(data, 18, 2)
+      h = low_first(data, 20, 2)
+    else
+      w = low_first(data, 18, 4)
+      h = low_first(data, 22, 4)
+      # Below 0, the first row is the one at the top.
+      if h >= 2147483648
+        h = 4294967296 - h
+  else
+    fail "Noice reads .png, .jpg and .bmp pictures, and this is none of them"
+  try check_size(w, h)
+
+fn check_size(w: int, h: int) or mistake
+  if w < 1 or h < 1
+    fail "it has no dots"
+  if w > most_dots or h > most_dots or w * h > most_dots
+    fail f"it has {w} by {h} dots, and Noice reads up to 268 million of them"
+
+# Saves a surface of SDL3 as a PNG. It goes into a new file first, so that the old one stays whole when something goes wrong in between.
+fn save_surface(surface: int, file: text) or mistake
+  let new = file + ".saving"
+  if not sdl_save_png(surface, new)
+    let why = sdl_get_error()
+    sdl_remove_path(new)
+    fail "can't write " + file + ": " + why
+  if not sdl_rename_path(new, file)
+    let why = sdl_get_error()
+    sdl_remove_path(new)
+    fail "can't write " + file + ": " + why

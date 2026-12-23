@@ -1955,9 +1955,68 @@ fn test_describing()
   expect(table.chosen == 1)
   expect(contains(said, "table = \"2 rows, sorted by Name, the largest first\""))
   expect(contains(said, "text \"Invoice #8 | Mai | 2\" = \"chosen\""))
+  expect(contains(said, "text \"Name | By | Size\""))
   expect(contains(said, "text \"Invoice #7 |  | 1\" at"))
   expect(contains(said, "chart = \"Heat last 24, low 20, high 26\""))
   expect(contains(said, "reader = \"One line\\nand a long one") and contains(said, "...\""))
+
+# Names with quotes, whole lines of `show`, and rows of a table.
+fn test_steps_by_line()
+  let ui = noice.Ui(tells=true, follow=false)
+  ui.font = noice.pixel_letters("")
+  let input = noice.Input(w=400, h=300)
+  let table = noice.Table(parts=[80.0, 80.0])
+  let clicks = [0, 0]
+  for step in ["", "click Say \"hi\"", "", "click button \"Tab #1\"", "", "click text \"An | 28\"", "", "click Mai | 31", ""]
+    noice.act(ui, input, step)
+    noice.begin(ui, input)
+    noice.start_layout(ui, [0.0, 0.0, 400.0, 300.0], [26.0, 26.0, 0.0])
+    if noice.button(ui, "Say \"hi\"")
+      clicks[0] += 1
+    if noice.button(ui, "Tab #1")
+      clicks[1] += 1
+    noice.table(ui, table, ["", "Age"], [["Mai", "31"], ["An", "28"]])
+    noice.end_layout(ui)
+    noice.finish(ui)
+    if step == "click text \"An | 28\""
+      expect(table.chosen == 1)
+  expect(clicks == [1, 1])
+  expect(table.chosen == 0)
+  expect(contains(noice.describe(ui), "text \" | Age\""))
+  expect(not contains(noice.describe(ui), "text at"))
+
+# A model only gets to files next to it, or in the folder that the program allows.
+fn test_files_of_a_model()
+  create_folder("build/models")
+  create_folder("build/models/textures")
+  for where in ["../two.obj", "/etc/passwd", "C:/x.bin", "\\\\pc\\x", "%2e%2e/two.obj", "a/../../two.obj", "..\\two.obj", "nul", "a/COM1.bin"]
+    let named = replace(where, "\\", "\\\\")
+    try write_file("build/models/bad.gltf", "{\"buffers\": [{\"uri\": \"" + named + "\"}]}")
+    let said = ""
+    noice.read_model("build/models/bad.gltf") else problem
+      said = copy(problem.message)
+    expect(contains(said, "this model names"))
+  let shape = "v 0 0 0\nv 1 0 0\nv 0 1 0\nmtllib a.mtl\nusemtl red\nf 1 2 3\n"
+  try write_file("build/models/a.obj", shape)
+  try write_file("build/models/a.mtl", "newmtl red\nmap_Kd ../textures/red.png\n")
+  let said = ""
+  noice.read_model("build/models/a.obj") else problem
+    said = copy(problem.message)
+  expect(contains(said, "read_model_in"))
+  let parts = try noice.read_model_in("build", "build/models/a.obj")
+  expect(parts[0].picture == "build/models/../textures/red.png")
+  said = ""
+  noice.read_model_in("build/models/textures", "build/models/a.obj") else problem
+    said = copy(problem.message)
+  expect(contains(said, "isn't in the folder"))
+  # Where the picture was on another computer.
+  try write_file("build/models/a.mtl", "newmtl red\nmap_Kd C:\\Users\\Mai\\red.png\n")
+  parts = try noice.read_model("build/models/a.obj")
+  expect(parts[0].picture == "build/models/red.png")
+
+fn test_links()
+  for bad in ["file:///C:/Windows/notepad.exe", "notepad.exe", "", "C:\\x", "javascript:1"]
+    expect(not noice.open_link(bad))
 
 fn test_colors_by_key()
   let ui = noice.Ui()

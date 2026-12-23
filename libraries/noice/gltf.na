@@ -2,6 +2,7 @@
 use noice
 use json
 use tools
+use files
 
 # The file while it is read. `buffers` has the numbers, and the lists have what is under these names in the file.
 # `parts` has a part for each material, and the last one is for sides without a material.
@@ -15,8 +16,8 @@ fn bytes_each(kind: int) -> int
     return 2
   return 4
 
-fn read_gltf(file: text) -> [ModelPart] or mistake
-  let source = try read_file(file)
+fn read_gltf(file: text, up: int) -> [ModelPart] or mistake
+  let source = try read_part(file)
   let folder = slice(file, 0, last_slash(replace(file, "\\", "/")) + 1)
   let inner = ""
   if starts_with(source, "glTF")
@@ -45,12 +46,12 @@ fn read_gltf(file: text) -> [ModelPart] or mistake
     if where < 0
       push(model.buffers, copy(inner))
     else
-      push(model.buffers, try data_at(folder, text_of(json, where)))
+      push(model.buffers, try data_at(folder, up, text_of(json, where)))
   model.accessors = all_in(json, inside_of(json, 0, "accessors"))
   model.views = all_in(json, inside_of(json, 0, "bufferViews"))
   model.nodes = all_in(json, inside_of(json, 0, "nodes"))
   model.meshes = all_in(json, inside_of(json, 0, "meshes"))
-  try add_materials(json, model, folder)
+  try add_materials(json, model, folder, up)
   let scenes = all_in(json, inside_of(json, 0, "scenes"))
   let which = int_of(json, inside_of(json, 0, "scene"), 0)
   let none_moved = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
@@ -79,9 +80,9 @@ fn low_first(s: text, at: int, count: int) -> int
   return out
 
 # What a file names: another file, or the data itself in base 64.
-fn data_at(folder: text, where: text) -> text or mistake
+fn data_at(folder: text, up: int, where: text) -> text or mistake
   if not starts_with(where, "data:")
-    return try read_file(folder + plain_address(where))
+    return try read_part(try file_in(folder, plain_address(where), up))
   let from = find(where, ",") + 1
   let out: [int] = []
   let held = 0
@@ -126,7 +127,7 @@ fn plain_address(where: text) -> text
       i += 1
   return from_bytes(out)
 
-fn add_materials(json: Json, model: Gltf, folder: text) or mistake
+fn add_materials(json: Json, model: Gltf, folder: text, up: int) or mistake
   let images = all_in(json, inside_of(json, 0, "images"))
   let textures = all_in(json, inside_of(json, 0, "textures"))
   for material in all_in(json, inside_of(json, 0, "materials"))
@@ -141,9 +142,9 @@ fn add_materials(json: Json, model: Gltf, folder: text) or mistake
         let where = text_of(json, inside_of(json, images[image], "uri"))
         let view = int_of(json, inside_of(json, images[image], "bufferView"), -1)
         if starts_with(where, "data:")
-          part.data = try data_at(folder, where)
+          part.data = try data_at(folder, up, where)
         else if where != ""
-          part.picture = folder + plain_address(where)
+          part.picture = try file_in(folder, plain_address(where), up)
         else if view >= 0
           let from = try view_of(json, model, view)
           part.data = slice(model.buffers[from[0]], from[1], from[1] + from[2])
