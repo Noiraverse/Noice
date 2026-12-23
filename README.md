@@ -59,6 +59,9 @@ float4 ps(Dot p) : SV_Target
 | `pictures`, `smooth` | Up to 4 pictures, as in `pictures[0].Sample(smooth, p.at)` |
 | `eye`, `camera` | Where the camera is, and the matrix that turns a place in space into one on the screen |
 | `which` | The number of the mesh, from 0 |
+| `p.color` | The color of the mesh, which is white unless the program gives one |
+| `p.copy` | The number of the copy, from 0, when a program draws many copies of a mesh at once |
+| `numbers` | 8 numbers from the program, as in `numbers[0].x`. The app fills them from sliders and buttons |
 
 With a function `vs` too, the shader draws meshes in 3D. `vs` gets each corner as a `Corner c`, can move `c.place`, and ends with `return seen(c);`. [samples/light.hlsl](https://github.com/Noiraverse/Noice/blob/main/samples/light.hlsl) is a short one.
 
@@ -75,7 +78,20 @@ Pictures are PNG or BMP files. A mesh is `cube`, `ball`, `ring` or an `.obj` fil
 
 <p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/shader_scene.png" alt="The shader app with a scene: two trees, a yellow ball and a blue ring on a floor of bricks" width="640"></p>
 
-In a program of your own, `noice.open_shader_window` opens the window. `noice.load_shader`, `noice.load_mesh` and `noice.load_shader_picture` put things on the graphics card, and `noice.obj_corners` reads an `.obj` file. In each frame, call `noice.draw_shader` for each mesh, between `noice.start_shaders` and `noice.finish_shaders`. Buttons and text go on top as in any other window. [shader_test.na](https://github.com/Noiraverse/Noice/blob/main/shader_test.na) uses all of it.
+Sliders and buttons change the shader while it runs. They also go at the start of the file, up to 8 of them:
+
+```hlsl
+// slider: speed 0.6 0 3
+// button: checks 1
+```
+
+`speed` is now a number in the shader. It starts at 0.6 and goes from 0 to 3. `checks` is 0 or 1. When you save the file, they stay where you put them. This is [samples/tunnel.hlsl](https://github.com/Noiraverse/Noice/blob/main/samples/tunnel.hlsl):
+
+<p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/shader_sliders.png" alt="The shader app with a checkered tunnel in blue and purple, and on it four sliders and a button" width="640"></p>
+
+In a program of your own, `noice.open_shader_window` opens the window. `noice.load_shader`, `noice.load_mesh` and `noice.load_shader_picture` put things on the graphics card, and `noice.obj_corners` reads an `.obj` file. In each frame, call `noice.draw_shader` for each mesh, between `noice.start_shaders` and `noice.finish_shaders`. Buttons and text go on top as in any other window, and `noice.pixel_slider` is the slider of the app. What the person sets goes to the shader through `view.numbers`.
+
+To draw one mesh hundreds of times, give all the places, sizes and colors to `noice.load_copies` and call `noice.draw_copies` once. That is much faster than `noice.draw_shader` for each. `noice.move_copies` gives them new places, before `noice.start_shaders`. [shader_test.na](https://github.com/Noiraverse/Noice/blob/main/shader_test.na) uses all of it.
 
 Windows resets the graphics card when a shader keeps it busy for too long. `window.lost` is true then, and `noice.restart_card` starts again. The app does that by itself and says so.
 

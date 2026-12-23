@@ -42,6 +42,7 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_begin_gpu_render_pass(commands: int, colors: bytes, count: int32, depth: bytes) -> int = "SDL_BeginGPURenderPass"
   fn sdl_bind_gpu_graphics_pipeline(pass: int, pipeline: int) = "SDL_BindGPUGraphicsPipeline"
   fn sdl_bind_gpu_vertex_buffers(pass: int, first: int32, buffers: bytes, count: int32) = "SDL_BindGPUVertexBuffers"
+  fn sdl_bind_gpu_vertex_storage_buffers(pass: int, first: int32, buffers: bytes, count: int32) = "SDL_BindGPUVertexStorageBuffers"
   fn sdl_draw_gpu_primitives(pass: int, corners: int32, copies: int32, first: int32, first_copy: int32) = "SDL_DrawGPUPrimitives"
   fn sdl_end_gpu_render_pass(pass: int) = "SDL_EndGPURenderPass"
   fn sdl_get_render_output_size(renderer: int, w: bytes, h: bytes) -> bool = "SDL_GetRenderOutputSize"
@@ -118,10 +119,11 @@ fn on_card(device: int, part: Part, stage: int) -> int
     put_address(what, 0, ask(part.code, 4))
     put_address(what, 8, ask(part.code, 3))
     put_address(what, 16, name)
-    # The form that D3DCompile makes, the stage, 4 pictures for the dots, and one block of values.
+    # The form that D3DCompile makes, the stage, 4 pictures for the dots, the copies for the corners, and one block of values.
     put_int32(what, 24, 4)
     put_int32(what, 28, stage)
     put_int32(what, 32, stage * 4)
+    put_int32(what, 40, 1 - stage)
     put_int32(what, 44, 1)
     let out = sdl_create_gpu_shader(device, what)
     sdl_free(name)
@@ -265,6 +267,9 @@ fn use_card(window: Window)
   put_int32(dot, 0, 4294967295)
   window.white = picture_on_card(window, dot, 1, 1, 1)
   must(window.white != 0)
+  # For meshes without copies, because every shader needs something there.
+  window.no_copies = room_for(window, 24, 8)
+  must(window.no_copies != 0)
 
 fn leave_card(window: Window)
   if window.ahead != 0
@@ -273,9 +278,33 @@ fn leave_card(window: Window)
     sdl_release_gpu_fence(window.device, window.fence)
   drop_picture(window)
   sdl_release_gpu_texture(window.device, window.white)
+  sdl_release_gpu_buffer(window.device, window.no_copies)
   sdl_release_gpu_sampler(window.device, window.sampler)
   sdl_destroy_renderer(window.renderer)
   sdl_destroy_gpu_device(window.device)
+
+# A buffer on the graphics card, or 0. `what_for` is 1 for corners and 8 for what shaders read.
+fn room_for(window: Window, size: int, what_for: int) -> int
+  let about = bytes(12)
+  put_int32(about, 0, what_for)
+  put_int32(about, 4, size)
+  return sdl_create_gpu_buffer(window.device, about)
+
+# Copies `size` bytes from a buffer of `handed_over` into one of `room_for`. With `cycle`, frames that the card still draws
+# keep what was in it before.
+fn send(window: Window, through: int, buffer: int, size: int, cycle: bool) -> int
+  let commands = sdl_acquire_gpu_command_buffer(window.device)
+  if not worked(window, commands != 0)
+    return 0
+  let from = bytes(16)
+  put_address(from, 0, through)
+  let to = bytes(16)
+  put_address(to, 0, buffer)
+  put_int32(to, 12, size)
+  let pass = sdl_begin_gpu_copy_pass(commands)
+  sdl_upload_to_gpu_buffer(pass, from, to, cycle)
+  sdl_end_gpu_copy_pass(pass)
+  return commands
 
 # A buffer with `what` in it that the graphics card can copy from, or 0.
 fn handed_over(window: Window, what: bytes) -> int
@@ -375,7 +404,7 @@ fn drop_picture(window: Window)
 
 # The values in shader.hlsl, in the same order.
 fn values(window: Window, view: View) -> bytes
-  let out = bytes(176)
+  let out = bytes(224)
   # The camera looks at the middle. Its right, its up and the way it looks are at right angles to each other.
   let right = [cos(view.turn), 0.0, -sin(view.turn)]
   let up = [-sin(view.tilt) * sin(view.turn), cos(view.tilt), -sin(view.tilt) * cos(view.turn)]
@@ -405,6 +434,8 @@ fn values(window: Window, view: View) -> bytes
   put_number(out, 156, get_number(y, 0) * dense)
   if view.down
     put_number(out, 160, 1.0)
+  for i in 0..min(length(view.numbers), 8)
+    put_number(out, 192 + i * 4, view.numbers[i])
   return out
 
 fn put_spot(known: bytes, spot: Spot)
@@ -414,3 +445,7 @@ fn put_spot(known: bytes, spot: Spot)
   for i in 0..16
     put_number(known, 64 + i * 4, matrix[i])
   put_int32(known, 164, spot.which)
+  put_int32(known, 168, 0)
+  put_number(known, 176, shade(spot.color, 65536))
+  put_number(known, 180, shade(spot.color, 256))
+  put_number(known, 184, shade(spot.color, 1))

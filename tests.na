@@ -64,6 +64,15 @@ fn main()
   noice.write_centered(one, "é", 2.5, 3.5, 1.0, 7)
   same(t, "a letter the font lacks is a hollow box", text(length(one.colors)), "12")
   same(t, "an empty list", text(noice.choice(one, [], 0)), "0")
+  # From 14 to 114, so 39 is a quarter of the way.
+  let dial = noice.Ui()
+  let drawn = noice.pixel_letters("")
+  let set = 0.0
+  for i in 0..2
+    noice.begin(dial, noice.Input(x=39.0, y=20.0, click=i == 1, down=i == 1))
+    set = noice.pixel_slider(dial, drawn, "A", set, 0.0, 8.0, 10.0, 10.0, 108.0)
+    noice.finish(dial)
+  same(t, "a click sets the pixel slider", text(set), "2")
   same(t, "a slider without a range", text(noice.slider(one, "", 3.0, 3.0, 3.0)), "3")
 
   # Tab goes around, and the space bar presses a button.

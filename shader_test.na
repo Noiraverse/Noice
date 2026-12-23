@@ -46,6 +46,13 @@ fn main()
   same(t, "time, mouse and down", color_at(window, 5, 5), "51 102 255")
   noice.show(window)
 
+  # Numbers of the program: the first and the last of 8.
+  let own = works(t, window, "float4 ps(Dot p) : SV_Target\n{\n  return float4(numbers[0].x, numbers[1].w, 0, 1);\n}\n")
+  view.numbers = [0.2, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+  draw(window, own, none_yet, spot, [], view)
+  same(t, "numbers of the program", color_at(window, 5, 5), "51 255 0")
+  noice.show(window)
+
   # Mistakes keep their line.
   same(t, "a mistake in ps", noice.load_shader(window, "float4 ps(Dot p) : SV_Target\n{\n  return colour;\n}\n").mistakes, "Line 3: undeclared identifier 'colour'\nLine 3: 'ps': function must return a value")
   let vs = noice.load_shader(window, "float4 ps(Dot p) : SV_Target\n{\n  return 1;\n}\nDot vs(Corner c)\n{\n  return seen(c.place);\n}\n")
@@ -82,6 +89,27 @@ fn main()
   same(t, "the right one", color_at(window, 241, 90), "0 102 255")
   same(t, "nothing between them", color_at(window, 160, 90), "11 10 20")
   noice.show(window)
+  # The color of a mesh of its own.
+  let painted = works(t, window, "Dot vs(Corner c)\n{\n  return seen(c);\n}\nfloat4 ps(Dot p) : SV_Target\n{\n  return float4(p.color.rg, p.copy * 0.2, 1);\n}\n")
+  draw(window, painted, squares, noice.Spot(color=noice.rgb(255, 51, 0)), [], view)
+  same(t, "a color for a mesh", color_at(window, 160, 90), "255 51 0")
+  noice.show(window)
+  # The same two places as copies in one draw, then moved in the next frame, then with one more of them.
+  let copies = noice.load_copies(window, [noice.Spot(x=-2.0, size=0.5, color=noice.rgb(255, 0, 0)), noice.Spot(x=2.0, size=0.5, turn=3.1415927, color=noice.rgb(0, 255, 0))])
+  draw_all(window, painted, squares, copies, view)
+  same(t, "the first copy", color_at(window, 72, 90), "255 0 0")
+  same(t, "the second copy", color_at(window, 241, 90), "0 255 51")
+  same(t, "nothing between the copies", color_at(window, 160, 90), "11 10 20")
+  noice.show(window)
+  noice.move_copies(window, copies, [noice.Spot(size=0.5, color=noice.rgb(255, 255, 0))])
+  draw_all(window, painted, squares, copies, view)
+  same(t, "a copy that moved", color_at(window, 160, 90), "255 255 0")
+  same(t, "a copy that is gone", color_at(window, 241, 90), "11 10 20")
+  noice.show(window)
+  noice.move_copies(window, copies, [noice.Spot(x=9.0), noice.Spot(x=9.0), noice.Spot(size=0.5, color=0)])
+  draw_all(window, painted, squares, copies, view)
+  same(t, "more copies than before", color_at(window, 160, 90), "0 0 102")
+  noice.show(window)
   noice.free_mesh(window, squares)
 
   # The cat of the sample, with light eyes on a dark or empty ground, and white for a picture that isn't there.
@@ -113,8 +141,10 @@ fn main()
   same(t, "a lost graphics card is noticed", text(window.lost), "true")
   # Nothing of this may stop the program.
   noice.load_mesh(window, noice.cube())
+  noice.move_copies(window, copies, [noice.Spot()])
+  noice.free_copies(window, copies)
   noice.load_shader(window, "float4 ps(Dot p) : SV_Target\n{\n  return 1;\n}\n")
-  for old in [halves, given, flat, numbered, shown]
+  for old in [halves, given, own, flat, numbered, painted, shown]
     noice.free_shader(window, old)
   noice.free_picture(window, cats[0])
   noice.restart_card(window)
@@ -131,6 +161,11 @@ fn main()
 fn draw(window: noice.Window, shader: noice.Shader, mesh: noice.Mesh, spot: noice.Spot, pictures: [noice.Picture], view: noice.View)
   noice.start_shaders(window, view)
   noice.draw_shader(window, shader, mesh, spot, pictures)
+  noice.finish_shaders(window)
+
+fn draw_all(window: noice.Window, shader: noice.Shader, mesh: noice.Mesh, copies: noice.Copies, view: noice.View)
+  noice.start_shaders(window, view)
+  noice.draw_copies(window, shader, mesh, copies, [])
   noice.finish_shaders(window)
 
 # Direct3D 12 gives a program the same device each time. Its function 58 is RemoveDevice, which does to this program what

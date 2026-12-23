@@ -145,6 +145,15 @@ fn slider(ui: Ui, label: text, value: number, low: number, high: number) -> numb
   write_centered(ui, label, ui.x, ui.y + 3.5, 1.0, rgb(255, 255, 255))
   let top = ui.y + 10.0
   let me = place(ui, left, top, w, h)
+  let out = slid(ui, me, value, low, high, left, w)
+  let at = way_along(out, low, high)
+  box(ui, left, top + h / 2.0 - 1.0, w, 2.0, rgb(58, 68, 102))
+  box(ui, left + at * w - h / 4.0, top, h / 2.0, h, rgb(232, 236, 245))
+  outline(ui, me, left, top, w, h)
+  return out
+
+# What the mouse and the arrows did to a slider that goes from `left` over `w`.
+fn slid(ui: Ui, me: int, value: number, low: number, high: number, left: number, w: number) -> number
   let out = value
   if ui.click and ui.over == me
     ui.held = me
@@ -155,13 +164,13 @@ fn slider(ui: Ui, label: text, value: number, low: number, high: number) -> numb
     if ui.left
       way = -way
     out = between(out + way, low, high)
-  let at = 0.0
-  if high != low
-    at = part((out - low) / (high - low))
-  box(ui, left, top + h / 2.0 - 1.0, w, 2.0, rgb(58, 68, 102))
-  box(ui, left + at * w - h / 4.0, top, h / 2.0, h, rgb(232, 236, 245))
-  outline(ui, me, left, top, w, h)
   return out
+
+# From 0 at `low` to 1 at `high`.
+fn way_along(value: number, low: number, high: number) -> number
+  if high == low
+    return 0.0
+  return part((value - low) / (high - low))
 
 # Gives back which item is chosen, counted from 0. The arrows go through the items first, and then on to the next widget.
 fn choice(ui: Ui, items: [text], chosen: int) -> int
@@ -378,6 +387,23 @@ fn pixel_button(ui: Ui, font: Shapes, what: text, look: Look, left: number, top:
   write(ui, font, what, left + 28.0, top + 6.0, 1.0, color)
   return not look.off and pressed(ui, me)
 
+# A slider, 26 high, with its name in it. Gives the value back, with what the person changed.
+fn pixel_slider(ui: Ui, font: Shapes, what: text, value: number, low: number, high: number, left: number, top: number, w: number) -> number
+  let me = place(ui, left, top, w, 26.0)
+  let out = slid(ui, me, value, low, high, left + 4.0, w - 8.0)
+  let line = edge()
+  if ui.focus == me
+    line = cream()
+  else if ui.over == me
+    line = slate()
+  frame(ui, left, top, w, 26.0, line, panel())
+  let at = way_along(out, low, high)
+  write(ui, font, start_of(font, what, w - 20.0), left + 10.0, top + 3.0, 1.0, cream())
+  box(ui, left + 4.0, top + 20.0, w - 8.0, 2.0, edge())
+  box(ui, left + 4.0, top + 20.0, at * (w - 8.0), 2.0, cream())
+  box(ui, left + 2.0 + at * (w - 8.0), top + 18.0, 4.0, 6.0, cream())
+  return out
+
 # A text box, 26 high. Gives the text back, with what was typed.
 fn pixel_edit(ui: Ui, font: Shapes, value: text, left: number, top: number, w: number) -> text
   let me = place(ui, left, top, w, 26.0)
@@ -433,7 +459,7 @@ fn pixel_edit(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
 #   by_keys          whether Noice works out the typed letters from the keys, because the system doesn't send any
 #   lost             whether the graphics card was reset. `restart_card` helps then. Only windows for shaders have it
 #   the others       the graphics card, what shaders draw into and what they get. Only for shaders
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 picture=0 depth=0 picture_w=0 picture_h=0 white=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 picture=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   let handle = new_window(title, w, h, flags)
@@ -581,6 +607,9 @@ record Shader pipeline=0 solid=false mistakes=""
 # Triangles on the graphics card, with `count` corners.
 record Mesh buffer=0 count=0
 
+# Many places for one mesh, on the graphics card. `most` is how many fit in it.
+record Copies buffer=0 through=0 count=0 most=0
+
 # A picture on the graphics card, for shaders.
 record Picture texture=0
 
@@ -588,10 +617,12 @@ record Picture texture=0
 #   time         in seconds
 #   x, y, down   the mouse, as `Input` has it
 #   turn, tilt   how far the camera went around the middle, and up. A half turn is 3.14
-record View time=0.0 x=0.0 y=0.0 down=false turn=0.6 tilt=0.4 away=4.0
+#   numbers      up to 8 numbers of your own. The shader has the first as `numbers[0].x`, and the fifth as `numbers[1].x`
+record View time=0.0 x=0.0 y=0.0 down=false turn=0.6 tilt=0.4 away=4.0 numbers:[number]
 
-# Where a mesh is, how large, and how far it is turned around itself. `which` is a number that the shader gets too.
-record Spot x=0.0 y=0.0 z=0.0 size=1.0 turn=0.0 which=0
+# Where a mesh is, how large, and how far it is turned around itself. The shader gets the color as `p.color`, and the number
+# `which` too. Copies don't have a `which`: the shader counts them with `p.copy`.
+record Spot x=0.0 y=0.0 z=0.0 size=1.0 turn=0.0 which=0 color=16777215
 
 # A window like that of `open_window`, which can draw shaders too.
 # shortcut: only Windows, because the compiler for shaders is a part of it. Elsewhere, shaders have to be compiled before.
@@ -666,21 +697,12 @@ fn load_mesh(window: Window, corners: [number]) -> Mesh
   for i in 0..length(corners)
     put_number(what, i * 4, corners[i])
   let through = handed_over(window, what)
-  let about = bytes(12)
-  put_int32(about, 0, 1)
-  put_int32(about, 4, size)
-  let buffer = sdl_create_gpu_buffer(window.device, about)
-  let commands = sdl_acquire_gpu_command_buffer(window.device)
-  if not worked(window, through != 0 and buffer != 0 and commands != 0)
+  let buffer = room_for(window, size, 1)
+  if not worked(window, through != 0 and buffer != 0)
     return Mesh()
-  let from = bytes(16)
-  put_address(from, 0, through)
-  let to = bytes(16)
-  put_address(to, 0, buffer)
-  put_int32(to, 12, size)
-  let pass = sdl_begin_gpu_copy_pass(commands)
-  sdl_upload_to_gpu_buffer(pass, from, to, false)
-  sdl_end_gpu_copy_pass(pass)
+  let commands = send(window, through, buffer, size, false)
+  if commands == 0
+    return Mesh()
   done(window, commands)
   sdl_release_gpu_transfer_buffer(window.device, through)
   return Mesh(buffer=buffer, count=length(corners) // 8)
@@ -690,6 +712,55 @@ fn free_mesh(window: Window, mesh: Mesh)
     sdl_release_gpu_buffer(window.device, mesh.buffer)
   mesh.buffer = 0
   mesh.count = 0
+
+# Places for `draw_copies`. One draw for all of them is much faster than `draw_shader` for each. It is empty when the
+# graphics card was reset.
+fn load_copies(window: Window, spots: [Spot]) -> Copies
+  let out = Copies()
+  move_copies(window, out, spots)
+  return out
+
+# Gives the copies new places, as many as you like. Call it before `start_shaders`.
+fn move_copies(window: Window, copies: Copies, spots: [Spot])
+  copies.count = 0
+  let size = length(spots) * 24
+  if size == 0 or not is_there(window)
+    return
+  if length(spots) > copies.most
+    free_copies(window, copies)
+    copies.buffer = room_for(window, size, 8)
+    copies.through = handed_over(window, bytes(size))
+    if not worked(window, copies.buffer != 0 and copies.through != 0)
+      return
+    copies.most = length(spots)
+  let what = bytes(size)
+  for i in 0..length(spots)
+    let at = i * 24
+    put_number(what, at, spots[i].x)
+    put_number(what, at + 4, spots[i].y)
+    put_number(what, at + 8, spots[i].z)
+    put_number(what, at + 12, spots[i].size)
+    put_number(what, at + 16, spots[i].turn)
+    put_int32(what, at + 20, spots[i].color)
+  let place = sdl_map_gpu_transfer_buffer(window.device, copies.through, true)
+  if not worked(window, place != 0)
+    return
+  sdl_memcpy(place, what, size)
+  sdl_unmap_gpu_transfer_buffer(window.device, copies.through)
+  let commands = send(window, copies.through, copies.buffer, size, true)
+  # The next frame waits for this together with the frame before.
+  if commands != 0 and handed_in(window, commands)
+    copies.count = length(spots)
+
+fn free_copies(window: Window, copies: Copies)
+  if copies.buffer != 0
+    sdl_release_gpu_buffer(window.device, copies.buffer)
+  if copies.through != 0
+    sdl_release_gpu_transfer_buffer(window.device, copies.through)
+  copies.buffer = 0
+  copies.through = 0
+  copies.count = 0
+  copies.most = 0
 
 # A PNG or BMP file for shaders.
 fn load_shader_picture(window: Window, file: text) -> Picture or mistake
@@ -766,6 +837,17 @@ fn draw_shader(window: Window, shader: Shader, mesh: Mesh, spot: Spot, pictures:
   if window.pass == 0 or shader.pipeline == 0
     return
   put_spot(window.known, spot)
+  draw_with(window, shader, mesh, window.no_copies, 1, pictures)
+
+# The same with a solid shader, for each of the `copies` of the mesh.
+fn draw_copies(window: Window, shader: Shader, mesh: Mesh, copies: Copies, pictures: [Picture])
+  if window.pass == 0 or shader.pipeline == 0 or not shader.solid or copies.count == 0
+    return
+  put_spot(window.known, Spot())
+  put_int32(window.known, 168, 1)
+  draw_with(window, shader, mesh, copies.buffer, copies.count, pictures)
+
+fn draw_with(window: Window, shader: Shader, mesh: Mesh, places: int, count: int, pictures: [Picture])
   sdl_push_gpu_vertex_uniform_data(window.commands, 0, window.known, length(window.known))
   sdl_push_gpu_fragment_uniform_data(window.commands, 0, window.known, length(window.known))
   sdl_bind_gpu_graphics_pipeline(window.pass, shader.pipeline)
@@ -777,13 +859,15 @@ fn draw_shader(window: Window, shader: Shader, mesh: Mesh, spot: Spot, pictures:
     put_address(seen, i * 16, texture)
     put_address(seen, i * 16 + 8, window.sampler)
   sdl_bind_gpu_fragment_samplers(window.pass, 0, seen, 4)
+  let from = bytes(16)
+  put_address(from, 0, places)
+  sdl_bind_gpu_vertex_storage_buffers(window.pass, 0, from, 1)
   if not shader.solid
     sdl_draw_gpu_primitives(window.pass, 3, 1, 0, 0)
   else if mesh.count > 0
-    let from = bytes(16)
     put_address(from, 0, mesh.buffer)
     sdl_bind_gpu_vertex_buffers(window.pass, 0, from, 1)
-    sdl_draw_gpu_primitives(window.pass, mesh.count, 1, 0, 0)
+    sdl_draw_gpu_primitives(window.pass, mesh.count, count, 0, 0)
 
 fn finish_shaders(window: Window)
   if window.pass == 0
