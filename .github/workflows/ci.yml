@@ -20,15 +20,11 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
-      # Noira 0.1.24. The released Noira can't call libraries yet. Use the next release here when it is out.
-      - uses: actions/checkout@v7
-        with:
-          repository: kynthesis/Noira
-          ref: e564714998ebb8a11a6e01467a098ae074a015e6ab61b52170fcb3080b0c2177
-          path: build/noira
-      - run: build\noira\bootstrap.bat
-        shell: cmd
-      - run: cp build/noira/build/bootstrap/stage2.exe build/noira.exe
+      - name: Get Noira 0.1.24
+        run: |
+          mkdir -p build
+          curl -fsSL -o build/noira.exe https://github.com/kynthesis/Noira/releases/download/compiler-v0.1.24/noira.exe
+          echo "0c4a935241c2b60ca4a776f8c4affdada2a4e30b36f92d6e581e6a84d329c878 *build/noira.exe" | sha256sum -c -
       - run: build/noira.exe build source/tests.na --out build/tests.exe
       - run: build/tests.exe
       - run: sh manager/build.sh build/noira.exe
