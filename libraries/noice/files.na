@@ -15,6 +15,13 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
 
 library "libc.so.6"
   fn real_path(path: text, out: bytes) -> int = "realpath"
+  fn c_readlink(path: text, out: bytes, size: int) -> int = "readlink"
+  fn c_statx(folder: int32, path: text, flags: int32, mask: int32, out: bytes) -> int32 = "statx"
+  fn c_access(path: text, how: int32) -> int32 = "access"
+  fn c_open(path: text, how: int32, rights: int32) -> int32 = "open"
+  fn c_close(which: int32) -> int32 = "close"
+  fn c_chmod(path: text, rights: int32) -> int32 = "chmod"
+  fn c_chown(path: text, owner: int32, group: int32) -> int32 = "chown"
 
 # As many bytes as a file of a model may have.
 const largest_file = 1073741824
@@ -156,23 +163,120 @@ fn check_size(w: int, h: int, most: int) or mistake
 
 # The file that a link in the file system leads to.
 fn behind_link(name: text) -> text
-  if platform() == "linux"
-    let real = bytes(4096)
-    let found = real_path(name, real)
+  let file = copy(name)
+  if platform() != "linux"
+    return file
+  let real = bytes(4096)
+  # A link can lead to a file that isn't there yet, and to another link, and in a circle.
+  for i in 0..40
+    let found = real_path(file, real)
     if found != 0
       return text_at(found)
-  return copy(name)
+    let count = c_readlink(file, real, 4096)
+    if count <= 0
+      return file
+    let to = ""
+    for k in 0..count
+      to += from_bytes([get_byte(real, k)])
+    let end = length(file)
+    while to[0] != 47 and end > 0 and file[end - 1] != 47
+      end -= 1
+    if to[0] == 47
+      end = 0
+    file = slice(file, 0, end) + to
+  return file
+
+# Who may do what with a file on Linux, or nothing when it isn't there.
+record Rights kind=0 rights=0 owner=0 group=0
+
+fn rights_of(file: text) -> Rights?
+  let about = bytes(256)
+  if platform() == "linux"
+    if c_statx(-100, file, 0, 2047, about) != 0
+      return none
+  let mode = get_byte(about, 28) + get_byte(about, 29) * 256
+  return Rights(kind=mode // 4096, rights=mode % 4096, owner=get_int32(about, 20), group=get_int32(about, 24))
+
+# An empty file next to `file`, for what will take its place. Its name is a new one, so it takes nothing away, and short,
+# because the name of a file can have 255 bytes and no more. Nobody else can read it until it takes the place.
+fn new_beside(file: text) -> text or mistake
+  let end = length(file)
+  while end > 0 and file[end - 1] != 47 and (platform() != "windows" or file[end - 1] != 92)
+    end -= 1
+  let folder = slice(file, 0, end)
+  if folder != "" and not exists(folder)
+    fail "there is no folder " + folder
+  if platform() == "linux"
+    return try private_beside(file, folder)
+  for i in 1..1000
+    let new = f"{folder}.saving{i}"
+    if not sdl_path_info(new, bytes(40))
+      return new
+  fail "no new file can be made next to it"
+
+fn private_beside(file: text, folder: text) -> text or mistake
+  let where = folder
+  if where == ""
+    where = "."
+  if platform() == "linux"
+    let rights = 438
+    let old = rights_of(file)
+    if old
+      if old.kind == 4
+        fail "it is a folder"
+      if old.kind != 8
+        # Something like a printer or /dev/null isn't a file, and has to stay.
+        return copy(file)
+      if c_access(file, 2) != 0
+        fail "this program may not change it"
+      rights = 384
+    for i in 1..1000
+      let new = f"{folder}.saving{i}"
+      # It makes a new file to write into, and never opens one that is there. A program started by this one doesn't get it.
+      let opened = c_open(new, 524481, rights)
+      if opened >= 0
+        c_close(opened)
+        return new
+      if not rights_of(new)
+        break
+    if c_access(where, 2) != 0
+      fail "a new file is made first, and this program may not make one in the folder"
+  fail "no new file can be made next to it. The disk may be full"
+
+# Puts a finished file into the place of another one, which can be there or not. When that fails, the old one is still there.
+fn take_place(new: text, file: text) or mistake
+  if new == file
+    return
+  if platform() == "linux"
+    let old = rights_of(file)
+    let own = rights_of(new)
+    if old and own
+      let rights = old.rights
+      if old.owner != own.owner and c_chown(new, old.owner, -1) != 0
+        # Only the system can give a file to somebody else. It also may not start with the rights of its new owner then.
+        rights = bit_and(rights, 1023)
+      if old.group != own.group and c_chown(new, -1, old.group) != 0
+        # Another group may do what everybody may, and no more.
+        rights = bit_and(rights, 455) + bit_and(rights, 7) * 8
+      if c_chmod(new, rights) != 0
+        fail "it can't get the rights of the old file"
+  if not sdl_rename_path(new, file)
+    fail sdl_get_error()
 
 fn save_whole(name: text, what: text) or mistake
   let file = behind_link(name)
-  let new = file + ".saving"
+  let new = new_beside(file) else problem
+    fail "can't save " + name + ": " + problem.message
   write_file(new, what) else problem
-    sdl_remove_path(new)
+    end_new(new, file)
     fail "can't save " + name + ". The disk may be full, or the folder can't be changed. What was in the file before is still there"
-  if not sdl_rename_path(new, file)
-    let why = sdl_get_error()
+  take_place(new, file) else problem
+    end_new(new, file)
+    fail "can't save " + name + ": " + problem.message + ". What was in the file before is still there"
+
+fn end_new(new: text, file: text)
+  if new != file
     sdl_remove_path(new)
-    fail "can't save " + name + ": " + why + ". What was in the file before is still there"
 
 fn time_of_file(file: text) -> int
   let info = bytes(40)
@@ -197,12 +301,12 @@ fn moment_at(when: int) -> Moment
 # A link in the file system stays one, and the file that it leads to is the new one.
 fn save_surface(surface: int, name: text) or mistake
   let file = behind_link(name)
-  let new = file + ".saving"
+  let new = new_beside(file) else problem
+    fail "can't write " + name + ": " + problem.message
   if not sdl_save_png(surface, new)
     let why = sdl_get_error()
-    sdl_remove_path(new)
-    fail "can't write " + file + ": " + why
-  if not sdl_rename_path(new, file)
-    let why = sdl_get_error()
-    sdl_remove_path(new)
-    fail "can't write " + file + ": " + why
+    end_new(new, file)
+    fail "can't write " + name + ": " + why
+  take_place(new, file) else problem
+    end_new(new, file)
+    fail "can't write " + name + ": " + problem.message

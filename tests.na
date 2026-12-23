@@ -2746,6 +2746,46 @@ fn test_a_key_counts_once()
   expect(keys_left(fresh, font, noice.Input(ok=true, key="Return"), true, presses, "") == "")
   expect(length(presses) == 2)
 
+library "libc.so.6"
+  fn c_chmod(path: text, rights: int32) -> int32 = "chmod"
+  fn c_statx(folder: int32, path: text, flags: int32, mask: int32, out: bytes) -> int32 = "statx"
+  fn c_symlink(to: text, path: text) -> int32 = "symlink"
+
+fn rights(file: text) -> int
+  let about = bytes(256)
+  c_statx(-100, file, 256, 2047, about)
+  return get_byte(about, 28) + get_byte(about, 29) * 256
+
+# 33152 is a file that only its owner can read, 33261 one that everybody can start, and 40960 and more is a link.
+fn test_save_keeps_rights()
+  if platform() != "linux"
+    return
+  create_folder("build/save")
+  for name in ["secret", "start", "link", "link2", "later", "circle"]
+    let file = "build/save/" + name
+    if rights(file) != 0
+      delete_file(file)
+  try write_file("build/save/secret", "old")
+  try write_file("build/save/start", "old")
+  c_chmod("build/save/secret", 384)
+  c_chmod("build/save/start", 493)
+  c_symlink("secret", "build/save/link")
+  c_symlink("later", "build/save/link2")
+  c_symlink("circle", "build/save/circle")
+  try noice.save_text("build/save/link", "new")
+  try noice.save_text("build/save/start", "new")
+  try noice.save_text("build/save/link2", "new")
+  expect(rights("build/save/secret") == 33152 and rights("build/save/start") == 33261 and rights("build/save/link") >= 40960)
+  expect((try read_file("build/save/secret")) == "new" and (try read_file("build/save/later")) == "new" and rights("build/save/link2") >= 40960)
+  let painting = noice.Painting(w=1, h=1, dots=bytes(4))
+  try noice.save_painting(painting, "build/save/link")
+  expect(rights("build/save/secret") == 33152 and rights("build/save/link") >= 40960)
+  try noice.save_text("build/save/circle", "new")
+  expect((try read_file("build/save/circle")) == "new")
+  # This isn't a file, and stays what it is.
+  try noice.save_text("/dev/null", "new")
+  expect(rights("/dev/null") // 4096 == 2)
+
 fn test_save_text()
   create_folder("build/save")
   let file = "build/save/a.txt"
@@ -2753,17 +2793,29 @@ fn test_save_text()
     delete_file(file)
   expect(noice.file_time(file) == 0)
   try noice.save_text(file, "one\n")
-  expect((try read_file(file)) == "one\n" and not exists(file + ".saving"))
+  expect((try read_file(file)) == "one\n")
   let now = noice.now()
   let then = noice.moment_of(noice.file_time(file))
   expect(now.year >= 2026 and then.year == now.year and now.weekday >= 1 and now.weekday <= 7)
-  # What can't be written stays as it was. A folder is in the way here.
-  try write_file("build/save/b.txt", "old")
-  create_folder("build/save/b.txt.saving")
+  # Another file next to it isn't touched, and a long name works.
+  try write_file(file + ".saving", "mine")
+  try write_file("build/save/.saving1", "mine too")
+  try noice.save_text(file, "two\n")
+  expect((try read_file(file)) == "two\n" and (try read_file(file + ".saving")) == "mine" and (try read_file("build/save/.saving1")) == "mine too")
+  expect(not exists("build/save/.saving2"))
+  let long = "build/save/" + join(filled(251, "n"), "") + ".txt"
+  try noice.save_text(long, "long")
+  expect((try read_file(long)) == "long")
+  delete_file(long)
+  delete_file("build/save/.saving1")
   let said = ""
-  noice.save_text("build/save/b.txt", "two") else problem
+  noice.save_text("build/save/nowhere/b.txt", "two") else problem
     said = problem.message
-  expect(contains(said, "can't save build/save/b.txt") and (try read_file("build/save/b.txt")) == "old")
+  expect(contains(said, "can't save build/save/nowhere/b.txt"))
+  said = ""
+  noice.save_text("build/save", "two") else problem
+    said = problem.message
+  expect(contains(said, "can't save build/save"))
   # 24 December 2026 was a Thursday, here at noon in London.
   let day = noice.moment_of(1798113600000)
   expect(day.year == 2026 and day.month == 12 and (day.day == 24 and day.weekday == 4 or day.day == 25 and day.weekday == 5))

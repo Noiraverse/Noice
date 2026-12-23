@@ -411,7 +411,7 @@ if app.saves
       app.said = problem.message
 ```
 
-`save_text` writes a new file first, which then takes the place of the old one. So the old text stays when the disk is full. `file_time` says when a file was changed. This notices that another program wrote into the open file:
+`save_text` writes a new file first, which then takes the place of the old one. So the old text stays when the disk is full. The file keeps its rights, and a locked one is a mistake. In a folder where the program can't make a new file, it can't save either. `file_time` says when a file was changed. This notices that another program wrote into the open file:
 
 ```
 if window.woke and noice.file_time(app.file) != app.time
@@ -690,7 +690,7 @@ A script does what a person would do. The environment variable `NOICE_SCRIPT` na
 | `double`, `right`, `move` | The same with a double click, with the right button, and without a click |
 | `press`, `move`, `release` | Holds the left button down in between. `drag 10,20 to 200,20` is all three |
 | `type Buy milk` | Types into the text box that has the keys |
-| `key Enter`, `key Ctrl+S` | Presses a key |
+| `key Enter`, `key Ctrl+S` | Presses a key. An app's first button only takes Enter or Space after `key Tab`, unless it is the main one |
 | `down W`, `up W` | Holds a key, for games |
 | `scroll -3` | Turns the wheel where the mouse is, below 0 to go down |
 | `wait 500` | Lets milliseconds go by, for something that loads or moves |

@@ -85,7 +85,7 @@ noira build tasks.na --window --out tasks.exe
 - **A layout finds the places.** The list at its end says how high each part is, or how wide in a row. Parts with 0 share what is left, and with `[]` everything gets the size that it needs.
 - **`window.wait` is 500**: for so many milliseconds, a frame waits for something to happen, so the program does nothing while nobody uses it. Set it to 15 or so when something moves by itself. For a clock or a chart that changes once a second, `if noice.every(window, 1.0)` wakes the program just then. `window.quits = true` ends the loop.
 - **`ui.back`, `ui.front` and `ui.quiet`** are colors of the theme, and `noice.rgb(220, 60, 60)` makes others.
-- **A shortcut** is `if ui.ctrl and ui.key == "S" and ui.modal < 0`. The last part keeps it quiet while a dialog is open. When a widget used a key, `ui.key` is empty, so Enter on a button doesn't reach the program too.
+- **A shortcut** is `if ui.ctrl and ui.key == "S" and ui.modal < 0`. The last part keeps it quiet while a dialog is open. When a widget used a key, `ui.key` is empty, so Enter on a button doesn't reach the program too. That is why shortcuts are checked after the widgets.
 
 ## What there is
 
