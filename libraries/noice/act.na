@@ -384,10 +384,12 @@ fn read_script(window: Window)
 
 # The steps of a script, which one comes now, and how many frames to let go by first. `until` is the end of a "wait", `skips`
 # how much of a "skip" is left, and `skipped` how far the clock of Noice is ahead, in microseconds.
-record Script steps:[text] next=0 rest=0 until=0 skips=0 skipped=0 saves="" closed=false frames=0 said:[Said]
+# `acted` is when the last step did something.
+record Script steps:[text] next=0 rest=0 until=0 skips=0 skipped=0 acted=0 saves="" closed=false frames=0 said:[Said]
 
-# In place of what the person does. False when the script closes the window.
-fn next_step(window: Window, script: Script, input: Input) -> bool
+# In place of what the person does. False when the script closes the window. `longest` is how many milliseconds without a
+# step make the window not busy, as they do without a person.
+fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
   input.tells = true
   # Nothing that really happens counts, but SDL3 has to keep going.
   while sdl_poll_event(window.event)
@@ -404,6 +406,7 @@ fn next_step(window: Window, script: Script, input: Input) -> bool
     script.skips -= much
     script.skipped += much
     act_on([], input, "")
+    rest_for(window, script, longest)
     script.said = []
     return true
   while clock() >= script.until
@@ -456,6 +459,7 @@ fn next_step(window: Window, script: Script, input: Input) -> bool
       return false
     else
       act_on(script.said, input, step)
+      script.acted = clock() + script.skipped
       script.said = []
       # One frame to let go, and one that shows what came of it.
       script.rest = 2
@@ -469,4 +473,10 @@ fn next_step(window: Window, script: Script, input: Input) -> bool
   act_on([], input, "")
   script.said = []
   sdl_wait_event_timeout(window.event, 10)
+  rest_for(window, script, longest)
   return true
+
+fn rest_for(window: Window, script: Script, longest: int)
+  if clock() + script.skipped - script.acted >= longest * 1000
+    window.busy = false
+    script.acted = clock() + script.skipped

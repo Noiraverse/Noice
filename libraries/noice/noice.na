@@ -3387,7 +3387,7 @@ fn next_input(window: Window, input: Input, longest: int) -> bool
     window.settling = false
     return true
   if window.script
-    return next_step(window, window.script, input)
+    return next_step(window, window.script, input, longest)
   let e = window.event
   let wait = longest
   if window.soon > 0

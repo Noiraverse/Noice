@@ -693,7 +693,7 @@ A script does what a person would do. The environment variable `NOICE_SCRIPT` na
 | `key Enter`, `key Ctrl+S` | Presses a key. An app's first button only takes Enter or Space after `key Tab`, unless it is the main one |
 | `down W`, `up W` | Holds a key, for games |
 | `scroll -3` | Turns the wheel where the mouse is, below 0 to go down |
-| `wait 500` | Lets milliseconds go by, for something that loads or moves |
+| `wait 500` | Lets milliseconds go by, for something that loads or moves, or for a program that saves by itself |
 | `skip 60000` | Moves the clock of `noice.every` ahead by so many milliseconds, without waiting. `clock()` stays as it is |
 | `size 800 600` | Makes the window another size, in the dots that the program counts with |
 | `expect Saved`, `missing Error` | Ends the program with the exit code 1 when this text isn't on the screen, or when it is. `expect check "Sound" = "on"` compares with the beginning of a line of `show`, and `expect An \| 28` with the cells of a row |
