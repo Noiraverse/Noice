@@ -202,17 +202,38 @@ fn worked(window: Window, yes: bool) -> bool
 
 # Hands work to the graphics card and waits until it is done, so that a reset is noticed before SDL3 uses the card again.
 # SDL3 can crash after a reset, because the memory that it shares with the card is gone.
-# shortcut: the program can't work on the next picture meanwhile. Wait later when a program needs that time.
 fn done(window: Window, commands: int) -> bool
-  let fence = sdl_submit_gpu_command_buffer_and_acquire_fence(commands)
-  if not worked(window, fence != 0)
-    return false
-  let what = bytes(8)
-  put_address(what, 0, fence)
-  sdl_wait_for_gpu_fences(window.device, true, what, 1)
-  if window.fence != 0
-    sdl_release_gpu_fence(window.device, window.fence)
-  window.fence = fence
+  return handed_in(window, commands) and caught_up(window)
+
+# The same for a frame, but it waits for the frame before this one. So the program works on the next frame while the card
+# draws this one. With more frames between them, the mouse would lag.
+fn done_before(window: Window, commands: int) -> bool
+  let before = window.ahead
+  window.ahead = 0
+  let now = handed_in(window, commands)
+  let fence = window.ahead
+  window.ahead = before
+  let there = caught_up(window)
+  window.ahead = fence
+  return now and there
+
+# Puts the fence of this work into `window.ahead`. The card reaches it after everything that was handed in earlier.
+fn handed_in(window: Window, commands: int) -> bool
+  if window.ahead != 0
+    sdl_release_gpu_fence(window.device, window.ahead)
+  window.ahead = sdl_submit_gpu_command_buffer_and_acquire_fence(commands)
+  return worked(window, window.ahead != 0)
+
+# Waits for `window.ahead`, which is the last fence that the card reached then.
+fn caught_up(window: Window) -> bool
+  if window.ahead != 0
+    let what = bytes(8)
+    put_address(what, 0, window.ahead)
+    sdl_wait_for_gpu_fences(window.device, true, what, 1)
+    if window.fence != 0
+      sdl_release_gpu_fence(window.device, window.fence)
+    window.fence = window.ahead
+    window.ahead = 0
   return is_there(window)
 
 # Whether the graphics card still works. After a reset, a fence that it reached doesn't count as reached any more.
@@ -225,6 +246,7 @@ fn is_there(window: Window) -> bool
 fn use_card(window: Window)
   window.lost = false
   window.fence = 0
+  window.ahead = 0
   # The two forms of shaders for Direct3D 12: 4 is for those of programs, and 8 for those of SDL3 itself.
   window.device = sdl_create_gpu_device(12, false, 0)
   if window.device == 0
@@ -245,6 +267,8 @@ fn use_card(window: Window)
   must(window.white != 0)
 
 fn leave_card(window: Window)
+  if window.ahead != 0
+    sdl_release_gpu_fence(window.device, window.ahead)
   if window.fence != 0
     sdl_release_gpu_fence(window.device, window.fence)
   drop_picture(window)

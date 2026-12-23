@@ -433,7 +433,7 @@ fn pixel_edit(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
 #   by_keys          whether Noice works out the typed letters from the keys, because the system doesn't send any
 #   lost             whether the graphics card was reset. `restart_card` helps then. Only windows for shaders have it
 #   the others       the graphics card, what shaders draw into and what they get. Only for shaders
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 picture=0 depth=0 picture_w=0 picture_h=0 white=0 sampler=0 commands=0 pass=0 fence=0 known:bytes
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 picture=0 depth=0 picture_w=0 picture_h=0 white=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   let handle = new_window(title, w, h, flags)
@@ -790,7 +790,7 @@ fn finish_shaders(window: Window)
     return
   sdl_end_gpu_render_pass(window.pass)
   window.pass = 0
-  if not done(window, window.commands)
+  if not done_before(window, window.commands)
     return
   let all = bytes(16)
   put_number(all, 8, number(window.picture_w))
