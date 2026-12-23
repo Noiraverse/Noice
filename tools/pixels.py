@@ -1,10 +1,10 @@
-"""Writes source/letters.txt: the pixel font as boxes that Noira can draw.
+"""Writes libraries/noice/letters.txt: the pixel font as boxes that Noira can draw.
 
     python tools/pixels.py ark-pixel-12px-proportional-latin.otf
 
 Needs Pillow. Each line is `number width boxes`. A box is four characters: its left, top, width and height, each plus 35.
-The font is Ark Pixel, and source/letters-license.txt is its license. A program can have shapes of its own in the same
-form, see `pixel_letters` in source/pixel.na.
+The font is Ark Pixel, and libraries/noice/letters-license.txt is its license. A program can have shapes of its own in the same
+form, see `pixel_letters` in libraries/noice/pixel.na.
 """
 import sys
 from pathlib import Path
@@ -63,5 +63,5 @@ def letters(font_file):
 
 
 lines = letters(sys.argv[1])
-(HERE / "source/letters.txt").write_text("\n".join(lines) + "\n", encoding="ascii", newline="\n")
+(HERE / "libraries/noice/letters.txt").write_text("\n".join(lines) + "\n", encoding="ascii", newline="\n")
 print(len(lines), "letters")

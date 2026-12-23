@@ -1,0 +1,34 @@
+noira 2
+# A menu in a window, worked by the mouse, the arrows or a gamepad.
+use noice
+
+record Menu clicks=0 volume=0.5 level=1
+
+fn main()
+  # 32 lets the person change the size of the window. It draws 320 by 180, and everything gets larger with the window.
+  let window = noice.open_window("Noice", 320, 180, 32)
+  let ui = noice.Ui()
+  let input = noice.Input(x=-1.0, y=-1.0)
+  let menu = Menu()
+  while noice.next_input(window, input, 1000)
+    # Twice, because a click changes what the next frame shows.
+    draw(window, ui, input, menu)
+    noice.forget_input(input)
+    draw(window, ui, input, menu)
+  noice.close_window()
+
+fn draw(window: noice.Window, ui: noice.Ui, input: noice.Input, menu: Menu)
+  noice.begin(ui, input)
+  ui.x = 160.0
+  ui.y = 17.0
+  noice.label(ui, "MENU", 2.0)
+  ui.y = 53.0
+  if noice.button(ui, "PLAY " + text(menu.clicks))
+    menu.clicks += 1
+  menu.volume = noice.slider(ui, "VOLUME", menu.volume, 0.0, 1.0)
+  ui.y = 118.0
+  menu.level = noice.choice(ui, ["EASY", "NORMAL", "HARD"], menu.level)
+  noice.finish(ui)
+  noice.clear(window, noice.rgb(27, 27, 42))
+  noice.draw_boxes(window, ui)
+  noice.show(window)

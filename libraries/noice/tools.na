@@ -1,0 +1,27 @@
+noira 2
+# Small helpers for the other files.
+
+# Keeps the memory of the list for the next frame.
+fn empty(items: [number])
+  while length(items) > 0
+    pop(items)
+
+fn part(x: number) -> number
+  return between(x, 0.0, 1.0)
+
+fn between(x: number, low: number, high: number) -> number
+  if x < low
+    return low
+  if x > high
+    return high
+  return x
+
+fn smaller(a: int, b: int) -> int
+  if a < b
+    return a
+  return b
+
+fn larger(a: int, b: int) -> int
+  if a > b
+    return a
+  return b

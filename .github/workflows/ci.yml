@@ -1,4 +1,4 @@
-# Runs the tests, and builds an example with a window. It doesn't open one, because a server has no screen.
+# Runs the tests, and builds the menu in main.na. It opens no window, because a server has no screen.
 name: CI
 
 on:
@@ -20,11 +20,14 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
-      - name: Get Noira 0.1.24
+      - name: Get Noira 0.1.36 and SDL 3.4.22
         run: |
           mkdir -p build
-          curl -fsSL -o build/noira.exe https://github.com/Noiraverse/Noira/releases/download/compiler-v0.1.24/noira.exe
-          echo "0c4a935241c2b60ca4a776f8c4affdada2a4e30b36f92d6e581e6a84d329c878 *build/noira.exe" | sha256sum -c -
-      - run: build/noira.exe build source/tests.na --out build/tests.exe
+          curl -fsSL -o build/noira.exe https://github.com/Noiraverse/Noira/releases/download/compiler-v0.1.36/noira.exe
+          echo "8fd45cdd51224d7775d0e056a83801a31e3fddd7a01a4e652c5a7a85219d0edc *build/noira.exe" | sha256sum -c -
+          curl -fsSL -o build/sdl.zip https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22-win32-x64.zip
+          echo "274a51d063f1e66dc4a529af80e52e5f9de382be3f045b84f0560d76b277f417 *build/sdl.zip" | sha256sum -c -
+          unzip -q build/sdl.zip SDL3.dll -d build
+      - run: build/noira.exe build tests.na --out build/tests.exe
       - run: build/tests.exe
-      - run: sh examples/build.sh build/noira.exe
+      - run: build/noira.exe build main.na --window --out build/menu.exe

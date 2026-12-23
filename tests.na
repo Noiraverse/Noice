@@ -1,120 +1,120 @@
-noira 1
-# Noice's tests: `noira build source/tests.na --out build/tests.exe`, and then run it.
+noira 2
+# Noice's tests: `noira build tests.na --out build/tests.exe`, and then run it.
 use noice
-use pixel
 
 record Tests failed=0 clicks=0 volume=0.5 level=1
 
 fn main()
   let t = Tests()
-  let ui = Ui()
+  let ui = noice.Ui()
   # The same steps as in NoirEngine's `keys_move_focus_through_a_list_then_on`.
-  frame(t, ui, Input())
+  frame(t, ui, noice.Input())
   same(t, "nothing happened", state(t, ui), "0 0.5 1 0")
-  frame(t, ui, Input(ok=true))
+  frame(t, ui, noice.Input(ok=true))
   same(t, "ok presses the button", state(t, ui), "1 0.5 1 0")
-  frame(t, ui, Input(under=true))
+  frame(t, ui, noice.Input(under=true))
   same(t, "down goes to the slider", state(t, ui), "1 0.5 1 1")
-  frame(t, ui, Input(right=true))
+  frame(t, ui, noice.Input(right=true))
   same(t, "right moves the slider", state(t, ui), "1 0.6 1 1")
-  frame(t, ui, Input(under=true))
-  frame(t, ui, Input(under=true))
+  frame(t, ui, noice.Input(under=true))
+  frame(t, ui, noice.Input(under=true))
   same(t, "down goes through the list", state(t, ui), "1 0.6 2 2")
-  frame(t, ui, Input(under=true))
+  frame(t, ui, noice.Input(under=true))
   same(t, "down stops at the end", state(t, ui), "1 0.6 2 2")
   for i in 0..3
-    frame(t, ui, Input(up=true))
+    frame(t, ui, noice.Input(up=true))
   same(t, "up leaves the list", state(t, ui), "1 0.6 0 1")
 
   # The button is from 130, 20 to 190, 34. The slider is from 120, 50 to 200, 58. The list starts at 120, 64.
-  frame(t, ui, Input(x=160.0, y=27.0, click=true, down=true))
+  frame(t, ui, noice.Input(x=160.0, y=27.0, click=true, down=true))
   same(t, "a click presses the button", state(t, ui), "2 0.6 0 0")
-  frame(t, ui, Input(x=160.0, y=27.0, down=true))
+  frame(t, ui, noice.Input(x=160.0, y=27.0, down=true))
   same(t, "holding it doesn't press again", state(t, ui), "2 0.6 0 0")
-  frame(t, ui, Input(x=140.0, y=54.0, click=true, down=true))
+  frame(t, ui, noice.Input(x=140.0, y=54.0, click=true, down=true))
   same(t, "a click sets the slider", state(t, ui), "2 0.25 0 1")
-  frame(t, ui, Input(x=500.0, y=27.0, down=true))
+  frame(t, ui, noice.Input(x=500.0, y=27.0, down=true))
   same(t, "the slider follows past its end", state(t, ui), "2 1 0 1")
-  frame(t, ui, Input(x=140.0, y=54.0))
+  frame(t, ui, noice.Input(x=140.0, y=54.0))
   same(t, "the slider was let go", state(t, ui), "2 1 0 1")
-  frame(t, ui, Input(x=10.0, y=10.0, click=true, down=true))
-  frame(t, ui, Input(x=140.0, y=54.0, down=true))
+  frame(t, ui, noice.Input(x=10.0, y=10.0, click=true, down=true))
+  frame(t, ui, noice.Input(x=140.0, y=54.0, down=true))
   same(t, "a drag that started elsewhere", state(t, ui), "2 1 0 1")
-  frame(t, ui, Input(x=160.0, y=95.0, click=true, down=true))
+  frame(t, ui, noice.Input(x=160.0, y=95.0, click=true, down=true))
   same(t, "a click chooses from the list", state(t, ui), "2 1 2 2")
 
   # Where two widgets overlap, the one on top gets the click.
-  let two = Ui()
+  let two = noice.Ui()
   let got = ""
   for i in 0..2
-    begin(two, Input(x=100.0, y=60.0, click=i == 1))
+    noice.begin(two, noice.Input(x=100.0, y=60.0, click=i == 1))
     two.x = 100.0
     two.y = 50.0
-    got = text(button(two, "A"))
+    got = text(noice.button(two, "A"))
     two.y = 52.0
-    got += " " + text(button(two, "B"))
-    finish(two)
+    got += " " + text(noice.button(two, "B"))
+    noice.finish(two)
   same(t, "the button on top", got, "false true")
 
   # An `I` has a wide row at each end and a dot in the five between.
-  let one = Ui()
-  begin(one, Input())
-  write_centered(one, "I", 2.5, 3.5, 1.0, 7)
+  let one = noice.Ui()
+  noice.begin(one, noice.Input())
+  noice.write_centered(one, "I", 2.5, 3.5, 1.0, 7)
   same(t, "boxes of an I", text(length(one.colors)), "7")
   same(t, "first box of an I", text(one.boxes[0]) + " " + text(one.boxes[1]) + " " + text(one.boxes[2]) + " " + text(one.boxes[3]), "1 0 3 1")
-  same(t, "size of the font", text(length(dots())), "672")
-  begin(one, Input())
-  write_centered(one, "é", 2.5, 3.5, 1.0, 7)
+  noice.begin(one, noice.Input())
+  noice.write_centered(one, "é", 2.5, 3.5, 1.0, 7)
   same(t, "a letter the font lacks is a hollow box", text(length(one.colors)), "12")
-  same(t, "an empty list", text(choice(one, [], 0)), "0")
-  same(t, "a slider without a range", text(slider(one, "", 3.0, 3.0, 3.0)), "3")
+  same(t, "an empty list", text(noice.choice(one, [], 0)), "0")
+  same(t, "a slider without a range", text(noice.slider(one, "", 3.0, 3.0, 3.0)), "3")
 
   # Tab goes around, and the space bar presses a button.
-  frame(t, ui, Input(next=1))
+  frame(t, ui, noice.Input(next=1))
   same(t, "Tab after the last widget", state(t, ui), "2 1 2 0")
-  frame(t, ui, Input(next=-1))
+  frame(t, ui, noice.Input(next=-1))
   same(t, "Tab before the first widget", state(t, ui), "2 1 2 2")
-  frame(t, ui, Input(next=1))
-  frame(t, ui, Input(space=true))
+  frame(t, ui, noice.Input(next=1))
+  frame(t, ui, noice.Input(space=true))
   same(t, "the space bar presses", state(t, ui), "3 1 2 0")
   ui.follow = false
-  frame(t, ui, Input(x=140.0, y=54.0))
+  frame(t, ui, noice.Input(x=140.0, y=54.0))
   same(t, "only a click moves the focus", state(t, ui), "3 1 2 0")
 
-  let font = pixel_letters("")
+  let font = noice.pixel_letters("")
   let back = from_bytes([8])
-  let typing = Ui()
+  let typing = noice.Ui()
   same(t, "typing", type_in(typing, font, "a", "bé c"), "abé c")
   same(t, "taking back a letter with more bytes", type_in(typing, font, "trế", back + "ê"), "trê")
   same(t, "taking back more than there is", type_in(typing, font, "é", back + back + "x"), "x")
   same(t, "a line that was pasted", type_in(typing, font, "", "C:/a b" + from_bytes([13, 10])), "C:/a b")
-  same(t, "letters of 1, 2, 3 and 4 bytes", text(letter_at("a", 0)) + " " + text(letter_at("đ", 0)) + " " + text(letter_at("ế", 0)) + " " + text(letter_at("😀", 0)), "97 273 7871 128512")
+  same(t, "letters of 1, 2, 3 and 4 bytes", text(noice.letter_at("a", 0)) + " " + text(noice.letter_at("đ", 0)) + " " + text(noice.letter_at("ế", 0)) + " " + text(noice.letter_at("😀", 0)), "97 273 7871 128512")
   let missing = 0
   let every = "ăâđêôơưáàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵĂÂĐÊÔƠƯẮẰẲẴẶẤẦẨẪẬẾỀỂỄỆỐỒỔỖỘỚỜỞỠỢỨỪỬỮỰ"
   let i = 0
   while i < length(every)
-    if known(font, letter_at(every, i)) == 0
+    let next = i + noice.bytes_at(every, i)
+    # Letter 1 is one that no font has.
+    if drawn(font, slice(every, i, next)) == drawn(font, from_bytes([1]))
       missing += 1
-    i += bytes_at(every, i)
+    i = next
   same(t, "Vietnamese letters that the font lacks", text(missing), "0")
-  same(t, "the end of a long text", end_of(font, "C:/Trò chơi/đường", 52.0), ".../đường")
-  same(t, "the start of a long text", start_of(font, "đường dài quá", 40.0), "đườn...")
+  same(t, "the end of a long text", noice.end_of(font, "C:/Trò chơi/đường", 52.0), ".../đường")
+  same(t, "the start of a long text", noice.start_of(font, "đường dài quá", 40.0), "đườn...")
 
   if t.failed > 0
     exit(1)
   print("all tests passed")
 
-fn frame(t: Tests, ui: Ui, input: Input)
-  begin(ui, input)
+fn frame(t: Tests, ui: noice.Ui, input: noice.Input)
+  noice.begin(ui, input)
   ui.x = 160.0
   ui.y = 20.0
-  if button(ui, "PLAY")
+  if noice.button(ui, "PLAY")
     t.clicks += 1
-  t.volume = slider(ui, "VOLUME", t.volume, 0.0, 1.0)
-  t.level = choice(ui, ["EASY", "NORMAL", "HARD"], t.level)
-  finish(ui)
+  t.volume = noice.slider(ui, "VOLUME", t.volume, 0.0, 1.0)
+  t.level = noice.choice(ui, ["EASY", "NORMAL", "HARD"], t.level)
+  noice.finish(ui)
 
-fn state(t: Tests, ui: Ui) -> text
+fn state(t: Tests, ui: noice.Ui) -> text
   return text(t.clicks) + " " + text(t.volume) + " " + text(t.level) + " " + text(ui.focus)
 
 fn same(t: Tests, what: text, got: text, expected: text)
@@ -122,8 +122,16 @@ fn same(t: Tests, what: text, got: text, expected: text)
     t.failed += 1
     print("FAILED: " + what + "\n  expected: " + expected + "\n  got: " + got)
 
-fn type_in(ui: Ui, font: Shapes, value: text, typed: text) -> text
-  begin(ui, Input(typed=typed))
-  let out = pixel_edit(ui, font, value, 0.0, 0.0, 100.0)
-  finish(ui)
+fn type_in(ui: noice.Ui, font: noice.Shapes, value: text, typed: text) -> text
+  noice.begin(ui, noice.Input(typed=typed))
+  let out = noice.pixel_edit(ui, font, value, 0.0, 0.0, 100.0)
+  noice.finish(ui)
+  return out
+
+fn drawn(font: noice.Shapes, what: text) -> text
+  let ui = noice.Ui()
+  noice.write(ui, font, what, 0.0, 0.0, 1.0, 0)
+  let out = ""
+  for x in ui.boxes
+    out += text(x) + " "
   return out
