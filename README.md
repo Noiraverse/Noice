@@ -29,7 +29,7 @@ noice.finish(ui)
 
 <p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/widgets.png" alt="Four windows with widgets: an open dropdown, a question with two buttons, a text box with a selected word, and a list that scrolls" width="640"></p>
 
-These have the look of the project manager, with a pixel font that has Vietnamese letters. [widgets.na](https://github.com/Noiraverse/Noice/blob/main/widgets.na) shows the first of them in one window, and [files.na](https://github.com/Noiraverse/Noice/blob/main/files.na) has the menus, a table, a list that folds open and sounds. [notes.na](https://github.com/Noiraverse/Noice/blob/main/notes.na) is a whole small app: it finds, writes and saves notes. Each works with the mouse and with the keys.
+These have the look of the project manager, with a pixel font that has Vietnamese letters. [widgets.na](https://github.com/Noiraverse/Noice/blob/main/widgets.na) shows the first of them in one window, and [files.na](https://github.com/Noiraverse/Noice/blob/main/files.na) has the menus, a table, a list that folds open and sounds. [notes.na](https://github.com/Noiraverse/Noice/blob/main/notes.na) is a whole small app: it finds, writes and saves notes. Each works with the mouse and with the keys, except charts, which only show their values under the mouse.
 
 | Name | What it is |
 |---|---|
@@ -45,6 +45,8 @@ These have the look of the project manager, with a pixel font that has Vietnames
 | `start_scroll`, `end_scroll` | A part of the window that scrolls |
 | `pixel_menu`, `pixel_context` | A menu at the top of the window, or one for a right click |
 | `pixel_table` | Rows and columns that sort and scroll |
+| `pixel_color` | A color, from a square, a bar of hues or a text such as FF8800 |
+| `pixel_line_chart`, `pixel_bar_chart` | Numbers as lines or as bars, with the values under the mouse |
 | `pixel_fold`, `pixel_item` | A row that folds open, and one that can be chosen, for lists and trees |
 
 <p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/files.png" alt="A window with an open File menu, a list that folds open, and a table of books" width="640"></p>
@@ -71,7 +73,7 @@ There are also `line`, `lines_through`, `bend`, `polygon`, `circle_line`, `round
 
 `noice.smooth_letters(window, "font.ttf", 13.0, "")` gives letters from a .ttf file. All widgets take them in place of `pixel_letters`. `noice.system_font()` finds a font that comes with the system. Most .otf files don't work, and neither do scripts such as Arabic and Hindi, whose letters change with those next to them.
 
-With `noice.fit_window`, everything has the size that the person chose in the settings of the system, and letters and shapes are sharp there. `noice.fill_window` is for pixel art: it makes everything larger by a whole number.
+With `noice.fit_window`, everything has the size that the person chose in the settings of the system, and letters and shapes are sharp there. `noice.set_smallest(window, 400, 240)`, once before the loop, keeps the person from making such a window too small for its widgets. `noice.fill_window` is for pixel art: it makes everything larger by a whole number.
 
 ## Shaders
 
@@ -220,7 +222,10 @@ if noice.context(ui, ["Delete"]) == 0
   app.asks = true
 app.notes = noice.area(ui, app.notes)
 noice.end_row(ui)
+noice.start_row(ui, [0.0, 80.0])
 noice.words(ui, "Saved", ui.quiet)
+noice.words_right(ui, "50 notes", ui.quiet)
+noice.end_row(ui)
 noice.end_layout(ui)
 if app.asks
   let answer = noice.ask(ui, "Delete it?", "It can't be brought back.", ["Delete", "Cancel"])
@@ -228,7 +233,7 @@ if app.asks
     app.asks = false
 ```
 
-`noice.tabs(ui, ["One", "Two"], app.page)` and `noice.table(ui, table, ["Name", "Size"], rows)` work the same way. The program stops with a message when more or fewer things come than there are parts. When a part has nothing in it for now, call `noice.skip(ui)` for it, for example in an `else`. `noice.next_place(ui, 0.0, 0.0)` takes the next part and gives back left, top, width and height, so your own drawings can stand in a layout too. A dialog can have a layout: `noice.start_layout(ui, noice.start_dialog(ui, font, "A new name", 240.0, 110.0), [])`.
+`noice.tabs(ui, ["One", "Two"], app.page)` and `noice.table(ui, table, ["Name", "Size"], rows)` work the same way. `words_right` ends at the right edge of its part. The program stops with a message when more or fewer things come than there are parts. When a part has nothing in it for now, call `noice.skip(ui)` for it, for example in an `else`. `noice.next_place(ui, 0.0, 0.0)` takes the next part and gives back left, top, width and height, so your own drawings can stand in a layout too. `app.paint = noice.color_box(ui, app.paint)` picks a color. `noice.line_chart(ui, series, labels)` and `noice.bar_chart(ui, series, labels)` fill their part, and `noice.Series` is explained in the next section. A dialog can have a layout: `noice.start_layout(ui, noice.start_dialog(ui, font, "A new name", 240.0, 110.0), [])`.
 
 ### Widgets at places of your own
 
@@ -278,6 +283,24 @@ let rows = [["cat.png", "812"], ["dog.png", "96"]]
 if noice.pixel_table(ui, font, table, ["Name", "Size"], rows, 20.0, 220.0, 300.0, 120.0)
   open_file(rows[table.chosen][0])
 ```
+
+A color picker gives back the color, which is the same kind of number that `noice.rgb` makes. The four numbers are left, top, width and height:
+
+```
+app.paint = noice.pixel_color(ui, font, app.paint, 20.0, 40.0, 180.0, 160.0)
+noice.box(ui, 210.0, 40.0, 40.0, 40.0, app.paint)
+```
+
+A chart takes a list of series, each with a name and its values, and the names along the bottom, or `[]` for none. It finds round numbers for the side by itself, and a bar chart always starts at 0. Where a value is missing, `0.0 / 0.0` leaves a gap. Make the series once and keep them, instead of making them again in every frame:
+
+```
+let days = ["Mon", "Tue", "Wed"]
+let weather = [noice.Series(name="Hanoi", values=[17.0, 18.5, 22.0]), noice.Series(name="Da Lat", values=[15.0, 14.5, 16.0])]
+noice.pixel_line_chart(ui, font, weather, days, 20.0, 40.0, 280.0, 140.0)
+noice.pixel_bar_chart(ui, font, weather, days, 320.0, 40.0, 280.0, 140.0)
+```
+
+The colors of the series come from `noice.chart_color(ui, 0)` to `noice.chart_color(ui, 7)`. People with color blindness can tell neighbors apart, in the dark and in the light theme. From the ninth on, series are gray, so add small ones up before.
 
 `pixel_fold` is a row that folds open, and `pixel_item` is a row that can be chosen. Together they make a tree:
 
@@ -367,6 +390,7 @@ Things about the window. `save_window` comes after `draw_boxes` and before `show
 
 ```
 noice.set_title(window, "My app: " + app.name)
+noice.set_smallest(window, 400, 240)
 noice.set_full(window, app.full)
 noice.set_pointer(window, ui.pointer)
 app.notes = noice.copied_text()

@@ -15,6 +15,7 @@ fn main()
   if length(args()) > 0
     app.folder = args()[0]
   let window = noice.open_window("Notes", 720, 440, 32)
+  noice.set_smallest(window, 400, 240)
   let font = noice.pixel_letters("")
   let file = noice.system_font()
   if file != ""
@@ -133,7 +134,7 @@ fn draw(window: noice.Window, ui: noice.Ui, input: noice.Input, app: App)
   if app.failed
     color = noice.rgb(230, 90, 90)
   noice.words(ui, app.said, color)
-  noice.words(ui, f"{shown} of {length(app.notes)}", ui.quiet)
+  noice.words_right(ui, f"{shown} of {length(app.notes)}", ui.quiet)
   noice.end_row(ui)
   noice.end_layout(ui)
   questions(ui, app)

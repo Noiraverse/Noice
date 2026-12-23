@@ -118,8 +118,8 @@ fn different(points: [number], closed: bool) -> [number]
     pop(out)
   return out
 
-# For each point, how far to go to get 1 away from both lines that meet there. Sharp corners are cut at 3.
-fn ways_out(points: [number], closed: bool) -> [number]
+# For each point, the way out of the line that starts there.
+fn sides_of(points: [number]) -> [number]
   let count = length(points) // 2
   let sides: [number] = []
   for i in 0..count
@@ -129,6 +129,14 @@ fn ways_out(points: [number], closed: bool) -> [number]
     let long = max(hypot(x, y), 0.000001)
     push(sides, y / long)
     push(sides, -x / long)
+  return sides
+
+# For each point, how far to go to get 1 away from both lines that meet there. Sharp corners are cut at 3.
+# Points with a sharp corner get into `twice`, because there the way out is another one for each of the two lines. So a line
+# keeps its thickness where it turns back.
+fn ways_out(points: [number], closed: bool, twice: [int]) -> [number]
+  let sides = sides_of(points)
+  let count = length(points) // 2
   let out: [number] = []
   for i in 0..count
     let before = (i + count - 1) % count
@@ -139,10 +147,38 @@ fn ways_out(points: [number], closed: bool) -> [number]
       after = before
     let x = (sides[before * 2] + sides[after * 2]) / 2.0
     let y = (sides[before * 2 + 1] + sides[after * 2 + 1]) / 2.0
-    let more = min(1.0 / max(x * x + y * y, 0.000001), 3.0)
+    let square = x * x + y * y
+    if square < 0.33
+      push(twice, i)
+    let more = min(1.0 / max(square, 0.000001), 3.0)
     push(out, x * more)
     push(out, y * more)
   return out
+
+# Puts each of these points in twice, once for each of the lines that meet there. The strip between the two closes the corner.
+fn split_sharp(points: [number], ways: [number], twice: [int])
+  let sides = sides_of(points)
+  let count = length(points) // 2
+  let from = copy(points)
+  let out = copy(ways)
+  empty(points)
+  empty(ways)
+  let next = 0
+  for i in 0..count
+    push(points, from[i * 2])
+    push(points, from[i * 2 + 1])
+    if next < length(twice) and twice[next] == i
+      next += 1
+      let before = (i + count - 1) % count
+      push(ways, sides[before * 2])
+      push(ways, sides[before * 2 + 1])
+      push(points, from[i * 2])
+      push(points, from[i * 2 + 1])
+      push(ways, sides[i * 2])
+      push(ways, sides[i * 2 + 1])
+    else
+      push(ways, out[i * 2])
+      push(ways, out[i * 2 + 1])
 
 # Two triangles between the points `i` and `j`, from `a` to `b` along `ways`. The alpha at `a` and `b` is their last number.
 fn add_strip(ui: Ui, points: [number], ways: [number], i: int, j: int, ink: [number], a: number, a_much: number, b: number, b_much: number)
@@ -170,7 +206,7 @@ fn fill(ui: Ui, given: [number], color: int)
   let half = one_dot(ui) / 2.0
   if area < 0.0
     half = -half
-  let ways = ways_out(points, true)
+  let ways = ways_out(points, true, [])
   let paint = ink(color)
   let from = length(ui.corners)
   for i in 1..count - 1
@@ -186,7 +222,11 @@ fn stroke(ui: Ui, given: [number], closed: bool, thick: number, color: int)
   let count = length(points) // 2
   if count < 2
     return
-  let ways = ways_out(points, closed)
+  let twice: [int] = []
+  let ways = ways_out(points, closed, twice)
+  if length(twice) > 0
+    split_sharp(points, ways, twice)
+    count = length(points) // 2
   let paint = ink(color)
   let dot = one_dot(ui)
   # What is thinner than a dot gets paler instead.

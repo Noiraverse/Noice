@@ -12,6 +12,7 @@ use shapes
 use font
 use lists
 use layout
+use chart
 use sound
 use gpu
 
@@ -124,6 +125,10 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   main=16052452
   on_main=723476
   themed=false
+  # The hue, strength and brightness of each color picker, because gray has no hue, and the text in its text box.
+  tints:{int: [number]}
+  hex=""
+  hex_of=-1
   # What is being laid out, the place of the last widget, and how far each list is scrolled and how high it is.
   font:Shapes
   levels:[Level]
@@ -1408,6 +1413,178 @@ fn side_bar(ui: Ui, me: int, free: bool, left: number, top: number, w: number, o
   box(ui, at, top, long, 4.0, color)
   return out
 
+# A color picker, 80 wide and 70 high at least. Gives back the color. The mouse picks in the square and in the bar of hues, the
+# arrows move in both, and the text box takes a color as web pages write it, such as FF8800. How much a `faded` color lets
+# through stays as it is.
+fn pixel_color(ui: Ui, font: Shapes, color: int, left: number, top: number, w: number, h: number) -> int
+  let plain = color % 16777216
+  let me = ui.count
+  let tint = hue_of(plain)
+  if contains(ui.tints, me)
+    let kept = ui.tints[me]
+    if from_hue(kept[0], kept[1], kept[2]) == plain
+      tint = copy(kept)
+  let old = copy(tint)
+  let high = h - 32.0
+  let wide = w - 26.0
+  place(ui, left, top, wide, high)
+  if ui.click and ui.over == me
+    ui.held = me
+  if ui.held == me
+    tint[1] = part((ui.mouse_x - left - 2.0) / (wide - 4.0))
+    tint[2] = 1.0 - part((ui.mouse_y - top - 2.0) / (high - 4.0))
+  if ui.focus == me
+    if ui.left != ui.right
+      tint[1] = part(tint[1] + pick(ui.right, 0.05, -0.05))
+    if ui.step != 0
+      # At the edge, the arrow goes on to the next widget.
+      let to = part(tint[2] - number(ui.step) * 0.05)
+      if to != tint[2]
+        ui.step = 0
+      tint[2] = to
+  let bar = place(ui, left + w - 20.0, top, 20.0, high)
+  if ui.click and ui.over == bar
+    ui.held = bar
+  if ui.held == bar
+    tint[0] = part((ui.mouse_y - top - 2.0) / (high - 4.0)) * 0.9999
+  if ui.focus == bar and ui.step != 0
+    let to = clamp(tint[0] + number(ui.step) * 0.02, 0.0, 0.9999)
+    if to != tint[0]
+      ui.step = 0
+    tint[0] = to
+  let out = plain
+  if tint != old
+    out = from_hue(tint[0], tint[1], tint[2])
+  frame(ui, left, top, wide, high, line_color(ui, me), -1)
+  tint_box(ui, left + 2.0, top + 2.0, wide - 4.0, high - 4.0, from_hue(tint[0], 1.0, 1.0))
+  frame(ui, left + w - 20.0, top, 20.0, high, line_color(ui, bar), -1)
+  for i in 0..6
+    let each = (high - 4.0) / 6.0
+    blend_box(ui, left + w - 18.0, top + 2.0 + number(i) * each, 16.0, each, from_hue(number(i) / 6.0, 1.0, 1.0), from_hue(number((i + 1) % 6) / 6.0, 1.0, 1.0))
+  # Where it is, in a color that can be seen there.
+  let x = left + 2.0 + tint[1] * (wide - 4.0)
+  let y = top + 2.0 + (1.0 - tint[2]) * (high - 4.0)
+  start_clip(ui, left, top, w, high)
+  circle_line(ui, x, y, 5.0, 3.0, rgb(0, 0, 0))
+  circle_line(ui, x, y, 5.0, 1.0, rgb(255, 255, 255))
+  end_clip(ui)
+  let line = top + 2.0 + tint[0] * (high - 4.0)
+  box(ui, left + w - 20.0, line - 2.0, 20.0, 4.0, rgb(0, 0, 0))
+  box(ui, left + w - 19.0, line - 1.0, 18.0, 2.0, rgb(255, 255, 255))
+  # The text box keeps what the person types until it is a color.
+  let typed = hex_of(out)
+  if ui.hex_of == ui.count and ui.focus == ui.count
+    typed = ui.hex
+  let box_me = ui.count
+  let now = pixel_edit(ui, font, typed, left + 32.0, top + h - 26.0, w - 32.0)
+  if ui.focus == box_me
+    ui.hex_of = box_me
+    ui.hex = now
+    let read = color_from(now)
+    if now != typed and read >= 0
+      out = read
+      tint = hue_of(read)
+    else if out != plain
+      ui.hex = hex_of(out)
+  else if ui.hex_of == box_me
+    ui.hex_of = -1
+  frame(ui, left, top + h - 26.0, 26.0, 26.0, ui.edge, out)
+  ui.tints[me] = tint
+  return color - plain + out
+
+fn pick(yes: bool, a: number, b: number) -> number
+  if yes
+    return a
+  return b
+
+# All strengths of a color from left to right, and all brightnesses from the bottom up.
+fn tint_box(ui: Ui, left: number, top: number, w: number, h: number, color: int)
+  for layer in 0..2
+    let from = length(ui.corners)
+    for k in [0, 1, 2, 2, 1, 3]
+      let paint = ink(0)
+      let much = number(k // 2)
+      if layer == 0
+        much = 1.0
+        paint = ink(rgb(255, 255, 255))
+        if k % 2 == 1
+          paint = ink(color)
+      add_corner(ui, left + number(k % 2) * w, top + number(k // 2) * h, paint, much, 0.0, 0.0)
+    end_shape(ui, from, 0)
+
+# A name and its values, for charts. What isn't a number, such as `0.0 / 0.0`, is a gap.
+record Series name="" values:[number]
+
+# The color of a series in charts, from 0 to 7. They are chosen so that people with color blindness can tell neighbors
+# apart, for a dark and for a light theme. From the ninth on, all are gray, so put small ones together before.
+fn chart_color(ui: Ui, i: int) -> int
+  if i < 0 or i > 7
+    return ui.quiet
+  if shade(ui.panel, 256) > 0.5
+    return [2457056, 16020016, 47252, 15902208, 15630252, 35351, 6966498, 15484487][i]
+  return [3378413, 15164964, 43144, 13798917, 14830987, 699427, 9996271, 15426147][i]
+
+# A chart with a line for each series. `labels` are the names along the bottom, one for each value, or [] for none. With the
+# mouse on it, it shows the values there. Keys can't reach them, so show a table too when each number matters.
+fn pixel_line_chart(ui: Ui, font: Shapes, series: [Series], labels: [text], left: number, top: number, w: number, h: number)
+  let used = legend(ui, font, series, left, top, w)
+  let count = most_values(series)
+  let scale = scale_for(series, false, int((h - used - 30.0) / 40.0))
+  let area = chart_back(ui, font, scale, labels, count, false, left, top + used, w, h - used)
+  let i = value_under(ui, area, count, false)
+  let x = place_of(area, count, false, max(i, 0))
+  if i >= 0
+    box(ui, floor(x), area[1], 1.0, area[3], ui.edge)
+  for k, each in series
+    draw_series(ui, each.values, count, area, scale, chart_color(ui, k))
+  if i < 0
+    return
+  for k, each in series
+    if i < length(each.values) and is_there_a_value(each.values[i])
+      let y = height_of(area, scale, each.values[i])
+      circle(ui, x, y, 6.0, ui.back)
+      circle(ui, x, y, 4.0, chart_color(ui, k))
+  values_box(ui, font, series, get_label(labels, i), i)
+
+fn get_label(labels: [text], i: int) -> text
+  if i < length(labels)
+    return labels[i]
+  return ""
+
+# The same with bars, which stand next to each other when there are several series. They start at 0.
+# shortcut: with more values than there are dots, bars cover each other. A line chart is better for that many.
+fn pixel_bar_chart(ui: Ui, font: Shapes, series: [Series], labels: [text], left: number, top: number, w: number, h: number)
+  let used = legend(ui, font, series, left, top, w)
+  let count = most_values(series)
+  let scale = scale_for(series, true, int((h - used - 30.0) / 40.0))
+  let area = chart_back(ui, font, scale, labels, count, true, left, top + used, w, h - used)
+  let i = value_under(ui, area, count, true)
+  let many = number(max(length(series), 1))
+  let each_part = area[2] / number(max(count, 1))
+  if i >= 0
+    box(ui, area[0] + number(i) * each_part, area[1], each_part, area[3], ui.raised)
+  let gap = 2.0
+  let thick = floor((each_part * 0.8 - gap * (many - 1.0)) / many)
+  if thick < 2.0
+    gap = 0.0
+    thick = max(each_part * 0.8 / many, 0.5)
+  thick = min(thick, 24.0)
+  let zero = floor(height_of(area, scale, 0.0))
+  for k, each in series
+    for n, value in each.values
+      if is_there_a_value(value)
+        let from = place_of(area, count, true, n) - (thick * many + gap * (many - 1.0)) / 2.0 + number(k) * (thick + gap)
+        if thick >= 2.0
+          from = floor(from)
+        let y = round(height_of(area, scale, value))
+        # What isn't 0 can be seen.
+        if value > 0.0
+          box(ui, from, min(y, zero - 1.0), thick, zero - min(y, zero - 1.0), chart_color(ui, k))
+        else if value < 0.0
+          box(ui, from, zero + 1.0, thick, max(y - zero - 1.0, 1.0), chart_color(ui, k))
+  if i >= 0
+    values_box(ui, font, series, get_label(labels, i), i)
+
 # Layouts. Between `start_layout` and `end_layout`, the widgets below find their own places, from the top down. So do
 # `button`, `slider`, `choice` and `label`, which look like the others there. They need `ui.font = font`, once.
 #
@@ -1572,8 +1749,28 @@ fn fold(ui: Ui, what: text, open: bool) -> bool
 fn ask(ui: Ui, title: text, what: text, buttons: [text]) -> int
   return pixel_ask(ui, font_of(ui), title, what, buttons)
 
+# One line that ends at the right edge of its part, such as a number at the end of a row.
+fn words_right(ui: Ui, what: text, color: int)
+  let font = font_of(ui)
+  let at = find_place(ui, 0.0, 16.0, ui.gap)
+  let shown = start_of(font, what, at[2])
+  write(ui, font, shown, floor(at[0] + at[2] - width_of(font, shown)), at[1] + 1.0, 1.0, color)
+
 fn hint(ui: Ui, what: text)
   tip(ui, font_of(ui), what)
+
+fn color_box(ui: Ui, color: int) -> int
+  let at = find_place(ui, 200.0, 160.0, ui.gap)
+  return pixel_color(ui, font_of(ui), color, at[0], at[1], at[2], at[3])
+
+# Charts, as large as their part.
+fn line_chart(ui: Ui, series: [Series], labels: [text])
+  let at = find_place(ui, 0.0, 0.0, ui.gap)
+  pixel_line_chart(ui, font_of(ui), series, labels, at[0], at[1], at[2], at[3])
+
+fn bar_chart(ui: Ui, series: [Series], labels: [text])
+  let at = find_place(ui, 0.0, 0.0, ui.gap)
+  pixel_bar_chart(ui, font_of(ui), series, labels, at[0], at[1], at[2], at[3])
 
 # A table, as large as its part. True when a row was opened.
 fn table(ui: Ui, table: Table, names: [text], rows: [[text]]) -> bool
@@ -1669,16 +1866,26 @@ fn scroll_bar(ui: Ui, me: int, free: bool, left: number, top: number, h: number,
 # other widgets, which don't work until then. Gives back which button was pressed, counted from 0, or -1 for none so far.
 # Escape presses the last one.
 fn pixel_ask(ui: Ui, font: Shapes, title: text, what: text, buttons: [text]) -> int
-  let rows = wrapped(font, what, 268.0)
-  let at = start_dialog(ui, font, title, 300.0, 74.0 + number(length(rows)) * 16.0)
+  let room = 268.0
+  if ui.w > 0
+    room = clamp(number(ui.w) - 32.0, 1.0, room)
+  let all = 8.0 * number(length(buttons) - 1)
+  for name in buttons
+    all += width_of(font, name) + 20.0
+  # Without room for all buttons next to each other, they go one under the other.
+  let under = all > room
+  let more = 0.0
+  if under
+    more = 32.0 * number(length(buttons) - 1)
+  let rows = wrapped(font, what, room)
+  let at = start_dialog(ui, font, title, room + 32.0, 74.0 + number(length(rows)) * 16.0 + more)
   let y = at[1]
   for row in rows
     write(ui, font, row, at[0], y, 1.0, ui.quiet)
     y += 16.0
-  let x = at[0] + 268.0
-  for name in buttons
-    x -= width_of(font, name) + 20.0
-  x -= 8.0 * number(length(buttons) - 1)
+  let x = at[0] + room - all
+  if under
+    x = at[0]
   # The buttons are next to each other, so these arrows go through them too.
   if ui.right
     ui.step += 1
@@ -1687,18 +1894,29 @@ fn pixel_ask(ui: Ui, font: Shapes, title: text, what: text, buttons: [text]) -> 
   let out = -1
   for i, name in buttons
     let w = width_of(font, name) + 20.0
+    if under
+      w = room
     if pixel_button(ui, font, name, Look(main=i == 0), x, y + 8.0, w)
       out = i
-    x += w + 8.0
+    if under
+      y += 32.0
+    else
+      x += w + 8.0
   if ui.escape
     out = length(buttons) - 1
     ui.escape = false
   return out
 
-# Starts a dialog of your own, `w` by `h` large, in the middle of the window. All widgets after it are in it, and those
+# Starts a dialog of your own, `wide` by `high` large or as large as the window, in the middle of the window. All widgets after it are in it, and those
 # before it don't work. Gives back the left, top, width and height of the place for
 # them, which `start_layout` takes too.
-fn start_dialog(ui: Ui, font: Shapes, title: text, w: number, h: number) -> [number]
+fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -> [number]
+  let w = wide
+  let h = high
+  if ui.w > 0
+    w = max(min(w, number(ui.w)), 33.0)
+  if ui.h > 0
+    h = max(min(h, number(ui.h)), 49.0)
   ui.dialog = ui.count
   if ui.modal < 0
     ui.focus_before = ui.focus
@@ -1732,9 +1950,10 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, w: number, h: number) -> [num
 #   scale            how many dots of the screen one of the program's is, after `fit_window`. 0 stands for the whole number
 #                    that fits
 #   again            whether the next call doesn't wait
+#   least_w, least_h  how small the person can make it, after `set_smallest`
 #   canvases, before the pictures of all canvases, and what `finish_canvas` puts back. Empty while nothing draws into one
 #   the others       the graphics card, what shaders draw into and what they get. Only for shaders
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   let handle = new_window(title, w, h, flags)
@@ -2442,6 +2661,17 @@ fn fill_window(window: Window, w: int, h: int)
   window.h = max(h, all[1] // size)
   set_size(window)
 
+# How small the person can make a window that `fit_window` fits. Call it once, before the loop.
+fn set_smallest(window: Window, w: int, h: int)
+  window.least_w = max(w, 1)
+  window.least_h = max(h, 1)
+  if window.scale > 0.0
+    keep_smallest(window)
+
+fn keep_smallest(window: Window)
+  let more = window.scale / max(sdl_get_window_pixel_density(window.handle), 0.1)
+  sdl_set_window_minimum_size(window.handle, int(number(window.least_w) * more + 0.5), int(number(window.least_h) * more + 0.5))
+
 # The same for apps with smooth letters: everything has the size that the person chose in the settings of the system, and
 # is sharp there too. More room in the window means more room for the app, and nothing gets larger. `w` and `h` are the size
 # of the window when it opens. Call it in each frame before drawing.
@@ -2454,8 +2684,10 @@ fn fit_window(window: Window, w: int, h: int)
     sdl_set_window_minimum_size(window.handle, 1, 1)
     sdl_set_window_size(window.handle, int(number(w) * scale / dense), int(number(h) * scale / dense))
     sdl_sync_window(window.handle)
+  if window.scale != scale
+    window.scale = scale
+    keep_smallest(window)
   let all = size_of(window)
-  window.scale = scale
   # The last dot can be cut off.
   window.w = int(number(all[0]) / scale + 0.999)
   window.h = int(number(all[1]) / scale + 0.999)

@@ -870,3 +870,99 @@ fn test_form()
   let button = ui.last[8 * 4 + 1]
   form(ui, d, table, noice.Input(x=20.0, y=button + 5.0, click=true))
   expect(d.saved)
+
+# What `pixel_color` gives back for one frame.
+fn pick_color(ui: noice.Ui, font: noice.Shapes, color: int, input: noice.Input) -> int
+  noice.begin(ui, input)
+  let out = noice.pixel_color(ui, font, color, 0.0, 0.0, 226.0, 236.0)
+  noice.finish(ui)
+  return out
+
+# The square is 200 wide and 204 high, with 2 dots of frame around it.
+fn test_color()
+  let ui = noice.Ui(follow=false)
+  let font = noice.pixel_letters("")
+  let away = noice.Input(x=-1.0, y=-1.0)
+  # Without doing anything, each color stays as it is, also one that lets through.
+  for i in 0..500
+    let color = i * 33391 % 16777216
+    expect(pick_color(ui, font, color, away) == color)
+  let glass = noice.faded(1193046, 0.5)
+  expect(pick_color(ui, font, glass, away) == glass)
+  # The top right corner of the square has the whole color, and the bottom is black.
+  let color = pick_color(ui, font, 4202528, noice.Input(x=199.0, y=1.0, click=true, down=true))
+  expect(color == 16711680)
+  color = pick_color(ui, font, color, noice.Input(x=100.0, y=500.0, down=true))
+  expect(color == 0)
+  # Black keeps its hue, so going back up gives red again.
+  color = pick_color(ui, font, color, noice.Input(x=500.0, y=-50.0, down=true))
+  expect(color == 16711680)
+  color = pick_color(ui, font, color, away)
+  # A third down the bar is green.
+  color = pick_color(ui, font, color, noice.Input(x=216.0, y=2.0 + 200.0 / 3.0, click=true, down=true))
+  expect(color // 256 % 256 == 255 and color // 65536 < 3)
+  color = pick_color(ui, font, color, away)
+  # The arrow down makes it darker.
+  ui.focus = 0
+  let darker = pick_color(ui, font, color, noice.Input(x=-1.0, y=-1.0, under=true))
+  expect(ui.focus == 0 and darker // 256 % 256 == 242)
+
+# Typing changes the color only once it is one.
+fn test_color_text()
+  let ui = noice.Ui(follow=false)
+  let font = noice.pixel_letters("")
+  let color = pick_color(ui, font, 255, noice.Input(x=-1.0, y=-1.0))
+  color = pick_color(ui, font, color, noice.Input(x=100.0, y=220.0, click=true))
+  color = pick_color(ui, font, color, noice.Input(x=-1.0, y=-1.0, key="A", ctrl=true))
+  color = pick_color(ui, font, color, noice.Input(x=-1.0, y=-1.0, typed="#ff8"))
+  expect(color == 255 and ui.hex == "#ff8")
+  color = pick_color(ui, font, color, noice.Input(x=-1.0, y=-1.0, typed="800"))
+  expect(color == 16746496 and ui.hex == "#ff8800")
+
+fn draw_charts(ui: noice.Ui, font: noice.Shapes, values: [number], labels: [text])
+  noice.begin(ui, noice.Input(x=150.0, y=60.0, w=400, h=300))
+  noice.pixel_line_chart(ui, font, [noice.Series(name="A", values=copy(values))], labels, 0.0, 0.0, 300.0, 100.0)
+  noice.pixel_bar_chart(ui, font, [noice.Series(name="A", values=copy(values)), noice.Series(name="B")], labels, 0.0, 0.0, 300.0, 100.0)
+  noice.pixel_bar_chart(ui, font, [], [], 0.0, 0.0, 3.0, 2.0)
+  noice.finish(ui)
+
+# Charts take whatever comes, and all that they draw is in their place.
+fn test_charts()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let zero = number(length(""))
+  let gap = zero / zero
+  let cases: [[number]] = [[], [5.0], [0.0, 0.0], [gap, gap], [1.0 / zero, 3.0, -1.0 / zero], [gap, 1.0, gap, 2.0, 3.0], [1000000000000.0, 1000000000000.1], [-0.00001, 0.00002], [-5.0, -7.0], [1000000000000000.0, 1.0]]
+  for values in cases
+    draw_charts(ui, font, values, ["Mon", "Tue"])
+    for x in ui.corners
+      expect(x - x == 0.0)
+    for i in 0..length(ui.boxes)
+      expect(abs(ui.boxes[i]) < 100000.0)
+
+# A line that turns back in a sharp corner stays as thick as it is.
+fn test_sharp_lines()
+  let ui = noice.Ui()
+  noice.begin(ui, noice.Input(scale=1.0))
+  noice.lines_through(ui, [10.0, 10.0, 12.0, 110.0, 14.0, 10.0], false, 4.0, 1)
+  let area = 0.0
+  for k in 0..length(ui.corners) // 24
+    let c = slice(ui.corners, k * 24, k * 24 + 24)
+    let much = (c[5] + c[13] + c[21]) / 3.0
+    area += abs((c[8] - c[0]) * (c[17] - c[1]) - (c[16] - c[0]) * (c[9] - c[1])) / 2.0 * much
+  # Two lines of 100 by 4.
+  expect(abs(area / 800.0 - 1.0) < 0.03)
+
+# In a window narrower than a question, all its buttons can still be reached.
+fn test_narrow_ask()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  for w in [500, 200, 90]
+    for i in 0..2
+      noice.begin(ui, noice.Input(w=w, h=400))
+      noice.pixel_ask(ui, font, "Close without saving?", "The disk is full.", ["Try again", "Close", "Cancel"])
+      noice.finish(ui)
+    expect(length(ui.last) == 12)
+    for i in 0..3
+      expect(ui.last[i * 4] >= 0.0 and ui.last[i * 4] + ui.last[i * 4 + 2] <= number(w))
+      expect(ui.last[i * 4 + 1] + ui.last[i * 4 + 3] <= 400.0)

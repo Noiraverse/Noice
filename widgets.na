@@ -3,7 +3,7 @@
 #   noira build widgets.na --window --out build/widgets.exe
 use noice
 
-record Page tab=0 name="" notes="Several lines go in here.\n\nThe mouse, Shift and the arrows select, and Ctrl+Z takes back what you did." full=false sound=true size=1 color=0 lives=3.0 volume=0.4 offset=0.0 pressed=-1 asks=false said="Nothing yet"
+record Page tab=0 name="" notes="Several lines go in here.\n\nThe mouse, Shift and the arrows select, and Ctrl+Z takes back what you did." full=false sound=true size=1 color=0 lives=3.0 volume=0.4 paint=4959976 offset=0.0 pressed=-1 asks=false said="Nothing yet"
 
 fn main()
   let window = noice.open_window("Noice widgets", 480, 300, 32)
@@ -24,14 +24,16 @@ fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Inp
   noice.begin(ui, input)
   if input.key == "S" and input.ctrl
     page.said = "Ctrl+S"
-  page.tab = noice.pixel_tabs(ui, font, ["Choose", "Write", "Scroll"], page.tab, 16.0, 12.0)
+  page.tab = noice.pixel_tabs(ui, font, ["Choose", "Write", "Scroll", "Show"], page.tab, 16.0, 12.0)
   if page.tab == 0
     choose(ui, font, page)
   else if page.tab == 1
     page.name = noice.pixel_edit(ui, font, page.name, 16.0, 54.0, 300.0)
     page.notes = noice.pixel_area(ui, font, page.notes, 16.0, 88.0, 300.0, 170.0)
-  else
+  else if page.tab == 2
     scroll(ui, font, page)
+  else
+    charts(ui, font, page)
   noice.write(ui, font, page.said, 16.0, 276.0, 1.0, noice.slate())
   if page.asks
     let answer = noice.pixel_ask(ui, font, "Remove the project?", "It goes off the list. The files in its folder stay where they are, so you can add it again later.", ["Remove", "Cancel"])
@@ -54,6 +56,13 @@ fn choose(ui: noice.Ui, font: noice.Shapes, page: Page)
   noice.pixel_progress(ui, font, "Loading", page.volume, 248.0, 122.0, 216.0)
   if noice.pixel_button(ui, font, "Remove", noice.Look(), 248.0, 156.0, 104.0)
     page.asks = true
+
+fn charts(ui: noice.Ui, font: noice.Shapes, page: Page)
+  let days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+  let warm = [noice.Series(name="Hanoi", values=[17.0, 18.5, 20.0, 22.0, 21.0, 19.0, 20.2]), noice.Series(name="Da Lat", values=[15.0, 14.5, 16.0, 18.0, 17.0, 16.5, 15.0])]
+  noice.pixel_line_chart(ui, font, warm, days, 16.0, 54.0, 260.0, 110.0)
+  noice.pixel_bar_chart(ui, font, [noice.Series(name="Rain", values=[2.0, 0.0, 5.5, 12.0, 8.0, 1.0, 0.0])], days, 16.0, 172.0, 260.0, 92.0)
+  page.paint = noice.pixel_color(ui, font, page.paint, 292.0, 54.0, 172.0, 180.0)
 
 fn scroll(ui: noice.Ui, font: noice.Shapes, page: Page)
   page.offset = noice.start_scroll(ui, page.offset, 16.0, 54.0, 300.0, 204.0, 20.0 * 30.0)
