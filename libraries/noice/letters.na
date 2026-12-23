@@ -14,7 +14,8 @@ const lettered = 1099511627777
 const sheet_wide = 256
 
 # The pixel letters of one font as dots, for the windows that don't have them yet.
-record Sheet w=0 h=0 dots:bytes
+# `frame` is the last one that needed it.
+record Sheet frame=0 w=0 h=0 dots:bytes
 
 # Finds a place on the picture for each letter, with an empty dot between two of them. `places` has 6 numbers for each: left
 # and top on the picture, width and height, and where the letter begins from its own left and top.
@@ -200,6 +201,7 @@ fn write_pixels(ui: Ui, font: Shapes, what: text, left: number, top: number, siz
     let key = sheet_key(font, 0.0)
     if not contains(ui.sheets, key)
       ui.sheets[key] = sheet_of(font)
+    ui.sheets[key].frame = ui.frame
     end_letters(ui, first, -key, color)
 
 # The same when a dot of a letter isn't a whole number of dots of the screen. From 4 on, nobody sees the difference. Each letter begins at a whole one then.
@@ -232,6 +234,7 @@ fn write_smooth_pixels(ui: Ui, font: Shapes, what: text, left: number, top: numb
     let key = sheet_key(font, dots)
     if not contains(ui.sheets, key)
       ui.sheets[key] = smooth_sheet(font, dots)
+    ui.sheets[key].frame = ui.frame
     end_letters(ui, first, -key, color)
 
 # The window's own picture for one of `ui.pictures`.
@@ -242,15 +245,10 @@ fn picture_for(window: Window, which: int) -> int
 
 # Makes the pictures of pixel letters that this window doesn't have yet.
 fn make_sheets(window: Window, ui: Ui)
-  let missing = 0
-  for which in ui.pictures
-    if which < 0 and not contains(window.sheets, -which)
-      missing += 1
-  if missing > 0 and length(window.sheets) + missing > 8
-    # A program that makes a new font for each frame, or a window that goes through many sizes, would fill the card.
-    forget_sheets(window)
   for which in ui.pictures
     if which < 0 and not contains(window.sheets, -which) and contains(ui.sheets, -which)
+      if length(window.sheets) >= 8
+        forget_sheets(window, ui)
       let from = ui.sheets[-which]
       let texture = empty_picture(window, from.w, from.h)
       # One dot of a letter is a square, also when it's larger.
@@ -258,13 +256,26 @@ fn make_sheets(window: Window, ui: Ui)
       window.sheets[-which] = texture
       push(ui.fresh, Dots(texture=texture, w=from.w, h=from.h, dots=copy(from.dots)))
 
-fn forget_sheets(window: Window)
-  let all: [int] = []
-  for made, texture in window.sheets
-    push(all, texture)
-  window.sheets = {}
-  for texture in all
+# Those that this frame doesn't need. A program that makes other fonts all the time, or a window that goes through many
+# sizes, would fill the card without it.
+fn forget_sheets(window: Window, ui: Ui)
+  let old: [int] = []
+  for key, texture in window.sheets
+    if find(ui.pictures, -key) < 0
+      push(old, key)
+  for key in old
+    let texture = window.sheets[key]
+    remove(window.sheets, key)
     forget_picture(window, texture)
+
+# The same for the dots that they are made from.
+fn drop_sheets(ui: Ui)
+  let old: [int] = []
+  for key, each in ui.sheets
+    if each.frame < ui.frame - 1
+      push(old, key)
+  for key in old
+    remove(ui.sheets, key)
 
 # Entry `i` of the boxes and all after it that look the same. Gives back the first one that doesn't.
 fn draw_letters(window: Window, ui: Ui, i: int) -> int

@@ -1937,6 +1937,7 @@ fn test_another_font()
   let wide = noice.pixel_letters("")
   for i in 0..length(wide.widths)
     wide.widths[i] = wide.widths[i] * 2
+  wide.made += 1
   let words = "some words that need several lines"
   areas(ui, font, noice.Input(), [copy(words)])
   let before = length(ui.broken[0].starts)
@@ -2186,3 +2187,17 @@ fn test_letters_between_sizes()
   noice.write(ui, font, "Hi", 10.3, 20.3, 2.0, noice.cream())
   noice.finish(ui)
   expect(length(ui.sheets) == 2)
+
+# Equal pixel letters share a picture, and those that nobody uses any more go away.
+fn test_many_pixel_fonts()
+  let ui = noice.Ui()
+  for i in 0..30
+    noice.begin(ui, noice.Input(w=400, h=300))
+    noice.write(ui, noice.pixel_letters(""), "Hi", 10.0, 20.0, 1.0, noice.cream())
+    noice.finish(ui)
+  expect(length(ui.sheets) == 1)
+  for i in 0..30
+    noice.begin(ui, noice.Input(w=400, h=300, scale=1.1 + number(i) * 0.03))
+    noice.write(ui, noice.pixel_letters(""), "Hi", 10.0, 20.0, 1.0, noice.cream())
+    noice.finish(ui)
+  expect(length(ui.sheets) <= 10)

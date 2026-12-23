@@ -412,7 +412,7 @@ fn begin(ui: Ui, input: Input)
   empty(ui.corners)
   empty(ui.runs)
   if length(ui.sheets) > 8
-    ui.sheets = {}
+    drop_sheets(ui)
   while length(ui.inks) > 0
     pop(ui.inks)
   while length(ui.pictures) > 0
@@ -912,7 +912,7 @@ fn outline(ui: Ui, me: int, left: number, top: number, w: number, h: number)
 
 # Shapes made of boxes, as tools/pixels.py writes them. `starts` is where the boxes of each number begin in `source`.
 # With a `smooth` font, letters come from there, `size` large, and only the other shapes are made of boxes. `made` tells one font
-# from another.
+# from another, and is the same for equal pixel letters.
 record Shapes source="" starts:[int] widths:[int] smooth:Font size=0.0 made=0 places:[int] sheet_h=0
 
 # The colors of all widgets. `set_theme` gives them to a `Ui`, and there they are `ui.back`, `ui.front` and so on.
@@ -983,6 +983,8 @@ fn smooth_letters(window: Window, file: text, size: number, more: text) -> Shape
   let out = pixel_letters(more)
   out.smooth = font
   out.size = size
+  # Two of them can have the same shapes of the program itself.
+  out.made = clock()
   return out
 
 # Another font for smooth letters, for what the first one doesn't have. Without it, the fonts of the system are used, such as
