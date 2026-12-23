@@ -86,6 +86,25 @@ fn main()
   same(t, "taking back a letter with more bytes", type_in(typing, font, "trế", back + "ê"), "trê")
   same(t, "taking back more than there is", type_in(typing, font, "é", back + back + "x"), "x")
   same(t, "a line that was pasted", type_in(typing, font, "", "C:/a b" + from_bytes([13, 10])), "C:/a b")
+  # The cursor of `typing` is after the `x`. Its text is 10 to the right of the box.
+  same(t, "typing in the middle", keys(typing, font, "đế", noice.Input(left=true)) + keys(typing, font, "đế", noice.Input(typed="à")), "đếđàế")
+  same(t, "taking away the next letter", keys(typing, font, "đàế", noice.Input(typed=from_bytes([127, 127]))), "đà")
+  keys(typing, font, "đàế", noice.Input(jump=-1))
+  same(t, "Home", keys(typing, font, "đàế", noice.Input(typed="1" + back + back + "2")), "2đàế")
+  same(t, "a text that the program changed", keys(typing, font, "đàế", noice.Input(typed="3")), "3đàế")
+  keys(typing, font, "đàế", noice.Input(jump=-1))
+  keys(typing, font, "đàế", noice.Input(right=true))
+  same(t, "the arrow to the right", text(typing.cursor), "2")
+  keys(typing, font, "đàế", noice.Input(jump=1))
+  keys(typing, font, "đàế", noice.Input(right=true))
+  same(t, "End", text(typing.cursor), "7")
+  let one_wide = noice.width_of(font, "đ")
+  keys(typing, font, "đàế", noice.Input(x=10.0 + one_wide + 1.0, y=10.0, click=true))
+  same(t, "a click between two letters", text(typing.cursor), "2")
+  let long = "C:/Trò chơi của tôi/đường"
+  keys(typing, font, long, noice.Input(jump=1))
+  keys(typing, font, long, noice.Input(x=26.0, y=10.0, click=true))
+  same(t, "a click in a text that is cut off", text(typing.cursor > 3) + " " + text(typing.cursor < length(long)), "true true")
   same(t, "letters of 1, 2, 3 and 4 bytes", text(noice.letter_at("a", 0)) + " " + text(noice.letter_at("đ", 0)) + " " + text(noice.letter_at("ế", 0)) + " " + text(noice.letter_at("😀", 0)), "97 273 7871 128512")
   let missing = 0
   let every = "ăâđêôơưáàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵĂÂĐÊÔƠƯẮẰẲẴẶẤẦẨẪẬẾỀỂỄỆỐỒỔỖỘỚỜỞỠỢỨỪỬỮỰ"
@@ -123,7 +142,11 @@ fn same(t: Tests, what: text, got: text, expected: text)
     print("FAILED: " + what + "\n  expected: " + expected + "\n  got: " + got)
 
 fn type_in(ui: noice.Ui, font: noice.Shapes, value: text, typed: text) -> text
-  noice.begin(ui, noice.Input(typed=typed))
+  keys(ui, font, value, noice.Input(jump=1))
+  return keys(ui, font, value, noice.Input(typed=typed))
+
+fn keys(ui: noice.Ui, font: noice.Shapes, value: text, input: noice.Input) -> text
+  noice.begin(ui, input)
   let out = noice.pixel_edit(ui, font, value, 0.0, 0.0, 100.0)
   noice.finish(ui)
   return out

@@ -72,6 +72,9 @@ fn take_key(input: Input, key: int, held: int) -> bool
   if key == 42
     input.typed += from_bytes([8])
     return false
+  if key == 76
+    input.typed += from_bytes([127])
+    return false
   if key == 25 and bit_and(held, 192) != 0
     let copied = sdl_get_clipboard_text()
     input.typed += text_at(copied)
@@ -84,6 +87,10 @@ fn take_key(input: Input, key: int, held: int) -> bool
   input.under = key == 81
   input.left = key == 80
   input.right = key == 79
+  if key == 74
+    input.jump = -1
+  else if key == 77
+    input.jump = 1
   if key == 43
     input.next = 1
     if bit_and(held, 3) != 0

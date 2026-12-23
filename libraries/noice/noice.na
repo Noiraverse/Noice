@@ -15,17 +15,20 @@ use tools
 #   click, down                  the left button was pressed, and it is down
 #   ok, up, under, left, right   Enter or A, and the arrows. `under` is the one that points down
 #   space, escape, next          the space bar, Escape, and Tab as 1 or -1 with Shift
+#   jump                         Home as -1 and End as 1
 #   wheel                        how far the wheel turned, above 0 when away from the person
-#   typed                        what was typed, in order. Character 8 in it takes back the letter before it
-record Input x=0.0 y=0.0 click=false down=false ok=false up=false under=false left=false right=false space=false escape=false next=0 wheel=0.0 typed=""
+#   typed                        what was typed, in order. Character 8 in it takes back the letter before it,
+#                                and 127 the one after the cursor
+record Input x=0.0 y=0.0 click=false down=false ok=false up=false under=false left=false right=false space=false escape=false next=0 jump=0 wheel=0.0 typed=""
 
 # `x` is the middle of the next widget and `y` its top. The program sets both, and `y` moves down by itself.
 #   boxes, colors   what to draw: left, top, width and height of each box, and its color as rgb() makes it
 #   focus           the widget that the keys work, counted from 0. Set it to 0 when another menu opens
 #   over, held      the widget under the mouse and the slider that it drags, or -1
 #   follow          whether the focus goes where the mouse goes. Without it, only a click moves the focus
+#   typing, cursor  the text box that the person types in, or -1, and how many bytes of its text are before the cursor
 #   places          the widgets of this frame as left, top, width and height. `last` has those of the frame before
-record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false left=false right=false focus=0 over=-1 held=-1 count=0 step=0 places:[number] last:[number] mouse_x=-1.0 mouse_y=-1.0 follow=true space=false escape=false next=0 wheel=0.0 typed=""
+record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false left=false right=false focus=0 over=-1 held=-1 count=0 step=0 places:[number] last:[number] mouse_x=-1.0 mouse_y=-1.0 follow=true space=false escape=false next=0 jump=0 wheel=0.0 typed="" typing=-1 cursor=0
 
 fn rgb(red: int, green: int, blue: int) -> int
   return red * 65536 + green * 256 + blue
@@ -38,6 +41,7 @@ fn begin(ui: Ui, input: Input)
   ui.space = input.space
   ui.escape = input.escape
   ui.next = input.next
+  ui.jump = input.jump
   ui.wheel = input.wheel
   ui.typed = input.typed
   empty(ui.boxes)
@@ -93,25 +97,44 @@ fn button(ui: Ui, label: text) -> bool
 fn pressed(ui: Ui, me: int) -> bool
   return ui.click and ui.over == me or (ui.ok or ui.space) and ui.focus == me
 
-# The text of a text box, with what the person typed into it.
-# shortcut: letters come and go at the end only. Add a cursor when people edit longer texts.
+# The text of a text box, with what the person typed at the cursor. The arrows, Home and End move it.
+# shortcut: nothing can be selected. Add that when people move or copy parts of longer texts.
 fn edited(ui: Ui, me: int, value: text) -> text
-  if ui.focus != me or ui.typed == ""
+  if ui.focus != me
+    if ui.typing == me
+      ui.typing = -1
     return value
-  let out: [int] = []
-  for i in 0..length(value)
-    push(out, value[i])
-  for i in 0..length(ui.typed)
+  if ui.typing != me
+    ui.typing = me
+    ui.cursor = length(value)
+  let at = smaller(ui.cursor, length(value))
+  # The program may have changed the text, and the cursor can't be inside of a letter.
+  while at > 0 and at < length(value) and value[at] >= 128 and value[at] < 192
+    at -= 1
+  let before = slice(value, 0, at)
+  let after = slice(value, at, length(value))
+  let i = 0
+  while i < length(ui.typed)
+    let next = i + bytes_at(ui.typed, i)
     let c = ui.typed[i]
     if c == 8
-      # A letter that isn't in ASCII has more bytes, and all but its first are from 128 to 191.
-      while length(out) > 0 and out[length(out) - 1] >= 128 and out[length(out) - 1] < 192
-        pop(out)
-      if length(out) > 0
-        pop(out)
-    else if c >= 32 and c != 127
-      push(out, c)
-  return from_bytes(out)
+      before = slice(before, 0, last_letter(before))
+    else if c == 127
+      after = slice(after, first_end(after), length(after))
+    else if c >= 32
+      before += slice(ui.typed, i, next)
+    i = next
+  let out = before + after
+  ui.cursor = length(before)
+  if ui.left
+    ui.cursor = last_letter(before)
+  if ui.right
+    ui.cursor += first_end(after)
+  if ui.jump < 0
+    ui.cursor = 0
+  else if ui.jump > 0
+    ui.cursor = length(out)
+  return out
 
 # Gives the value back, with what the person changed. An arrow moves it by a tenth of the way.
 fn slider(ui: Ui, label: text, value: number, low: number, high: number) -> number
@@ -357,10 +380,39 @@ fn pixel_edit(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
   else if ui.over == me
     line = slate()
   frame(ui, left, top, w, 26.0, line, panel())
-  let seen = end_of(font, out, w - 24.0)
-  write(ui, font, seen, left + 10.0, top + 6.0, 1.0, cream())
+  let cursor = length(out)
   if ui.focus == me
-    box(ui, left + 11.0 + width_of(font, seen), top + 6.0, 1.0, 14.0, cream())
+    cursor = ui.cursor
+  # What is before the cursor ends in the box, with some room for what comes after it.
+  let room = w - 24.0
+  let before = slice(out, 0, cursor)
+  let after = slice(out, cursor, length(out))
+  let ahead = width_of(font, after)
+  if ahead > 40.0
+    ahead = 40.0
+  let seen = end_of(font, before, room - ahead)
+  let x = left + 10.0
+  let middle = x + width_of(font, seen)
+  write(ui, font, seen, x, top + 6.0, 1.0, cream())
+  write(ui, font, start_of(font, after, x + room - middle), middle, top + 6.0, 1.0, cream())
+  if ui.focus == me and after == ""
+    box(ui, middle + 1.0, top + 6.0, 1.0, 14.0, cream())
+  else if ui.focus == me
+    # Letters are one dot apart. A darker cursor there doesn't look like a part of them.
+    box(ui, middle - 1.0, top + 6.0, 1.0, 14.0, slate())
+  if ui.click and ui.over == me
+    let i = 0
+    if seen != before
+      i = length(before) - length(seen) + 3
+      x += width_of(font, "...")
+    while i < length(out)
+      let next = i + bytes_at(out, i)
+      let wide = width_of(font, slice(out, i, next))
+      if x + wide / 2.0 > ui.mouse_x
+        break
+      x += wide
+      i = next
+    ui.cursor = i
   return out
 
 # A window that draws what a `Ui` wants, and tells it what the mouse, the keys and gamepads did. It draws through SDL3's own
@@ -404,6 +456,7 @@ fn forget_input(input: Input)
   input.space = false
   input.escape = false
   input.next = 0
+  input.jump = 0
   input.wheel = 0.0
   input.typed = ""
 

@@ -41,8 +41,7 @@ Windows comes first, then Linux and Macs. Anything else waits until a game or an
 
 ## What's next
 
-1. The project manager gets search and sorting, and text boxes get a cursor that can move.
-2. The window works on Linux and Macs, when Noira can call libraries there.
+1. The window works on Linux and Macs, when Noira can call libraries there.
 
 ## Tests
 
