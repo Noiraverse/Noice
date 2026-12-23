@@ -698,7 +698,7 @@ fn read_vorbis(data: text, about: [int]) -> bytes or mistake
     fail "it isn't an .ogg file with Vorbis"
   let first = packets[0]
   let v = Vorbis(channels=byte_at(first, 11), rate=little(first, 12), short=shift_left(1, byte_at(first, 28) % 16), long=shift_left(1, byte_at(first, 28) // 16))
-  if v.channels == 0 or v.channels > 8 or v.rate < 1 or v.rate > 400000 or v.short < 64 or v.long < v.short or v.long > 8192
+  if v.channels == 0 or v.channels > 8 or v.rate < 1 or v.rate > most_rate or v.short < 64 or v.long < v.short or v.long > 8192
     fail "its start is broken"
   if not starts_with(packets[2], from_bytes([5]) + "vorbis")
     fail "its start is broken"

@@ -5,7 +5,8 @@ use noice
 # address, and 0 is none.
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_init(what: int32) -> bool = "SDL_Init"
-  fn sdl_quit() = "SDL_Quit"
+  fn sdl_was_init(what: int32) -> int32 = "SDL_WasInit"
+  fn sdl_quit_part(what: int32) = "SDL_QuitSubSystem"
   fn sdl_get_error() -> text = "SDL_GetError"
   fn sdl_get_platform() -> text = "SDL_GetPlatform"
   fn sdl_show_simple_message_box(kind: int32, title: text, what: text, window: int) -> bool = "SDL_ShowSimpleMessageBox"

@@ -2828,3 +2828,23 @@ fn test_save_text()
   # 24 December 2026 was a Thursday, here at noon in London.
   let day = noice.moment_of(1798113600000)
   expect(day.year == 2026 and day.month == 12 and (day.day == 24 and day.weekday == 4 or day.day == 25 and day.weekday == 5))
+
+# 44 bytes before the numbers say what they are. Each number here has 32 bits.
+fn test_a_sound_with_a_wrong_rate()
+  try write_file("build/right.wav", wav_of(48000))
+  try write_file("build/wrong.wav", wav_of(1111111111))
+  let right = try noice.load_sound("build/right.wav")
+  expect(right.size == 64)
+  let said = ""
+  let wrong = noice.load_sound("build/wrong.wav") else problem
+    said = problem.message
+    expect(contains(said, "1111111111 numbers for each second"))
+    return
+  expect(wrong.size < 0)
+
+fn wav_of(rate: int) -> text
+  let out = "RIFF" + four(100) + "WAVEfmt " + four(16) + from_bytes([1, 0, 1, 0]) + four(rate) + four(rate * 4) + from_bytes([4, 0, 32, 0]) + "data" + four(64)
+  return out + from_bytes(filled(64, 0))
+
+fn four(n: int) -> text
+  return from_bytes([n % 256, n // 256 % 256, n // 65536 % 256, n // 16777216 % 256])

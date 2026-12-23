@@ -7,7 +7,6 @@ use window
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_open_audio_device(which: int32, how: int) -> int32 = "SDL_OpenAudioDevice"
   fn sdl_close_audio_device(device: int32) = "SDL_CloseAudioDevice"
-  fn sdl_set_audio_device_gain(device: int32, much: number) -> bool = "SDL_SetAudioDeviceGain"
   fn sdl_load_wav(file: text, how: bytes, sound: bytes, size: bytes) -> bool = "SDL_LoadWAV"
   fn sdl_create_audio_stream(from: bytes, to: int) -> int = "SDL_CreateAudioStream"
   fn sdl_destroy_audio_stream(stream: int) = "SDL_DestroyAudioStream"
@@ -31,11 +30,15 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_set_audio_stream_gain(stream: int, much: number) -> bool = "SDL_SetAudioStreamGain"
   fn sdl_set_audio_stream_frequency_ratio(stream: int, much: number) -> bool = "SDL_SetAudioStreamFrequencyRatio"
 
+# How many numbers a second of sound can have for each channel. That is twice what the best recordings have.
+const most_rate = 384000
+
 # A sound that plays now. `data`, `size` and `how` are its sound, and `own` is what has to be freed after it.
 #   from           the sound that the program played. `data` is another one when a short sound repeats
 #   start, first   where in the sound it was, counted in frames, when `first` frames were waiting for the speaker. A frame has
 #                  one number for each channel
-#   volume         as the program wants it, and `less` is how much of that it gets among many loud ones. `gain` is both together
+#   volume         as the program wants it, and `less` is how much of that it gets among many loud ones. `gain` is both together, and
+#                  the loudness of the speaker
 #   loud, begun    what `room_for_sound` needs
 record Voice stream=0 data=0 size=0 how:bytes own=0 from=0 loops=false held=false start=0 first=0 pitch=1.0 volume=1.0 less=1.0 gain=1.0 loud=0.0 begun=0
 
@@ -73,7 +76,7 @@ fn start_voice(speaker: Speaker, sound: Sound, volume: number, loops: bool) -> i
     lengthen(voice)
   voice.less = room_for_sound(speaker, sound, voice.volume)
   voice.loud = sound.loud * voice.volume * voice.less
-  voice.gain = voice.volume * voice.less
+  voice.gain = voice.volume * voice.less * speaker.loudness
   sdl_set_audio_stream_gain(stream, voice.gain)
   # SDL3 needs to know how the sound comes out, and gets that from the device.
   sdl_lock_audio_stream(stream)
@@ -124,7 +127,7 @@ fn top_up(stream: int, data: int, size: int, each: int)
 
 # Makes one longer sound out of a short one that repeats, because a second would take hundreds of the short ones.
 fn lengthen(voice: Voice)
-  let wanted = get_int32(voice.how, 8) * bytes_in_frame(voice.how) * 5
+  let wanted = min(get_int32(voice.how, 8) * bytes_in_frame(voice.how) * 5, 33554432)
   if voice.size <= 0 or voice.size >= wanted
     return
   let times = wanted // voice.size + 1
@@ -233,14 +236,17 @@ fn is_fresh(voice: Voice) -> bool
   return voice.start == 0 and voice.first == sdl_get_audio_stream_available(voice.stream) // bytes_in_frame(out_of(voice.stream))
 
 fn set_gain(voice: Voice, gain: number)
-  if voice.held or is_fresh(voice)
+  if voice.held
+    # Its last 5 milliseconds may still play.
+    voice.gain = gain
+  else if is_fresh(voice)
     voice.gain = gain
     sdl_set_audio_stream_gain(voice.stream, gain)
   else if gain != voice.gain
     fade_voice(voice, voice.gain, gain, false, false)
 
-# How much of its loudness a new sound gets, so that many loud ones together aren't cut off where the speaker can't go
-# further. The first ones stay as they are. The same sound several times at once adds up fully, and different ones mostly not.
+# How much of its loudness a new sound gets, so that many loud ones together are rarely cut off where the speaker can't
+# go further. The first ones stay as they are. The same sound several times at once adds up fully, and different ones mostly not.
 # shortcut: this is a guess before they play. Looking at the sum itself would need a function that SDL3 calls.
 fn room_for_sound(speaker: Speaker, sound: Sound, volume: number) -> number
   let loud = sound.loud * volume

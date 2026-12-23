@@ -3648,6 +3648,8 @@ fn format_size(count: int) -> text
   return format_number(much, digits) + " " + ["B", "KB", "MB", "GB", "TB"][unit]
 
 fn clear(window: Window, back: int)
+  if window.handle == 0
+    return
   if window.device != 0 and not is_there(window)
     return
   window.back = back
@@ -3670,7 +3672,7 @@ fn draw_boxes(window: Window, ui: Ui)
     let script = window.script
     for each in ui.said
       push(script.said, copy(each))
-  if window.lost
+  if window.lost or window.handle == 0
     return
   if ui.types
     window.types = true
@@ -3948,6 +3950,8 @@ fn ignore_scripts()
 
 # Puts everything that was drawn since `clear` on the screen.
 fn show(window: Window)
+  if window.handle == 0
+    return
   if window.lost
     return
   if window.script
@@ -4189,8 +4193,9 @@ fn close_window(window: Window)
   sdl_destroy_window(window.handle)
   window.handle = 0
   window.renderer = 0
-  if count_windows() == 0
-    sdl_quit()
+  # Not all of SDL3, because sounds go on without a window. Each window asked for video and gamepads once.
+  while count_windows() == 0 and sdl_was_init(32) != 0
+    sdl_quit_part(8224)
 
 fn count_windows() -> int
   let count = bytes(4)
@@ -4198,7 +4203,7 @@ fn count_windows() -> int
   return get_int32(count, 0)
 
 # Sound. A `Speaker` is where it comes out. Without one in the computer, everything here still works and nothing is heard.
-record Speaker device=0 last=0 voices:{int: Voice} fading:[int]
+record Speaker device=0 last=0 loudness=1.0 voices:{int: Voice} fading:[int]
 
 # A sound in memory: where it is, how many bytes it has, and how SDL3 has to read it. `seconds` is how long it
 # takes, and `loud` its highest number, where 1 is as loud as a speaker goes.
@@ -4236,6 +4241,11 @@ fn load_sound(file: text) -> Sound or mistake
   if not sdl_load_wav(file, how, data, size)
     fail "can't read the sound " + file + ". Noice reads .wav and .ogg with Vorbis: " + sdl_get_error()
   let out = Sound(data=address_in(data, 0), size=get_int32(size, 0), how=how)
+  # No sound needs more, and a broken file would take all memory when it repeats.
+  let rate = get_int32(out.how, 8)
+  if rate < 1 or rate > most_rate
+    sdl_free(out.data)
+    fail f"the sound {file} says that it has {rate} numbers for each second, and Noice plays up to {most_rate}"
   # The lowest 8 bits of the form are the bits of one number.
   let each = get_int32(out.how, 0) % 256 // 8 * get_int32(out.how, 4)
   if out.size <= 0 or each <= 0
@@ -4325,6 +4335,7 @@ fn pause_sound(speaker: Speaker, playing: int, paused: bool)
   if paused
     fade_voice(voice, voice.gain, 0.0, false, true)
   else
+    sdl_set_audio_stream_frequency_ratio(voice.stream, voice.pitch)
     fade_voice(voice, 0.0, voice.gain, true, false)
   if voice.loops
     note_loops(speaker)
@@ -4334,7 +4345,7 @@ fn set_volume(speaker: Speaker, playing: int, volume: number)
   if contains(speaker.voices, playing)
     let voice = speaker.voices[playing]
     voice.volume = max(volume, 0.0)
-    set_gain(voice, voice.volume * voice.less)
+    set_gain(voice, voice.volume * voice.less * speaker.loudness)
 
 # 2 plays it twice as fast and higher, and 0.5 half as fast and lower.
 fn set_pitch(speaker: Speaker, playing: int, pitch: number)
@@ -4342,10 +4353,13 @@ fn set_pitch(speaker: Speaker, playing: int, pitch: number)
     return
   let voice = speaker.voices[playing]
   let stream = voice.stream
+  if voice.held
+    # Its last 5 milliseconds may still play. `pause_sound` sets it when it goes on.
+    voice.pitch = clamp(pitch, 0.01, 100.0)
+    return
   sdl_lock_audio_stream(stream)
   let out = out_of(stream)
-  if not voice.held
-    voice.start = frame_of(voice, out)
+  voice.start = frame_of(voice, out)
   voice.pitch = clamp(pitch, 0.01, 100.0)
   sdl_set_audio_stream_frequency_ratio(stream, voice.pitch)
   voice.first = sdl_get_audio_stream_available(stream) // bytes_in_frame(out)
@@ -4353,8 +4367,9 @@ fn set_pitch(speaker: Speaker, playing: int, pitch: number)
 
 # How loud everything is together.
 fn set_loudness(speaker: Speaker, volume: number)
-  if speaker.device != 0
-    sdl_set_audio_device_gain(speaker.device, max(volume, 0.0))
+  speaker.loudness = max(volume, 0.0)
+  for playing, voice in speaker.voices
+    set_gain(voice, voice.volume * voice.less * speaker.loudness)
 
 # Shaders: small programs in HLSL that run on the graphics card for each dot of the window. They need a window from
 # `open_shader_window`. The buttons and the text of a `Ui` can be drawn over them.
