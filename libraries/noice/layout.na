@@ -6,33 +6,249 @@ use tools
 # way. `parts` are the sizes that the program wants, and `next` the one that comes next. `list` is the number of the
 # list that it is in, or -1. `head` is how much of a box with a name is above it. A width or height of 0 grows with what is
 # in it.
-record Level row=false left=0.0 top=0.0 w=0.0 h=0.0 at=0.0 cross=0.0 gap=0.0 next=0 list=-1 whole=false head=0.0 parts:[number] late:[Late]
+#
+# Without sizes, what takes all that is left shares it. How much that is depends on what comes later, so each level looks into
+# its `Room`, which has what the last frame found out, and writes there again at its end.
+record Level
+  row=false
+  left=0.0
+  top=0.0
+  w=0.0
+  h=0.0
+  at=0.0
+  cross=0.0
+  gap=0.0
+  next=0
+  list=-1
+  whole=false
+  scrolls=false
+  head=0.0
+  parts:[number]
+  late:[Late]
+  # Its number in `ui.rooms`, whether its height is a part that the program gave it, and whether the level around it counted
+  # that height already.
+  room=0
+  given=false
+  counted=false
+  # Its share for each that takes what is left, or -1 when nobody knows yet. `tight` says that not even the least fits.
+  share=-1.0
+  share_w=-1.0
+  tight=false
+  # What it finds out for its room.
+  fixed=0.0
+  shared=0.0
+  mins:[number]
+  across=0.0
+  wides:[number]
+  wide=false
+  was_wide=false
+  # Of a row: how far down its line is, how many are before it, how high it has to be, or 0 when it grows, how much it needs,
+  # and whether something in it takes the height that is left.
+  down=0.0
+  line=0
+  line_h=0.0
+  line_need=0.0
+  line_tall=false
+
+# What a level needs: `fixed` is the height of all that has one, with the gaps, and `mins` the least for each of the others.
+# In a row, `mins` has a number for each line, below 0 when nothing in it takes the height that is left, and `across` and
+# `wides` are the same for the widths. `wide` says that it wants more than the usual width in a row.
+record Room fixed=0.0 mins:[number] tall=false across=0.0 wides:[number] wide=false
+
+# The least that a table, a list or a text area gets.
+const least_wide = 120.0
+const least_high = 80.0
 
 # A line of text that waits for the end of its row. `told` is its place in what `describe` says, or -1.
 record Late what="" left=0.0 top=0.0 size=1.0 color=0 told=-1
 
 fn open_level(ui: Ui, row: bool, place: [number], parts: [number])
-  let out = Level(row=row, left=place[0], top=place[1], w=place[2], h=place[3], gap=ui.gap)
+  let out = Level(row=row, left=place[0], top=place[1], w=place[2], h=place[3], gap=ui.gap, room=ui.room)
   for part in parts
     push(out.parts, part)
+  ui.room += 1
+  if out.room < length(ui.rooms)
+    let room = ui.rooms[out.room]
+    if row
+      if length(room.wides) > 0
+        out.share_w = share_of(out.w - room.across, room.wides)
+        if room.across + sum_over(room.wides) > out.w + 0.5
+          out.share_w = -1.0
+    if length(room.mins) > 0 and out.h > 0.0
+      out.share = share_of(out.h - room.fixed, room.mins)
+      out.tight = needs(room) > out.h + 0.5
+      if out.tight
+        out.share = max(floor((out.h - room.fixed) / number(length(room.mins))), 40.0)
+  start_line(ui, out)
   push(ui.levels, out)
+
+fn start_line(ui: Ui, level: Level)
+  level.line_h = level.h
+  if not level.row or level.given or level.share < 0.0
+    return
+  let mins = ui.rooms[level.room].mins
+  if level.line < length(mins)
+    level.line_h = 0.0
+    if mins[level.line] > 0.0
+      level.line_h = level.share
+      if not level.tight
+        level.line_h = max(level.share, mins[level.line])
+
+# What comes next in this row goes under what is there.
+fn next_line(ui: Ui, level: Level)
+  put_late(ui, level)
+  level.late = []
+  push(level.mins, line_needs(level))
+  level.fixed += level.gap
+  level.down += max(level.cross, level.line_h) + level.gap
+  level.at = 0.0
+  level.cross = 0.0
+  level.line += 1
+  level.line_need = 0.0
+  level.line_tall = false
+  start_line(ui, level)
+
+fn line_needs(level: Level) -> number
+  if level.line_tall
+    return max(level.line_need, 1.0)
+  return -level.line_need
+
+# The least height for all of it.
+fn needs(room: Room) -> number
+  return room.fixed + sum_over(room.mins)
+
+fn sum_over(mins: [number]) -> number
+  let out = 0.0
+  for each in mins
+    out += max(each, 0.0)
+  return out
+
+# How much each gets when `space` is shared, and those that need more than that get what they need.
+fn share_of(space: number, mins: [number]) -> number
+  let out = space
+  for turn in 0..length(mins) + 1
+    let left = space
+    let count = 0
+    for each in mins
+      if each > out
+        left -= each
+      else if each > 0.0
+        count += 1
+    if count == 0
+      return max(out, 1.0)
+    let next = floor(left / number(count))
+    if next == out
+      return max(out, 1.0)
+    out = next
+  return max(out, 1.0)
+
+# Keeps what a level found out. When that isn't what it was laid out with, the frame comes again.
+fn measure(ui: Ui, level: Level)
+  while length(ui.rooms) <= level.room
+    push(ui.rooms, Room())
+  let room = ui.rooms[level.room]
+  if level.row
+    # No gap after the last one.
+    level.across -= level.gap
+    if level.line > 0 or level.line_tall
+      push(level.mins, line_needs(level))
+    else
+      level.fixed = level.line_need
+    if level.line > 0
+      for each in level.mins
+        level.fixed += max(-each, 0.0)
+  else
+    level.fixed = max(level.at - level.gap - level.shared, 0.0)
+    if length(level.parts) > 0
+      takes_parts(level)
+  let tall = level.shared > 0.0
+  if level.row
+    tall = sum_over(level.mins) > 0.0
+  let new = room.tall != tall or room.wide != level.wide
+  if tall and level.h > 0.0
+    new = new or room.fixed != level.fixed or not is_same(room.mins, level.mins)
+  if length(level.wides) > 0
+    new = new or room.across != level.across or not is_same(room.wides, level.wides)
+  if level.whole
+    # A page and a dialog are as high as this says.
+    let high = max(needs(room), level.fixed + sum_over(level.mins))
+    new = new or (level.scrolls or high > level.h + 0.5) and (room.fixed != level.fixed or not is_same(room.mins, level.mins))
+  if new
+    ui.unsettled = true
+  room.fixed = level.fixed
+  room.tall = tall
+  room.wide = level.wide
+  room.across = level.across
+  if length(level.mins) > 0 or length(room.mins) > 0
+    room.mins = copy(level.mins)
+  if length(level.wides) > 0 or length(room.wides) > 0
+    room.wides = copy(level.wides)
+
+# A column with sizes takes what is left when one of them is 0.
+fn takes_parts(level: Level)
+  level.fixed = level.gap * number(length(level.parts) - 1)
+  level.shared = 0.0
+  level.mins = []
+  for part in level.parts
+    if part > 0.0
+      level.fixed += part
+    else
+      push(level.mins, 40.0)
+      level.shared += 40.0
+
+fn is_same(a: [number], b: [number]) -> bool
+  if length(a) != length(b)
+    return false
+  for i in 0..length(a)
+    if a[i] != b[i]
+      return false
+  return true
+
+# The place for a level in the one around it. `more` is what a box around it needs above and below. A height of 0 grows with
+# what will be in it.
+fn place_for_level(ui: Ui, more: number) -> [number]
+  let outer = ui.levels[length(ui.levels) - 1]
+  let tall = false
+  let wide = false
+  let least = 0.0
+  if ui.room < length(ui.rooms)
+    let room = ui.rooms[ui.room]
+    tall = room.tall
+    wide = room.wide and outer.row
+    least = needs(room) + more
+  if outer.row
+    let cross = outer.cross
+    let at = spot_for(ui, 160.0, 0.0, ui.gap, wide, tall, 160.0, least)
+    if outer.line_h <= 0.0
+      # It grows with what is in it, and the row with it.
+      outer.cross = cross
+      at[3] = 0.0
+    return at
+  if outer.next < length(outer.parts)
+    return spot_for(ui, 160.0, 0.0, ui.gap, false, tall, 160.0, least)
+  if tall and outer.h > 0.0
+    return spot_for(ui, 0.0, 0.0, ui.gap, false, true, 0.0, least)
+  let top = outer.top + outer.at
+  outer.at += ui.gap
+  return [outer.left, top, outer.w, 0.0]
 
 # A row or column in the next part.
 fn open_part(ui: Ui, row: bool, parts: [number])
   if length(ui.levels) == 0
     stop("noice.start_row and noice.start_column need noice.start_layout before them")
-  let outer = ui.levels[length(ui.levels) - 1]
-  if outer.row or outer.next < length(outer.parts)
-    let cross = outer.cross
-    let at = find_place(ui, 160.0, 0.0, ui.gap)
-    if outer.row and outer.h <= 0.0
-      # It grows with what is in it, and the row with it.
-      outer.cross = cross
-      at[3] = 0.0
-    open_level(ui, row, at, parts)
-    return
-  open_level(ui, row, [outer.left, outer.top + outer.at, outer.w, 0.0], parts)
-  outer.at += ui.gap
+  let at = place_for_level(ui, 0.0)
+  open_level(ui, row, at, parts)
+  opened(ui)
+
+# What the new level has to know of the one around it.
+fn opened(ui: Ui)
+  let outer = ui.levels[length(ui.levels) - 2]
+  let inner = ui.levels[length(ui.levels) - 1]
+  inner.counted = inner.h > 0.0
+  inner.given = inner.counted and (outer.next > 0 and length(outer.parts) > 0 and not outer.row or outer.row and outer.given)
+  if inner.given
+    inner.line_h = inner.h
+  inner.was_wide = inner.room < length(ui.rooms) and ui.rooms[inner.room].wide
 
 fn close_level(ui: Ui, row: bool, what: text)
   let count = length(ui.levels)
@@ -41,17 +257,35 @@ fn close_level(ui: Ui, row: bool, what: text)
   let inner = pop(ui.levels)
   all_used(inner)
   put_late(ui, inner)
+  closed(ui, inner, 0.0)
+
+# Tells the level around it what it took, with `more` for a box around it. Gives back how high it is.
+fn closed(ui: Ui, inner: Level, more: number) -> number
+  measure(ui, inner)
   let outer = ui.levels[length(ui.levels) - 1]
-  # What it took, when nobody said how much it gets.
+  let room = ui.rooms[inner.room]
   let high = inner.at - inner.gap
-  if row
-    high = inner.cross
+  if inner.row
+    high = inner.down + inner.cross
   if inner.h > 0.0
     high = inner.h
+  high = max(high, 0.0) + more
+  let need = needs(room) + more
+  outer.wide = outer.wide or room.wide
   if outer.row
     outer.cross = max(outer.cross, high)
-  else if inner.h <= 0.0
+    outer.line_need = max(outer.line_need, need)
+    outer.line_tall = outer.line_tall or room.tall
+    if room.wide and not inner.was_wide and length(outer.parts) == 0
+      # It turned out to want more only now.
+      outer.across -= 160.0
+      push(outer.wides, 160.0)
+  else if not inner.counted
     outer.at += high
+    if room.tall
+      outer.shared += high
+      push(outer.mins, need)
+  return high
 
 fn put_late(ui: Ui, level: Level)
   if length(level.late) == 0
@@ -103,24 +337,34 @@ fn next_part(level: Level) -> number
 fn find_place(ui: Ui, w: number, h: number, gap: number) -> [number]
   if length(ui.levels) == 0
     stop("This widget needs noice.start_layout before it")
+  return spot_for(ui, w, h, gap, w <= 0.0, h <= 0.0, least_wide, least_high)
+
+# `takes_w` and `takes_h` say whether it shares what is left with others, and `least_w` and `least_h` how much it needs then.
+fn spot_for(ui: Ui, w: number, h: number, gap: number, takes_w: bool, takes_h: bool, least_w: number, least_h: number) -> [number]
   let level = ui.levels[length(ui.levels) - 1]
   let part = next_part(level)
+  level.wide = level.wide or takes_w and takes_h
   let left = level.left
   let top = level.top
   let wide = level.w
   let high = h
+  if takes_h
+    high = 100.0
   if level.row
-    left += level.at
     wide = part
     if part < 0.0
-      wide = w
-      if w <= 0.0
-        wide = max(level.w - level.at, 40.0)
-    high = level.h
-    if level.h <= 0.0
-      high = h
-      if h <= 0.0
-        high = 100.0
+      wide = wide_in(ui, level, w, takes_w, least_w)
+      level.across += gap
+      if takes_w
+        push(level.wides, least_w)
+      else
+        level.across += w
+    left += level.at
+    top += level.down
+    if level.line_h > 0.0
+      high = level.line_h
+    level.line_need = max(level.line_need, pick(takes_h, least_h, h))
+    level.line_tall = level.line_tall or takes_h
     level.at += wide + gap
     level.cross = max(level.cross, high)
   else
@@ -129,13 +373,33 @@ fn find_place(ui: Ui, w: number, h: number, gap: number) -> [number]
       high = part
       gap_after(level, high, level.gap)
     else
-      if h <= 0.0
-        high = 100.0
-        if level.h > 0.0
+      if takes_h
+        if level.share > 0.0
+          high = level.share
+          if not level.tight
+            high = max(high, least_h)
+        else if level.h > 0.0
           high = max(level.h - level.at, 40.0)
+        level.shared += high
+        push(level.mins, least_h)
       gap_after(level, high, gap)
   ui.placed = [left, top, wide, high]
   return [left, top, wide, high]
+
+# How wide the next widget of a row without sizes gets. When it doesn't fit any more, it begins a new line.
+fn wide_in(ui: Ui, level: Level, w: number, takes: bool, least: number) -> number
+  let left = level.w - level.at
+  if not takes
+    let out = min(w, max(level.w, 1.0))
+    if out > left + 0.5 and level.at > 0.0 and not level.given
+      next_line(ui, level)
+    return out
+  if level.share_w > 0.0
+    return max(level.share_w, least)
+  if least > left + 0.5 and level.at > 0.0 and not level.given
+    next_line(ui, level)
+    left = level.w
+  return max(left, 40.0)
 
 fn gap_after(level: Level, high: number, gap: number)
   level.at += high + gap

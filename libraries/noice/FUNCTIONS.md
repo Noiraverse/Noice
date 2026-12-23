@@ -96,7 +96,7 @@ noice.end_row(ui)
 noice.end_layout(ui)
 ```
 
-The list at the end of `start_layout`, `start_row` and `start_column` says how large each part is: heights in a layout and in a column, widths in a row. Parts with 0 share what is left. With `[]`, everything gets the size that it needs. Each widget, row, column or list takes the next part. This is a window with menus, a list at the left, a text box that fills the rest, and a line at the bottom:
+The list at the end of `start_layout`, `start_row` and `start_column` says how large each part is: heights in a layout and in a column, widths in a row. Parts with 0 share what is left. With `[]`, everything gets the size that it needs, and tables, lists, text areas and charts share what is left after that, also when buttons come below them. In a row without sizes, what doesn't fit goes into the next line. A page that is still too small for its window scrolls. Each widget, row, column or list takes the next part. This is a window with menus, a list at the left, a text box that fills the rest, and a line at the bottom:
 
 ```
 noice.start_layout(ui, noice.page(ui, 10.0), [26.0, 0.0, 16.0])
@@ -167,11 +167,11 @@ noice.end_layout(ui)
 if noice.every(window, 1.0)
   push(app.heat, 21.5)
 ```
-A dialog of your own has a layout in it too. The two numbers are how large it is. The person can move it by its title:
+A dialog of your own has a layout in it too. The two numbers are how large it is. With 0 as the second one, it's as high as what is in it. It gets higher when more is in it, and scrolls when the window is too small. The person can move it by its title:
 
 ```
 if app.names_it
-  noice.start_form(ui, "A new name", 240.0, 120.0)
+  noice.start_form(ui, "A new name", 240.0, 0.0)
   app.name = noice.edit(ui, app.name, "Name")
   if noice.main_button(ui, "Done") or ui.escape
     app.names_it = false

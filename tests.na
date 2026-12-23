@@ -2391,3 +2391,228 @@ fn test_letters_of_india()
     noice.pixel_area(ui, font, what, 0.0, 0.0, 60.0, 40.0)
     noice.finish(ui)
   noice.close_window(window)
+
+# One frame of a page without sizes, laid out again until it stays the same, as `next_frame` does. Gives back how often.
+fn page_of(ui: noice.Ui, which: int, w: int, h: int, tables: [noice.Table], rows: [[text]], input: noice.Input) -> int
+  for turn in 0..9
+    let next = noice.Input(w=w, h=h)
+    if turn == 0
+      next = copy(input)
+      next.w = w
+      next.h = h
+    noice.begin(ui, next)
+    noice.start_page(ui, [])
+    layout_of(ui, which, tables, rows)
+    noice.end_page(ui)
+    noice.finish(ui)
+    if not ui.unsettled
+      return turn
+  return 9
+
+fn layout_of(ui: noice.Ui, which: int, tables: [noice.Table], rows: [[text]])
+  if which == 0
+    noice.label(ui, "People", 1.0)
+    noice.table(ui, tables[0], ["Name"], rows)
+    noice.button(ui, "Add")
+    noice.button(ui, "Remove")
+  if which == 1
+    noice.table(ui, tables[0], ["Name"], rows)
+    noice.label(ui, "Places", 1.0)
+    noice.table(ui, tables[1], ["Place"], rows)
+  if which == 2
+    noice.start_row(ui, [])
+    noice.table(ui, tables[0], ["Name"], rows)
+    noice.table(ui, tables[1], ["Place"], rows)
+    noice.end_row(ui)
+    noice.button(ui, "Compare")
+  if which == 3
+    noice.start_row(ui, [])
+    noice.start_group(ui, "Left", [])
+    noice.table(ui, tables[0], ["Name"], rows)
+    noice.button(ui, "Add")
+    noice.end_group(ui)
+    noice.start_group(ui, "Right", [])
+    noice.area(ui, "Text")
+    noice.end_group(ui)
+    noice.end_row(ui)
+    noice.words(ui, "Ready", ui.quiet)
+  if which == 4
+    noice.start_row(ui, [])
+    for name in ["New", "Open", "Save", "Save as", "Export", "Print", "Settings", "Help"]
+      noice.button(ui, name)
+    noice.end_row(ui)
+    noice.area(ui, "Text")
+  if which == 5
+    noice.start_list(ui)
+    for i in 0..40
+      noice.start_row(ui, [])
+      noice.label(ui, f"Task {i}", 1.0)
+      noice.button(ui, "Remove")
+      noice.end_row(ui)
+    noice.end_list(ui)
+    noice.button(ui, "Clear all")
+
+# The place of widget `which`, counted from the last one when it's below 0.
+fn placed_at(ui: noice.Ui, which: int) -> [number]
+  let at = which
+  if at < 0
+    at += length(ui.last) // 4
+  return slice(ui.last, at * 4, at * 4 + 4)
+
+fn sixty_rows() -> [[text]]
+  let rows: [[text]] = []
+  for i in 0..60
+    push(rows, [f"Row {i}"])
+  return rows
+
+# What takes all that is left leaves room for what comes after it, and the page doesn't grow by itself.
+fn test_pages_without_sizes()
+  let rows = sixty_rows()
+  for which in 0..6
+    for size in 0..3
+      let ui = noice.Ui()
+      ui.font = noice.pixel_letters("")
+      let tables = [noice.Table(), noice.Table()]
+      let w = [640, 320, 180][size]
+      let h = [400, 240, 140][size]
+      expect(page_of(ui, which, w, h, tables, rows, noice.Input()) < 4)
+      let before = copy(ui.last)
+      let high = ui.page_high
+      for i in 0..5
+        expect(page_of(ui, which, w, h, tables, rows, noice.Input()) == 0)
+      expect(ui.page_high == high and length(before) == length(ui.last))
+      for i in 0..length(before)
+        expect(before[i] == ui.last[i])
+      if size == 0
+        # All of it is in the window, down to the lower edge.
+        let end = placed_at(ui, -1)
+        expect(end[1] + end[3] <= 390.0 and end[1] + end[3] >= 350.0)
+      if which != 5
+        for i in 0..length(ui.last) // 4
+          let one = placed_at(ui, i)
+          # Those that are scrolled out of sight have no size.
+          expect(one[2] < 0.0 or one[0] >= 0.0 and one[0] + one[2] <= number(w) and one[2] > 20.0)
+
+fn test_two_tables_share()
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  let tables = [noice.Table(), noice.Table()]
+  page_of(ui, 2, 640, 400, tables, sixty_rows(), noice.Input())
+  let a = placed_at(ui, 0)
+  let b = placed_at(ui, 1)
+  expect(a[2] == b[2] and a[1] == b[1] and a[3] == b[3])
+  expect(a[2] == 307.0 and b[0] == 323.0 and b[0] + b[2] == 630.0)
+
+# A row that is too long goes on in the next line.
+fn test_long_row()
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  page_of(ui, 4, 320, 240, [], [], noice.Input())
+  expect(placed_at(ui, 0)[1] == 10.0 and placed_at(ui, 7)[1] == 42.0)
+  expect(placed_at(ui, 8)[1] == 74.0 and placed_at(ui, 8)[3] == 156.0)
+  page_of(ui, 4, 640, 240, [], [], noice.Input())
+  expect(placed_at(ui, 7)[1] == 10.0 and placed_at(ui, 8)[1] == 42.0)
+
+fn form_of(ui: noice.Ui, h: int, high: number, lines: int, input: noice.Input) -> number
+  for turn in 0..5
+    let next = noice.Input(w=400, h=h)
+    if turn == 0
+      next = copy(input)
+      next.w = 400
+      next.h = h
+    noice.begin(ui, next)
+    noice.start_page(ui, [])
+    noice.button(ui, "Behind")
+    noice.start_form(ui, "Many", 200.0, high)
+    let top = ui.levels[length(ui.levels) - 1].top
+    for i in 0..lines
+      noice.button(ui, f"Line {i}")
+    noice.end_form(ui)
+    noice.end_page(ui)
+    noice.finish(ui)
+    if not ui.unsettled
+      return top
+  expect(false)
+  return 0.0
+
+# A dialog is as high as what is in it, and scrolls when the window is lower than that.
+fn test_form_fits()
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  form_of(ui, 400, 0.0, 5, noice.Input())
+  # 5 buttons of 26 with 4 gaps of 6, and 48 for the title and the edges: 202 high, in the middle.
+  expect(placed_at(ui, 1)[1] == 131.0 and placed_at(ui, 5)[1] == 259.0)
+  form_of(ui, 400, 300.0, 5, noice.Input())
+  expect(placed_at(ui, 1)[1] == 82.0)
+  form_of(ui, 400, 100.0, 7, noice.Input())
+  expect(placed_at(ui, 1)[1] == 99.0)
+  let top = form_of(ui, 120, 0.0, 7, noice.Input())
+  let moved = form_of(ui, 120, 0.0, 7, noice.Input(x=200.0, y=60.0, wheel=-20.0))
+  expect(top == 32.0 and moved < top)
+  expect(placed_at(ui, 7)[1] + 26.0 <= 112.0 and ui.page_offset == 0.0)
+  # The keys go to the first one again, which can be seen then.
+  form_of(ui, 120, 0.0, 7, noice.Input(next=1))
+  form_of(ui, 120, 0.0, 7, noice.Input())
+  expect(ui.focus >= 1 and placed_at(ui, ui.focus)[1] >= 30.0)
+
+# Layouts that nobody thought of: they come to rest, and nothing in a row or a column covers something else.
+fn test_any_layout()
+  let seed = 7
+  for round in 0..400
+    let ui = noice.Ui()
+    ui.font = noice.pixel_letters("")
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    let w = 180 + seed // 65536 % 500
+    let turns = 0
+    ui.unsettled = true
+    while ui.unsettled
+      turns += 1
+      expect(turns < 9)
+      noice.begin(ui, noice.Input(w=w, h=140 + seed // 4096 % 300))
+      noice.start_page(ui, [])
+      some_widgets(ui, [seed], 0)
+      noice.end_page(ui)
+      noice.finish(ui)
+    let count = length(ui.last) // 4
+    for i in 0..count
+      let a = placed_at(ui, i)
+      expect(a[0] >= 0.0 and a[0] + a[2] <= number(w) + 0.5)
+      if ui.last_spots[i * 3] != -2.0 and ui.page_scrolls or ui.last_spots[i * 3] >= 0.0
+        continue
+      for k in i + 1..count
+        let b = placed_at(ui, k)
+        if ui.last_spots[k * 3] < 0.0
+          expect(a[0] + a[2] <= b[0] or b[0] + b[2] <= a[0] or a[1] + a[3] <= b[1] or b[1] + b[3] <= a[1])
+
+fn some_widgets(ui: noice.Ui, seed: [int], deep: int)
+  seed[0] = (seed[0] * 1103515245 + 12345) % 2147483648
+  let count = 1 + seed[0] // 65536 % 5
+  for i in 0..count
+    seed[0] = (seed[0] * 1103515245 + 12345) % 2147483648
+    let what = seed[0] // 65536 % 10
+    if what == 0 and deep < 4
+      noice.start_row(ui, [])
+      some_widgets(ui, seed, deep + 1)
+      noice.end_row(ui)
+    else if what == 1 and deep < 4
+      noice.start_column(ui, [])
+      some_widgets(ui, seed, deep + 1)
+      noice.end_column(ui)
+    else if what == 2 and deep < 4
+      noice.start_group(ui, "Group", [])
+      some_widgets(ui, seed, deep + 1)
+      noice.end_group(ui)
+    else if what == 3 and deep < 4
+      noice.start_list(ui)
+      some_widgets(ui, seed, deep + 1)
+      noice.end_list(ui)
+    else if what < 5
+      noice.area(ui, "Text")
+    else if what == 5
+      noice.words(ui, "This is a longer text that needs several lines when there is little room for it.", ui.quiet)
+    else if what == 6
+      noice.edit(ui, "", "Name")
+    else if what == 7
+      noice.check(ui, "Remember", true)
+    else
+      noice.button(ui, "Button")

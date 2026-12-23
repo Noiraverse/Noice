@@ -235,6 +235,12 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   font:Shapes
   levels:[Level]
   placed:[number]
+  # What each level of a layout needed in the last frame, the number of the next one, and whether this frame was laid out with
+  # something that isn't true any more. `form_offset` is how far a dialog is scrolled.
+  rooms:[Room]
+  room=0
+  unsettled=false
+  form_offset=0.0
   lists:{int: number}
   tall:{int: number}
   # Whether each `start_off` that is open turns something off, and what `end_off` puts back. The text box that is wrong.
@@ -443,6 +449,8 @@ fn begin(ui: Ui, input: Input)
   ui.shown = false
   ui.contexts = 0
   ui.levels = []
+  ui.room = 0
+  ui.unsettled = false
   ui.dialog = -1
   empty(ui.boxes)
   while length(ui.colors) > 0
@@ -490,6 +498,8 @@ fn finish(ui: Ui)
   ui.wrong = -1
   if length(ui.levels) > 0
     stop("noice.end_layout is missing before noice.finish")
+  if ui.unsettled
+    ui.soon = 1
   for x in ui.top_boxes
     push(ui.boxes, x)
   for color in ui.top_colors
@@ -2548,15 +2558,33 @@ fn end_layout(ui: Ui)
   let count = length(ui.levels)
   if count == 0 or not ui.levels[count - 1].whole
     stop("noice.end_layout comes after noice.start_layout, and after the end of each row, column and list in it")
-  all_used(pop(ui.levels))
+  let level = pop(ui.levels)
+  all_used(level)
+  measure(ui, level)
 
-# A dialog of your own with a layout in it, until `end_form`. `wide` and `high` are how large the whole dialog is. It can come
-# inside of another layout, after all other widgets.
+# A dialog of your own with a layout in it, until `end_form`. `wide` and `high` are how large the whole dialog is. It gets
+# higher when more is in it, so 0 for `high` is as high as what is in it, and it scrolls when the window is too small. It can
+# come inside of another layout, after all other widgets.
 fn start_form(ui: Ui, title: text, wide: number, high: number)
-  start_layout(ui, start_dialog(ui, font_of(ui), title, wide, high), [])
+  let need = 0.0
+  if ui.room < length(ui.rooms)
+    need = needs(ui.rooms[ui.room])
+  let w = pick(wide > 0.0, wide, 320.0)
+  let all = max(high, need + 48.0)
+  let at = start_dialog(ui, font_of(ui), title, w, all)
+  let scrolls = need > at[3] + 0.5
+  if scrolls
+    ui.form_offset = scroll_area(ui, -3, ui.form_offset, at[0] - 14.0, at[1] - 2.0, at[2] + 28.0, at[3] + 10.0, need + 12.0)
+    at = [at[0], at[1] - ui.form_offset, at[2], need]
+  else
+    ui.form_offset = 0.0
+  start_layout(ui, at, [])
+  ui.levels[length(ui.levels) - 1].scrolls = true
 
 fn end_form(ui: Ui)
   end_layout(ui)
+  if length(ui.around) > 1 and ui.around[length(ui.around) - 2] == -3.0
+    end_scroll(ui)
 
 # What comes next goes from left to right, until `end_row`. `parts` are widths here.
 fn start_row(ui: Ui, parts: [number])
@@ -2586,6 +2614,7 @@ fn end_list(ui: Ui)
   if count < 2 or ui.levels[count - 1].list < 0
     stop("noice.end_list has no noice.start_list that belongs to it, or something in it wasn't ended")
   let level = pop(ui.levels)
+  measure(ui, level)
   let me = level.list
   ui.tall[me] = max(level.at - level.gap, 0.0)
   end_scroll(ui)
@@ -2615,9 +2644,15 @@ fn words(ui: Ui, what: text, color: int)
   let room = level.w
   if level.row
     # It isn't known before how wide the next part is.
-    let at = find_place(ui, 0.0, 16.0, ui.gap)
-    room = at[2]
-    write_rows(ui, font, wrapped(font, what, room), at, color)
+    let long = width_of(font, what)
+    let at = spot_for(ui, long, 16.0, ui.gap, long > least_wide or length(level.parts) > 0, false, least_wide, 0.0)
+    let lines = wrapped(font, what, at[2])
+    if length(level.parts) == 0 and level.line_h <= 0.0
+      # The row grows with it.
+      at[3] = number(length(lines)) * 16.0
+      level.cross = max(level.cross, at[3])
+      level.line_need = max(level.line_need, at[3])
+    write_rows(ui, font, lines, at, color)
     return
   let rows = wrapped(font, what, room)
   let at = find_place(ui, 0.0, number(length(rows)) * 16.0, ui.gap)
@@ -2726,26 +2761,16 @@ fn divider(ui: Ui, size: number, low: number, high: number) -> number
 fn start_group(ui: Ui, name: text, parts: [number])
   if length(ui.levels) == 0
     stop("noice.start_group needs noice.start_layout before it")
-  let outer = ui.levels[length(ui.levels) - 1]
-  let place = [outer.left, outer.top + outer.at, outer.w, 0.0]
-  if outer.row or outer.next < length(outer.parts)
-    let cross = outer.cross
-    place = find_place(ui, 160.0, 0.0, ui.gap)
-    if outer.row and outer.h <= 0.0
-      # It grows with what is in it, and the row with it.
-      outer.cross = cross
-      place[3] = 0.0
-  else
-    outer.at += ui.gap
+  let head = pick(name != "", 26.0, 10.0)
+  let place = place_for_level(ui, head + 10.0)
   let font = font_of(ui)
-  let head = 10.0
   if name != ""
-    head = 26.0
     put_text(ui, font, start_of(font, name, place[2] - 20.0), place[0] + 10.0, place[1] + 6.0, 1.0, ui.quiet)
   let high = 0.0
   if place[3] > 0.0
     high = max(place[3] - head - 10.0, 1.0)
   open_level(ui, false, [place[0] + 10.0, place[1] + head, place[2] - 20.0, high], parts)
+  opened(ui)
   ui.levels[length(ui.levels) - 1].head = head
 
 fn end_group(ui: Ui)
@@ -2754,14 +2779,7 @@ fn end_group(ui: Ui)
     stop("noice.end_group has no noice.start_group that belongs to it, or something in it wasn't ended")
   let inner = pop(ui.levels)
   all_used(inner)
-  let outer = ui.levels[count - 2]
-  let high = inner.at - inner.gap + inner.head + 10.0
-  if inner.h > 0.0
-    high = inner.h + inner.head + 10.0
-  if outer.row
-    outer.cross = max(outer.cross, high)
-  else if inner.h <= 0.0
-    outer.at += high
+  let high = closed(ui, inner, inner.head + 10.0)
   frame(ui, inner.left - 10.0, inner.top - inner.head, inner.w + 20.0, high, ui.edge, -1)
 
 # How far down a line of text begins, to be on one line with the text of a button or a text box beside it. Next to something
@@ -2775,7 +2793,7 @@ fn down_in(high: number, line: number) -> number
 # line comes at the end of the row then.
 fn put_line(ui: Ui, what: text, left: number, at: [number], size: number, color: int)
   let level = ui.levels[length(ui.levels) - 1]
-  if not level.row or level.h > 0.0
+  if not level.row or level.line_h > 0.0
     put_text(ui, font_of(ui), what, left, at[1] + 1.0 + down_in(at[3], 16.0 * size), size, color)
     return
   let told = -1
@@ -3100,6 +3118,7 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
   if ui.modal < 0 or ui.answered or ui.titled != titled
     ui.titled = titled
     ui.answered = false
+    ui.form_offset = 0.0
     ui.moved_x = 0.0
     ui.moved_y = 0.0
     ui.grabbed = false
@@ -3152,11 +3171,12 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
 #   most_dots        no larger picture is read, because a small file can hold a very large one. 67 million is 8192 by 8192
 #   input, wait      only for `next_frame`: what the person did, and how many milliseconds a frame waits for something to
 #                    happen. A program that moves by itself needs 15 or so
+#   settling, unseen whether the next frame is the same one again, and how many like that nobody saw
 #   quits            set it to true to end the loop of `next_frame`
 #   asks, closes     set `asks` to true while something isn't saved. The window then stays when the person closes it, and
 #                    `closes` is true for one frame, so that the program can ask first
 #   the others       the graphics card, what shaders draw into and what they get. Only for shaders
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes text_parts:bytes text_ink:bytes sheets:{int: int} most_dots=67108864 input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false soon=0 script:Script shaders="" timers:{int: int} fired:{int: int} turn=0
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes text_parts:bytes text_ink:bytes sheets:{int: int} most_dots=67108864 input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false soon=0 script:Script shaders="" timers:{int: int} fired:{int: int} turn=0 settling=false unseen=0
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   let handle = new_window(title, w, h, flags)
@@ -3309,6 +3329,10 @@ fn next_input(window: Window, input: Input, longest: int) -> bool
   window.woke = false
   window.typed_in = window.types
   window.types = false
+  if window.settling
+    # The same frame again, with nothing new.
+    window.settling = false
+    return true
   if window.script
     return next_step(window, window.script, input)
   let e = window.event
@@ -3408,10 +3432,16 @@ fn next_frame(window: Window, ui: Ui, parts: [number]) -> bool
   if window.began
     end_page(ui)
     finish(ui)
-    clear(window, ui.back)
-    draw_boxes(window, ui)
-    show(window)
-    set_pointer(window, ui.pointer)
+    window.settling = ui.unsettled and window.unseen < 8
+    if window.settling
+      # The next frame knows how much room everything needs, so nobody has to see this one.
+      window.unseen += 1
+    else
+      window.unseen = 0
+      clear(window, ui.back)
+      draw_boxes(window, ui)
+      show(window)
+      set_pointer(window, ui.pointer)
   if window.input
     let input = window.input
     window.closes = not window.quits and not next_input(window, input, window.wait)
@@ -3432,7 +3462,9 @@ fn next_frame(window: Window, ui: Ui, parts: [number]) -> bool
 # scrolls, so that everything can be reached.
 fn start_page(ui: Ui, parts: [number])
   let at = page(ui, 10.0)
-  let high = ui.page_high
+  let high = 0.0
+  if ui.room < length(ui.rooms)
+    high = needs(ui.rooms[ui.room])
   if length(parts) > 0
     # Something that takes what is left needs a little too.
     high = ui.gap * number(length(parts) - 1)
@@ -3441,6 +3473,7 @@ fn start_page(ui: Ui, parts: [number])
         high += part
       else
         high += 40.0
+  ui.page_high = high
   ui.page_scrolls = high > at[3] + 0.5
   if ui.page_scrolls
     let all = [0.0, 0.0, number(ui.w), number(ui.h)]
@@ -3449,9 +3482,6 @@ fn start_page(ui: Ui, parts: [number])
   start_layout(ui, at, parts)
 
 fn end_page(ui: Ui)
-  if length(ui.levels) > 0
-    let level = ui.levels[length(ui.levels) - 1]
-    ui.page_high = level.at - level.gap
   end_layout(ui)
   if ui.page_scrolls
     end_scroll(ui)
