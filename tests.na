@@ -2686,6 +2686,13 @@ fn test_read_from()
   try write_file(file, "new")
   part = try noice.read_from(file, part.place)
   expect(part.text == "new" and part.place == 3 and part.again)
+  # Another program still has it open and writes into it.
+  let writer = c_fopen(file, "ab")
+  c_fputs("\r\nmore", writer)
+  c_fflush(writer)
+  part = try noice.read_from(file, part.place)
+  c_fclose(writer)
+  expect(part.text == "\r\nmore" and part.place == 9)
   delete_file(file)
   let gone = noice.read_from(file, 3) else noice.Grown(place=-1)
   expect(gone.place == -1)
@@ -2988,6 +2995,12 @@ fn test_signs_in_every_app()
   let shown = noice.describe(ui)
   expect(contains(shown, "letters without a shape = \"漢字\""))
   expect(contains(shown, "text \"Two\"") and contains(shown, "text \"lines\""))
+
+library "msvcrt.dll", "libc.so.6", "libSystem.dylib"
+  fn c_fopen(path: text, how: text) -> int = "fopen"
+  fn c_fputs(what: text, file: int) -> int32 = "fputs"
+  fn c_fclose(file: int) -> int32 = "fclose"
+  fn c_fflush(file: int) -> int32 = "fflush"
 
 library "libc.so.6"
   fn c_chmod(path: text, rights: int32) -> int32 = "chmod"

@@ -20,6 +20,9 @@ library "kernel32.dll"
   fn last_error() -> int32 = "GetLastError"
   fn create_file(path: bytes, how: int32, share: int32, rights: int, when: int32, kind: int32, like: int) -> int = "CreateFileW"
   fn close_handle(which: int) -> bool = "CloseHandle"
+  fn handle_size(which: int, size: bytes) -> bool = "GetFileSizeEx"
+  fn move_handle(which: int, to: int, now: int, from: int32) -> bool = "SetFilePointerEx"
+  fn read_handle(which: int, to: bytes, count: int32, done: bytes, how: int) -> bool = "ReadFile"
 
 library "libc.so.6"
   fn real_path(path: text, out: bytes) -> int = "realpath"
@@ -69,7 +72,10 @@ fn bytes_in_open(io: int, at: int, count: int) -> text
   let what = bytes(count)
   if sdl_seek_io(io, at, 0) != at or sdl_read_io(io, what, count) != count
     return ""
-  # In small pieces, because a list has 8 bytes for each number.
+  return text_in_bytes(what, count)
+
+# In small pieces, because a list has 8 bytes for each number.
+fn text_in_bytes(what: bytes, count: int) -> text
   let parts: [text] = []
   let part: [int] = []
   for i in 0..count
@@ -86,31 +92,63 @@ fn bytes_in_open(io: int, at: int, count: int) -> text
 fn part_from(file: text, place: int) -> Grown or mistake
   if place <= 0
     return try whole_file(file, false)
-  let io = sdl_io_from_file(file, "rb")
+  let io = open_growing(file)
   if io == 0
-    fail "can't open " + file + ": " + sdl_get_error()
-  let size = sdl_get_io_size(io)
+    fail "can't open " + file
+  let size = growing_size(io)
   if size < 0
-    let why = sdl_get_error()
-    sdl_close_io(io)
-    fail "can't tell how large " + file + " is: " + why
+    close_growing(io)
+    fail "can't tell how large " + file + " is"
   if size < place
-    sdl_close_io(io)
+    close_growing(io)
     return try whole_file(file, true)
   let parts: [text] = []
   let at = place
   while at < size
     let count = min(size - at, 4194304)
-    let part = bytes_in_open(io, at, count)
+    let part = growing_part(io, at, count)
     if part == ""
-      sdl_close_io(io)
-      fail "can't read " + file + ": " + sdl_get_error()
+      close_growing(io)
+      fail "can't read " + file
     push(parts, part)
     at += count
-  sdl_close_io(io)
+  close_growing(io)
   let what = join(parts, "")
   let end = whole_letters(what)
   return Grown(text=slice(what, 0, end), place=place + end)
+
+# SDL3 can't open a file on Windows while another program writes into it, so these four ask Windows itself.
+fn open_growing(file: text) -> int
+  if platform() == "windows"
+    # To read, while others may do everything with it.
+    let out = create_file(wide_path(file), -2147483648, 7, 0, 3, 128, 0)
+    if out == -1
+      return 0
+    return out
+  return sdl_io_from_file(file, "rb")
+
+fn growing_size(io: int) -> int
+  if platform() == "windows"
+    let size = bytes(8)
+    if not handle_size(io, size)
+      return -1
+    return address_in(size, 0)
+  return sdl_get_io_size(io)
+
+fn growing_part(io: int, at: int, count: int) -> text
+  if platform() == "windows"
+    let what = bytes(count)
+    let done = bytes(4)
+    if not move_handle(io, at, 0, 0) or not read_handle(io, what, count, done, 0) or get_int32(done, 0) != count
+      return ""
+    return text_in_bytes(what, count)
+  return bytes_in_open(io, at, count)
+
+fn close_growing(io: int)
+  if platform() == "windows"
+    close_handle(io)
+  else
+    sdl_close_io(io)
 
 fn whole_file(file: text, again: bool) -> Grown or mistake
   let what = try read_file(file)
