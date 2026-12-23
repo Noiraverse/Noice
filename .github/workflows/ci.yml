@@ -11,6 +11,8 @@ permissions:
   contents: read
 
 env:
+  # Otherwise a mistake waits for somebody to click it away.
+  NOICE_QUIET: 1
   NOIRA: https://github.com/Noiraverse/Noira/releases/download/compiler-v0.2.5
   SDL3: https://github.com/libsdl-org/SDL/releases/download/release-3.4.22
 
@@ -62,6 +64,7 @@ jobs:
           hdiutil detach -quiet build/sdl
       - run: build/noira.exe build tests.na --out build/tests.exe
       - run: build/tests.exe
+      - run: build/noira.exe test tests.na
       - run: build/noira.exe build window_test.na --out build/window.exe
       - run: ${{ matrix.screen }} build/window.exe clipboard
       - run: build/noira.exe build shader_test.na --out build/shader_test.exe

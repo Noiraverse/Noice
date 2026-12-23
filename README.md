@@ -55,13 +55,31 @@ float4 ps(Dot p) : SV_Target
 | `size` | Width and height of the window in dots |
 | `mouse`, `down` | Where the mouse is, in dots from the top left, and 1 while its button is down |
 | `p.position.xy` | The dot that `ps` gives a color to |
+| `p.at` | The same place from 0 to 1, or the place on a picture in 3D |
+| `pictures`, `smooth` | Up to 4 pictures, as in `pictures[0].Sample(smooth, p.at)` |
 | `eye`, `camera` | Where the camera is, and the matrix that turns a place in space into one on the screen |
+| `which` | The number of the mesh, from 0 |
 
-With a function `vs` too, the shader draws a mesh in 3D. `vs` gets each corner of it, can move it, and ends with `return seen(place, normal);`. [samples/light.hlsl](https://github.com/Noiraverse/Noice/blob/main/samples/light.hlsl) and [samples/jelly.hlsl](https://github.com/Noiraverse/Noice/blob/main/samples/jelly.hlsl) show how.
+With a function `vs` too, the shader draws meshes in 3D. `vs` gets each corner as a `Corner c`, can move `c.place`, and ends with `return seen(c);`. [samples/light.hlsl](https://github.com/Noiraverse/Noice/blob/main/samples/light.hlsl) is a short one.
 
-In a program of your own, `noice.open_shader_window` opens the window, `noice.load_shader` compiles a shader, `noice.load_mesh` takes the corners of a mesh, and `noice.draw_shader` draws. Buttons and text go on top as in any other window.
+Lines like these at the start tell the app which pictures and meshes to use, from the folder of the shader:
 
-Shaders only work on Windows, with a graphics card that has Direct3D 12. The compiler for them is a part of Windows, so programs need no file for it. Shaders can't use pictures yet, there is one mesh at a time, and the edges of meshes aren't smoothed. A shader that keeps the graphics card busy for several seconds can still close the app.
+```hlsl
+// picture: bricks.png
+// mesh: floor.obj 0 -1 0
+// mesh: ball 0.9 -0.4 0.6 0.6
+// mesh: tree.obj 1.9 -1 -1.6 0.8 40
+```
+
+Pictures are PNG or BMP files. A mesh is `cube`, `ball`, `ring` or an `.obj` file, which most programs for 3D can write. The numbers are its x, y and z, its size, and how many degrees it is turned. You can leave out those at the end. This is [samples/scene.hlsl](https://github.com/Noiraverse/Noice/blob/main/samples/scene.hlsl), with five meshes:
+
+<p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/shader_scene.png" alt="The shader app with a scene: two trees, a yellow ball and a blue ring on a floor of bricks" width="640"></p>
+
+In a program of your own, `noice.open_shader_window` opens the window. `noice.load_shader`, `noice.load_mesh` and `noice.load_shader_picture` put things on the graphics card, and `noice.obj_corners` reads an `.obj` file. In each frame, call `noice.draw_shader` for each mesh, between `noice.start_shaders` and `noice.finish_shaders`. Buttons and text go on top as in any other window. [shader_test.na](https://github.com/Noiraverse/Noice/blob/main/shader_test.na) uses all of it.
+
+Windows resets the graphics card when a shader keeps it busy for too long. `window.lost` is true then, and `noice.restart_card` starts again. The app does that by itself and says so.
+
+Shaders only work on Windows, with a graphics card that has Direct3D 12. The compiler for them is a part of Windows, so programs need no file for it. The edges of meshes aren't smoothed yet, and the materials in `.obj` files don't count.
 
 ## The first version
 
@@ -83,7 +101,7 @@ With [Noira](https://github.com/Noiraverse/Noira) 0.2.5 or later, and SDL3 in `b
 noira build tests.na --out build/tests.exe
 ```
 
-Then run `build/tests.exe`. `window_test.na` does the same in a real window, and `shader_test.na` tests the shaders there.
+Then run `build/tests.exe`. `noira test tests.na` runs the tests of the `.obj` reader and the shapes. `window_test.na` does the same in a real window, and `shader_test.na` tests the shaders there.
 
 ## Sponsor
 

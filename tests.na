@@ -157,3 +157,37 @@ fn drawn(font: noice.Shapes, what: text) -> text
   for x in ui.boxes
     out += text(x) + " "
   return out
+
+fn test_obj_corners()
+  # A square that lies flat, as a side with 4 corners. The normal comes from its corners.
+  let square = "# floor\nv -1 0 1\nv 1 0 1\nv 1 0 -1\nv -1 0 -1\nvt 0 0\nvt 1 0\nvt 1 1\n"
+  let out = try noice.obj_corners(square + "f 1/1 2/2 3/3 -1\n")
+  expect(length(out) == 48)
+  expect(slice(out, 0, 3) == [-1.0, 0.0, 1.0])
+  expect(out[3] == 0.0 and out[4] > 0.0 and out[5] == 0.0)
+  expect(slice(out, 6, 8) == [0.0, 1.0])
+  # The last corner of the second triangle has no spot on the picture.
+  expect(slice(out, 40, 43) == [-1.0, 0.0, -1.0])
+  expect(slice(out, 46, 48) == [0.0, 0.0])
+  let with_normal = try noice.obj_corners(square + "vn 1 0 0\nf 1//1 2//1 3//-1")
+  expect(slice(with_normal, 3, 6) == [1.0, 0.0, 0.0])
+
+fn obj_mistake(source: text) -> text
+  noice.obj_corners(source) else problem
+    return problem.message
+  return ""
+
+fn test_obj_mistakes()
+  expect(obj_mistake("v 0 0 0\nf 1 1 2") == "line 2 of the mesh: 2 names something that isn't there")
+  expect(starts_with(obj_mistake("v 0 0"), "line 1 of the mesh: v needs 3 numbers"))
+  expect(starts_with(obj_mistake("v 0 0 x"), "line 1 of the mesh: "))
+  expect(obj_mistake("v 0 0 0\nf 1 1 0") == "line 2 of the mesh: 0 names something that isn't there")
+  expect(obj_mistake("") == "this file has no mesh")
+
+fn test_shapes()
+  # Every corner has 8 numbers, and its normal is 1 long.
+  for corners in [noice.cube(), noice.ball(), noice.ring()]
+    expect(length(corners) % 24 == 0)
+    for i in 0..length(corners) // 8
+      let n = slice(corners, i * 8 + 3, i * 8 + 6)
+      expect(abs(hypot(hypot(n[0], n[1]), n[2]) - 1.0) < 0.001)

@@ -2,7 +2,8 @@
 Dot vs(Corner c)
 {
   float push = 0.12 * sin(c.place.y * 6 + time * 3) + 0.08 * sin(c.place.x * 8 - time * 2);
-  return seen(c.place + c.normal * push, c.normal);
+  c.place += c.normal * push;
+  return seen(c);
 }
 
 float4 ps(Dot p) : SV_Target

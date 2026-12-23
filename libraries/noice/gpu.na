@@ -5,6 +5,9 @@ use tools
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_malloc(size: int) -> int = "SDL_malloc"
   fn sdl_memcpy(to: int, from: bytes, size: int) -> int = "SDL_memcpy"
+  fn sdl_memcpy_from(to: bytes, from: int, size: int) -> int = "SDL_memcpy"
+  fn sdl_load_surface(file: text) -> int = "SDL_LoadSurface"
+  fn sdl_convert_surface(surface: int, form: int32) -> int = "SDL_ConvertSurface"
   fn sdl_create_gpu_device(forms: int32, checks: bool, name: int) -> int = "SDL_CreateGPUDevice"
   fn sdl_destroy_gpu_device(device: int) = "SDL_DestroyGPUDevice"
   fn sdl_create_gpu_renderer(device: int, window: int) -> int = "SDL_CreateGPURenderer"
@@ -22,9 +25,17 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_map_gpu_transfer_buffer(device: int, buffer: int, cycle: bool) -> int = "SDL_MapGPUTransferBuffer"
   fn sdl_unmap_gpu_transfer_buffer(device: int, buffer: int) = "SDL_UnmapGPUTransferBuffer"
   fn sdl_acquire_gpu_command_buffer(device: int) -> int = "SDL_AcquireGPUCommandBuffer"
-  fn sdl_submit_gpu_command_buffer(commands: int) -> bool = "SDL_SubmitGPUCommandBuffer"
+  fn sdl_submit_gpu_command_buffer_and_acquire_fence(commands: int) -> int = "SDL_SubmitGPUCommandBufferAndAcquireFence"
+  fn sdl_wait_for_gpu_fences(device: int, all: bool, fences: bytes, count: int32) -> bool = "SDL_WaitForGPUFences"
+  fn sdl_query_gpu_fence(device: int, fence: int) -> bool = "SDL_QueryGPUFence"
+  fn sdl_release_gpu_fence(device: int, fence: int) = "SDL_ReleaseGPUFence"
   fn sdl_begin_gpu_copy_pass(commands: int) -> int = "SDL_BeginGPUCopyPass"
   fn sdl_upload_to_gpu_buffer(pass: int, from: bytes, to: bytes, cycle: bool) = "SDL_UploadToGPUBuffer"
+  fn sdl_upload_to_gpu_texture(pass: int, from: bytes, to: bytes, cycle: bool) = "SDL_UploadToGPUTexture"
+  fn sdl_generate_mipmaps_for_gpu_texture(commands: int, texture: int) = "SDL_GenerateMipmapsForGPUTexture"
+  fn sdl_create_gpu_sampler(device: int, what: bytes) -> int = "SDL_CreateGPUSampler"
+  fn sdl_release_gpu_sampler(device: int, sampler: int) = "SDL_ReleaseGPUSampler"
+  fn sdl_bind_gpu_fragment_samplers(pass: int, first: int32, what: bytes, count: int32) = "SDL_BindGPUFragmentSamplers"
   fn sdl_end_gpu_copy_pass(pass: int) = "SDL_EndGPUCopyPass"
   fn sdl_push_gpu_vertex_uniform_data(commands: int, slot: int32, what: bytes, size: int32) = "SDL_PushGPUVertexUniformData"
   fn sdl_push_gpu_fragment_uniform_data(commands: int, slot: int32, what: bytes, size: int32) = "SDL_PushGPUFragmentUniformData"
@@ -107,9 +118,10 @@ fn on_card(device: int, part: Part, stage: int) -> int
     put_address(what, 0, ask(part.code, 4))
     put_address(what, 8, ask(part.code, 3))
     put_address(what, 16, name)
-    # The form that D3DCompile makes, the stage, and one block of values.
+    # The form that D3DCompile makes, the stage, 4 pictures for the dots, and one block of values.
     put_int32(what, 24, 4)
     put_int32(what, 28, stage)
+    put_int32(what, 32, stage * 4)
     put_int32(what, 44, 1)
     let out = sdl_create_gpu_shader(device, what)
     sdl_free(name)
@@ -121,15 +133,18 @@ fn pipeline(device: int, corners: int, dots: int, solid: bool) -> int
   let target = bytes(36)
   put_int32(target, 0, 4)
   let target_at = keep(target)
-  # A corner has 24 bytes: 3 numbers for its place, and 3 for where its side looks.
+  # A corner has 32 bytes: 3 numbers for its place, 3 for where its side looks, and 2 for its place on a picture.
   let buffer = bytes(16)
-  put_int32(buffer, 4, 24)
+  put_int32(buffer, 4, 32)
   let buffer_at = keep(buffer)
-  let fields = bytes(32)
+  let fields = bytes(48)
   put_int32(fields, 8, 11)
   put_int32(fields, 16, 1)
   put_int32(fields, 24, 11)
   put_int32(fields, 28, 12)
+  put_int32(fields, 32, 2)
+  put_int32(fields, 40, 10)
+  put_int32(fields, 44, 24)
   let fields_at = keep(fields)
   let what = bytes(168)
   put_address(what, 0, corners)
@@ -139,7 +154,7 @@ fn pipeline(device: int, corners: int, dots: int, solid: bool) -> int
     put_address(what, 16, buffer_at)
     put_int32(what, 24, 1)
     put_address(what, 32, fields_at)
-    put_int32(what, 40, 2)
+    put_int32(what, 40, 3)
     # Only what is nearer than what was drawn before.
     put_int32(what, 92, 2)
     put_byte(what, 130, 1)
@@ -177,8 +192,128 @@ fn readable(said: text) -> text
     return trim(said)
   return join(out, "\n")
 
-# Makes the picture as large as the window, and gives back its texture on the graphics card.
+# After a reset of the graphics card, everything on it fails until `restart_card`. Other windows have no such way out.
+fn worked(window: Window, yes: bool) -> bool
+  if not yes and window.device == 0
+    must(false)
+  if not yes
+    window.lost = true
+  return yes
+
+# Hands work to the graphics card and waits until it is done, so that a reset is noticed before SDL3 uses the card again.
+# SDL3 can crash after a reset, because the memory that it shares with the card is gone.
+# shortcut: the program can't work on the next picture meanwhile. Wait later when a program needs that time.
+fn done(window: Window, commands: int) -> bool
+  let fence = sdl_submit_gpu_command_buffer_and_acquire_fence(commands)
+  if not worked(window, fence != 0)
+    return false
+  let what = bytes(8)
+  put_address(what, 0, fence)
+  sdl_wait_for_gpu_fences(window.device, true, what, 1)
+  if window.fence != 0
+    sdl_release_gpu_fence(window.device, window.fence)
+  window.fence = fence
+  return is_there(window)
+
+# Whether the graphics card still works. After a reset, a fence that it reached doesn't count as reached any more.
+fn is_there(window: Window) -> bool
+  if window.lost
+    return false
+  return worked(window, window.fence == 0 or sdl_query_gpu_fence(window.device, window.fence))
+
+# Starts to use the graphics card for the window.
+fn use_card(window: Window)
+  window.lost = false
+  window.fence = 0
+  # The two forms of shaders for Direct3D 12: 4 is for those of programs, and 8 for those of SDL3 itself.
+  window.device = sdl_create_gpu_device(12, false, 0)
+  if window.device == 0
+    stop("This program needs Windows and a graphics card with Direct3D 12, and SDL3 found none here. A newer driver for the graphics card may help.\n\nSDL3: " + sdl_get_error())
+  window.renderer = sdl_create_gpu_renderer(window.device, window.handle)
+  ready(window)
+  # Mixes the dots of pictures, also between their smaller copies, and repeats them.
+  let how = bytes(52)
+  put_int32(how, 0, 1)
+  put_int32(how, 4, 1)
+  put_int32(how, 8, 1)
+  put_number(how, 40, 1000.0)
+  window.sampler = sdl_create_gpu_sampler(window.device, how)
+  must(window.sampler != 0)
+  let dot = bytes(4)
+  put_int32(dot, 0, 4294967295)
+  window.white = picture_on_card(window, dot, 1, 1, 1)
+  must(window.white != 0)
+
+fn leave_card(window: Window)
+  if window.fence != 0
+    sdl_release_gpu_fence(window.device, window.fence)
+  drop_picture(window)
+  sdl_release_gpu_texture(window.device, window.white)
+  sdl_release_gpu_sampler(window.device, window.sampler)
+  sdl_destroy_renderer(window.renderer)
+  sdl_destroy_gpu_device(window.device)
+
+# A buffer with `what` in it that the graphics card can copy from, or 0.
+fn handed_over(window: Window, what: bytes) -> int
+  # The first number is 0, for the way up.
+  let about = bytes(12)
+  put_int32(about, 4, length(what))
+  let out = sdl_create_gpu_transfer_buffer(window.device, about)
+  if out == 0
+    return 0
+  let place = sdl_map_gpu_transfer_buffer(window.device, out, false)
+  if place == 0
+    sdl_release_gpu_transfer_buffer(window.device, out)
+    return 0
+  sdl_memcpy(place, what, length(what))
+  sdl_unmap_gpu_transfer_buffer(window.device, out)
+  return out
+
+# A texture with these dots, and with copies that are half as large each, for meshes that are far away. 0 when the
+# graphics card was reset.
+fn picture_on_card(window: Window, dots: bytes, w: int, h: int, in_row: int) -> int
+  if not is_there(window)
+    return 0
+  let levels = 1
+  let size = max(w, h)
+  while size > 1
+    size = size // 2
+    levels += 1
+  let what = bytes(36)
+  put_int32(what, 4, 4)
+  # For shaders to read, and for the graphics card to draw the copies in.
+  put_int32(what, 8, 3)
+  put_int32(what, 12, w)
+  put_int32(what, 16, h)
+  put_int32(what, 20, 1)
+  put_int32(what, 24, levels)
+  let out = sdl_create_gpu_texture(window.device, what)
+  let through = handed_over(window, dots)
+  let commands = sdl_acquire_gpu_command_buffer(window.device)
+  if not worked(window, out != 0 and through != 0 and commands != 0)
+    return 0
+  let from = bytes(24)
+  put_address(from, 0, through)
+  put_int32(from, 12, in_row)
+  put_int32(from, 16, h)
+  let to = bytes(40)
+  put_address(to, 0, out)
+  put_int32(to, 28, w)
+  put_int32(to, 32, h)
+  put_int32(to, 36, 1)
+  let pass = sdl_begin_gpu_copy_pass(commands)
+  sdl_upload_to_gpu_texture(pass, from, to, false)
+  sdl_end_gpu_copy_pass(pass)
+  if levels > 1
+    sdl_generate_mipmaps_for_gpu_texture(commands, out)
+  done(window, commands)
+  sdl_release_gpu_transfer_buffer(window.device, through)
+  return out
+
+# Makes the picture as large as the window, and gives back its texture on the graphics card, or 0 when that was reset.
 fn fit_picture(window: Window) -> int
+  if not is_there(window)
+    return 0
   let w = bytes(4)
   let h = bytes(4)
   must(sdl_get_render_output_size(window.renderer, w, h))
@@ -188,8 +323,6 @@ fn fit_picture(window: Window) -> int
     drop_picture(window)
     # Red, green, blue and alpha with a byte each, for shaders to draw in.
     window.picture = sdl_create_texture(window.renderer, 376840196, 2, wide, high)
-    must(window.picture != 0)
-    must(sdl_set_texture_blend_mode(window.picture, 0))
     let what = bytes(36)
     put_int32(what, 4, depth_form)
     put_int32(what, 8, 4)
@@ -198,16 +331,19 @@ fn fit_picture(window: Window) -> int
     put_int32(what, 20, 1)
     put_int32(what, 24, 1)
     window.depth = sdl_create_gpu_texture(window.device, what)
-    must(window.depth != 0)
+    if not worked(window, window.picture != 0 and window.depth != 0)
+      return 0
+    must(sdl_set_texture_blend_mode(window.picture, 0))
     window.picture_w = wide
     window.picture_h = high
   let out = sdl_get_pointer_property(sdl_get_texture_properties(window.picture), "SDL.texture.gpu.texture", 0)
-  must(out != 0)
+  worked(window, out != 0)
   return out
 
 fn drop_picture(window: Window)
   if window.picture != 0
     sdl_destroy_texture(window.picture)
+  if window.depth != 0
     sdl_release_gpu_texture(window.device, window.depth)
   window.picture = 0
   window.depth = 0
@@ -215,7 +351,7 @@ fn drop_picture(window: Window)
 
 # The values in shader.hlsl, in the same order.
 fn values(window: Window, view: View) -> bytes
-  let out = bytes(112)
+  let out = bytes(176)
   # The camera looks at the middle. Its right, its up and the way it looks are at right angles to each other.
   let right = [cos(view.turn), 0.0, -sin(view.turn)]
   let up = [-sin(view.tilt) * sin(view.turn), cos(view.tilt), -sin(view.tilt) * cos(view.turn)]
@@ -231,18 +367,26 @@ fn values(window: Window, view: View) -> bytes
     put_number(out, 16 + i * 4, up[i] * zoom)
     put_number(out, 32 + i * 4, ahead[i] * deep)
     put_number(out, 48 + i * 4, ahead[i])
-    put_number(out, 64 + i * 4, -ahead[i] * view.away)
+    put_number(out, 128 + i * 4, -ahead[i] * view.away)
   put_number(out, 44, (view.away - near) * deep)
   put_number(out, 60, view.away)
-  put_number(out, 76, view.time)
-  put_number(out, 80, number(window.picture_w))
-  put_number(out, 84, number(window.picture_h))
+  put_number(out, 140, view.time)
+  put_number(out, 144, number(window.picture_w))
+  put_number(out, 148, number(window.picture_h))
   let x = bytes(4)
   let y = bytes(4)
   must(sdl_render_coordinates_to_window(window.renderer, view.x, view.y, x, y))
   let dense = sdl_get_window_pixel_density(window.handle)
-  put_number(out, 88, get_number(x, 0) * dense)
-  put_number(out, 92, get_number(y, 0) * dense)
+  put_number(out, 152, get_number(x, 0) * dense)
+  put_number(out, 156, get_number(y, 0) * dense)
   if view.down
-    put_number(out, 96, 1.0)
+    put_number(out, 160, 1.0)
   return out
+
+fn put_spot(known: bytes, spot: Spot)
+  let c = cos(spot.turn) * spot.size
+  let s = sin(spot.turn) * spot.size
+  let matrix = [c, 0.0, s, spot.x, 0.0, spot.size, 0.0, spot.y, -s, 0.0, c, spot.z, 0.0, 0.0, 0.0, 1.0]
+  for i in 0..16
+    put_number(known, 64 + i * 4, matrix[i])
+  put_int32(known, 164, spot.which)

@@ -1,24 +1,31 @@
-# Draws with shaders in a real window and looks at the colors that came out. It needs a screen and Direct3D 12. With a
-# folder after its name, it also saves a picture of each sample there.
+# Draws with shaders in a real window and looks at the colors that came out. It needs a screen and Direct3D 12.
 use noice
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_render_read_pixels(renderer: int, part: int) -> int = "SDL_RenderReadPixels"
   fn sdl_read_surface_pixel(surface: int, x: int32, y: int32, red: bytes, green: bytes, blue: bytes, alpha: bytes) -> bool = "SDL_ReadSurfacePixel"
   fn sdl_destroy_surface(surface: int) = "SDL_DestroySurface"
-  fn sdl_save_png(surface: int, file: text) -> bool = "SDL_SavePNG"
+
+# For a reset of the graphics card that only this program notices.
+library "d3d12.dll"
+  fn d3d12_create_device(card: int, level: int32, which: bytes, device: bytes) -> int32 = "D3D12CreateDevice"
+
+library "oleaut32.dll"
+  fn disp_call_func(object: int, place: int, how: int32, gives: int32, count: int32, kinds: int, values: int, result: bytes) -> int32 = "DispCallFunc"
 
 record Test failed=0
 
 fn main()
-  let window = noice.open_shader_window("Noice", 320, 180, 0)
+  # 8 hides the window.
+  let window = noice.open_shader_window("Noice", 320, 180, 8)
   let t = Test()
   let none_yet = noice.Mesh()
+  let spot = noice.Spot()
   let view = noice.View()
 
   # The left half red and the right one green, with a Ui on it.
   let halves = works(t, window, "float4 ps(Dot p) : SV_Target\n{\n  return p.position.x < size.x / 2 ? float4(1, 0, 0, 1) : float4(0, 1, 0, 1);\n}\n")
-  noice.draw_shader(window, halves, none_yet, view)
+  draw(window, halves, none_yet, spot, [], view)
   let ui = noice.Ui()
   noice.begin(ui, noice.Input())
   noice.box(ui, 100.0, 80.0, 20.0, 20.0, noice.rgb(0, 0, 255))
@@ -35,7 +42,7 @@ fn main()
   view.x = 128.0
   view.y = 90.0
   view.down = true
-  noice.draw_shader(window, given, none_yet, view)
+  draw(window, given, none_yet, spot, [], view)
   same(t, "time, mouse and down", color_at(window, 5, 5), "51 102 255")
   noice.show(window)
 
@@ -47,24 +54,48 @@ fn main()
   same(t, "no text", noice.load_shader(window, from_bytes([0])).mistakes, "This file isn't a text.")
 
   # Of two squares, the near one hides the far one, though the far one is drawn last. The camera is at z = 4.
-  let flat = works(t, window, "Dot vs(Corner c)\n{\n  return seen(c.place, c.normal);\n}\nfloat4 ps(Dot p) : SV_Target\n{\n  return float4(p.normal, 1);\n}\n")
+  let flat = works(t, window, "Dot vs(Corner c)\n{\n  return seen(c);\n}\nfloat4 ps(Dot p) : SV_Target\n{\n  return float4(p.normal, 1);\n}\n")
   let corners: [number] = []
   square(corners, 0.5, 1.0, [1.0, 0.0, 0.0])
   square(corners, 1.5, 0.0, [0.0, 1.0, 0.0])
   let squares = noice.load_mesh(window, corners)
   view.turn = 0.0
   view.tilt = 0.0
-  noice.draw_shader(window, flat, squares, view)
+  draw(window, flat, squares, spot, [], view)
   same(t, "the near square", color_at(window, 160, 90), "255 0 0")
   same(t, "the far square", color_at(window, 220, 90), "0 255 0")
   same(t, "nothing", color_at(window, 5, 5), "11 10 20")
   noice.show(window)
   # From behind, the other one is near.
   view.turn = 3.1415927
-  noice.draw_shader(window, flat, squares, view)
+  draw(window, flat, squares, spot, [], view)
   same(t, "from behind", color_at(window, 160, 90), "0 255 0")
   noice.show(window)
+  # Two meshes at once: one moved to the left, and the same one again on the right, smaller and turned around.
+  view.turn = 0.0
+  noice.start_shaders(window, view)
+  let numbered = works(t, window, "Dot vs(Corner c)\n{\n  return seen(c);\n}\nfloat4 ps(Dot p) : SV_Target\n{\n  return float4(p.normal.xy * 0.8, which, 1);\n}\n")
+  noice.draw_shader(window, numbered, squares, noice.Spot(x=-2.0, size=0.5), [])
+  noice.draw_shader(window, numbered, squares, noice.Spot(x=2.0, size=0.5, turn=3.1415927, which=1), [])
+  noice.finish_shaders(window)
+  same(t, "the left one", color_at(window, 72, 90), "102 0 0")
+  same(t, "the right one", color_at(window, 241, 90), "0 102 255")
+  same(t, "nothing between them", color_at(window, 160, 90), "11 10 20")
+  noice.show(window)
   noice.free_mesh(window, squares)
+
+  # The cat of the sample, with light eyes on a dark or empty ground, and white for a picture that isn't there.
+  let cat = noice.load_shader_picture(window, "samples/cat.png") else problem
+    print_error(problem.message)
+    exit(1)
+  let shown = works(t, window, "float4 ps(Dot p) : SV_Target\n{\n  return p.at.x < 0.5 ? pictures[0].Load(int3(p.at * 96, 0)) : pictures[1].Sample(smooth, p.at);\n}\n")
+  let cats = [cat]
+  draw(window, shown, none_yet, spot, cats, view)
+  same(t, "a missing picture is white", color_at(window, 300, 90), "255 255 255")
+  same(t, "a dot of the picture", color_at(window, 60, 90), "11 10 20")
+  noice.show(window)
+  noice.load_shader_picture(window, "samples/none.png") else problem
+    same(t, "a picture that isn't there", text(contains(problem.message, "samples/none.png")), "true")
 
   # Saving a file often doesn't use up anything.
   for i in 0..200
@@ -72,26 +103,49 @@ fn main()
     same(t, "again", again.mistakes, "")
     noice.free_shader(window, again)
 
-  let meshes = [noice.load_mesh(window, noice.cube()), noice.load_mesh(window, noice.ball()), noice.load_mesh(window, noice.ring())]
-  let names = ["waves", "light", "jelly"]
-  view.turn = 0.6
-  view.tilt = 0.4
-  for i in 0..3
-    let source = read_file("samples/" + names[i] + ".hlsl") else problem
-      print_error(problem.message)
-      exit(1)
-    let shader = works(t, window, source)
-    for k in 0..3
-      noice.draw_shader(window, shader, meshes[k], view)
-      if length(args()) > 0
-        let picture = sdl_render_read_pixels(window.renderer, 0)
-        noice.must(sdl_save_png(picture, args()[0] + "/" + names[i] + text(k) + ".png"))
-        sdl_destroy_surface(picture)
-      noice.show(window)
+  # The graphics card is gone, and comes back.
+  lose_card()
+  let tries = 0
+  while not window.lost and tries < 10
+    draw(window, halves, none_yet, spot, [], view)
+    noice.show(window)
+    tries += 1
+  same(t, "a lost graphics card is noticed", text(window.lost), "true")
+  # Nothing of this may stop the program.
+  noice.load_mesh(window, noice.cube())
+  noice.load_shader(window, "float4 ps(Dot p) : SV_Target\n{\n  return 1;\n}\n")
+  for old in [halves, given, flat, numbered, shown]
+    noice.free_shader(window, old)
+  noice.free_picture(window, cats[0])
+  noice.restart_card(window)
+  same(t, "and works again", text(window.lost), "false")
+  let after = works(t, window, "float4 ps(Dot p) : SV_Target\n{\n  return float4(0, 1, 1, 1);\n}\n")
+  draw(window, after, none_yet, spot, [], view)
+  same(t, "a picture after it", color_at(window, 20, 90), "0 255 255")
+  noice.show(window)
   noice.close_shader_window(window)
   if t.failed > 0
     exit(1)
   print("the shaders work")
+
+fn draw(window: noice.Window, shader: noice.Shader, mesh: noice.Mesh, spot: noice.Spot, pictures: [noice.Picture], view: noice.View)
+  noice.start_shaders(window, view)
+  noice.draw_shader(window, shader, mesh, spot, pictures)
+  noice.finish_shaders(window)
+
+# Direct3D 12 gives a program the same device each time. Its function 58 is RemoveDevice, which does to this program what
+# a reset of the graphics card does to all.
+fn lose_card()
+  let which = bytes(16)
+  let id = [59, 23, 79, 139, 234, 47, 128, 75, 143, 88, 67, 7, 25, 26, 185, 93]
+  for i in 0..16
+    put_byte(which, i, id[i])
+  let place = bytes(8)
+  noice.must(d3d12_create_device(0, 45056, which, place) == 0)
+  let device = get_int32(place, 4) * 4294967296 + bit_and(get_int32(place, 0), 4294967295)
+  noice.must(disp_call_func(device, 58 * 8, 4, 21, 0, 0, 0, bytes(24)) == 0)
+  # Release. While anybody has the lost device, Direct3D 12 gives out no new one.
+  noice.must(disp_call_func(device, 2 * 8, 4, 21, 0, 0, 0, bytes(24)) == 0)
 
 fn works(t: Test, window: noice.Window, source: text) -> noice.Shader
   let out = noice.load_shader(window, source)
@@ -107,6 +161,8 @@ fn square(out: [number], half: number, z: number, color: [number])
   for k in [[-1, -1], [1, -1], [-1, 1], [-1, 1], [1, -1], [1, 1]]
     for n in [number(k[0]) * half, number(k[1]) * half, z, color[0], color[1], color[2]]
       push(out, n)
+    push(out, 0.0)
+    push(out, 0.0)
 
 # In the size that the program draws in. The window has two dots for each.
 fn color_at(window: noice.Window, x: int, y: int) -> text

@@ -1,7 +1,7 @@
 // A mesh with a lamp above it and a shine that follows the camera.
 Dot vs(Corner c)
 {
-  return seen(c.place, c.normal);
+  return seen(c);
 }
 
 float4 ps(Dot p) : SV_Target

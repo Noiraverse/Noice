@@ -2,35 +2,52 @@
 #
 # shaders.exe FILE opens a file, and a file can also be dropped on the window. The arrows go through the other .hlsl files
 # in its folder. In 3D, the mouse turns the camera, and its wheel moves it.
+#
+# A shader can say what it draws, in lines such as these. The files are in the folder of the shader.
+#   // picture: bricks.png
+#   // mesh: tree.obj 1 0 -2 0.5 90
+# The numbers are x, y and z, the size and how far it is turned. Those at the end can be left out.
 use noice
 
 const bar = 34.0
 
-# `changed` is when the file was last saved, as far as the program knows, and `mistakes` is empty when it works.
-record Desk file="" changed=0 mistakes="" began=0 mesh=2 turning=false
+# What is wrong with the file is in `mistakes`, and `began` is when it was opened. `watched` are the other files that it
+# names, `seen` says when all of them were saved, and `named` whether it names its meshes.
+record Desk file="" mistakes="" began=0 shape=2 turning=false named=false watched:[text] seen=""
+
+# What the lines at the start of a shader want: files or the names of shapes, and where the meshes are.
+record Plan meshes:[text] spots:[noice.Spot] pictures:[text]
+
+# All of it on the graphics card.
+record Scene pipeline=0 solid=false meshes:[noice.Mesh] spots:[noice.Spot] pictures:[noice.Picture]
 
 fn main()
   let desk = Desk(file=first_file())
-  let shader = noice.Shader()
+  let scene = Scene()
   # 32 lets the person change the size of the window.
   let window = noice.open_shader_window("Noice shaders", 640, 360, 32)
   let font = noice.pixel_letters("")
   let ui = noice.Ui(follow=false)
   let input = noice.Input(x=-1.0, y=-1.0)
   let view = noice.View()
-  let meshes = [noice.load_mesh(window, noice.cube()), noice.load_mesh(window, noice.ball()), noice.load_mesh(window, noice.ring())]
-  open(desk, window, shader, desk.file)
+  open(desk, window, scene, desk.file)
   while noice.next_input(window, input, 1)
     if window.dropped != ""
-      open(desk, window, shader, window.dropped)
+      open(desk, window, scene, window.dropped)
     else if input.left
-      open(desk, window, shader, beside(desk.file, -1))
+      open(desk, window, scene, beside(desk.file, -1))
     else if input.right
-      open(desk, window, shader, beside(desk.file, 1))
-    reload(desk, window, shader)
+      open(desk, window, scene, beside(desk.file, 1))
+    reload(desk, window, scene)
     noice.fill_window(window, 640, 360)
-    look_around(desk, shader, view, input, number(window.h) - bar)
-    draw(desk, window, shader, ui, font, input, meshes[desk.mesh], view)
+    look_around(desk, scene.solid, view, input, number(window.h) - bar)
+    draw(desk, window, scene, ui, font, input, view)
+    if window.lost
+      # Without a shader, it can't be the fault of one, and starting again wouldn't help.
+      noice.must(scene.pipeline != 0)
+      free_scene(window, scene)
+      noice.restart_card(window)
+      desk.mistakes = "The graphics card had to start again. This shader probably takes too long.\nSave the file to try it once more."
   noice.close_shader_window(window)
 
 # The file from the command line, or the first sample next to the program or in this folder.
@@ -73,42 +90,132 @@ fn beside(file: text, step: int) -> text
     return folder + names[0]
   return folder + names[(at + step) % length(names)]
 
-fn open(desk: Desk, window: noice.Window, shader: noice.Shader, file: text)
+fn open(desk: Desk, window: noice.Window, scene: Scene, file: text)
   desk.file = file
-  # Not -1, which changed_at gives for a file that is missing.
-  desk.changed = -2
+  desk.watched = []
+  desk.seen = ""
   desk.began = clock()
   desk.mistakes = ""
   if file == ""
     desk.mistakes = "Drop a .hlsl file on this window."
   # Without this, a file with a mistake would show the picture of the one before.
-  noice.free_shader(window, shader)
+  free_scene(window, scene)
 
-# Reads the file again when it was saved. With a mistake in it, the last picture that worked stays.
-fn reload(desk: Desk, window: noice.Window, shader: noice.Shader)
-  if desk.file == ""
-    return
-  let changed = changed_at(desk.file)
-  if changed == desk.changed
+# Reads the files again when one of them was saved. With a mistake in them, the last picture that worked stays.
+fn reload(desk: Desk, window: noice.Window, scene: Scene)
+  if desk.file == "" or saved(desk) == desk.seen
     return
   let source = read_file(desk.file) else problem
     # An editor may be writing it right now, so the next frame tries again.
     desk.mistakes = problem.message
     return
-  desk.changed = changed
-  let new_one = noice.load_shader(window, source)
-  desk.mistakes = new_one.mistakes
-  if new_one.mistakes == ""
-    noice.free_shader(window, shader)
-    shader.pipeline = new_one.pipeline
-    shader.solid = new_one.solid
+  let new_one = Scene()
+  desk.mistakes = ""
+  load(desk, window, new_one, source) else problem
+    desk.mistakes = problem.message
+  desk.seen = saved(desk)
+  if desk.mistakes != ""
+    free_scene(window, new_one)
+    return
+  free_scene(window, scene)
+  scene.pipeline = new_one.pipeline
+  scene.solid = new_one.solid
+  scene.meshes = take new_one.meshes
+  scene.spots = take new_one.spots
+  scene.pictures = take new_one.pictures
 
-fn look_around(desk: Desk, shader: noice.Shader, view: noice.View, input: noice.Input, bottom: number)
+fn saved(desk: Desk) -> text
+  let out = text(changed_at(desk.file))
+  for file in desk.watched
+    out += " " + text(changed_at(file))
+  return out
+
+fn load(desk: Desk, window: noice.Window, scene: Scene, source: text) or mistake
+  let folder = folder_of(desk.file)
+  desk.watched = []
+  let plan = try plan_of(source)
+  for name in plan.pictures
+    push(desk.watched, folder + name)
+  for name in plan.meshes
+    if not is_shape(name)
+      push(desk.watched, folder + name)
+  let shader = noice.load_shader(window, source)
+  if shader.mistakes != ""
+    fail shader.mistakes
+  scene.pipeline = shader.pipeline
+  scene.solid = shader.solid
+  for name in plan.pictures
+    push(scene.pictures, try noice.load_shader_picture(window, folder + name))
+  desk.named = length(plan.meshes) > 0
+  if not desk.named
+    push(plan.meshes, shapes()[desk.shape])
+    push(plan.spots, noice.Spot())
+  if shader.solid
+    for name in plan.meshes
+      push(scene.meshes, noice.load_mesh(window, try corners_of(folder, name)))
+  scene.spots = take plan.spots
+
+fn free_scene(window: noice.Window, scene: Scene)
+  noice.free_shader(window, noice.Shader(pipeline=scene.pipeline))
+  scene.pipeline = 0
+  scene.solid = false
+  for mesh in scene.meshes
+    noice.free_mesh(window, mesh)
+  for picture in scene.pictures
+    noice.free_picture(window, picture)
+  clear(scene.meshes)
+  clear(scene.spots)
+  clear(scene.pictures)
+
+fn shapes() -> [text]
+  return ["cube", "ball", "ring"]
+
+fn is_shape(name: text) -> bool
+  return contains(shapes(), name)
+
+fn corners_of(folder: text, name: text) -> [number] or mistake
+  if name == "cube"
+    return noice.cube()
+  if name == "ball"
+    return noice.ball()
+  if name == "ring"
+    return noice.ring()
+  return try noice.obj_corners(read_file(folder + name))
+
+fn plan_of(source: text) -> Plan or mistake
+  let out = Plan()
+  let rows = lines(source)
+  for i in 0..length(rows)
+    add_to_plan(out, trim(rows[i])) else problem
+      fail "Line " + text(i + 1) + ": " + problem.message
+  return out
+
+fn add_to_plan(plan: Plan, row: text) or mistake
+  if starts_with(row, "// picture:")
+    let name = trim(slice(row, 11, length(row)))
+    if name == ""
+      fail "a picture needs a file, such as `// picture: bricks.png`"
+    if length(plan.pictures) == 4
+      fail "a shader can have 4 pictures at most"
+    push(plan.pictures, name)
+  else if starts_with(row, "// mesh:")
+    let words = split(slice(row, 8, length(row)))
+    if length(words) == 0 or length(words) > 6
+      fail "a mesh needs a file or cube, ball or ring, and up to 5 numbers"
+    if not is_shape(words[0]) and not ends_with(lower(words[0]), ".obj")
+      fail words[0] + " is no .obj file, and not cube, ball or ring"
+    let numbers = [0.0, 0.0, 0.0, 1.0, 0.0]
+    for i in 1..length(words)
+      numbers[i - 1] = try number(words[i])
+    push(plan.spots, noice.Spot(x=numbers[0], y=numbers[1], z=numbers[2], size=numbers[3], turn=numbers[4] * 0.017453293, which=length(plan.meshes)))
+    push(plan.meshes, words[0])
+
+fn look_around(desk: Desk, solid: bool, view: noice.View, input: noice.Input, bottom: number)
   if input.click
     desk.turning = input.y < bottom
   if not input.down
     desk.turning = false
-  if desk.turning and shader.solid
+  if desk.turning and solid
     view.turn -= (input.x - view.x) * 0.01
     # Straight from above, there is no up any more.
     view.tilt = clamp(view.tilt + (input.y - view.y) * 0.01, -1.5, 1.5)
@@ -118,7 +225,7 @@ fn look_around(desk: Desk, shader: noice.Shader, view: noice.View, input: noice.
   view.down = desk.turning
   view.time = number(clock() - desk.began) / 1000000.0
 
-fn draw(desk: Desk, window: noice.Window, shader: noice.Shader, ui: noice.Ui, font: noice.Shapes, input: noice.Input, mesh: noice.Mesh, view: noice.View)
+fn draw(desk: Desk, window: noice.Window, scene: Scene, ui: noice.Ui, font: noice.Shapes, input: noice.Input, view: noice.View)
   let wide = number(window.w)
   let top = number(window.h) - bar
   noice.begin(ui, input)
@@ -129,10 +236,12 @@ fn draw(desk: Desk, window: noice.Window, shader: noice.Shader, ui: noice.Ui, fo
   if noice.pixel_button(ui, font, "Next", noice.Look(icon=32), 82.0, top + 4.0, 70.0)
     step = 1
   let room = wide - 172.0
-  if shader.solid
+  # A shader that names its meshes doesn't need this one.
+  if scene.solid and not desk.named
     room = wide - 256.0
-    if noice.pixel_button(ui, font, ["Cube", "Ball", "Ring"][desk.mesh], noice.Look(icon=32), wide - 80.0, top + 4.0, 74.0)
-      desk.mesh = (desk.mesh + 1) % 3
+    if noice.pixel_button(ui, font, ["Cube", "Ball", "Ring"][desk.shape], noice.Look(icon=32), wide - 80.0, top + 4.0, 74.0)
+      desk.shape = (desk.shape + 1) % 3
+      desk.seen = ""
   noice.write(ui, font, noice.end_of(font, desk.file, room), 166.0, top + 10.0, 1.0, noice.cream())
   if desk.mistakes != ""
     # shortcut: the first 8 mistakes, each cut at the edge of the window. Most of the others come from the first ones.
@@ -144,11 +253,18 @@ fn draw(desk: Desk, window: noice.Window, shader: noice.Shader, ui: noice.Ui, fo
       noice.write(ui, font, noice.start_of(font, rows[i], wide - 36.0), 18.0, top - high + 2.0 + number(i) * 18.0, 1.0, noice.cream())
   noice.finish(ui)
   noice.clear(window, noice.night())
-  noice.draw_shader(window, shader, mesh, view)
+  noice.start_shaders(window, view)
+  let shader = noice.Shader(pipeline=scene.pipeline, solid=scene.solid)
+  if scene.solid
+    for i in 0..length(scene.meshes)
+      noice.draw_shader(window, shader, scene.meshes[i], scene.spots[i], scene.pictures)
+  else
+    noice.draw_shader(window, shader, noice.Mesh(), noice.Spot(), scene.pictures)
+  noice.finish_shaders(window)
   noice.draw_boxes(window, ui)
   noice.show(window)
   if step != 0
-    open(desk, window, shader, beside(desk.file, step))
+    open(desk, window, scene, beside(desk.file, step))
 
 fn test_folder_of()
   expect(folder_of("C:\\a/b.hlsl") == "C:\\a/")
@@ -156,28 +272,48 @@ fn test_folder_of()
 
 fn test_beside()
   expect(beside("samples/jelly.hlsl", 1) == "samples/light.hlsl")
-  expect(beside("samples/jelly.hlsl", -1) == "samples/waves.hlsl")
-  expect(beside("samples/gone.hlsl", 1) == "samples/jelly.hlsl")
+  expect(beside("samples/cat.hlsl", -1) == "samples/waves.hlsl")
+  expect(beside("samples/gone.hlsl", 1) == "samples/cat.hlsl")
 
 fn test_look_around()
   let desk = Desk()
-  let shader = noice.Shader(solid=true)
   let view = noice.View(turn=0.0, tilt=0.0)
   let input = noice.Input(x=100.0, y=350.0, down=true, click=true)
-  look_around(desk, shader, view, input, 326.0)
+  look_around(desk, true, view, input, 326.0)
   expect(not view.down)
   input.y = 100.0
-  look_around(desk, shader, view, input, 326.0)
+  look_around(desk, true, view, input, 326.0)
   expect(view.down)
   view.turn = 0.0
   view.tilt = 0.0
   input.click = false
   input.x = 150.0
   input.y = 1000.0
-  look_around(desk, shader, view, input, 326.0)
+  look_around(desk, true, view, input, 326.0)
   expect(view.turn == -0.5)
   expect(view.tilt == 1.5)
   input.down = false
   input.x = 0.0
-  look_around(desk, shader, view, input, 326.0)
+  look_around(desk, true, view, input, 326.0)
   expect(view.turn == -0.5)
+
+fn test_plan_of()
+  let plan = try plan_of("// A mesh with\n  // mesh: ring\n// mesh: a.obj 1 -2 3.5 0.5 180\n// picture: my cat.png\nfloat4 ps()")
+  expect(plan.meshes == ["ring", "a.obj"])
+  expect(plan.pictures == ["my cat.png"])
+  expect(plan.spots[0].size == 1.0)
+  expect(plan.spots[1].y == -2.0)
+  expect(plan.spots[1].z == 3.5)
+  expect(abs(plan.spots[1].turn - 3.1415927) < 0.0001)
+  expect(plan.spots[1].which == 1)
+
+fn plan_mistake(source: text) -> text
+  plan_of(source) else problem
+    return problem.message
+  return ""
+
+fn test_plan_mistakes()
+  expect(starts_with(plan_mistake("\n// mesh: cub"), "Line 2: cub is no .obj file"))
+  expect(starts_with(plan_mistake("// mesh:"), "Line 1: "))
+  expect(starts_with(plan_mistake("// mesh: cube 1 x"), "Line 1: "))
+  expect(starts_with(plan_mistake("// picture:"), "Line 1: "))
