@@ -57,6 +57,9 @@ fn is_flag_half(what: text, i: int) -> bool
 
 # The start of the emoji that the sign at `at` belongs to, or `at`.
 fn joined_start(what: text, at: int) -> int
+  if at > 0 and at < length(what) and what[at] == 10 and what[at - 1] == 13
+    # Windows ends a line with two signs.
+    return at - 1
   let i = at
   while i > 0 and i < length(what) and (is_flag_half(what, i) or joined_at(what, i) > 0 or i >= 3 and joined_at(what, i - 3) > 3)
     i -= 1

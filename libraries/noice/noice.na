@@ -1096,6 +1096,9 @@ fn width_of(font: Shapes, what: text) -> number
 # How many bytes the letter at `i` has.
 fn bytes_at(what: text, i: int) -> int
   let out = 1
+  if what[i] == 13 and i + 1 < length(what) and what[i + 1] == 10
+    # Windows ends a line with these two.
+    return 2
   while i + out < length(what) and what[i + out] >= 128 and what[i + out] < 192
     out += 1
   # 204 and 205 begin an accent. Most letters have none, and this is what takes the least time for them.
@@ -3253,6 +3256,7 @@ fn forget_input(input: Input)
 # call doesn't wait, because a click often changes what the frame after it shows.
 fn next_input(window: Window, input: Input, longest: int) -> bool
   window.turn += 1
+  top_up_loops()
   forget_input(input)
   input.w = window.w
   input.h = window.h
@@ -4032,10 +4036,11 @@ fn count_windows() -> int
   return get_int32(count, 0)
 
 # Sound. A `Speaker` is where it comes out. Without one in the computer, everything here still works and nothing is heard.
-record Speaker device=0 last=0 voices:{int: Voice}
+record Speaker device=0 last=0 voices:{int: Voice} fading:[int]
 
-# A sound in memory: where it is, how many bytes it has, and how SDL3 has to read it. `seconds` is how long it takes.
-record Sound data=0 size=0 how:bytes seconds=0.0
+# A sound in memory: where it is, how many bytes it has, and how SDL3 has to read it. `seconds` is how long it
+# takes, and `loud` its highest number, where 1 is as loud as a speaker goes.
+record Sound data=0 size=0 how:bytes seconds=0.0 loud=0.0
 
 fn open_speaker() -> Speaker
   let out = Speaker()
@@ -4049,6 +4054,10 @@ fn close_speaker(speaker: Speaker)
     push(all, playing)
   for playing in all
     end_voice(speaker, playing)
+  note_loops(speaker)
+  for stream in speaker.fading
+    sdl_destroy_audio_stream(stream)
+  speaker.fading = []
   if speaker.device != 0
     sdl_close_audio_device(speaker.device)
   speaker.device = 0
@@ -4071,6 +4080,7 @@ fn load_sound(file: text) -> Sound or mistake
     sdl_free(out.data)
     fail "the sound " + file + " is empty"
   out.seconds = number(out.size // each) / number(get_int32(out.how, 8))
+  out.loud = loudness_of(out.data, out.size, out.how)
   return out
 
 fn load_ogg(file: text) -> Sound or mistake
@@ -4084,7 +4094,9 @@ fn load_ogg(file: text) -> Sound or mistake
   put_int32(how, 4, about[0])
   put_int32(how, 8, about[1])
   let size = about[0] * about[2] * 2
-  return Sound(data=keep(what), size=size, how=how, seconds=number(about[2]) / number(about[1]))
+  let out = Sound(data=keep(what), size=size, how=how, seconds=number(about[2]) / number(about[1]))
+  out.loud = loudness_of(out.data, size, out.how)
+  return out
 
 # A sound from numbers between -1 and 1, 44,100 for each second.
 fn make_sound(waves: [number]) -> Sound
@@ -4095,9 +4107,11 @@ fn make_sound(waves: [number]) -> Sound
   put_int32(how, 4, 1)
   put_int32(how, 8, 44100)
   let what = bytes(length(waves) * 4)
+  let loud = 0.0
   for i, wave in waves
     put_number(what, i * 4, clamp(wave, -1.0, 1.0))
-  return Sound(data=keep(what), size=length(what), how=how, seconds=number(length(waves)) / 44100.0)
+    loud = max(loud, min(abs(wave), 1.0))
+  return Sound(data=keep(what), size=length(what), how=how, loud=loud, seconds=number(length(waves)) / 44100.0)
 
 # Stops it where it plays, too.
 fn free_sound(speaker: Speaker, sound: Sound)
@@ -4106,26 +4120,39 @@ fn free_sound(speaker: Speaker, sound: Sound)
     if voice.data == sound.data
       push(all, playing)
   for playing in all
-    end_voice(speaker, playing)
+    stop_sound(speaker, playing)
   sdl_free(sound.data)
   sound.data = 0
 
 # Plays it once, together with everything that plays already. 1 is as loud as in the file. Gives back a number for the
 # functions below, which a program can forget when it needs none of them.
 fn play_sound(speaker: Speaker, sound: Sound, volume: number) -> int
-  return start_voice(speaker, sound, volume, 1)
+  return start_voice(speaker, sound, volume, false)
 
-# Plays it again and again without a gap, for music. It ends by itself after 10 hours.
+# Plays it again and again without a gap, for music, until `stop_sound`. Noice hands over ten minutes at a time, and
+# `next_input` or `next_frame` adds more. A program without a window calls `is_playing` now and then.
 fn repeat_sound(speaker: Speaker, sound: Sound, volume: number) -> int
-  return start_voice(speaker, sound, volume, clamp(int(36000.0 / max(sound.seconds, 0.001)), 1, 200000))
+  return start_voice(speaker, sound, volume, true)
 
 fn stop_sound(speaker: Speaker, playing: int)
-  if contains(speaker.voices, playing)
-    end_voice(speaker, playing)
+  if not contains(speaker.voices, playing)
+    return
+  let voice = remove(speaker.voices, playing)
+  if voice.held
+    sdl_destroy_audio_stream(voice.stream)
+  else
+    # The last 5 milliseconds are in the stream itself, which plays on without its voice.
+    fade_voice(voice, voice.gain, 0.0, false, true)
+    push(speaker.fading, voice.stream)
+  if voice.own != 0
+    sdl_free(voice.own)
+  if voice.loops
+    note_loops(speaker)
 
 # False after its end, and while it pauses it is still true.
 fn is_playing(speaker: Speaker, playing: int) -> bool
   forget_ended(speaker)
+  top_up_loops()
   return contains(speaker.voices, playing)
 
 fn pause_sound(speaker: Speaker, playing: int, paused: bool)
@@ -4134,21 +4161,33 @@ fn pause_sound(speaker: Speaker, playing: int, paused: bool)
   let voice = speaker.voices[playing]
   voice.held = paused
   if paused
-    sdl_unbind_audio_stream(voice.stream)
+    fade_voice(voice, voice.gain, 0.0, false, true)
   else
-    sdl_bind_audio_stream(speaker.device, voice.stream)
+    fade_voice(voice, 0.0, voice.gain, true, false)
+  if voice.loops
+    note_loops(speaker)
 
 # 0 is silent and 1 as loud as in the file.
 fn set_volume(speaker: Speaker, playing: int, volume: number)
-  let stream = stream_of(speaker, playing)
-  if stream != 0
-    sdl_set_audio_stream_gain(stream, max(volume, 0.0))
+  if contains(speaker.voices, playing)
+    let voice = speaker.voices[playing]
+    voice.volume = max(volume, 0.0)
+    set_gain(voice, voice.volume * voice.less)
 
 # 2 plays it twice as fast and higher, and 0.5 half as fast and lower.
 fn set_pitch(speaker: Speaker, playing: int, pitch: number)
-  let stream = stream_of(speaker, playing)
-  if stream != 0
-    sdl_set_audio_stream_frequency_ratio(stream, clamp(pitch, 0.01, 100.0))
+  if not contains(speaker.voices, playing)
+    return
+  let voice = speaker.voices[playing]
+  let stream = voice.stream
+  sdl_lock_audio_stream(stream)
+  let out = out_of(stream)
+  if not voice.held
+    voice.start = frame_of(voice, out)
+  voice.pitch = clamp(pitch, 0.01, 100.0)
+  sdl_set_audio_stream_frequency_ratio(stream, voice.pitch)
+  voice.first = sdl_get_audio_stream_available(stream) // bytes_in_frame(out)
+  sdl_unlock_audio_stream(stream)
 
 # How loud everything is together.
 fn set_loudness(speaker: Speaker, volume: number)

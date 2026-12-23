@@ -25,6 +25,20 @@ fn main()
   noice.set_pitch(speaker, music, 2.0)
   sleep(400000)
   expect(not noice.is_playing(speaker, held))
+  # A paused sound that repeats goes on where it was, and stays as loud as the program said meanwhile.
+  noice.pause_sound(speaker, music, true)
+  expect(noice.is_playing(speaker, music))
+  noice.set_volume(speaker, music, 0.0)
+  noice.pause_sound(speaker, music, false)
+  noice.set_volume(speaker, music, 0.2)
+  expect(noice.is_playing(speaker, music))
+  # Many loud ones together get quieter, and the first one doesn't.
+  let loud: [int] = []
+  for i in 0..20
+    push(loud, noice.play_sound(speaker, short, 1.0))
+  expect(speaker.voices[loud[19]].gain < 0.1)
+  for each in loud
+    noice.stop_sound(speaker, each)
   # Nothing happens for a sound that has ended.
   noice.set_volume(speaker, once, 1.0)
   noice.stop_sound(speaker, once)

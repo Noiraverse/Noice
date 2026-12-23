@@ -2257,3 +2257,61 @@ fn test_small_page()
     noice.end_page(ui)
     noice.finish(ui)
   expect(ui.page_offset == 0.0 and ui.page_scrolls)
+
+fn area_after(ui: noice.Ui, font: noice.Shapes, value: text, input: noice.Input) -> text
+  noice.begin(ui, input)
+  let out = noice.pixel_area(ui, font, value, 0.0, 0.0, 200.0, 100.0)
+  noice.finish(ui)
+  return out
+
+# Windows ends a line with two signs, and they are one letter here. A text keeps the kind of line ends that it has.
+fn test_line_ends_of_windows()
+  let font = noice.pixel_letters("")
+  let value = "one\r\ntwo\r\nthree"
+  let ui = noice.Ui()
+  area_after(ui, font, value, noice.Input())
+  ui.cursor = 0
+  ui.mark = 0
+  area_after(ui, font, value, noice.Input(jump=1, key="End"))
+  expect(ui.cursor == 3)
+  expect(area_after(ui, font, value, noice.Input(typed="X")) == "oneX\r\ntwo\r\nthree")
+  ui.cursor = 3
+  ui.mark = 3
+  area_after(ui, font, value, noice.Input(right=true, key="Right"))
+  expect(ui.cursor == 5)
+  area_after(ui, font, value, noice.Input(left=true, key="Left"))
+  expect(ui.cursor == 3)
+  # Delete at the end of a line, and Backspace at the start of one, also with Ctrl.
+  for ctrl in [false, true]
+    let name = "Delete"
+    expect(area_after(ui, font, value, noice.Input(typed=from_bytes([127]), key=name, ctrl=ctrl)) == "onetwo\r\nthree")
+    ui.cursor = 5
+    ui.mark = 5
+    expect(area_after(ui, font, value, noice.Input(typed=from_bytes([8]), key="Backspace", ctrl=ctrl)) == "onetwo\r\nthree")
+    ui.cursor = 3
+    ui.mark = 3
+  # Enter and pasting.
+  expect(area_after(ui, font, value, noice.Input(ok=true, key="Return")) == "one\r\n\r\ntwo\r\nthree")
+  ui.cursor = 3
+  ui.mark = 3
+  expect(area_after(ui, font, value, noice.Input(typed="a\nb\r\nc")) == "onea\r\nb\r\nc\r\ntwo\r\nthree")
+  ui.cursor = 0
+  ui.mark = 0
+  expect(area_after(ui, font, "one\ntwo", noice.Input(typed="a\r\nb")) == "a\nbone\ntwo")
+  # A cursor that the program put between the two goes in front of them, and a text with both kinds keeps them.
+  let mixed = "a\nb\r\nc\nd"
+  area_after(ui, font, mixed, noice.Input())
+  ui.cursor = 4
+  ui.mark = 4
+  expect(area_after(ui, font, mixed, noice.Input(typed="X")) == "a\nbX\r\nc\nd")
+  ui.cursor = 7
+  ui.mark = 7
+  expect(area_after(ui, font, mixed, noice.Input(typed="\n")) == "a\nb\r\nc\n\nd")
+  # In a box with one line, pasted lines get a space between them.
+  let one = noice.Ui()
+  let line = ""
+  for typed in ["", "a\r\nb\r\n"]
+    noice.begin(one, noice.Input(typed=typed))
+    line = noice.pixel_edit(one, font, line, 0.0, 0.0, 200.0)
+    noice.finish(one)
+  expect(line == "a b")

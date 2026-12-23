@@ -44,6 +44,7 @@ fn edit_text(ui: Ui, me: int, value: text, many: bool) -> text
     else if ui.key == "Z"
       out = go_to_step(ui, value, ui.steps, ui.undone)
   if many and ui.ok
+    # `with_typed` makes it the kind of line end that the text has.
     typed += "\n"
     ui.ok = false
   if typed != ""
@@ -94,10 +95,13 @@ fn with_typed(ui: Ui, value: text, typed: text, many: bool) -> text
   let before = slice(value, 0, low)
   let after = slice(value, high, length(value))
   let changed = false
+  let line_end = ""
   let i = 0
   while i < length(typed)
     let next = i + bytes_at(typed, i)
     let c = typed[i]
+    if next == i + 2 and c == 13
+      c = 10
     if c == 8 or c == 127
       # The first one takes away what is selected.
       if picked
@@ -116,7 +120,13 @@ fn with_typed(ui: Ui, value: text, typed: text, many: bool) -> text
           after = slice(after, bytes_at(after, 0), length(after))
         changed = true
       picked = false
-    else if c >= 32 or many and c == 10
+    else if many and c == 10
+      if line_end == ""
+        line_end = line_end_of(value, low)
+      before += line_end
+      picked = false
+      changed = true
+    else if c >= 32
       before += slice(typed, i, next)
       picked = false
       changed = true
@@ -145,11 +155,24 @@ fn with_typed(ui: Ui, value: text, typed: text, many: bool) -> text
     ui.run = ui.cursor
   return before + after
 
+# How the lines of a text end: like the one before `at`, or else the first one after it.
+fn line_end_of(value: text, at: int) -> text
+  let i = at - 1
+  while i >= 0 and value[i] != 10
+    i -= 1
+  if i < 0
+    i = at
+    while i < length(value) and value[i] != 10
+      i += 1
+  if i > 0 and i < length(value) and value[i - 1] == 13
+    return "\r\n"
+  return "\n"
+
 # Where the word begins that Ctrl+Backspace takes away. It stops at the start of a line, and there takes what ended the last one.
 fn word_from(before: text) -> int
   let to = length(before)
   if before[to - 1] == 10
-    return to - 1
+    return whole_letter(before, to - 1)
   let i = word_before(before, to)
   for k in i..to
     if before[k] == 10
@@ -158,11 +181,11 @@ fn word_from(before: text) -> int
 
 # The same for Ctrl+Delete and the end of a line.
 fn word_to(after: text) -> int
-  if after[0] == 10
-    return 1
+  if after[0] == 10 or after[0] == 13
+    return bytes_at(after, 0)
   let to = word_after(after, 0)
   for k in 0..to
-    if after[k] == 10
+    if after[k] == 10 or after[k] == 13
       return k
   return to
 
@@ -214,7 +237,7 @@ fn point_at(ui: Ui, me: int, value: text, at: int)
       while ui.mark > 0 and value[ui.mark - 1] != 10
         ui.mark -= 1
       ui.cursor = at
-      while ui.cursor < length(value) and value[ui.cursor] != 10
+      while ui.cursor < length(value) and value[ui.cursor] != 10 and not (value[ui.cursor] == 13 and bytes_at(value, ui.cursor) == 2)
         ui.cursor += 1
     else
       cursor_to(ui, at)
@@ -274,6 +297,9 @@ fn break_lines(font: Shapes, what: text, room: number, out: [int], from: int, to
   while i < length(what)
     let c = what[i]
     let next = i + 1
+    if c == 13 and next < length(what) and what[next] == 10
+      c = 10
+      next += 1
     if c == 10
       if next >= to
         return next
@@ -384,6 +410,8 @@ fn line_at(what: text, starts: [int], i: int) -> text
     end = starts[i + 1] - 1
     if what[end] != 10 and what[end] != 32
       end += 1
+    else if what[end] == 10 and end > starts[i] and what[end - 1] == 13
+      end -= 1
   return slice(what, starts[i], end)
 
 fn line_of(starts: [int], at: int) -> int
