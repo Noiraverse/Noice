@@ -20,6 +20,7 @@ use order
 use letters
 use lists
 use tree
+use keys
 use layout
 use chart
 use folders
@@ -115,6 +116,18 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   given=""
   given_for=-1
   history=""
+  # Alt is down, and the letters that were typed to find an item, where and when. Which rows of tabs there are, in this
+  # frame and in the one before, whether a menu came in this frame, and whether the program asked for Enter itself.
+  alt=false
+  seeks=""
+  seeks_in=-1
+  seeks_at=0
+  tab_rows:[int]
+  tab_rows_before:[int]
+  menus_at=-1
+  sought_pick=false
+  heard_enter=false
+  kept_keys: Kept
   # What is drawn is cut off at the last four of these: left, top, right and bottom.
   clip:[number]
   # Drawn after everything else.
@@ -432,6 +445,9 @@ fn begin(ui: Ui, input: Input)
   ui.key = input.key
   ui.ctrl = input.ctrl
   ui.shift = input.shift
+  # The right Alt key types letters on many keyboards, so it opens no menu.
+  ui.alt = input.alt and not is_held(input, "Right Alt")
+  ui.heard_enter = false
   ui.down = input.down
   ui.clicks = input.clicks
   ui.right_click = input.right_click
@@ -493,6 +509,9 @@ fn begin(ui: Ui, input: Input)
     ui.over = -1
     if length(ui.cover) == 4 and inside(ui.cover, x, y)
       ui.over = ui.open
+  ui.kept_keys = none
+  if ui.open >= 2000000
+    keep_keys(ui)
   if ui.tip != ui.over
     ui.tip = -1
   ui.moved = x != ui.mouse_x or y != ui.mouse_y
@@ -538,6 +557,8 @@ fn finish(ui: Ui)
       at = ui.focus_before
     ui.focus = at
   ui.modal = ui.dialog
+  ui.tab_rows_before = take ui.tab_rows
+  ui.tab_rows = []
   let wakes = ui.step != 0 or ui.next != 0
   if ui.sleeper >= 0
     if ui.focus < 0
@@ -578,7 +599,10 @@ fn focus_on(ui: Ui, which: int)
 
 # Whether Enter was pressed in the last widget, for example in a text box. Call it right after that widget.
 fn entered(ui: Ui) -> bool
-  return ui.ok and ui.count > 0 and ui.focus == ui.count - 1
+  let out = ui.ok and ui.count > 0 and ui.focus == ui.count - 1
+  # The main button of a dialog leaves this Enter to the program then.
+  ui.heard_enter = ui.heard_enter or out
+  return out
 
 # When `off` is true, the widgets up to `end_off` are gray and nothing works in them. A button to save is off while there
 # is nothing to save, for example. Both calls always come, and `off` says whether they do anything.
@@ -789,6 +813,14 @@ fn slid(ui: Ui, me: int, value: number, low: number, high: number, left: number,
     if ui.left
       way = -way
     out = between(out + way, low, high)
+  if ui.focus == me and not ui.ctrl and not ui.alt
+    # Home and End go to the ends, and PageUp and PageDown a fifth of the way.
+    if ui.jump != 0
+      out = pick(ui.jump < 0, low, high)
+      use_key(ui, false)
+    else if ui.key == "PageUp" or ui.key == "PageDown"
+      out = between(out + pick(ui.key == "PageUp", 1.0, -1.0) * (high - low) / 5.0, low, high)
+      use_key(ui, false)
   if ui.stepping > 0.0 and out != value
     out = between(low + round((out - low) / ui.stepping) * ui.stepping, low, high)
   ui.stepping = 0.0
@@ -1367,6 +1399,12 @@ fn pixel_button(ui: Ui, font: Shapes, what: text, look: Look, left: number, top:
   else
     shape(ui, font, look.icon, left + 10.0, top + 8.0 + floor(taller(font) / 2.0), 1.0, color)
     put_text(ui, font, what, left + 28.0, top + 6.0, 1.0, color)
+  if look.main and not look.off and enter_for_main(ui, me)
+    # Enter in a text box of a dialog presses its main button.
+    ui.ok = false
+    ui.did_press = true
+    use_key(ui, false)
+    return true
   return not look.off and pressed(ui, me)
 
 # A slider, 26 high, with its name in it. Gives the value back, with what the person changed.
@@ -1575,6 +1613,16 @@ fn pixel_choice(ui: Ui, font: Shapes, items: [text], chosen: int, left: number, 
   if ui.focus == me and ui.step != 0 and out + ui.step >= 0 and out + ui.step < count
     out += ui.step
     ui.step = 0
+  if ui.focus == me and count > 0
+    if ui.jump != 0 and not ui.ctrl and not ui.alt
+      out = count - 1
+      if ui.jump < 0
+        out = 0
+      use_key(ui, false)
+    let sought = item_sought(items, sought_start(ui, me), out)
+    if sought >= 0
+      out = sought
+      use_typed(ui)
   say_item(ui, items, out)
   for i in 0..count
     let y = top + number(i) * each_high
@@ -1606,6 +1654,22 @@ fn pixel_tabs(ui: Ui, font: Shapes, names: [text], chosen: int, left: number, to
     else
       out += 1
     out = clamp(out, 0, max(0, length(names) - 1))
+  if ui.focus == me and ui.jump != 0 and not ui.ctrl and not ui.alt and length(names) > 0
+    out = length(names) - 1
+    if ui.jump < 0
+      out = 0
+    use_key(ui, false)
+  push(ui.tab_rows, me)
+  if ui.ctrl and not ui.alt and length(names) > 0 and (ui.next != 0 or ui.key == "PageDown" or ui.key == "PageUp") and turns_pages(ui, me)
+    # Ctrl+Tab and Ctrl+PageDown go to the next page from anywhere in it, and around at the end.
+    let way = ui.next
+    if way == 0
+      way = 1
+      if ui.key == "PageUp"
+        way = -1
+    out = (clamp(out, 0, length(names) - 1) + way + length(names)) % length(names)
+    ui.next = 0
+    use_key(ui, false)
   let x = left
   let under = -1
   for i, name in names
@@ -1738,13 +1802,23 @@ fn pixel_dropdown(ui: Ui, font: Shapes, items: [text], chosen: int, left: number
   let count = length(items)
   let each_high = row_high(font)
   let out = chosen
+  # Alt with the down or up arrow opens it, and so does F4.
+  let opens = ui.focus == me and ui.open != me and (ui.alt and ui.step != 0 or ui.key == "F4" and not ui.ctrl and not ui.alt)
   if ui.open == me
-    out = work_dropdown(ui, me, count, chosen, each_high)
-  else if count > 0 and not ui.covered and pressed(ui, me)
+    out = work_dropdown(ui, me, items, chosen, each_high)
+  else if count > 0 and not ui.covered and (pressed(ui, me) or opens)
+    if opens
+      ui.step = 0
+      use_key(ui, false)
     ui.open = me
     ui.pick = clamp(chosen, 0, count - 1)
     ui.first = 0
     empty(ui.cover)
+  else if count > 0 and not ui.covered and ui.focus == me
+    # Closed, it changes right away.
+    let to = list_key(ui, me, items, out, 7)
+    if to >= 0
+      out = to
   say_item(ui, items, out)
   frame(ui, left, top, w, box_high(font), line_color(ui, me), ui.raised)
   if out >= 0 and out < count
@@ -1769,8 +1843,9 @@ fn pixel_dropdown(ui: Ui, font: Shapes, items: [text], chosen: int, left: number
   if up
     y = top - high
   ui.first = clamp(ui.first, 0, count - rows)
-  if ui.step != 0 or length(ui.cover) == 0
+  if ui.step != 0 or length(ui.cover) == 0 or ui.sought_pick
     ui.first = clamp(ui.first, ui.pick - rows + 1, ui.pick)
+  ui.sought_pick = false
   ui.step = 0
   empty(ui.cover)
   for n in [left, y, w, high]
@@ -1791,13 +1866,18 @@ fn pixel_dropdown(ui: Ui, font: Shapes, items: [text], chosen: int, left: number
   return out
 
 # What the person did to the open dropdown.
-fn work_dropdown(ui: Ui, me: int, count: int, chosen: int, each_high: number) -> int
+fn work_dropdown(ui: Ui, me: int, items: [text], chosen: int, each_high: number) -> int
+  let count = length(items)
   let out = chosen
   # The mouse is over the button or over the items.
   let row = -1
   if length(ui.cover) == 4 and inside(ui.cover, ui.mouse_x, ui.mouse_y)
     row = min(int(floor((ui.mouse_y - ui.cover[1] - 2.0) / each_high)) + ui.first, count - 1)
   ui.pick = clamp(ui.pick + ui.step, 0, max(0, count - 1))
+  let to = list_key(ui, me, items, ui.pick, 7)
+  if to >= 0
+    ui.pick = to
+    ui.sought_pick = true
   if row >= 0 and ui.wheel != 0.0
     ui.first -= int(sign(ui.wheel))
   else if row >= 0 and (ui.moved or ui.click)
@@ -1826,7 +1906,25 @@ fn pixel_menu(ui: Ui, font: Shapes, name: text, items: [text], left: number, top
   let me = put_widget(ui, a_menu, name, left, top, w, box_high(font))
   let out = -1
   let near = ui.open >= 0 and ui.open != me and ui.bar_top == top
-  if near and (ui.moved and inside([left, top, w, box_high(font)], ui.mouse_x, ui.mouse_y) or ui.right and ui.open == me - 1 or ui.left and ui.open == me + 1)
+  let works = me >= ui.modal and (not ui.covered or near)
+  let first = ui.menus_at != ui.frame
+  ui.menus_at = ui.frame
+  # The down arrow opens it like Enter.
+  let down = ui.focus == me and ui.step > 0 and not ui.alt
+  if works and ui.alt and not ui.ctrl and ui.open != me and length(ui.key) == 1 and name != "" and lower(letter_from(name, 0)) == lower(ui.key)
+    # Alt with the first letter of its name opens it from anywhere.
+    if near
+      empty(ui.top_boxes)
+      ui.top_colors = []
+    open_menu(ui, me, items, true)
+    ui.bar_top = top
+    focus_on(ui, me)
+    use_typed(ui)
+  else if works and first and ui.open < 0 and ui.key == "F10" and not ui.shift and not ui.ctrl and not ui.alt
+    # F10 gives the keys to the first menu.
+    focus_on(ui, me)
+    use_key(ui, false)
+  else if near and (ui.moved and inside([left, top, w, box_high(font)], ui.mouse_x, ui.mouse_y) or ui.right and ui.open == me - 1 or ui.left and ui.open == me + 1)
     # The one before this has drawn its items in this frame already.
     empty(ui.top_boxes)
     ui.top_colors = []
@@ -1834,9 +1932,11 @@ fn pixel_menu(ui: Ui, font: Shapes, name: text, items: [text], left: number, top
     focus_on(ui, me)
     ui.left = false
     ui.right = false
-  else if not ui.covered and ui.open < 0 and pressed(ui, me)
-    open_menu(ui, me, items, ui.ok or ui.space)
+  else if not ui.covered and ui.open < 0 and (pressed(ui, me) or down)
+    open_menu(ui, me, items, ui.ok or ui.space or down)
     ui.bar_top = top
+    if down
+      ui.step = 0
   if ui.open == me
     out = menu_items(ui, font, items, left, top + box_high(font))
   let color = ui.quiet
@@ -1859,8 +1959,22 @@ fn pixel_context(ui: Ui, font: Shapes, items: [text], left: number, top: number,
     ui.bar_top = -1.0
     ui.menu_x = floor(ui.mouse_x)
     ui.menu_y = floor(ui.mouse_y)
+  # Shift+F10 and the menu key open it for the widget that has the keys, below its top left corner.
+  let asks = ui.shift and ui.key == "F10" or ui.key == "Application" or ui.key == "Menu"
+  if asks and not ui.ctrl and not ui.alt and not ui.covered and ui.open < 0 and ui.count >= ui.modal and ui.focus >= 0 and ui.focus * 4 + 3 < length(ui.last)
+    let x = ui.last[ui.focus * 4]
+    let y = ui.last[ui.focus * 4 + 1]
+    let wide = ui.last[ui.focus * 4 + 2]
+    let high = ui.last[ui.focus * 4 + 3]
+    if wide > 0.0 and inside([left, top, w, h], x + min(wide, 8.0), y + min(high, 8.0))
+      open_menu(ui, me, items, true)
+      ui.bar_top = -1.0
+      ui.menu_x = floor(x + min(wide, 8.0))
+      ui.menu_y = floor(y + min(high, 20.0))
+      use_key(ui, false)
   if ui.open != me
     return -1
+  give_keys(ui)
   return menu_items(ui, font, items, ui.menu_x, ui.menu_y)
 
 # One row of a list, 22 high. Gives back whether it was pressed. `chosen` marks it.
@@ -2242,6 +2356,8 @@ record Table chosen=-1 sort=-1 down=false offset=0.0 aside=0.0 widths:[number] o
   turned=0.0
   drag=-1
   wider=false
+  # The name over a column that the keys are at, or -1 while they are at the rows.
+  head=-1
   # Where Shift began, and the row that `marked` was worked out for.
   start=-1
   last=-1
@@ -2431,6 +2547,7 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
     table.down = table.sort == named and not table.down
     table.sort = named
     table.sorts = true
+  head_keys(ui, table, me, length(names), count)
   if table.lazy
     table.order = []
   else
@@ -2483,10 +2600,25 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
       mark_row(table, row, ui.shift and ui.click, ui.ctrl and ui.click)
     table.chosen = row
     out = ui.click and ui.clicks == 2 and not ui.ctrl and not ui.shift
-  if ui.focus == me and count > 0 and not table.editing
+  if ui.focus == me and count > 0 and not table.editing and table.head < 0
     let at = place_in(table, table.chosen)
     let to = at
-    if ui.key == "PageDown"
+    let sought = ""
+    if not table.edits and not table.lazy
+      sought = sought_start(ui, me)
+    if sought != ""
+      # The next row whose first cell begins with the typed letters.
+      let from = max(at, 0)
+      if seeks_onward(sought)
+        sought = letter_from(sought, 0)
+        from = at + 1
+      for k in 0..count
+        let i = (from + k) % count
+        if starts_with(lower(cell(rows[row_at(table, i)], 0)), sought)
+          to = i
+          use_typed(ui)
+          break
+    else if ui.key == "PageDown"
       to = max(at, 0) + max(1, int(high / each_high) - 1)
     else if ui.key == "PageUp"
       to = at - max(1, int(high / each_high) - 1)
@@ -2637,6 +2769,8 @@ fn table_name(ui: Ui, font: Shapes, table: Table, i: int, name: text, bright: bo
   let wide = table.widths[i]
   if name == "" and ui.tells
     say_empty(ui, x + 8.0, top + 6.0, wide - 26.0)
+  if i == table.head
+    frame(ui, x + 1.0, top + 3.0, wide - 2.0, row_high(font) - 2.0, ui.main, ui.raised)
   put_text(ui, font, start_of(font, name, wide - 26.0), x + 8.0, top + 6.0, 1.0, color)
   if i == table.sort
     for k in 0..4

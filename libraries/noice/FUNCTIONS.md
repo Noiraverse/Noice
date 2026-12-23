@@ -876,6 +876,23 @@ tab.text = noice.area(ui, tab.text)
 
 When the program changes such a text itself, its history begins again. `noice.can_undo(ui, tab.file)` and `noice.can_redo(ui, tab.file)` say whether Ctrl+Z and Ctrl+Y would do something, for a menu. `noice.forget_history(ui, tab.file)` frees the history of a tab that was closed, and `noice.set_history_limit(ui, tab.file, 1000000)` sets another limit in bytes.
 
+Tab and Shift+Tab go from one widget to the next, and so do the up and down arrows where a widget has no use for them. The widget that has the keys takes these, as programs on Windows do:
+
+| Widget | Keys |
+|---|---|
+| Menu | Enter, Space or the down arrow opens it. Alt with the first letter of its name opens it from anywhere, and F10 gives the keys to the first menu. In an open menu, Home, End and the first letter of an item go there, and the left and right arrows go to the menu beside it |
+| Menu for a right click | Shift+F10 or the menu key opens it for the widget that has the keys |
+| Tabs | The left and right arrows, Home and End. Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PageDown and Ctrl+PageUp turn the page from any widget after the tabs, and go around at the ends |
+| Slider | The left and right arrows, Home and End for the ends, and PageUp and PageDown for a fifth of the way |
+| Choice | The up and down arrows, Home, End, and the first letters of an item |
+| Dropdown | Enter, Space, F4 or Alt with the down arrow opens it. Home, End, PageUp, PageDown and the first letters of an item choose, also while it is closed |
+| Table | The arrows, PageUp, PageDown, Home, End, and the first letters of a row's first cell, unless it has `edits` or comes from `start_rows`. The up arrow in the first row goes to the names over the columns: there, the left and right arrows choose a name, Enter or Space sorts by it, and the down arrow goes back to the rows |
+| Dialog | Enter in a text box, a choice or a slider presses the main button, unless the program asked for it with `entered`. Escape is in `ui.escape` |
+
+Letters that are typed within a second make one word, so "da" finds "Date" and not "Apple". The same letter again goes to the next item that begins with it. A widget that used a key empties `ui.key`, and `input.key` still has it.
+
+One thing differs from Windows, for games: a gamepad has no Tab, so the up and down arrows always lead out of a widget. They don't change a slider or a closed dropdown, and at the first and last item of a choice or a table they go on to the next widget.
+
 `input.key` is the name of the key that was pressed, so a shortcut is `if input.key == "S" and input.ctrl`. `noice.is_held(input, "W")` is true for as long as a key is down. `input` also has the right and middle buttons of the mouse, double clicks, and the sticks of a gamepad.
 
 `noice.set_title`, `noice.set_full` and `noice.set_pointer` change the window's title, make it cover the screen and change the mouse pointer. `noice.copy_text` and `noice.copied_text` use the clipboard, and `noice.open_link` opens a page in the browser or a new mail. It does nothing with other addresses. `noice.open_file("report.pdf")` opens a file or a folder with the program that the system has for it. That starts programs too, so don't give it a name that came from someone else.

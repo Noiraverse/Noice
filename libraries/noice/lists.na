@@ -1,5 +1,6 @@
 # What menus and tables do behind the scenes.
 use noice
+use keys
 use tools
 
 # What a row of a table is sorted by. `words` is empty for a number, and `value` is larger than all numbers for a text.
@@ -52,8 +53,22 @@ fn menu_items(ui: Ui, font: Shapes, items: [text], left: number, top: number) ->
     let row = -1
     if over
       row = item_at(font, items, ui.mouse_y - ui.cover[1] - 2.0 + number(ui.first))
+    let sought = -1
+    let start = sought_start(ui, ui.open)
+    if ui.step == 0 and not ui.ctrl and not ui.alt
+      if ui.jump < 0
+        sought = next_item(items, -1, 1)
+      else if ui.jump > 0
+        sought = next_item(items, length(items), -1)
+      else
+        sought = item_sought(items, start, ui.pick)
+        if sought >= 0
+          ui.typed = ""
     if ui.step != 0
       ui.pick = next_item(items, ui.pick, ui.step)
+    else if sought >= 0 and sought < length(items)
+      ui.pick = sought
+      ui.sought_pick = true
     else if over and (ui.moved or ui.click)
       ui.pick = row
     let out = -1
@@ -71,7 +86,8 @@ fn menu_items(ui: Ui, font: Shapes, items: [text], left: number, top: number) ->
     if closes
       ui.open = -1
       return out
-  let by_keys = ui.step != 0
+  let by_keys = ui.step != 0 or ui.sought_pick
+  ui.sought_pick = false
   ui.step = 0
   ui.shown = true
   let wide = 0.0

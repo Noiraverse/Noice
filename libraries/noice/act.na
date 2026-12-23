@@ -111,6 +111,8 @@ fn say_table(ui: Ui, table: Table, names: [text], count: int)
     out += ", sorted by " + names[table.sort]
     if table.down
       out += ", the largest first"
+  if table.head >= 0 and table.head < length(names)
+    out += ", the keys are at the name " + names[table.head]
   say_value(ui, out)
 
 fn say_chart(ui: Ui, series: [Series], left: number, top: number, w: number, h: number)
