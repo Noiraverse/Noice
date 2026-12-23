@@ -121,7 +121,7 @@ fn script_at(data: text, all: int, script: text) -> int
   for name in split(script + " DFLT dflt latn", " ")
     for i in 0..short_at(data, list)
       let at = list + 2 + i * 6
-      if at + 6 <= length(data) and slice(data, at, at + 4) == name
+      if at + 6 <= length(data) and starts_with(slice(data, at, at + 4), name)
         let there = list + short_at(data, at + 4)
         if short_at(data, there) != 0
           return there + short_at(data, there)

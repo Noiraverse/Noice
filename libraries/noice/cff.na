@@ -161,7 +161,7 @@ fn draw_steps(font: Font, o: Outlines, which: int, m: [number], lines: [number])
   if font.file == ""
     take_steps(data, data, o, own, from, to, pen, lines, 0)
   else
-    let steps = bytes_in_file(font.file, from + font.far, to - from)
+    let steps = bytes_of_font(font, from + font.far, to - from)
     take_steps(data, steps, o, own, 0, length(steps), pen, lines, 0)
   close_ring(pen, lines)
 

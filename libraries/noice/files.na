@@ -39,14 +39,18 @@ fn read_part(file: text) -> text or mistake
 # A few bytes in the middle of a file, or "" when they aren't there.
 fn bytes_in_file(file: text, at: int, count: int) -> text
   let io = sdl_io_from_file(file, "rb")
-  if io == 0 or count <= 0 or count > 16777216
-    if io != 0
-      sdl_close_io(io)
+  if io == 0
+    return ""
+  let out = bytes_in_open(io, at, count)
+  sdl_close_io(io)
+  return out
+
+# The same for a file that is open.
+fn bytes_in_open(io: int, at: int, count: int) -> text
+  if count <= 0 or count > 16777216
     return ""
   let what = bytes(count)
-  let there = sdl_seek_io(io, at, 0) == at and sdl_read_io(io, what, count) == count
-  sdl_close_io(io)
-  if not there
+  if sdl_seek_io(io, at, 0) != at or sdl_read_io(io, what, count) != count
     return ""
   # In small pieces, because a list has 8 bytes for each number.
   let parts: [text] = []

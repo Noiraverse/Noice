@@ -259,7 +259,7 @@ fn fonts_for(font: Font, code: int, emoji: bool) -> [text]
       push(out, linux + name)
   let script = script_of(code)
   if script > 0
-    let names = ["", "Hebrew", "Arabic"]
+    let names = ["", "Hebrew", "Arabic", "Thai", "Lao"]
     let which = script
     if script >= indian
       names = ["Devanagari", "Bengali", "Gurmukhi", "Gujarati", "Oriya", "Tamil", "Telugu", "Kannada", "Malayalam", "Sinhala"]
@@ -356,8 +356,8 @@ fn picture_in(font: Font, which: int, shape: [int]) -> text
       head = 8
     if font.file != ""
       # The numbers in front, and how large the picture is.
-      data = bytes_in_file(font.file, from, head + 4)
-      data = bytes_in_file(font.file, from, head + 4 + long_at(data, head))
+      data = bytes_of_font(font, from, head + 4)
+      data = bytes_of_font(font, from, head + 4 + long_at(data, head))
       from = 0
     push(shape, (byte_at(data, from + 2) + 128) % 256 - 128)
     push(shape, (byte_at(data, from + 3) + 128) % 256 - 128)

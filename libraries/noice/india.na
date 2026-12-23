@@ -149,7 +149,7 @@ fn part_in(code: int, script: int) -> int
     return in_joiner
   if code == 8204
     return in_parter
-  if script != tamil and code % 128 == 48 and code < 3456 or code == 2544
+  if script != tamil and code % 128 == 48 and code < 3456 or code == 2544 or code == 3515
     return in_ra
   let part = about(code, about_part)
   if part == is_consonant or part == is_dead

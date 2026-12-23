@@ -27,11 +27,12 @@ use cff
 #   others, tried, added    more fonts, for what this one doesn't have: those that are read, the ones that were looked for,
 #                           and the files that the program named
 #   file, far               a large file isn't kept in `data`. `outlines` and `pictures` are places in the file itself then, and
-#                           `far` is how much further its letters are there in an .otf file
+#                           `far` is how much further its letters are there in an .otf file. `io` is that file while a text is drawn,
+#                           because opening it takes longer than all the rest of a letter
 #   texture, side           the picture with the letters, how wide and high it is, and where the next one goes in there
 #   full                    whether a letter didn't fit any more. The next frame starts over with an empty picture, which is
 #                           twice as wide and high until that is `sheet`
-record Font data="" em=1000 outlines=0 places=0 names=0 widths=0 width_count=0 glyphs=0 long=false texture=0 side=1024 x=0 y=0 row=0 full=false frame=0 letters:{int: Letter} known:{int: int} steps:Outlines colors=0 palette=0 strikes=0 pictures=0 changes=0 shifts=0 defines=0 rules:{text: Rules} laid:{text: Laid} pieces:{text: int} signs:[Sign] known_signs:{int: int} quick:[int] groups:[text] group_of:{text: int} others:[Font] tried:{text: int} added:[text] language="" old_pairs=0 kerns=0 pair_parts:[int] close:[number] pairs:{int: number} file="" far=0
+record Font data="" em=1000 outlines=0 places=0 names=0 widths=0 width_count=0 glyphs=0 long=false texture=0 side=1024 x=0 y=0 row=0 full=false frame=0 letters:{int: Letter} known:{int: int} steps:Outlines colors=0 palette=0 strikes=0 pictures=0 changes=0 shifts=0 defines=0 rules:{text: Rules} laid:{text: Laid} pieces:{text: int} signs:[Sign] known_signs:{int: int} quick:[int] groups:[text] group_of:{text: int} others:[Font] tried:{text: int} added:[text] language="" old_pairs=0 kerns=0 pair_parts:[int] close:[number] pairs:{int: number} file="" far=0 io=0
 
 # A letter in the picture. `left` and `top` are from where the line and the letter start, in dots.
 record Letter x=0 y=0 w=0 h=0 left=0 top=0
@@ -229,6 +230,23 @@ fn step_of(font: Font, letter: int, size: number) -> number
 fn width_in(font: Font, which: int) -> int
   return short_at(font.data, font.widths + min(which, font.width_count - 1) * 4)
 
+# A few bytes of the file of a large font. `close_fonts` closes it.
+fn bytes_of_font(font: Font, at: int, count: int) -> text
+  if font.io == 0
+    font.io = sdl_io_from_file(font.file, "rb")
+  if font.io == 0
+    return ""
+  return bytes_in_open(font.io, at, count)
+
+fn close_fonts(font: Font)
+  if font.io != 0
+    sdl_close_io(font.io)
+    font.io = 0
+  for other in font.others
+    if other.io != 0
+      sdl_close_io(other.io)
+      other.io = 0
+
 # Where the outline of a letter begins and ends in the file. An empty one, such as the space, has no size.
 fn outline_at(font: Font, which: int) -> [int]
   let at = font.places + which * 2
@@ -252,7 +270,7 @@ fn add_outline(font: Font, which: int, m: [number], lines: [number], deep: int)
     return
   let data = font.data
   if font.file != ""
-    data = bytes_in_file(font.file, at, place[1] - at)
+    data = bytes_of_font(font, at, place[1] - at)
     at = 0
   let count = signed_at(data, at)
   if count < 0
@@ -681,6 +699,7 @@ fn write_font(ui: Ui, font: Font, what: text, left: number, y: number, size: num
   let base = round(y * scale)
   let part = 1.0 / number(font.side)
   let before = -1
+  let new = false
   let i = 0
   while i < length(what)
     let c = what[i]
@@ -694,6 +713,7 @@ fn write_font(ui: Ui, font: Font, what: text, left: number, y: number, size: num
     let sign = font.signs[which]
     if sign.quarters != quarters
       fit_sign(ui, font, which, quarters)
+      new = true
     if sign.w > 0
       let now = color
       if sign.colored
@@ -712,6 +732,8 @@ fn write_font(ui: Ui, font: Font, what: text, left: number, y: number, size: num
       add_letter(ui, a / scale, b / scale, (a + w) / scale, (b + h) / scale, u * part, v * part, (u + w) * part, (v + h) * part)
     x += sign.wide * size
     i = next
+  if new
+    close_fonts(font)
   end_letters(ui, first, font.texture, paint)
 
 # Makes a larger picture for each font whose letters didn't fit. The next frame takes it, and the smaller one goes a frame

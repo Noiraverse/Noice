@@ -30,6 +30,8 @@ const at_start = 8
 # for each. 0 is for all where a letter is a letter.
 const hebrew = 1
 const arabic = 2
+const thai = 3
+const lao = 4
 const indian = 100
 
 fn script_of(code: int) -> int
@@ -39,6 +41,10 @@ fn script_of(code: int) -> int
     return arabic
   if code >= 2304 and code < 3584
     return indian + (code - 2304) // 128
+  if code >= 3584 and code < 3712
+    return thai
+  if code >= 3712 and code < 3840
+    return lao
   return 0
 
 fn laid(font: Font, what: text) -> Laid
@@ -279,6 +285,8 @@ fn piece_of(font: Font, from_font: Font, which: int, row: Row, xs: [int], ys: [i
 fn shapes_for(font: Font, codes: [int], of: [int], script: int) -> Row
   if script >= indian
     return india_shapes(font, codes, of, script - indian)
+  if script == thai or script == lao
+    return thai_shapes(font, codes, of, script)
   let row = Row(back=true)
   let forms = filled(length(codes), 0)
   if script == arabic
@@ -305,6 +313,32 @@ fn shapes_for(font: Font, codes: [int], of: [int], script: int) -> Row
   move_shapes(font, name, row)
   for i, ask in row.asks
     push(row.joins, i > 0 and (ask == at_end or ask == in_middle))
+  return row
+
+# Vowels and tones stand over and under letters. The vowel am becomes a ring over its letter, under the tone, and an a.
+fn thai_shapes(font: Font, codes: [int], of: [int], script: int) -> Row
+  let signs: [int] = []
+  let row = Row()
+  for i, code in codes
+    let sign = code
+    if code % 128 == 51 and i > 0 and outline_of(font, code + 26) > 0 and outline_of(font, code - 1) > 0
+      let at = length(signs)
+      while at > 1 and signs[at - 1] % 128 >= 72 and signs[at - 1] % 128 < 76
+        at -= 1
+      insert(signs, at, code + 26)
+      insert(row.of, at, row.of[at - 1])
+      sign = code - 1
+    push(signs, sign)
+    push(row.of, of[i])
+  let from = take row.of
+  for i, sign in signs
+    add_shape(row, outline_of(font, sign), from[i])
+  let name = "thai"
+  if script == lao
+    name = "lao"
+  run_features(font, false, name, ["ccmp", "locl", "rlig", "liga", "clig", "calt"], row, 0)
+  move_shapes(font, name, row)
+  row.joins = filled(length(row.shapes), false)
   return row
 
 fn move_shapes(font: Font, name: text, row: Row)
@@ -354,10 +388,12 @@ fn write_laid(ui: Ui, font: Font, what: text, left: number, y: number, size: num
   let first = length(ui.runs)
   let paint = color
   let row = laid(font, what)
+  let new = false
   for i, which in row.signs
     let sign = font.signs[which]
     if sign.quarters != quarters
       fit_sign(ui, font, which, quarters)
+      new = true
     if sign.w == 0
       continue
     let now = color
@@ -374,6 +410,8 @@ fn write_laid(ui: Ui, font: Font, what: text, left: number, y: number, size: num
     let u = number(sign.x)
     let v = number(sign.y)
     add_letter(ui, a / scale, b / scale, (a + w) / scale, (b + h) / scale, u * part, v * part, (u + w) * part, (v + h) * part)
+  if new
+    close_fonts(font)
   end_letters(ui, first, font.texture, paint)
 
 # Where the cursor is before byte `i` of a line.

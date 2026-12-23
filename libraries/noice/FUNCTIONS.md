@@ -759,7 +759,7 @@ noice.add_font(font, "fonts/japanese.otf") else problem
 
 The pixel letters have no Japanese or emoji.
 
-Hebrew and Arabic go from right to left, and Latin words and numbers in them from left to right. The letters of Arabic, Persian and Urdu join, and those of Hindi, Bengali, Tamil and the other languages of India form syllables. `width_of` and `wrapped` know this, and so do text boxes: a click, the arrows and marking go by what is on the screen. The first letter of a line says which way the line goes, but it always begins at the left of its box, and the widgets stay where they are.
+Hebrew and Arabic go from right to left, and Latin words and numbers in them from left to right. The letters of Arabic, Persian and Urdu join, and those of Hindi, Bengali, Tamil and the other languages of India form syllables. In Thai and Lao, vowels and tones stand over and under their letters. `width_of` and `wrapped` know this, and so do text boxes: a click, the arrows and marking go by what is on the screen. The first letter of a line says which way the line goes, but it always begins at the left of its box, and the widgets stay where they are.
 
 A window of `open_window` starts with 2 dots of the screen for each of its own, and with more where the person set a larger scale. With `noice.fit_window`, everything has the size that the person chose in the settings of the system, and letters and shapes are sharp there. `noice.set_smallest(window, 400, 240)`, once before the loop, keeps the person from making such a window too small for its widgets. `noice.fill_window` is for pixel art: it makes everything larger by a whole number.
 

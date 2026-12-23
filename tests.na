@@ -2392,6 +2392,27 @@ fn test_letters_of_india()
     noice.finish(ui)
   noice.close_window(window)
 
+# In Thai, a letter is one step with what stands over and under it, and Backspace takes the last of those.
+fn test_letters_of_thailand()
+  let window = noice.open_window("thai", 200, 100, 0)
+  let font = noice.system_letters(window, 20.0)
+  let ui = noice.Ui()
+  let value = "กที่"
+  for typed in ["", from_bytes([8])]
+    noice.begin(ui, noice.Input(typed=typed, key="Backspace"))
+    value = noice.pixel_edit(ui, font, value, 0.0, 0.0, 100.0)
+    noice.finish(ui)
+  expect(value == "กที")
+  noice.begin(ui, noice.Input(left=true, key="Left"))
+  noice.pixel_edit(ui, font, value, 0.0, 0.0, 100.0)
+  noice.finish(ui)
+  expect(ui.cursor == 3)
+  if font.smooth and exists("C:/Windows/Fonts/LeelawUI.ttf")
+    # The tone and the vowel take no room, and the vowel am has a ring that takes none either.
+    expect(abs(noice.width_of(font, "ที่") - noice.width_of(font, "ท")) < 0.01)
+    expect(abs(noice.width_of(font, "น้ำ") - noice.width_of(font, "นา")) < 0.01)
+  noice.close_window(window)
+
 # One frame of a page without sizes, laid out again until it stays the same, as `next_frame` does. Gives back how often.
 fn page_of(ui: noice.Ui, which: int, w: int, h: int, tables: [noice.Table], rows: [[text]], input: noice.Input) -> int
   for turn in 0..9

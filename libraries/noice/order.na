@@ -83,7 +83,7 @@ fn mirrored(code: int) -> [int]
   return [code, 0]
 
 # Whether a text has something that isn't simply one letter after the other. Their first bytes are 214 to 223 for Hebrew and
-# Arabic, and 224 with 164 to 183 behind it for the languages of India. Others from right to left begin with 239 or 240.
+# Arabic, and 224 with 164 to 187 behind it for the languages of India, Thai and Lao. Others from right to left begin with 239 or 240.
 fn needs_order(what: text) -> bool
   for i in 0..length(what)
     let c = what[i]
@@ -91,7 +91,7 @@ fn needs_order(what: text) -> bool
       if c < 224
         return true
       let next = what[i + 1]
-      if c == 224 and next >= 164 and next < 184 or c == 239 and next >= 172 and next < 188 or c == 240 and next == 144
+      if c == 224 and next >= 164 and next < 188 or c == 239 and next >= 172 and next < 188 or c == 240 and next == 144
         return true
   return false
 

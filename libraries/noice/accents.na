@@ -24,6 +24,12 @@ fn hung_at(what: text, i: int) -> int
       if code == 8204 or code == 8205
         return 3
       return 0
+    if code >= 3584 and code < 3840
+      # Vowels and tones of Thai and Lao, over and under letters.
+      let mark = code % 128
+      if mark == 49 or mark >= 51 and mark < 61 and code != 3773 or mark >= 71 and mark < 79
+        return 3
+      return 0
     if c == 225 or code < 2048 or code >= 3584
       return 0
     let part = about(code, about_part)
