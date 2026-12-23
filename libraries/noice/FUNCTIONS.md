@@ -127,7 +127,44 @@ if app.asks
     app.asks = false
 ```
 
-`start_column` puts parts under each other inside of a row, and `end_column` ends it: `noice.start_column(ui, [170.0, 0.0])`. `noice.tabs(ui, ["One", "Two"], app.page)` and `noice.table(ui, table, ["Name", "Size"], rows)` work the same way. `words_right` ends at the right edge of its part. The program stops with a message when more or fewer things come than there are parts. When a part has nothing in it for now, call `noice.skip(ui)` for it, for example in an `else`. `noice.next_place(ui, 0.0, 0.0)` takes the next part and gives back left, top, width and height, so your own drawings can stand in a layout too. `app.paint = noice.color_box(ui, app.paint)` picks a color. `noice.line_chart(ui, series, labels)` and `noice.bar_chart(ui, series, labels)` fill their part, and `noice.Series` is explained in the next section. 
+`start_column` puts parts under each other inside of a row, and `end_column` ends it: `noice.start_column(ui, [170.0, 0.0])`. `noice.tabs(ui, ["One", "Two"], app.page)` and `noice.table(ui, table, ["Name", "Size"], rows)` work the same way. `words_right` ends at the right edge of its part. `start_list` is the part that scrolls: any widgets can be in it, and it shows a bar when they don't fit. The program stops with a message when more or fewer things come than there are parts. When a part has nothing in it for now, call `noice.skip(ui)` for it, for example in an `else`. `noice.next_place(ui, 0.0, 0.0)` takes the next part and gives back left, top, width and height, so your own drawings can stand in a layout too. `app.paint = noice.color_box(ui, app.paint)` picks a color. Charts have a section of their own below.
+
+`words` breaks a text into lines, and ends with "..." when its part has a fixed height that is too small. For a long text, such as a mail, `reader` scrolls, and the person can mark and copy the text but not change it. `start_group` puts a box with a name around widgets, and its list has heights, as in a column. `divider` is a line between two parts that the person can drag. Its own part is 6 wide, or 6 high in a column:
+
+```
+noice.start_layout(ui, noice.page(ui, 10.0), [])
+noice.start_row(ui, [app.wide, 6.0, 0.0])
+noice.start_group(ui, "Folders", [])
+noice.words(ui, "Inbox", ui.front)
+noice.end_group(ui)
+app.wide = noice.divider(ui, app.wide, 80.0, 300.0)
+noice.start_group(ui, "Mail", [0.0, 26.0])
+noice.reader(ui, app.notes)
+noice.button(ui, "Answer")
+noice.end_group(ui)
+noice.end_row(ui)
+noice.end_layout(ui)
+```
+
+`draw_text` puts text at a place of your own, in the font of `ui`. This is a tile with a large number:
+
+```
+noice.start_layout(ui, noice.page(ui, 10.0), [60.0])
+let tile = noice.next_place(ui, 0.0, 0.0)
+noice.round_box(ui, tile[0], tile[1], tile[2], tile[3], 6.0, ui.panel)
+noice.draw_text(ui, "Visitors", tile[0] + 10.0, tile[1] + 8.0, 1.0, ui.quiet)
+noice.draw_text(ui, noice.format_int(1234567), tile[0] + 10.0, tile[1] + 26.0, 2.0, ui.front)
+noice.end_layout(ui)
+```
+
+`noice.text_width(ui, "Visitors", 1.0)` says how wide that is. `format_int(1234567)` is "1,234,567", `format_number(1234.5, 2)` is "1,234.50", and `format_size(1536)` is "1.5 KB".
+
+`every` is true once in so many seconds, and the window waits for just that long. A program that measures something once a second needs almost no processor time this way:
+
+```
+if noice.every(window, 1.0)
+  push(app.heat, 21.5)
+```
 A dialog of your own has a layout in it too. The two numbers are how large it is. The person can move it by its title:
 
 ```
@@ -246,6 +283,29 @@ if input.key == "Delete"
   table.chosen = -1
 ```
 
+`parts` says how wide the columns are: a number, 0 to share what is left, or -1 for as wide as what is in it. `key` is the column that says which row is which. The chosen row stays the same one then when the program changes `rows`. Rows can have thicker letters and other colors, by their places in `rows`:
+
+```
+let people = noice.Table(parts=[0.0, 80.0], key=0)
+people.strong = {1: true}
+people.colors = {0: noice.rgb(220, 60, 60)}
+noice.pixel_table(ui, font, people, ["Name", "Age"], [["Mai", "31"], ["An", "28"]], 20.0, 220.0, 300.0, 120.0)
+```
+
+A table of 100,000 rows needs a text for each cell, and most of them are never seen. `start_rows` asks only for the rows on the screen, and they come from wherever the program has them. It doesn't sort by itself. When `mails.sorts` is true, somebody clicked on a name, and the program puts its rows in order by `mails.sort` and `mails.down`:
+
+```
+let mails = noice.Table(parts=[120.0, 0.0])
+noice.start_layout(ui, noice.page(ui, 10.0), [0.0])
+for i in noice.start_rows(ui, mails, ["From", "Subject"], 1000000)
+  noice.table_row(ui, mails, ["Mai", f"Mail {i}"], i % 3 == 0, -1)
+if noice.end_rows(ui, mails)
+  app.said = f"Mail {mails.chosen} was opened"
+noice.end_layout(ui)
+```
+
+The two values after the cells are whether the letters are thicker, and another color or -1.
+
 With `noice.Table(edits=true)`, the person can change the cells, as in a spreadsheet: with a double click, Enter, or just by typing. The table is true when a cell was changed. `table.begins` is true when the person begins, and the program can put another text into `table.text` then, such as the formula behind a number. `still=1` keeps the first column in place when the others scroll sideways:
 
 ```
@@ -260,7 +320,18 @@ app.paint = noice.pixel_color(ui, font, app.paint, 20.0, 40.0, 180.0, 160.0)
 noice.box(ui, 210.0, 40.0, 40.0, 40.0, app.paint)
 ```
 
-A chart takes a list of series, each with a name and its values, and the names along the bottom, or `[]` for none. It finds round numbers for the side by itself, and a bar chart always starts at 0. Where a value is missing, `0.0 / 0.0` leaves a gap. Make the series once and keep them, instead of making them again in every frame:
+A chart from plain lists of numbers. Make the `noice.Chart` once, before the loop, and add the values in every frame. `low` and `high` fix the ends of the side, and without them it finds round numbers. With `across=60`, the line comes from the right and shows the last 60 values. `bars=true` makes bars, and `labels` are the names along the bottom:
+
+```
+let warmth = noice.Chart(low=0.0, high=40.0, across=60)
+noice.add_values(warmth, "Inside", app.heat)
+noice.add_values(warmth, "Outside", [17.0, 18.5, 22.0])
+noice.pixel_chart(ui, font, warmth, 20.0, 40.0, 280.0, 140.0)
+```
+
+In a layout, it is `noice.chart(ui, warmth)`. `zero=true` begins at 0 when `low` and `high` aren't fixed.
+
+`line_chart` and `bar_chart` take a list of series instead, each with a name and its values, and the names along the bottom, or `[]` for none. It finds round numbers for the side by itself, and a bar chart always starts at 0. Where a value is missing, `0.0 / 0.0` leaves a gap. Make the series once and keep them, instead of making them again in every frame:
 
 ```
 let days = ["Mon", "Tue", "Wed"]
@@ -630,7 +701,7 @@ These have the look of the project manager, with a pixel font that has Vietnames
 | `pixel_table` | Rows and columns that sort and scroll, with one row chosen or several |
 | `ask_open`, `ask_save`, `ask_folder` | Dialogs to open a file, to save one and to choose a folder |
 | `pixel_color` | A color, from a square, a bar of hues or a text such as FF8800 |
-| `pixel_line_chart`, `pixel_bar_chart` | Numbers as lines or as bars, with the values under the mouse |
+| `pixel_chart`, `pixel_line_chart`, `pixel_bar_chart` | Numbers as lines or as bars, with the values under the mouse |
 | `pixel_fold`, `pixel_item` | A row that folds open, and one that can be chosen, for lists and trees |
 
 <p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/files.png" alt="A window with an open File menu, a list that folds open, and a table of books" width="640"></p>

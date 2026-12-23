@@ -156,6 +156,7 @@ fn sort_table(table: Table, rows: [[text]])
   # They come last, also when the largest is first.
   let empties: [int] = []
   let numbers = 0
+  let large = false
   for i in 0..length(rows)
     push(table.cells, cell(rows[i], table.sort))
     let at = i
@@ -171,11 +172,16 @@ fn sort_table(table: Table, rows: [[text]])
       push(empties, at)
     else if is_number(plain_number(what))
       let value = number(plain_number(what)) else 0.0
-      push(keys, Key(at=at, value=value))
+      let digits = ""
+      if value >= 16777216.0
+        # A number can't tell these from the next ones, so their digits do.
+        digits = sort_text(plain_number(what))
+        large = true
+      push(keys, Key(at=at, value=value, words=digits))
       numbers += 1
     else
       push(keys, Key(at=at, value=1.0 / 0.0, words=sort_text(lower(without_accents(what)))))
-  if numbers < length(keys)
+  if numbers < length(keys) or large
     sort(keys, by=words)
   if numbers > 0
     sort(keys, by=value)
@@ -262,13 +268,13 @@ fn mark_row(table: Table, row: int, reach: bool, more: bool)
   else if table.several and reach
     if table.start < 0
       table.start = max(table.chosen, 0)
-    let a = find(table.order, table.start)
-    let b = find(table.order, row)
+    let a = place_in(table, table.start)
+    let b = place_in(table, row)
     if a < 0
       a = b
     table.marked = []
     for i in min(a, b)..max(a, b) + 1
-      push(table.marked, table.order[i])
+      push(table.marked, row_at(table, i))
   else
     table.marked = [row]
     table.start = row
@@ -288,6 +294,53 @@ fn keep_marks(table: Table, count: int)
     if table.chosen >= 0
       table.marked = [table.chosen]
 
+# Finds the chosen and the marked rows again by the texts in the column `key`, when the program changed the rows.
+fn follow_key(table: Table, rows: [[text]])
+  if table.key < 0 or table.chosen != table.last
+    return
+  let same = table.chosen < 0 or table.chosen < length(rows) and cell(rows[table.chosen], table.key) == table.chosen_key
+  if table.marked != table.keyed
+    # The program marked others.
+    return
+  for i, row in table.marked
+    if not same
+      break
+    same = row < length(rows) and cell(rows[row], table.key) == table.marked_keys[i]
+  if same
+    return
+  let places: {text: int} = {}
+  for i, row in rows
+    places[cell(row, table.key)] = i
+  if table.chosen >= 0
+    table.chosen = get(places, table.chosen_key, -1)
+  table.last = table.chosen
+  table.start = table.chosen
+  table.marked = []
+  for each in table.marked_keys
+    let row = get(places, each, -1)
+    if row >= 0
+      push(table.marked, row)
+  sort(table.marked)
+
+fn keep_key(table: Table, rows: [[text]])
+  if table.key < 0
+    return
+  table.chosen_key = ""
+  if table.chosen >= 0 and table.chosen < length(rows)
+    table.chosen_key = cell(rows[table.chosen], table.key)
+  if table.marked == table.keyed and length(table.marked) == length(table.marked_keys)
+    let same = true
+    for i, row in table.marked
+      if row >= length(rows) or cell(rows[row], table.key) != table.marked_keys[i]
+        same = false
+        break
+    if same
+      return
+  table.keyed = copy(table.marked)
+  table.marked_keys = []
+  for row in table.marked
+    push(table.marked_keys, cell(rows[row], table.key))
+
 # A column gets no narrower than this by itself.
 const narrow = 60.0
 
@@ -297,14 +350,47 @@ fn fit_columns(font: Shapes, table: Table, names: [text], rows: [[text]], room: 
   let count = length(names)
   if count == 0
     return
+  if length(table.needs) != count
+    table.needs = []
+    table.widths = []
+    table.measured = false
+    table.moved = false
+    for name in names
+      push(table.needs, width_of(font, name) + 32.0)
+  if not table.measured and length(rows) > 0
+    table.measured = true
+    for i in 0..count
+      for k in 0..min(length(rows), 50)
+        table.needs[i] = max(table.needs[i], min(width_of(font, cell(rows[k], i)) + 20.0, 300.0))
+    if not table.moved
+      table.widths = []
+  if length(table.parts) == count and not table.moved
+    # As the program wants them.
+    table.widths = []
+    let left = room
+    let sharing = 0
+    for i, part in table.parts
+      let w = part
+      if part < 0.0
+        w = table.needs[i]
+      if part == 0.0
+        sharing += 1
+      push(table.widths, w)
+      left -= w
+    for i, part in table.parts
+      if part == 0.0
+        # The last one takes what is left over, so that the pixel letters stay sharp.
+        let share = max(floor(left / number(sharing)), narrow)
+        table.widths[i] = share
+        left -= share
+        sharing -= 1
+    table.wider = left < -0.5
+    return
   if length(table.widths) != count
     table.widths = []
     table.wider = false
-    for i, name in names
-      let w = width_of(font, name) + 32.0
-      for k in 0..min(length(rows), 50)
-        w = max(w, width_of(font, cell(rows[k], i)) + 20.0)
-      push(table.widths, min(w, 300.0))
+    for need in table.needs
+      push(table.widths, min(need, 300.0))
   let all = 0.0
   # How much they can give away.
   let spare = 0.0
@@ -329,6 +415,7 @@ fn fit_columns(font: Shapes, table: Table, names: [text], rows: [[text]], room: 
 
 # The person moved the line after column `i`. The last column gives way as far as it can.
 fn move_line(table: Table, i: int, to: number, room: number)
+  table.moved = true
   let last = length(table.widths) - 1
   let before = 0.0
   for w in table.widths

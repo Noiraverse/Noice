@@ -1759,3 +1759,128 @@ fn test_acting()
     shop(ui, input, font, d)
   expect(d.bought and not d.asks)
   expect(d.name == "B")
+
+fn many_rows(ui: noice.Ui, input: noice.Input, table: noice.Table, count: int) -> bool
+  noice.begin(ui, input)
+  for i in noice.pixel_rows(ui, noice.pixel_letters(""), table, ["Name", "Size"], count, 0.0, 0.0, 300.0, 200.0)
+    noice.table_row(ui, table, [f"Row {i}", f"{i * 2}"], i % 2 == 0, -1)
+  let out = noice.end_rows(ui, table)
+  noice.finish(ui)
+  return out
+
+# The program gives only the rows that can be seen, and the rest of the table works as with all of them.
+fn test_rows_one_by_one()
+  let ui = noice.Ui(follow=false, tells=true)
+  ui.font = noice.pixel_letters("")
+  let input = noice.Input()
+  let table = noice.Table(several=true, parts=[-1.0, 0.0])
+  many_rows(ui, input, table, 1000000)
+  expect(table.end_row == 9)
+  noice.act(ui, input, "click Row 3")
+  many_rows(ui, input, table, 1000000)
+  expect(table.chosen == 3 and table.marked == [3])
+  for step in ["key End", "", "key Up"]
+    noice.act(ui, input, step)
+    many_rows(ui, input, table, 1000000)
+  expect(table.chosen == 999998)
+  expect(contains(noice.describe(ui), "Row 999999 | 1999998"))
+  noice.act(ui, input, "key Enter")
+  expect(many_rows(ui, input, table, 1000000))
+  noice.act(ui, input, "click Size")
+  many_rows(ui, input, table, 1000000)
+  expect(table.sorts and table.sort == 1 and not table.down)
+  noice.act(ui, input, "")
+  many_rows(ui, input, table, 5)
+  expect(not table.sorts and table.chosen == -1 and table.offset == 0.0 and table.end_row == 5)
+  # "Row 0" and the like need less than the name of their column, and the other column gets the rest.
+  expect(table.widths[0] + table.widths[1] == 288.0 and table.widths[0] < 90.0)
+
+fn test_sorting_large_numbers()
+  let ui = noice.Ui()
+  let table = noice.Table(sort=0)
+  noice.begin(ui, noice.Input())
+  noice.pixel_table(ui, noice.pixel_letters(""), table, ["Id"], [["1234567893"], ["1234567891"], ["5"], ["1234567892"], ["99999999999"]], 0.0, 0.0, 200.0, 200.0)
+  noice.finish(ui)
+  expect(table.order == [2, 1, 3, 0, 4])
+
+fn test_the_same_rows()
+  let ui = noice.Ui(follow=false)
+  let font = noice.pixel_letters("")
+  let table = noice.Table(key=0, several=true)
+  let rows = [["a", "1"], ["b", "2"], ["c", "3"], ["d", "4"]]
+  for turn in 0..4
+    noice.begin(ui, noice.Input())
+    noice.pixel_table(ui, font, table, ["Key", "Value"], rows, 0.0, 0.0, 200.0, 200.0)
+    noice.finish(ui)
+    if turn == 0
+      table.chosen = 2
+    if turn == 1
+      expect(table.marked == [2])
+      table.marked = [1, 2]
+    if turn == 2
+      insert(rows, 0, ["new", "0"])
+      remove(rows, 2)
+  expect(rows[table.chosen][0] == "c")
+  expect(table.marked == [2])
+
+fn test_charts_of_plain_numbers()
+  let chart = noice.Chart(low=0.0, high=100.0, across=5)
+  noice.add_values(chart, "a", [1.0, 2.0])
+  noice.add_values(chart, "b", [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+  expect(length(chart.series[0].values) == 5 and chart.series[0].values[4] == 2.0 and chart.series[0].values[2] != chart.series[0].values[2])
+  expect(chart.series[1].values == [3.0, 4.0, 5.0, 6.0, 7.0])
+  let ui = noice.Ui(tells=true)
+  noice.begin(ui, noice.Input())
+  noice.pixel_chart(ui, noice.pixel_letters(""), chart, 0.0, 0.0, 300.0, 200.0)
+  noice.finish(ui)
+  expect(contains(noice.describe(ui), "\"100\"") and contains(noice.describe(ui), "\"0\""))
+  expect(length(chart.series) == 0)
+
+fn test_numbers_for_people()
+  expect(noice.format_number(1234567.891, 2) == "1,234,567.88")
+  expect(noice.format_number(-0.004, 2) == "0.00")
+  expect(noice.format_number(-1234.5, 0) == "-1,235" or noice.format_number(-1234.5, 0) == "-1,234")
+  expect(noice.format_number(999.95, 1) == "1,000.0")
+  expect(noice.format_int(-1234567890) == "-1,234,567,890" and noice.format_int(12) == "12")
+  expect(noice.format_number(7.0, 0) == "7")
+  expect(noice.format_size(812) == "812 B" and noice.format_size(1536) == "1.5 KB" and noice.format_size(24117248) == "23 MB")
+
+record Halves wide=100.0 low=80.0 note="Some words to read"
+
+fn halves(ui: noice.Ui, input: noice.Input, d: Halves)
+  noice.begin(ui, input)
+  noice.start_layout(ui, [0.0, 0.0, 400.0, 300.0], [0.0, 6.0, d.low])
+  noice.start_row(ui, [d.wide, 6.0, 0.0])
+  noice.start_group(ui, "Left", [])
+  noice.button(ui, "One")
+  noice.end_group(ui)
+  d.wide = noice.divider(ui, d.wide, 50.0, 200.0)
+  noice.start_group(ui, "Right", [0.0, 26.0])
+  noice.reader(ui, d.note)
+  noice.button(ui, "Two")
+  noice.end_group(ui)
+  noice.end_row(ui)
+  d.low = noice.divider(ui, d.low, 40.0, 200.0)
+  noice.words(ui, "Below", ui.front)
+  noice.end_layout(ui)
+  noice.finish(ui)
+
+fn test_dividers_and_groups()
+  let ui = noice.Ui(tells=true, follow=false)
+  ui.font = noice.pixel_letters("")
+  let input = noice.Input(w=400, h=300)
+  let d = Halves()
+  halves(ui, input, d)
+  for step in ["press 109,50", "move 159,50", "release", "press 200,211", "move 200,181", "release", ""]
+    noice.act(ui, input, step)
+    halves(ui, input, d)
+  expect(d.wide == 150.0 and d.low == 110.0)
+  for step in ["press 159,50", "move 399,50", "release"]
+    noice.act(ui, input, step)
+    halves(ui, input, d)
+  expect(d.wide == 200.0)
+  # A text to read doesn't change, but can be copied.
+  for step in ["click 300,60", "type abc", "key Backspace", "key Enter", "key Ctrl+A", "key Ctrl+X"]
+    noice.act(ui, input, step)
+    halves(ui, input, d)
+    expect(contains(noice.describe(ui), "\"Some words to read\""))

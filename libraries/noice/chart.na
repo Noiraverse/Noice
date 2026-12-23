@@ -11,7 +11,13 @@ fn is_there_a_value(x: number) -> bool
   return abs(x) < 10000000000000000.0
 
 # Round numbers that hold all values, with about `count` lines. Bars always start at 0.
-fn scale_for(series: [Series], from_zero: bool, count: int) -> Scale
+# `least_end` and `most_end` are its ends when the program fixed them.
+fn scale_for(series: [Series], from_zero: bool, least_end: number, most_end: number, count: int) -> Scale
+  if most_end > least_end
+    let step = round_step((most_end - least_end) / number(max(count, 1)))
+    # A step that ends at the top, so that 100 is a line of 0 to 100.
+    let parts = max(round((most_end - least_end) / step), 1.0)
+    return Scale(low=least_end, high=most_end, step=(most_end - least_end) / parts)
   let low = 0.0
   let high = 0.0
   let any = false
@@ -29,7 +35,8 @@ fn scale_for(series: [Series], from_zero: bool, count: int) -> Scale
     let more = max(abs(low), 1.0)
     high += more
     if not from_zero
-      low -= more
+      # What was never below 0 most often can't be.
+      low = pick(low >= 0.0, max(low - more, 0.0), low - more)
   # Values that differ less than numbers can say would give lines with the same name.
   let least = max(abs(low), abs(high)) * 0.000000001
   let step = round_step(max((high - low) / number(max(count, 1)), least))
@@ -74,9 +81,9 @@ fn exact_number(x: number) -> text
     return "0"
   return text(out)
 
-# The names of the series with their colors, when there is more than one. Gives back how high that is.
+# The names of the series with their colors. Gives back how high that is.
 fn legend(ui: Ui, font: Shapes, series: [Series], left: number, top: number, w: number) -> number
-  if length(series) < 2
+  if length(series) == 0 or length(series) == 1 and series[0].name == ""
     return 0.0
   let x = left
   let y = top

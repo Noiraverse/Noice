@@ -83,7 +83,7 @@ noira build tasks.na --window --out tasks.exe
 
 - **Every frame, the program asks for each widget and gets the answer right away.** `next_frame` shows the last frame and waits for the next one, until the person closes the window. A widget that changes something gives back the new value.
 - **A layout finds the places.** The list at its end says how high each part is, or how wide in a row. Parts with 0 share what is left, and with `[]` everything gets the size that it needs.
-- **`window.wait` is 500**: for so many milliseconds, a frame waits for something to happen, so the program does nothing while nobody uses it. Set it to 15 or so when something moves by itself. `window.quits = true` ends the loop.
+- **`window.wait` is 500**: for so many milliseconds, a frame waits for something to happen, so the program does nothing while nobody uses it. Set it to 15 or so when something moves by itself. For a clock or a chart that changes once a second, `if noice.every(window, 1.0)` wakes the program just then. `window.quits = true` ends the loop.
 - **`ui.back`, `ui.front` and `ui.quiet`** are colors of the theme, and `noice.rgb(220, 60, 60)` makes others.
 - **A shortcut** is `if ui.ctrl and ui.key == "S" and ui.modal < 0`. The last part keeps it quiet while a dialog is open.
 
@@ -94,15 +94,15 @@ noira build tasks.na --window --out tasks.exe
 | For | Names |
 |---|---|
 | The frame | `open_app`, `next_frame`. For a loop of your own: `open_window`, `next_input`, `fit_window`, `begin`, `finish`, `clear`, `draw_boxes`, `show` |
-| Layouts | `start_layout`, `page`, `start_row`, `start_column`, `start_list`, `skip`, `next_place` |
-| Widgets in a layout | `button`, `main_button`, `label`, `words`, `words_right`, `edit`, `area`, `check`, `choice`, `dropdown`, `slider`, `number_box`, `progress`, `tabs`, `item`, `fold`, `table`, `color_box`, `line_chart`, `bar_chart`, `menu`, `context`, `hint` |
+| Layouts | `start_layout`, `page`, `start_row`, `start_column`, `start_list` for a part that scrolls, `start_group` for a box with a name, `divider` for a line that the person can drag, `skip`, `next_place` |
+| Widgets in a layout | `button`, `main_button`, `label`, `words`, `words_right`, `edit`, `area`, `reader` for a long text that stays as it is, `check`, `choice`, `dropdown`, `slider`, `number_box`, `progress`, `tabs`, `item`, `fold`, `table`, `start_rows` for a table with very many rows, `color_box`, `chart`, `line_chart`, `bar_chart`, `menu`, `context`, `hint` |
 | Dialogs | `ask`, `start_form`, `start_dialog`, `ask_open`, `ask_save`, `ask_folder` |
 | Widgets at places of your own | `pixel_button`, `pixel_edit` and so on, `start_scroll`, and `place` for a widget that you draw yourself |
 | Keys, names and states | `focus_next`, `entered`, `set_name`, `step_next`, `start_off` to turn widgets off, `wrong_next` to mark a text box in red, `is_held` |
-| Text and shapes | `write`, `wrapped`, `width_of`, `box`, `round_box`, `line`, `lines_through`, `bend`, `polygon`, `circle`, `arc`, `start_clip`, `smooth_letters` |
+| Text and shapes | `draw_text`, `text_width`, `format_number`, `format_int`, `format_size`, `write`, `wrapped`, `width_of`, `box`, `round_box`, `line`, `lines_through`, `bend`, `polygon`, `circle`, `arc`, `start_clip`, `smooth_letters` |
 | Pictures | `load_picture` for PNG, JPEG and BMP files, `picture`, `new_canvas` to draw into, `new_painting` to set dots |
 | Sound | `open_speaker`, `load_sound`, `make_sound`, `play_sound`, `repeat_sound` |
-| The window | `fill_window`, `set_title`, `set_icon`, `set_full`, `set_pointer`, `save_window`, `copy_text`, `open_link`, and `other_input` for a second window |
+| The window | `fill_window`, `set_title`, `set_icon`, `set_full`, `set_pointer`, `save_window`, `copy_text`, `open_link`, `every` for something that happens once a second, and `other_input` for a second window |
 | Themes | `dark_theme`, `light_theme`, `system_is_light`, `set_theme` |
 | Trying a program without a person | `describe`, `act`, and `NOICE_SCRIPT` below |
 | Shaders and 3D | `open_shader_window`, `load_shader`, `load_mesh`, `read_model`, `start_shaders`, `start_part`, `draw_shader`, `draw_copies` |

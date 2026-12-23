@@ -21,6 +21,7 @@ const an_item = 11
 const a_fold = 12
 const a_table = 13
 const a_color = 14
+const a_divider = 15
 
 fn key_of_text(from: int, what: text) -> int
   let out = from

@@ -1702,6 +1702,13 @@ fn row_back(ui: Ui, me: int, chosen: bool, left: number, top: number, w: number)
 #                The names don't sort then. The table is true when a cell was changed: `rows[table.chosen][table.column]`
 #                should get `table.text`
 #   column       the column of the marked cell, only with `edits`
+#   parts        how wide each column is, as in `start_row`: 0 shares what is left, and -1 is as wide as what is in it. The
+#                person can still move the lines between them
+#   key          the column that says which row is which, such as one with numbers of customers. The chosen and marked rows
+#                stay the same ones then when the program changes `rows`. -1 for none
+#   colors       another color for some rows, by their places in `rows`, and `strong` the rows with thicker letters:
+#                `table.strong[4] = true`. Both are dictionaries. Set them again when the rows change
+#   sorts        true in the frame in which the person chose another order. Only for `start_rows`
 #   begins, text `begins` is true in the frame in which the person begins to change a cell. The program can put another text
 #                into `text` then than the cell shows, such as a formula
 record Table chosen=-1 sort=-1 down=false offset=0.0 aside=0.0 widths:[number] order:[int] several=false marked:[int] top=0
@@ -1729,6 +1736,32 @@ record Table chosen=-1 sort=-1 down=false offset=0.0 aside=0.0 widths:[number] o
   next_row=-1
   next_column=0
   typed=""
+  parts:[number]
+  key=-1
+  colors:{int: int}
+  strong:{int: bool}
+  sorts=false
+  # How wide each column wants to be, whether that is known, and whether the person moved a line.
+  needs:[number]
+  measured=false
+  moved=false
+  # The texts of the column `key` in the chosen row and in the marked ones.
+  chosen_key=""
+  marked_keys:[text]
+  keyed:[int]
+  # What `start_table` found out for this frame: the widget, its place, how high the rows are together, the first row that
+  # can be seen and the one after the last, the one under the mouse, and whether a row was opened. With `lazy`, the program
+  # gives the rows one by one.
+  lazy=false
+  me=0
+  left=0.0
+  rows_top=0.0
+  w=0.0
+  high=0.0
+  first_row=0
+  end_row=0
+  under=-1
+  opened=false
 
 # A table with a name over each column. A click on a name sorts by that column, and one more the other way around. Numbers
 # are sorted as numbers, also inside of a text, and so are sizes such as 3 KB and 2 MB. The lines between the names can be moved, and the arrows, Page Up and Down, Home and End go through
@@ -1737,8 +1770,72 @@ record Table chosen=-1 sort=-1 down=false offset=0.0 aside=0.0 widths:[number] o
 #   if noice.pixel_table(ui, font, table, ["Name", "Size"], [["cat.png", "812"], ["dog.png", "96"]], 10.0, 10.0, 300.0, 200.0)
 #     open(files[table.chosen])
 fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]], left: number, top: number, w: number, h: number) -> bool
+  table.lazy = false
+  follow_key(table, rows)
+  open_table(ui, font, table, names, rows, length(rows), left, top, w, h)
+  for i in table.first_row..table.end_row
+    let which = table.order[i]
+    put_row(ui, font, table, i, rows[which], get(table.strong, which, false), get(table.colors, which, -1))
+  if table.editing and not table.begins and table.chosen >= 0
+    let still = still_width(table)
+    start_clip(ui, left + 2.0 + still, table.rows_top, w - 12.0 - still, table.high)
+    let done = edit_cell(ui, font, table, table.me, left + 2.0 + column_left(table, table.column), table.rows_top + number(find(table.order, table.chosen)) * 22.0 - table.offset - 2.0, length(rows))
+    end_clip(ui)
+    keep_key(table, rows)
+    return done
+  keep_key(table, rows)
+  return table.opened
+
+# A table for very many rows, or for rows that the program doesn't want to copy. It asks only for those that can be seen:
+#
+#   for i in noice.start_rows(ui, table, ["From", "Subject"], length(mails))
+#     noice.table_row(ui, table, [mails[i].from, mails[i].subject], mails[i].unread, ui.front)
+#   if noice.end_rows(ui, table)
+#     open(mails[table.chosen])
+#
+# It doesn't sort by itself. When `table.sorts` is true, the program puts its rows in order by `table.sort` and `table.down`.
+fn start_rows(ui: Ui, table: Table, names: [text], count: int) -> [int]
+  let at = find_place(ui, 0.0, 0.0, ui.gap)
+  return pixel_rows(ui, font_of(ui), table, names, count, at[0], at[1], at[2], at[3])
+
+# The same at a place of your own. `font` has to be `ui.font` too.
+fn pixel_rows(ui: Ui, font: Shapes, table: Table, names: [text], count: int, left: number, top: number, w: number, h: number) -> [int]
+  if table.edits
+    stop("noice.start_rows can't change cells yet. Use noice.table for a table with `edits`")
+  table.lazy = true
+  open_table(ui, font, table, names, [], count, left, top, w, h)
+  let out: [int] = []
+  for i in table.first_row..table.end_row
+    push(out, i)
+  return out
+
+# One of the rows that `start_rows` asked for, in the same order. `strong` gives it thicker letters.
+fn table_row(ui: Ui, table: Table, cells: [text], strong: bool, color: int)
+  if not table.lazy or table.first_row >= table.end_row
+    stop("noice.table_row comes once for each row that noice.start_rows gives")
+  let font = font_of(ui)
+  if not table.measured or length(table.parts) > 0
+    # Rows further down can need more.
+    for i, need in table.needs
+      table.needs[i] = max(need, min(width_of(font, cell(cells, i)) + 20.0, 300.0))
+  put_row(ui, font, table, table.first_row, cells, strong, color)
+  table.first_row += 1
+
+# True when a row was opened with a double click or Enter, which is then `table.chosen`.
+fn end_rows(ui: Ui, table: Table) -> bool
+  if table.first_row < table.end_row
+    stop("noice.table_row is missing for some rows before noice.end_rows")
+  if not table.measured and table.end_row > 0
+    # Now it's known how wide the columns have to be.
+    table.measured = true
+    if not table.moved
+      table.widths = []
+    ui.soon = 1
+  return table.opened
+
+# Everything of a table but the texts in its rows.
+fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]], count: int, left: number, top: number, w: number, h: number)
   let me = put_widget(ui, a_table, "", left, top, w, h)
-  let count = length(rows)
   let room = w - 12.0
   fit_columns(font, table, names, rows, room)
   if table.sort >= length(names)
@@ -1752,6 +1849,7 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
   table.column = clamp(table.column, min(table.still, length(names) - 1), max(length(names) - 1, 0))
   keep_marks(table, count)
   table.begins = false
+  table.sorts = false
   let out = false
   let all = 0.0
   for wide in table.widths
@@ -1792,14 +1890,18 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
   if ui.click and named >= 0 and table.drag < 0 and not table.edits
     table.down = table.sort == named and not table.down
     table.sort = named
-  sort_table(table, rows)
+    table.sorts = true
+  if table.lazy
+    table.order = []
+  else
+    sort_table(table, rows)
   # The rows.
   let y = top + 26.0
   let high = h - 28.0 - foot
   let inside_h = number(count) * 22.0
   if table.finds
     table.finds = false
-    table.offset = number(find(table.order, table.chosen)) * 22.0 - high / 2.0
+    table.offset = number(place_in(table, table.chosen)) * 22.0 - high / 2.0
   if ui.over == me and not (ui.shift and foot > 0.0)
     table.offset -= ui.wheel * 66.0
   table.offset = scroll_bar(ui, me, ui.count > ui.modal, left + w - 8.0, y + 2.0, high - 4.0, table.offset, inside_h + 4.0)
@@ -1813,20 +1915,20 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
     let column = column_at(table, ui.mouse_x - left - 2.0)
     if table.editing
       # First the program gets what was typed.
-      table.next_row = table.order[under]
+      table.next_row = row_at(table, under)
       table.next_column = column
     else
-      table.begins = ui.click and ui.clicks == 2 and table.chosen == table.order[under] and table.column == column
-      table.chosen = table.order[under]
+      table.begins = ui.click and ui.clicks == 2 and table.chosen == row_at(table, under) and table.column == column
+      table.chosen = row_at(table, under)
       table.column = max(column, table.still)
   else if (ui.click or ui.right_click) and under >= 0
-    let row = table.order[under]
+    let row = row_at(table, under)
     if not ui.right_click or not contains(table.marked, row)
       mark_row(table, row, ui.shift and ui.click, ui.ctrl and ui.click)
     table.chosen = row
     out = ui.click and ui.clicks == 2 and not ui.ctrl and not ui.shift
   if ui.focus == me and count > 0 and not table.editing
-    let at = find(table.order, table.chosen)
+    let at = place_in(table, table.chosen)
     let to = at
     if ui.key == "PageDown"
       to = max(at, 0) + max(1, int(high / 22.0) - 1)
@@ -1841,8 +1943,8 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
       ui.step = 0
     if to != at
       to = clamp(to, 0, count - 1)
-      mark_row(table, table.order[to], ui.shift, false)
-      table.chosen = table.order[to]
+      mark_row(table, row_at(table, to), ui.shift, false)
+      table.chosen = row_at(table, to)
       table.offset = clamp(table.offset, number(to + 1) * 22.0 - high, number(to) * 22.0)
     if table.several and ui.ctrl and ui.key == "A"
       table.marked = []
@@ -1884,7 +1986,7 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
   let end = min(count, first + int(high / 22.0) + 2)
   for i in first..end
     let line = y + number(i) * 22.0 - table.offset
-    let which = table.order[i]
+    let which = row_at(table, i)
     if table.edits
       if which == table.chosen
         frame(ui, left + 2.0 + column_left(table, table.column), line, table.widths[table.column], 22.0, line_color(ui, me), ui.raised)
@@ -1892,44 +1994,75 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
       box(ui, left + 2.0, line, w - 12.0, 22.0, ui.edge)
     else if i == under
       box(ui, left + 2.0, line, w - 12.0, 22.0, ui.raised)
+  if table.edits and still > 0.0
+    box(ui, left + 2.0, y, still - 1.0, high, ui.panel)
   end_clip(ui)
+  table.me = me
+  table.left = left
+  table.rows_top = y
+  table.w = w
+  table.high = high
+  table.first_row = min(first, count)
+  table.end_row = end
+  table.under = under
+  table.opened = out
+
+fn row_at(table: Table, i: int) -> int
+  if table.lazy
+    return i
+  return table.order[i]
+
+fn place_in(table: Table, row: int) -> int
+  if table.lazy
+    return row
+  return find(table.order, row)
+
+# The texts of the row that is the `i`th from above. `color` is -1 for the usual one.
+fn put_row(ui: Ui, font: Shapes, table: Table, i: int, cells: [text], strong: bool, color: int)
+  let which = row_at(table, i)
+  let top = table.rows_top + number(i) * 22.0 - table.offset + 4.0
+  let still = still_width(table)
+  # Those that scroll sideways first, and then the ones that stay.
   for part in 0..2
     let from = table.still
-    let to = length(names)
-    let begin_x = left + 2.0 + still
-    let wide = room - still
+    let to = length(table.widths)
+    let x = table.left + 2.0 + still
+    let wide = table.w - 12.0 - still
     if part == 1
       from = 0
-      to = min(table.still, length(names))
-      begin_x = left + 2.0
+      to = min(table.still, length(table.widths))
+      x = table.left + 2.0
       wide = still
     if from >= to
       continue
-    start_clip(ui, begin_x, y, wide, high)
+    let paint = color
+    if color < 0
+      paint = ui.quiet
+      if which == table.chosen and not table.several or contains(table.marked, which) or i == table.under or strong or table.edits and part == 0
+        paint = ui.front
+    start_clip(ui, x, table.rows_top, wide, table.high)
     if part == 0
-      begin_x -= table.aside
-    else if table.edits
-      box(ui, begin_x, y, wide - 1.0, high, ui.panel)
-    for i in first..end
-      let which = table.order[i]
-      let color = ui.quiet
-      if which == table.chosen and not table.several or contains(table.marked, which) or i == under or table.edits and part == 0
-        color = ui.front
-      x = begin_x
-      for k in from..to
-        # Columns outside of the table cost nothing.
-        if x < left + w and x + table.widths[k] > left
-          let what = cell(rows[which], k)
-          if what != ""
-            put_text(ui, font, start_of(font, what, table.widths[k] - 12.0), x + 8.0, y + number(i) * 22.0 - table.offset + 4.0, 1.0, color)
-        x += table.widths[k]
+      x -= table.aside
+    for k in from..to
+      # Columns outside of the table cost nothing.
+      if x < table.left + table.w and x + table.widths[k] > table.left
+        let what = cell(cells, k)
+        if what != ""
+          let shown = start_of(font, what, table.widths[k] - 12.0)
+          put_text(ui, font, shown, x + 8.0, top, 1.0, paint)
+          if strong
+            let tells = ui.tells
+            ui.tells = false
+            put_text(ui, font, shown, x + 8.0 + strong_by(font), top, 1.0, paint)
+            ui.tells = tells
+      x += table.widths[k]
     end_clip(ui)
-  if table.editing and not table.begins and table.chosen >= 0
-    start_clip(ui, left + 2.0 + still, y, room - still, high)
-    let done = edit_cell(ui, font, table, me, left + 2.0 + column_left(table, table.column), y + number(find(table.order, table.chosen)) * 22.0 - table.offset - 2.0, count)
-    end_clip(ui)
-    return done
-  return out
+
+# How far letters are drawn a second time to make them thicker.
+fn strong_by(font: Shapes) -> number
+  if font.smooth
+    return 0.5
+  return 1.0
 
 fn table_name(ui: Ui, font: Shapes, table: Table, i: int, name: text, bright: bool, x: number, top: number)
   let color = ui.quiet
@@ -2148,6 +2281,42 @@ fn tint_box(ui: Ui, left: number, top: number, w: number, h: number, color: int)
       add_corner(ui, left + number(k % 2) * w, top + number(k // 2) * h, paint, much, 0.0, 0.0)
     end_shape(ui, from, 0)
 
+# A chart from plain lists of numbers. Make it once, before the loop, and add its lines in every frame.
+#   low, high   the ends of the side when they are fixed, such as 0 and 100 for percents. The chart finds them when both are 0
+#   zero        whether the side begins at 0 in any case. Bars always do
+#   across      so many values are across, such as 60 for the last minute once a second. With fewer, the line starts at the
+#               right, and with more, only the last ones are shown. 0 for all
+#   bars        bars in place of lines
+#   labels      the names along the bottom, one for each value, or [] for none
+#
+#   noice.add_values(chart, "Processor", app.processor)
+#   noice.add_values(chart, "Memory", app.memory)
+#   noice.chart(ui, chart)
+record Chart low=0.0 high=0.0 zero=false across=0 bars=false labels:[text] series:[Series]
+
+fn add_values(chart: Chart, name: text, values: [number])
+  let kept: [number] = []
+  let from = 0
+  if chart.across > 0
+    from = max(length(values) - chart.across, 0)
+    for i in length(values)..chart.across
+      push(kept, 0.0 / 0.0)
+  for i in from..length(values)
+    push(kept, values[i])
+  push(chart.series, Series(name=copy(name), values=kept))
+
+# Draws it as large as its part, and forgets its values.
+fn chart(ui: Ui, chart: Chart)
+  let at = find_place(ui, 0.0, 0.0, ui.gap)
+  pixel_chart(ui, font_of(ui), chart, at[0], at[1], at[2], at[3])
+
+fn pixel_chart(ui: Ui, font: Shapes, chart: Chart, left: number, top: number, w: number, h: number)
+  if chart.bars
+    bars_in(ui, font, chart.series, chart.labels, chart.low, chart.high, left, top, w, h)
+  else
+    lines_in(ui, font, chart.series, chart.labels, chart.zero, chart.low, chart.high, left, top, w, h)
+  chart.series = []
+
 # A name and its values, for charts. What isn't a number, such as `0.0 / 0.0`, is a gap.
 record Series name="" values:[number]
 
@@ -2163,9 +2332,12 @@ fn chart_color(ui: Ui, i: int) -> int
 # A chart with a line for each series. `labels` are the names along the bottom, one for each value, or [] for none. With the
 # mouse on it, it shows the values there. Keys can't reach them, so show a table too when each number matters.
 fn pixel_line_chart(ui: Ui, font: Shapes, series: [Series], labels: [text], left: number, top: number, w: number, h: number)
+  lines_in(ui, font, series, labels, false, 0.0, 0.0, left, top, w, h)
+
+fn lines_in(ui: Ui, font: Shapes, series: [Series], labels: [text], zero: bool, low: number, high: number, left: number, top: number, w: number, h: number)
   let used = legend(ui, font, series, left, top, w)
   let count = most_values(series)
-  let scale = scale_for(series, false, int((h - used - 30.0) / 40.0))
+  let scale = scale_for(series, zero, low, high, int((h - used - 30.0) / 40.0))
   let area = chart_back(ui, font, scale, labels, count, false, left, top + used, w, h - used)
   let i = value_under(ui, area, count, false)
   let x = place_of(area, count, false, max(i, 0))
@@ -2190,9 +2362,12 @@ fn get_label(labels: [text], i: int) -> text
 # The same with bars, which stand next to each other when there are several series. They start at 0.
 # shortcut: with more values than there are dots, bars cover each other. A line chart is better for that many.
 fn pixel_bar_chart(ui: Ui, font: Shapes, series: [Series], labels: [text], left: number, top: number, w: number, h: number)
+  bars_in(ui, font, series, labels, 0.0, 0.0, left, top, w, h)
+
+fn bars_in(ui: Ui, font: Shapes, series: [Series], labels: [text], low: number, high: number, left: number, top: number, w: number, h: number)
   let used = legend(ui, font, series, left, top, w)
   let count = most_values(series)
-  let scale = scale_for(series, true, int((h - used - 30.0) / 40.0))
+  let scale = scale_for(series, true, low, high, int((h - used - 30.0) / 40.0))
   let area = chart_back(ui, font, scale, labels, count, true, left, top + used, w, h - used)
   let i = value_under(ui, area, count, true)
   let many = number(max(length(series), 1))
@@ -2322,6 +2497,145 @@ fn words(ui: Ui, what: text, color: int)
   let rows = wrapped(font, what, room)
   let at = find_place(ui, 0.0, number(length(rows)) * 16.0, ui.gap)
   write_rows(ui, font, rows, at, color)
+
+# Text in the font of `ui.font`, or in the pixel letters without one, at a place of your own. `size` is 1.0 for the usual size,
+# and 2.0 for a title. In a layout, `words` and `label` find their own place.
+fn draw_text(ui: Ui, what: text, left: number, top: number, size: number, color: int)
+  if ui.font
+    write(ui, ui.font, what, left, top, size, color)
+    return
+  if not ui.letters
+    ui.letters = pixel_letters("")
+  if ui.letters
+    write(ui, ui.letters, what, left, top, size, color)
+
+# How wide `draw_text` makes it.
+fn text_width(ui: Ui, what: text, size: number) -> number
+  if ui.font
+    return width_of(ui.font, what) * size
+  if not ui.letters
+    ui.letters = pixel_letters("")
+  if ui.letters
+    return width_of(ui.letters, what) * size
+  return 0.0
+
+# A long text that the person can read, scroll, mark and copy, but not change. It's as large as its part.
+fn reader(ui: Ui, what: text)
+  let at = find_place(ui, 0.0, 0.0, ui.gap)
+  pixel_reader(ui, font_of(ui), what, at[0], at[1], at[2], at[3])
+
+fn pixel_reader(ui: Ui, font: Shapes, what: text, left: number, top: number, w: number, h: number)
+  # Only what copies and moves gets through.
+  let typed = ui.typed
+  let key = ui.key
+  let ok = ui.ok
+  ui.typed = ""
+  ui.ok = false
+  if ui.ctrl and (key == "Z" or key == "Y")
+    ui.key = ""
+  else if ui.ctrl and key == "X"
+    ui.key = "C"
+  pixel_area(ui, font, what, left, top, w, h)
+  ui.typed = typed
+  ui.key = key
+  ui.ok = ok
+
+# A line between two parts of a row or of a column, which the person can drag. Give it a part of 6. `size` is that of the
+# part before it, or of the part after it when the one before it is a 0. Keep what it gives back for the next frame:
+#
+#   noice.start_row(ui, [app.wide, 6.0, 0.0])
+#   ... what is at the left
+#   app.wide = noice.divider(ui, app.wide, 80.0, 300.0)
+#   ... what is at the right
+fn divider(ui: Ui, size: number, low: number, high: number) -> number
+  if length(ui.levels) == 0
+    stop("noice.divider needs noice.start_layout before it")
+  let level = ui.levels[length(ui.levels) - 1]
+  let sideways = level.row
+  let after = level.next > 0 and level.next <= length(level.parts) and level.parts[level.next - 1] <= 0.0
+  let at = find_place(ui, 6.0, 6.0, ui.gap)
+  let me = put_widget(ui, a_divider, "", at[0], at[1], at[2], at[3])
+  let mouse = ui.mouse_y
+  if sideways
+    mouse = ui.mouse_x
+  if ui.click and ui.over == me
+    ui.held = me
+    ui.grip = mouse - size
+    if after
+      ui.grip = mouse + size
+  let out = size
+  if ui.held == me
+    out = mouse - ui.grip
+    if after
+      out = ui.grip - mouse
+  if ui.focus == me
+    let way = 0.0
+    if sideways and ui.left != ui.right
+      way = pick(ui.right, 10.0, -10.0)
+    if not sideways and ui.step != 0
+      way = number(ui.step) * 10.0
+      ui.step = 0
+    if after
+      way = -way
+    out += way
+  out = floor(clamp(out, low, high))
+  let color = ui.edge
+  if ui.held == me or ui.over == me
+    color = ui.quiet
+    ui.pointer = Pointer.high
+    if sideways
+      ui.pointer = Pointer.wide
+  if ui.focus == me
+    color = ui.quiet
+  if ui.tells
+    say_value(ui, text(out))
+  if sideways
+    box(ui, at[0] + 2.0, at[1], 2.0, at[3], color)
+  else
+    box(ui, at[0], at[1] + 2.0, at[2], 2.0, color)
+  return out
+
+# A box with a name around what comes next, up to `end_group`. Inside, it is a column, and `parts` are heights.
+fn start_group(ui: Ui, name: text, parts: [number])
+  if length(ui.levels) == 0
+    stop("noice.start_group needs noice.start_layout before it")
+  let outer = ui.levels[length(ui.levels) - 1]
+  let place = [outer.left, outer.top + outer.at, outer.w, 0.0]
+  if outer.row or outer.next < length(outer.parts)
+    let cross = outer.cross
+    place = find_place(ui, 160.0, 0.0, ui.gap)
+    if outer.row and outer.h <= 0.0
+      # It grows with what is in it, and the row with it.
+      outer.cross = cross
+      place[3] = 0.0
+  else
+    outer.at += ui.gap
+  let font = font_of(ui)
+  let head = 10.0
+  if name != ""
+    head = 26.0
+    put_text(ui, font, start_of(font, name, place[2] - 20.0), place[0] + 10.0, place[1] + 6.0, 1.0, ui.quiet)
+  let high = 0.0
+  if place[3] > 0.0
+    high = max(place[3] - head - 10.0, 1.0)
+  open_level(ui, false, [place[0] + 10.0, place[1] + head, place[2] - 20.0, high], parts)
+  ui.levels[length(ui.levels) - 1].head = head
+
+fn end_group(ui: Ui)
+  let count = length(ui.levels)
+  if count < 2 or ui.levels[count - 1].head <= 0.0
+    stop("noice.end_group has no noice.start_group that belongs to it, or something in it wasn't ended")
+  let inner = pop(ui.levels)
+  all_used(inner)
+  let outer = ui.levels[count - 2]
+  let high = inner.at - inner.gap + inner.head + 10.0
+  if inner.h > 0.0
+    high = inner.h + inner.head + 10.0
+  if outer.row
+    outer.cross = max(outer.cross, high)
+  else if inner.h <= 0.0
+    outer.at += high
+  frame(ui, inner.left - 10.0, inner.top - inner.head, inner.w + 20.0, high, ui.edge, -1)
 
 fn write_rows(ui: Ui, font: Shapes, rows: [text], at: [number], color: int)
   let most = max(int((at[3] + 2.0) / 16.0), 1)
@@ -2682,7 +2996,7 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
 #   asks, closes     set `asks` to true while something isn't saved. The window then stays when the person closes it, and
 #                    `closes` is true for one frame, so that the program can ask first
 #   the others       the graphics card, what shaders draw into and what they get. Only for shaders
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false soon=0 script:Script
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false soon=0 script:Script timers:{int: int}
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   let handle = new_window(title, w, h, flags)
@@ -2949,6 +3263,79 @@ fn next_frame(window: Window, ui: Ui, parts: [number]) -> bool
   stop("noice.next_frame needs a window of noice.open_app")
   return false
 
+# True once in so many seconds, the first time right away. The window waits for exactly that long, so a clock or a chart that
+# changes once a second costs next to nothing. Call it in every frame.
+#
+#   if noice.every(window, 1.0)
+#     measure(app)
+fn every(window: Window, seconds: number) -> bool
+  let period = max(int(seconds * 1000000.0), 1000)
+  let now = clock()
+  let next = get(window.timers, period, 0)
+  let out = now >= next
+  if out
+    next += period
+    if next <= now
+      # The first time, or the program was away.
+      next = now + period
+    window.timers[period] = next
+  let left = max((next - now + 999) // 1000, 1)
+  if window.soon == 0 or left < window.soon
+    window.soon = left
+  return out
+
+# A number for a person, with so many digits after the point, up to 6, and a comma after each three before it: "1,234.5". A
+# `number` has 7 digits that are right. For a large int, such as an amount in cents, there is `format_int`.
+fn format_number(x: number, digits: int) -> text
+  if x != x or abs(x) > 1000000000000000.0
+    return text(x)
+  let many = clamp(digits, 0, 6)
+  let times = 1
+  for i in 0..many
+    times *= 10
+  # The part before the point on its own, because both together have more digits than fit.
+  let whole = int(abs(x))
+  let rest = int(round((abs(x) - number(whole)) * number(times)))
+  if rest >= times
+    whole += 1
+    rest = 0
+  let out = format_int(whole)
+  if many > 0
+    let shown = text(rest)
+    while length(shown) < many
+      shown = "0" + shown
+    out += "." + shown
+  if x < 0.0 and (whole > 0 or rest > 0)
+    return "-" + out
+  return out
+
+# An int with a comma after each three digits: "1,234,567".
+fn format_int(n: int) -> text
+  let whole = text(n)
+  let sign_of = ""
+  if n < 0
+    sign_of = "-"
+    whole = slice(whole, 1, length(whole))
+  let out = ""
+  while length(whole) > 3
+    out = "," + slice(whole, length(whole) - 3, length(whole)) + out
+    whole = slice(whole, 0, length(whole) - 3)
+  return sign_of + whole + out
+
+# How large a file is, for a person: "812 B", "1.5 KB" or "23 MB". A table sorts these by size.
+fn format_size(count: int) -> text
+  if count < 1024
+    return f"{count} B"
+  let much = number(count)
+  let unit = 0
+  while much >= 1024.0 and unit < 4
+    much /= 1024.0
+    unit += 1
+  let digits = 0
+  if much < 10.0
+    digits = 1
+  return format_number(much, digits) + " " + ["B", "KB", "MB", "GB", "TB"][unit]
+
 fn clear(window: Window, back: int)
   if window.device != 0 and not is_there(window)
     return
@@ -3166,7 +3553,11 @@ fn set_icon(window: Window, file: text) or mistake
   let icon = try open_surface(file)
   let worked_out = sdl_set_window_icon(window.handle, icon)
   sdl_destroy_surface(icon)
-  if not worked_out
+  # A window that a script works can be one that nothing shows.
+  let shown = true
+  if window.script
+    shown = false
+  if not worked_out and shown
     fail "the system didn't take the icon: " + sdl_get_error()
 
 # Lets the window cover the whole screen, or makes it a window again. False when the system refuses.
@@ -3199,6 +3590,9 @@ fn set_pointer(window: Window, pointer: Pointer)
 
 # Opens a page in the browser, or a file with the program that it belongs to. A file needs `file:///` in front.
 fn open_link(address: text) -> bool
+  if environment("NOICE_SCRIPT") != ""
+    print("(opens " + address + ")")
+    return true
   return sdl_open_url(address)
 
 # Puts everything that was drawn since `clear` on the screen.
