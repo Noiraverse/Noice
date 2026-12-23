@@ -1267,6 +1267,8 @@ record Table chosen=-1 sort=-1 down=false offset=0.0 aside=0.0 widths:[number] o
   start=-1
   last=-1
   sorted_top=0
+  # Whether to scroll to the chosen row in the next frame.
+  finds=false
 
 # A table with a name over each column. A click on a name sorts by that column, and one more the other way around. Numbers
 # are sorted as numbers, also inside of a text, and so are sizes such as 3 KB and 2 MB. The lines between the names can be moved, and the arrows, Page Up and Down, Home and End go through
@@ -1326,6 +1328,9 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
   let y = top + 26.0
   let high = h - 28.0 - foot
   let inside_h = number(count) * 22.0
+  if table.finds
+    table.finds = false
+    table.offset = number(find(table.order, table.chosen)) * 22.0 - high / 2.0
   if ui.over == me and not (ui.shift and foot > 0.0)
     table.offset -= ui.wheel * 66.0
   table.offset = scroll_bar(ui, me, ui.count > ui.modal, left + w - 8.0, y + 2.0, high - 4.0, table.offset, inside_h + 4.0)

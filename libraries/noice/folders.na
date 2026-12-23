@@ -123,7 +123,7 @@ fn list_it(files: Files, ends: [text], goal: int, folder: text, from: text)
       if from != "" and files.rows[i][0] == from + "/"
         grid.chosen = i
         grid.marked = [i]
-        grid.offset = 1000000000.0
+        grid.finds = true
   if length(files.rows) == 0
     files.said = "Nothing to choose is in this folder"
 

@@ -1111,3 +1111,21 @@ fn test_file_dialogs()
   noice.begin(ui, noice.Input(w=1, h=1))
   noice.ask_folder(ui, folder, "Choose")
   noice.finish(ui)
+
+# Going up marks the folder where the person was, and shows it.
+fn test_going_up_shows_the_folder()
+  let ui = noice.Ui(follow=false)
+  ui.font = noice.pixel_letters("")
+  let base = "build/many-folders"
+  for i in 10..60
+    expect(create_folder(base + f"/f{i}"))
+  let files = noice.Files(folder=base + "/f15")
+  ask_for(ui, files, 0, noice.Input())
+  ask_for(ui, files, 0, noice.Input(key="Backspace"))
+  ask_for(ui, files, 0, noice.Input())
+  expect(files.folder == base)
+  if files.table
+    let grid = files.table
+    expect(files.rows[grid.chosen][0] == "f15/")
+    # It is the sixth row, 22 high.
+    expect(grid.offset <= 110.0 and grid.offset + 200.0 >= 132.0)
