@@ -3126,6 +3126,9 @@ fn new_window(title: text, w: int, h: int, flags: int) -> int
     sdl_set_hint("SDL_IME_IMPLEMENTED_UI", "composition")
   # The first window ends the program, also while others are open.
   sdl_set_hint("SDL_QUIT_ON_LAST_WINDOW_CLOSE", "0")
+  # shortcut: gamepads from before 2005 that only know DirectInput don't work. Looking for them takes a quarter of a second at
+  # each start. The environment variable SDL_JOYSTICK_DIRECTINPUT=1 brings them back.
+  sdl_set_hint("SDL_JOYSTICK_DIRECTINPUT", "0")
   # Video and gamepads.
   let shown = flags
   if sdl_variable("NOICE_SCRIPT") != ""
@@ -4401,6 +4404,9 @@ fn fit_window(window: Window, w: int, h: int)
 # When someone sets another scale while the program runs, the window grows or shrinks with what is in it, as far as the screen
 # allows. The system may have done so already. A window that fills the screen stays as it is.
 fn keep_room(window: Window)
+  if platform() == "windows" and bit_and(sdl_get_window_flags(window.handle), 32) != 0
+    # SDL gives a window that people can resize the size that Windows wants for it, maybe a frame earlier.
+    return
   let area = bytes(16)
   # Full screen, maximized or hidden in the taskbar.
   if bit_and(sdl_get_window_flags(window.handle), 193) != 0 or not sdl_get_display_usable_bounds(sdl_get_display_for_window(window.handle), area)
