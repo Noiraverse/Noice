@@ -191,7 +191,7 @@ fn nearest(font: Shapes, what: text, x: number) -> int
   let at = 0.0
   let i = 0
   while i < length(what)
-    let wide = number(font.widths[known(font, letter_at(what, i))])
+    let wide = letter_width(font, letter_at(what, i))
     if at + wide / 2.0 > x
       return i
     at += wide
@@ -215,7 +215,7 @@ fn line_starts(font: Shapes, what: text, room: number) -> [int]
       space = -1
       wide = 0.0
     else
-      wide += number(font.widths[known(font, letter_at(what, i))])
+      wide += letter_width(font, letter_at(what, i))
       if c == 32
         # A space at the end of a line doesn't need room.
         space = next

@@ -1,0 +1,224 @@
+# Triangles for what isn't a box: lines, circles, round corners, pictures and smooth letters. They wait in `ui.corners`,
+# with 8 numbers for each corner: x, y, red, green, blue, alpha, and the place on a picture from 0 to 1. SDL3 wants them in
+# this order. Between the boxes of a `Ui`, a color of `drawn` stands for some of them. The first of its four numbers is
+# where they start, the second how many corners there are, and the third which of `ui.pictures` is on them, or -1.
+use noice
+use tools
+
+const drawn = 1099511627776
+
+# A color as numbers from 0 to 1, with its alpha.
+fn ink(color: int) -> [number]
+  return [shade(color, 65536), shade(color, 256), shade(color, 1), alpha_of(color)]
+
+# The fourth byte says how much of a color is missing, so that those of `rgb` are solid.
+fn alpha_of(color: int) -> number
+  return 1.0 - number(color // 16777216 % 256) / 255.0
+
+# How much of the window's size one of its dots is.
+fn one_dot(ui: Ui) -> number
+  if ui.scale > 0.0
+    return 1.0 / ui.scale
+  return 1.0
+
+# The ink with this much of its alpha.
+fn add_corner(ui: Ui, x: number, y: number, ink: [number], much: number, u: number, v: number)
+  push(ui.corners, x)
+  push(ui.corners, y)
+  push(ui.corners, ink[0])
+  push(ui.corners, ink[1])
+  push(ui.corners, ink[2])
+  push(ui.corners, ink[3] * much)
+  push(ui.corners, u)
+  push(ui.corners, v)
+
+# Notes what was added to `ui.corners` since it had `from` numbers. `picture` is SDL3's texture, or 0.
+fn end_shape(ui: Ui, from: int, picture: int)
+  if length(ui.clip) > 0
+    cut_shape(ui, from)
+  let count = (length(ui.corners) - from) // 8
+  if count == 0
+    return
+  let which = -1
+  if picture != 0
+    which = find(ui.pictures, picture)
+    if which < 0
+      push(ui.pictures, picture)
+      which = length(ui.pictures) - 1
+  # Together with those before, if they use the same picture.
+  let last = length(ui.colors) - 1
+  if last >= 0 and ui.colors[last] == drawn and int(ui.boxes[last * 4 + 2]) == which
+    if int(ui.boxes[last * 4]) + int(ui.boxes[last * 4 + 1]) == from // 8
+      ui.boxes[last * 4 + 1] += number(count)
+      return
+  push(ui.boxes, number(from // 8))
+  push(ui.boxes, number(count))
+  push(ui.boxes, number(which))
+  push(ui.boxes, 0.0)
+  push(ui.colors, drawn)
+
+# Cuts off what is outside of the last clip.
+fn cut_shape(ui: Ui, from: int)
+  let at = length(ui.clip) - 4
+  let all_in = true
+  for i in from // 8..length(ui.corners) // 8
+    let x = ui.corners[i * 8]
+    let y = ui.corners[i * 8 + 1]
+    if x < ui.clip[at] or x > ui.clip[at + 2] or y < ui.clip[at + 1] or y > ui.clip[at + 3]
+      all_in = false
+      break
+  if all_in
+    return
+  let all = slice(ui.corners, from, length(ui.corners))
+  while length(ui.corners) > from
+    pop(ui.corners)
+  for i in 0..length(all) // 24
+    let left = slice(all, i * 24, i * 24 + 24)
+    for side in 0..4
+      left = cut_side(left, side, ui.clip[at + side])
+    for k in 1..length(left) // 8 - 1
+      for which in [0, k, k + 1]
+        for n in 0..8
+          push(ui.corners, left[which * 8 + n])
+
+# What is left of a shape after cutting at its left, top, right or bottom.
+fn cut_side(corners: [number], side: int, limit: number) -> [number]
+  let out: [number] = []
+  let count = length(corners) // 8
+  for i in 0..count
+    let j = (i + 1) % count
+    let a = corners[i * 8 + side % 2] - limit
+    let b = corners[j * 8 + side % 2] - limit
+    if side >= 2
+      a = -a
+      b = -b
+    if a >= 0.0
+      for n in 0..8
+        push(out, corners[i * 8 + n])
+    if a >= 0.0 and b < 0.0 or a < 0.0 and b >= 0.0
+      let way = a / (a - b)
+      for n in 0..8
+        push(out, lerp(corners[i * 8 + n], corners[j * 8 + n], way))
+  return out
+
+# The points without those that are the same as the one before.
+fn different(points: [number], closed: bool) -> [number]
+  let out: [number] = []
+  for i in 0..length(points) // 2
+    let last = length(out)
+    if last == 0 or out[last - 2] != points[i * 2] or out[last - 1] != points[i * 2 + 1]
+      push(out, points[i * 2])
+      push(out, points[i * 2 + 1])
+  while closed and length(out) > 2 and out[0] == out[length(out) - 2] and out[1] == out[length(out) - 1]
+    pop(out)
+    pop(out)
+  return out
+
+# For each point, how far to go to get 1 away from both lines that meet there. Sharp corners are cut at 3.
+fn ways_out(points: [number], closed: bool) -> [number]
+  let count = length(points) // 2
+  let sides: [number] = []
+  for i in 0..count
+    let j = (i + 1) % count
+    let x = points[j * 2] - points[i * 2]
+    let y = points[j * 2 + 1] - points[i * 2 + 1]
+    let long = max(hypot(x, y), 0.000001)
+    push(sides, y / long)
+    push(sides, -x / long)
+  let out: [number] = []
+  for i in 0..count
+    let before = (i + count - 1) % count
+    let after = i
+    if not closed and i == 0
+      before = 0
+    if not closed and i == count - 1
+      after = before
+    let x = (sides[before * 2] + sides[after * 2]) / 2.0
+    let y = (sides[before * 2 + 1] + sides[after * 2 + 1]) / 2.0
+    let more = min(1.0 / max(x * x + y * y, 0.000001), 3.0)
+    push(out, x * more)
+    push(out, y * more)
+  return out
+
+# Two triangles between the points `i` and `j`, from `a` to `b` along `ways`. The alpha at `a` and `b` is their last number.
+fn add_strip(ui: Ui, points: [number], ways: [number], i: int, j: int, ink: [number], a: number, a_much: number, b: number, b_much: number)
+  for k in [0, 1, 2, 2, 1, 3]
+    let at = i
+    if k % 2 == 1
+      at = j
+    let far = a
+    let much = a_much
+    if k >= 2
+      far = b
+      much = b_much
+    add_corner(ui, points[at * 2] + ways[at * 2] * far, points[at * 2 + 1] + ways[at * 2 + 1] * far, ink, much, 0.0, 0.0)
+
+# A filled shape without dents. Its edge fades out over one dot.
+fn fill(ui: Ui, given: [number], color: int)
+  let points = different(given, true)
+  let count = length(points) // 2
+  if count < 3
+    return
+  let area = 0.0
+  for i in 0..count
+    let j = (i + 1) % count
+    area += points[i * 2] * points[j * 2 + 1] - points[j * 2] * points[i * 2 + 1]
+  let half = one_dot(ui) / 2.0
+  if area < 0.0
+    half = -half
+  let ways = ways_out(points, true)
+  let paint = ink(color)
+  let from = length(ui.corners)
+  for i in 1..count - 1
+    for k in [0, i, i + 1]
+      add_corner(ui, points[k * 2] - ways[k * 2] * half, points[k * 2 + 1] - ways[k * 2 + 1] * half, paint, 1.0, 0.0, 0.0)
+  for i in 0..count
+    add_strip(ui, points, ways, i, (i + 1) % count, paint, -half, 1.0, half, 0.0)
+  end_shape(ui, from, 0)
+
+# A line through all points.
+fn stroke(ui: Ui, given: [number], closed: bool, thick: number, color: int)
+  let points = different(given, closed)
+  let count = length(points) // 2
+  if count < 2
+    return
+  let ways = ways_out(points, closed)
+  let paint = ink(color)
+  let dot = one_dot(ui)
+  # What is thinner than a dot gets paler instead.
+  if thick < dot
+    paint[3] *= max(thick, 0.0) / dot
+  let inner = (max(thick, dot) - dot) / 2.0
+  let outer = inner + dot
+  let from = length(ui.corners)
+  let lines = count
+  if not closed
+    lines -= 1
+  for i in 0..lines
+    let j = (i + 1) % count
+    add_strip(ui, points, ways, i, j, paint, -outer, 0.0, -inner, 1.0)
+    if inner > 0.0
+      add_strip(ui, points, ways, i, j, paint, -inner, 1.0, inner, 1.0)
+    add_strip(ui, points, ways, i, j, paint, inner, 1.0, outer, 0.0)
+  end_shape(ui, from, 0)
+
+# Points on a circle, from one angle to another. 0 is at the right, and a quarter turn is at the bottom.
+fn add_arc(ui: Ui, points: [number], x: number, y: number, radius: number, from: number, to: number)
+  let round_it = clamp(sqrt(max(radius, 0.0) / one_dot(ui)) * 6.0 + 8.0, 12.0, 160.0)
+  let steps = max(1, int(round_it * abs(to - from) / 6.2831855 + 0.999))
+  for i in 0..steps + 1
+    let angle = lerp(from, to, number(i) / number(steps))
+    push(points, x + cos(angle) * radius)
+    push(points, y + sin(angle) * radius)
+
+fn round_points(ui: Ui, left: number, top: number, w: number, h: number, radius: number) -> [number]
+  let r = clamp(radius, 0.0, min(w, h) / 2.0)
+  let out: [number] = []
+  if r <= 0.0
+    return [left, top, left + w, top, left + w, top + h, left, top + h]
+  let quarter = 1.5707964
+  add_arc(ui, out, left + r, top + r, r, quarter * 2.0, quarter * 3.0)
+  add_arc(ui, out, left + w - r, top + r, r, quarter * 3.0, quarter * 4.0)
+  add_arc(ui, out, left + w - r, top + h - r, r, 0.0, quarter)
+  add_arc(ui, out, left + r, top + h - r, r, quarter, quarter * 2.0)
+  return out

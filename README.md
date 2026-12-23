@@ -50,6 +50,24 @@ Text boxes can select with the mouse or with Shift. Ctrl+A, C, X and V work as i
 
 `noice.set_title`, `noice.set_full` and `noice.set_pointer` change the window's title, make it cover the screen and change the mouse pointer. `noice.copy_text` and `noice.copied_text` use the clipboard, and `noice.open_link` opens a page in the browser.
 
+## Shapes and smooth letters
+
+<p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/drawing.png" alt="A window with smooth letters, three circles that show through each other, a ring, two lines, a round box with a picture, and widgets" width="640"></p>
+
+[drawing.na](https://github.com/Noiraverse/Noice/blob/main/drawing.na) is this window. Shapes go between `begin` and `finish` too, and are drawn in the order in which they were added:
+
+```
+noice.circle(ui, 88.0, 112.0, 28.0, noice.faded(rose, 0.7))
+noice.arc(ui, 168.0, 122.0, 34.0, 0.0, 3.14, 8.0, blue)
+noice.round_box(ui, 404.0, 90.0, 60.0, 60.0, 10.0, noice.raised())
+```
+
+There are also `line`, `lines_through`, `bend`, `polygon`, `circle_line`, `round_frame` and `blend_box`, which goes from one color to another. `picture` draws a picture, and `picture_part` can turn it, tint it or take only a part of it. `faded` lets what is behind a color show through, and `mixed` gives a color between two others. `save_window` saves what was drawn as a PNG.
+
+`noice.smooth_letters(window, "font.ttf", 13.0, "")` gives letters from a .ttf file. All widgets take them in place of `pixel_letters`. `noice.system_font()` finds a font that comes with the system. Most .otf files don't work, and neither do scripts such as Arabic and Hindi, whose letters change with those next to them.
+
+With `noice.fit_window`, everything has the size that the person chose in the settings of the system, and letters and shapes are sharp there. `noice.fill_window` is for pixel art: it makes everything larger by a whole number.
+
 ## Shaders
 
 <p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/shaders.png" alt="The shader app: a shaded blue ring in 3D, and under it a box that says: Line 15: undeclared identifier 'light'" width="640"></p>

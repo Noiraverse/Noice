@@ -2,12 +2,15 @@
 # of Windows and the program glslc on Linux.
 use noice
 use tools
+use shapes
+use font
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_malloc(size: int) -> int = "SDL_malloc"
   fn sdl_memcpy(to: int, from: bytes, size: int) -> int = "SDL_memcpy"
   fn sdl_memcpy_from(to: bytes, from: int, size: int) -> int = "SDL_memcpy"
   fn sdl_load_surface(file: text) -> int = "SDL_LoadSurface"
+  fn sdl_create_surface(w: int32, h: int32, form: int32) -> int = "SDL_CreateSurface"
   fn sdl_convert_surface(surface: int, form: int32) -> int = "SDL_ConvertSurface"
   fn sdl_create_gpu_device(forms: int32, checks: bool, name: int) -> int = "SDL_CreateGPUDevice"
   fn sdl_destroy_gpu_device(device: int) = "SDL_DestroyGPUDevice"
@@ -402,6 +405,9 @@ fn leave_card(window: Window)
   if window.boxes != 0
     sdl_release_gpu_graphics_pipeline(window.device, window.boxes)
   window.boxes = 0
+  if window.shapes != 0
+    sdl_release_gpu_graphics_pipeline(window.device, window.shapes)
+  window.shapes = 0
   for each in window.shared
     sdl_release_gpu_texture(window.device, each)
   window.shared = []
@@ -475,18 +481,7 @@ fn picture_on_card(window: Window, dots: bytes, w: int, h: int, in_row: int) -> 
   let commands = sdl_acquire_gpu_command_buffer(window.device)
   if not worked(window, out != 0 and through != 0 and commands != 0)
     return 0
-  let from = bytes(24)
-  put_address(from, 0, through)
-  put_int32(from, 12, in_row)
-  put_int32(from, 16, h)
-  let to = bytes(40)
-  put_address(to, 0, out)
-  put_int32(to, 28, w)
-  put_int32(to, 32, h)
-  put_int32(to, 36, 1)
-  let pass = sdl_begin_gpu_copy_pass(commands)
-  sdl_upload_to_gpu_texture(pass, from, to, false)
-  sdl_end_gpu_copy_pass(pass)
+  put_dots(commands, through, out, 0, 0, w, h, in_row)
   if levels > 1
     sdl_generate_mipmaps_for_gpu_texture(commands, out)
   done(window, commands)
@@ -688,25 +683,77 @@ fn put_box(what: bytes, i: int, boxes: [number], from: int, color: int)
   put_int32(what, 3216 + i * 4, color)
 
 fn boxes_over(window: Window, ui: Ui)
+  hand_letters(window, ui)
   let what = bytes(boxes_size)
   let count = 0
   for i in 0..length(ui.colors)
+    if ui.colors[i] == drawn
+      if count > 0
+        draw_over(window, what, count, window.white)
+        count = 0
+      corners_over(window, ui, i)
+      continue
     put_box(what, count, ui.boxes, i * 4, ui.colors[i])
     count += 1
-    if count == 200 or i == length(ui.colors) - 1
+    if count == 200
       draw_over(window, what, count, window.white)
       count = 0
+  if count > 0
+    draw_over(window, what, count, window.white)
+
+# As many corners as shapes.hlsl takes in one draw, and its size.
+const corners_at_once = 204
+const shapes_size = 4096
+
+# The triangles that entry `i` of the boxes stands for.
+fn corners_over(window: Window, ui: Ui, i: int)
+  if window.shapes == 0
+    window.shapes = own_pipeline(window, embed("shapes.hlsl"))
+    if not worked(window, window.shapes != 0)
+      return
+  let texture = window.white
+  if ui.boxes[i * 4 + 2] >= 0.0
+    texture = texture_of(ui.pictures[int(ui.boxes[i * 4 + 2])])
+  sdl_bind_gpu_graphics_pipeline(window.pass, window.shapes)
+  bind_pictures(window, [Picture(texture=texture)])
+  let what = bytes(shapes_size)
+  put_area(window, what)
+  let first = int(ui.boxes[i * 4])
+  let end = first + int(ui.boxes[i * 4 + 1])
+  while first < end
+    let count = min(corners_at_once, end - first)
+    for n in 0..count
+      let from = (first + n) * 8
+      put_number(what, 16 + n * 16, ui.corners[from])
+      put_number(what, 20 + n * 16, ui.corners[from + 1])
+      put_number(what, 24 + n * 16, ui.corners[from + 6])
+      put_number(what, 28 + n * 16, ui.corners[from + 7])
+      for k in 0..4
+        put_byte(what, 16 + corners_at_once * 16 + n * 4 + k, int(ui.corners[from + 2 + k] * 255.0 + 0.5))
+    sdl_push_gpu_vertex_uniform_data(window.commands, 0, what, shapes_size)
+    sdl_draw_gpu_primitives(window.pass, count, 1, 0, 0)
+    first += count
+
+# The pipeline of one of Noice's own shaders, or 0.
+fn own_pipeline(window: Window, source: text) -> int
+  let corners = compiled(replace(source, "VALUES)", "b0, space1)"), "vs", "vs_5_1")
+  let dots = compiled(replace(source, "VALUES)", "b0, space3)"), "ps", "ps_5_1")
+  if corners.mistakes + dots.mistakes != ""
+    stop(corners.mistakes + dots.mistakes)
+  return put_together(window, corners, dots, false, true)
 
 fn draw_over(window: Window, what: bytes, count: int, texture: int)
   if window.boxes == 0
-    let source = embed("boxes.hlsl")
-    let corners = compiled(replace(source, "VALUES)", "b0, space1)"), "vs", "vs_5_1")
-    let dots = compiled(replace(source, "VALUES)", "b0, space3)"), "ps", "ps_5_1")
-    if corners.mistakes + dots.mistakes != ""
-      stop(corners.mistakes + dots.mistakes)
-    window.boxes = put_together(window, corners, dots, false, true)
+    window.boxes = own_pipeline(window, embed("boxes.hlsl"))
     if not worked(window, window.boxes != 0)
       return
+  put_area(window, what)
+  sdl_push_gpu_vertex_uniform_data(window.commands, 0, what, boxes_size)
+  sdl_bind_gpu_graphics_pipeline(window.pass, window.boxes)
+  bind_pictures(window, [Picture(texture=texture)])
+  sdl_draw_gpu_primitives(window.pass, 6, count, 0, 0)
+
+fn put_area(window: Window, what: bytes)
   let area = area_of(window)
   let w = number(window.picture_w)
   let h = number(window.picture_h)
@@ -714,10 +761,73 @@ fn draw_over(window: Window, what: bytes, count: int, texture: int)
   put_number(what, 4, area[3] / number(window.h) * -2.0 / h)
   put_number(what, 8, area[0] * 2.0 / w - 1.0)
   put_number(what, 12, 1.0 - area[1] * 2.0 / h)
-  sdl_push_gpu_vertex_uniform_data(window.commands, 0, what, boxes_size)
-  sdl_bind_gpu_graphics_pipeline(window.pass, window.boxes)
-  bind_pictures(window, [Picture(texture=texture)])
-  sdl_draw_gpu_primitives(window.pass, 6, count, 0, 0)
+
+# An empty picture for the letters of a font.
+fn letter_sheet(window: Window) -> int
+  let out = 0
+  if window.device == 0
+    # Red, green, blue and alpha with a byte each. Without a frame in between, nothing of it may be left over from before.
+    out = sdl_create_texture(window.renderer, 376840196, 0, sheet, sheet)
+    must(out != 0)
+    must(sdl_set_texture_blend_mode(out, 1))
+  else
+    let surface = sdl_create_surface(sheet, sheet, 376840196)
+    must(surface != 0)
+    out = shared_picture(window, surface)
+    if not worked(window, out != 0)
+      return 0
+  # Each dot of a letter is one dot of the screen.
+  must(sdl_set_texture_scale_mode(out, 0))
+  return out
+
+# Copies letters that are new in this frame into the pictures of their fonts.
+fn hand_letters(window: Window, ui: Ui)
+  if length(ui.fresh) == 0
+    return
+  let commands = 0
+  let used: [int] = []
+  for dots in ui.fresh
+    if dots.texture == 0
+      continue
+    if window.device == 0
+      let area = bytes(16)
+      put_int32(area, 0, dots.x)
+      put_int32(area, 4, dots.y)
+      put_int32(area, 8, dots.w)
+      put_int32(area, 12, dots.h)
+      must(sdl_update_texture(dots.texture, area, dots.dots, dots.w * 4))
+      continue
+    if commands == 0
+      commands = sdl_acquire_gpu_command_buffer(window.device)
+      if not worked(window, commands != 0)
+        return
+    let through = handed_over(window, dots.dots)
+    if not worked(window, through != 0)
+      break
+    push(used, through)
+    put_dots(commands, through, texture_of(dots.texture), dots.x, dots.y, dots.w, dots.h, dots.w)
+  ui.fresh = []
+  # The card gets them before the frame that uses them.
+  if commands != 0
+    handed_in(window, commands)
+  for through in used
+    sdl_release_gpu_transfer_buffer(window.device, through)
+
+fn put_dots(commands: int, through: int, texture: int, x: int, y: int, w: int, h: int, in_row: int)
+  let from = bytes(24)
+  put_address(from, 0, through)
+  put_int32(from, 12, in_row)
+  put_int32(from, 16, h)
+  let to = bytes(40)
+  put_address(to, 0, texture)
+  put_int32(to, 16, x)
+  put_int32(to, 20, y)
+  put_int32(to, 28, w)
+  put_int32(to, 32, h)
+  put_int32(to, 36, 1)
+  let pass = sdl_begin_gpu_copy_pass(commands)
+  sdl_upload_to_gpu_texture(pass, from, to, false)
+  sdl_end_gpu_copy_pass(pass)
 
 # Where the program draws in the window, in dots of the screen: left, top, width and height.
 fn area_of(window: Window) -> [number]

@@ -1,0 +1,460 @@
+# Smooth letters from .ttf files. It reads the outline of a letter, and works out how much of each dot is inside of it.
+# The letters go into one large picture, each only once for each size.
+use noice
+use tools
+use shapes
+
+# A font from a file. `em` is how many of the file's units its size is.
+#   data                    the file
+#   outlines, places, ...   where its tables begin, or 0
+#   texture                 the picture with the letters, and where the next one goes in there
+#   full                    whether a letter didn't fit any more. The next frame starts over with an empty picture
+record Font data="" em=1000 outlines=0 places=0 names=0 widths=0 width_count=0 glyphs=0 long=false texture=0 x=0 y=0 row=0 full=false frame=0 letters:{int: Letter} known:{int: int}
+
+# A letter in the picture. `left` and `top` are from where the line and the letter start, in dots.
+record Letter x=0 y=0 w=0 h=0 left=0 top=0
+
+# Dots for a texture, with 4 bytes each.
+record Dots texture=0 x=0 y=0 w=0 h=0 dots:bytes
+
+# How wide and high the picture is.
+const sheet = 2048
+
+# Numbers in the file. The first byte is worth the most. Outside of the file there are only zeros, so a broken font can't
+# stop a program.
+fn byte_at(data: text, i: int) -> int
+  if i < 0 or i >= length(data)
+    return 0
+  return data[i]
+
+fn short_at(data: text, i: int) -> int
+  return byte_at(data, i) * 256 + byte_at(data, i + 1)
+
+# The same with a sign.
+fn signed_at(data: text, i: int) -> int
+  let n = short_at(data, i)
+  if n >= 32768
+    return n - 65536
+  return n
+
+fn long_at(data: text, i: int) -> int
+  return short_at(data, i) * 65536 + short_at(data, i + 2)
+
+fn table(data: text, start: int, name: text) -> int
+  for i in 0..short_at(data, start + 4)
+    let at = start + 12 + i * 16
+    if at + 16 <= length(data) and slice(data, at, at + 4) == name
+      return long_at(data, at + 8)
+  return 0
+
+fn read_font(data: text) -> Font or mistake
+  let start = 0
+  # Several fonts in one file. This takes the first.
+  if starts_with(data, "ttcf")
+    start = long_at(data, 12)
+  let head = table(data, start, "head")
+  let across = table(data, start, "hhea")
+  let most = table(data, start, "maxp")
+  let out = Font(data=data, outlines=table(data, start, "glyf"), places=table(data, start, "loca"), widths=table(data, start, "hmtx"))
+  if head == 0 or across == 0 or most == 0 or out.widths == 0
+    fail "this isn't a .ttf file"
+  if out.outlines == 0 or out.places == 0
+    fail "this font has another kind of outlines. Noice reads .ttf files, and most .otf files have the other kind"
+  out.em = max(1, short_at(data, head + 18))
+  out.long = short_at(data, head + 50) != 0
+  out.width_count = short_at(data, across + 34)
+  out.glyphs = short_at(data, most + 4)
+  out.names = names_in(data, table(data, start, "cmap"))
+  if out.names == 0
+    fail "this font doesn't say which letters it has"
+  return out
+
+# The list of letters in Unicode. Form 12 has all of them, and form 4 those up to 65535.
+fn names_in(data: text, all: int) -> int
+  let out = 0
+  if all == 0
+    return 0
+  for i in 0..short_at(data, all + 2)
+    let at = all + long_at(data, all + 4 + i * 8 + 4)
+    let form = short_at(data, at)
+    let system = short_at(data, all + 4 + i * 8)
+    if system != 0 and system != 3
+      continue
+    if form == 12
+      return at
+    if form == 4
+      out = at
+  return out
+
+# Which outline a letter has. 0 is the box for those that are missing.
+fn outline_of(font: Font, letter: int) -> int
+  let had = get(font.known, letter, -1)
+  if had >= 0
+    return had
+  let out = look_up(font.data, font.names, letter)
+  if out >= font.glyphs
+    out = 0
+  font.known[letter] = out
+  return out
+
+fn look_up(data: text, at: int, letter: int) -> int
+  let low = 0
+  if short_at(data, at) == 12
+    let high = long_at(data, at + 12)
+    while low < high
+      let middle = (low + high) // 2
+      let group = at + 16 + middle * 12
+      if letter > long_at(data, group + 4)
+        low = middle + 1
+      else if letter < long_at(data, group)
+        high = middle
+      else
+        return long_at(data, group + 8) + letter - long_at(data, group)
+    return 0
+  let count = short_at(data, at + 6) // 2
+  let high = count
+  while low < high
+    let middle = (low + high) // 2
+    if letter > short_at(data, at + 14 + middle * 2)
+      low = middle + 1
+    else
+      high = middle
+  if low >= count or letter > 65535
+    return 0
+  let starts = at + 16 + count * 2
+  let first = short_at(data, starts + low * 2)
+  if letter < first
+    return 0
+  let more = short_at(data, starts + (count + low) * 2)
+  let place = starts + (count * 2 + low) * 2
+  let ahead = short_at(data, place)
+  if ahead == 0
+    return (letter + more) % 65536
+  let out = short_at(data, place + ahead + (letter - first) * 2)
+  if out == 0
+    return 0
+  return (out + more) % 65536
+
+# How far the next letter is, when the font is `size` large.
+fn step_of(font: Font, letter: int, size: number) -> number
+  let which = min(outline_of(font, letter), font.width_count - 1)
+  return number(short_at(font.data, font.widths + which * 4)) * size / number(font.em)
+
+# Where the outline of a letter is in the file, or 0 for an empty one such as the space.
+fn outline_at(font: Font, which: int) -> int
+  let at = font.places + which * 2
+  let from = short_at(font.data, at) * 2
+  let to = short_at(font.data, at + 2) * 2
+  if font.long
+    at = font.places + which * 4
+    from = long_at(font.data, at)
+    to = long_at(font.data, at + 4)
+  if to <= from
+    return 0
+  return font.outlines + from
+
+# Adds the lines of an outline to `lines`, with 4 numbers each: where it starts and where it ends, in units of the file and
+# with y going up. `m` turns, scales and moves it: x is m[0] * x + m[2] * y + m[4].
+fn add_outline(font: Font, which: int, m: [number], lines: [number], deep: int)
+  let at = outline_at(font, which)
+  if at == 0
+    return
+  let count = signed_at(font.data, at)
+  if count < 0
+    add_parts(font, at + 10, m, lines, deep)
+    return
+  let data = font.data
+  let ends = at + 10
+  let points = short_at(data, ends + count * 2 - 2) + 1
+  if count == 0 or points > 20000
+    return
+  let i = ends + count * 2
+  i += 2 + short_at(data, i)
+  # What each point is: bit 1 for a point on the outline, and the others say how its place is written.
+  let kinds: [int] = []
+  while length(kinds) < points
+    let kind = byte_at(data, i)
+    i += 1
+    push(kinds, kind)
+    if bit_and(kind, 8) != 0
+      for again in 0..byte_at(data, i)
+        push(kinds, kind)
+      i += 1
+  let places: [number] = filled(points * 2, 0.0)
+  for axis in 0..2
+    let value = 0
+    for k in 0..points
+      let short = bit_and(kinds[k], shift_left(2, axis)) != 0
+      let same = bit_and(kinds[k], shift_left(16, axis)) != 0
+      if short
+        if same
+          value += byte_at(data, i)
+        else
+          value -= byte_at(data, i)
+        i += 1
+      else if not same
+        value += signed_at(data, i)
+        i += 2
+      places[k * 2 + axis] = number(value)
+  for k in 0..points
+    let x = places[k * 2]
+    let y = places[k * 2 + 1]
+    places[k * 2] = m[0] * x + m[2] * y + m[4]
+    places[k * 2 + 1] = m[1] * x + m[3] * y + m[5]
+  let first = 0
+  for c in 0..count
+    let last = min(short_at(data, ends + c * 2), points - 1)
+    if last > first
+      add_ring(places, kinds, first, last, lines)
+    first = max(first, last + 1)
+
+# An outline that is made of others, such as a letter and its accent.
+fn add_parts(font: Font, from: int, m: [number], lines: [number], deep: int)
+  if deep > 2
+    return
+  let data = font.data
+  let i = from
+  # A letter has a few parts. A broken file could go on forever.
+  for part in 0..32
+    let kind = short_at(data, i)
+    let which = short_at(data, i + 2)
+    i += 4
+    let x = 0
+    let y = 0
+    if bit_and(kind, 1) != 0
+      x = signed_at(data, i)
+      y = signed_at(data, i + 2)
+      i += 4
+    else
+      x = (byte_at(data, i) + 128) % 256 - 128
+      y = (byte_at(data, i + 1) + 128) % 256 - 128
+      i += 2
+    # Without bit 2, they are the numbers of points that lie on each other. No font from the last years uses that.
+    if bit_and(kind, 2) == 0
+      x = 0
+      y = 0
+    let own = [1.0, 0.0, 0.0, 1.0]
+    if bit_and(kind, 8) != 0
+      own[0] = number(signed_at(data, i)) / 16384.0
+      own[3] = own[0]
+      i += 2
+    else if bit_and(kind, 64) != 0
+      own[0] = number(signed_at(data, i)) / 16384.0
+      own[3] = number(signed_at(data, i + 2)) / 16384.0
+      i += 4
+    else if bit_and(kind, 128) != 0
+      for k in 0..4
+        own[k] = number(signed_at(data, i + k * 2)) / 16384.0
+      i += 8
+    let whole: [number] = []
+    for k in 0..2
+      push(whole, m[0] * own[k * 2] + m[2] * own[k * 2 + 1])
+      push(whole, m[1] * own[k * 2] + m[3] * own[k * 2 + 1])
+    push(whole, m[0] * number(x) + m[2] * number(y) + m[4])
+    push(whole, m[1] * number(x) + m[3] * number(y) + m[5])
+    add_outline(font, which, whole, lines, deep + 1)
+    if bit_and(kind, 32) == 0
+      return
+
+# One closed line of an outline. Between two points that aren't on it, there is one in the middle that is.
+fn add_ring(places: [number], kinds: [int], first: int, last: int, lines: [number])
+  let count = last - first + 1
+  # Start at a point on the outline.
+  let start = 0
+  while start < count and kinds[first + start] % 2 == 0
+    start += 1
+  let x = 0.0
+  let y = 0.0
+  if start < count
+    x = places[(first + start) * 2]
+    y = places[(first + start) * 2 + 1]
+  else
+    start = 0
+    x = (places[first * 2] + places[last * 2]) / 2.0
+    y = (places[first * 2 + 1] + places[last * 2 + 1]) / 2.0
+    start = -1
+  let begin_x = x
+  let begin_y = y
+  let bent = false
+  let over_x = 0.0
+  let over_y = 0.0
+  let k = 1
+  while k <= count
+    let i = first + (start + k) % count
+    let to_x = places[i * 2]
+    let to_y = places[i * 2 + 1]
+    if kinds[i] % 2 == 1
+      if bent
+        add_bend(lines, x, y, over_x, over_y, to_x, to_y)
+      else
+        add_line(lines, x, y, to_x, to_y)
+      bent = false
+      x = to_x
+      y = to_y
+    else
+      if bent
+        let middle_x = (over_x + to_x) / 2.0
+        let middle_y = (over_y + to_y) / 2.0
+        add_bend(lines, x, y, over_x, over_y, middle_x, middle_y)
+        x = middle_x
+        y = middle_y
+      over_x = to_x
+      over_y = to_y
+      bent = true
+    k += 1
+  if bent
+    add_bend(lines, x, y, over_x, over_y, begin_x, begin_y)
+  else
+    add_line(lines, x, y, begin_x, begin_y)
+
+fn add_line(lines: [number], x: number, y: number, to_x: number, to_y: number)
+  push(lines, x)
+  push(lines, y)
+  push(lines, to_x)
+  push(lines, to_y)
+
+# A bend as 8 straight lines, which is enough for letters as high as a window.
+fn add_bend(lines: [number], x: number, y: number, over_x: number, over_y: number, to_x: number, to_y: number)
+  let from_x = x
+  let from_y = y
+  for i in 1..9
+    let t = number(i) / 8.0
+    let s = 1.0 - t
+    let next_x = s * s * x + 2.0 * s * t * over_x + t * t * to_x
+    let next_y = s * s * y + 2.0 * s * t * over_y + t * t * to_y
+    add_line(lines, from_x, from_y, next_x, next_y)
+    from_x = next_x
+    from_y = next_y
+
+# Adds what is to the right of a line to `sums`. Going through a row and adding up its numbers then gives how much of each
+# dot is inside. Each row has `w` dots.
+fn add_edge(sums: [number], w: int, h: int, a_x: number, a_y: number, b_x: number, b_y: number)
+  if a_y == b_y
+    return
+  let way = 1.0
+  let x = a_x
+  let y = a_y
+  let end_x = b_x
+  let end_y = b_y
+  if a_y > b_y
+    way = -1.0
+    x = b_x
+    y = b_y
+    end_x = a_x
+    end_y = a_y
+  let slope = (end_x - x) / (end_y - y)
+  for row in max(0, int(floor(y)))..min(h, int(floor(end_y)) + 1)
+    let from = max(y, number(row))
+    let to = min(end_y, number(row + 1))
+    if to <= from
+      continue
+    let high = (to - from) * way
+    let left = clamp(x + (from - y) * slope, 0.0, number(w - 2))
+    let right = clamp(x + (to - y) * slope, 0.0, number(w - 2))
+    if left > right
+      let swapped = left
+      left = right
+      right = swapped
+    let first = int(left)
+    let last = int(right)
+    let at = row * w
+    if first == last
+      # In one dot: the part of it that is to the right of the middle of the line.
+      let part = 1.0 - ((left + right) / 2.0 - number(first))
+      sums[at + first] += high * part
+      sums[at + first + 1] += high * (1.0 - part)
+      continue
+    # How much of the height is in each dot, and how much of that dot is to the right.
+    let each = high / (right - left)
+    for dot in first..last + 1
+      let start = max(left, number(dot))
+      let stop = min(right, number(dot + 1))
+      let share = each * (stop - start)
+      let part = 1.0 - ((start + stop) / 2.0 - number(dot))
+      sums[at + dot] += share * part
+      sums[at + dot + 1] += share * (1.0 - part)
+
+# The letter in the picture of the font, `size` dots large. It is drawn there first when it isn't there yet.
+fn letter_of(ui: Ui, font: Font, letter: int, quarters: int) -> Letter
+  let key = letter * 65536 + quarters
+  if not contains(font.letters, key)
+    let made = draw_letter(ui, font, letter, number(quarters) / 4.0)
+    font.letters[key] = made
+  return font.letters[key]
+
+fn draw_letter(ui: Ui, font: Font, letter: int, size: number) -> Letter
+  let lines: [number] = []
+  let scale = size / number(font.em)
+  # From here on, y goes down.
+  add_outline(font, outline_of(font, letter), [scale, 0.0, 0.0, -scale, 0.0, 0.0], lines, 0)
+  if length(lines) == 0
+    return Letter()
+  let left = lines[0]
+  let right = lines[0]
+  let top = lines[1]
+  let bottom = lines[1]
+  for i in 0..length(lines) // 2
+    left = min(left, lines[i * 2])
+    right = max(right, lines[i * 2])
+    top = min(top, lines[i * 2 + 1])
+    bottom = max(bottom, lines[i * 2 + 1])
+  # An empty dot on each side, and one more at the right for `add_edge`.
+  let from_x = int(floor(left)) - 1
+  let from_y = int(floor(top)) - 1
+  let w = int(floor(right)) - from_x + 3
+  let h = int(floor(bottom)) - from_y + 2
+  if w > sheet or h > sheet
+    return Letter()
+  if font.x + w > sheet
+    font.x = 0
+    font.y += font.row
+    font.row = 0
+  if font.y + h > sheet
+    font.full = true
+    return Letter()
+  let sums = filled(w * h, 0.0)
+  for i in 0..length(lines) // 4
+    add_edge(sums, w, h, lines[i * 4] - number(from_x), lines[i * 4 + 1] - number(from_y), lines[i * 4 + 2] - number(from_x), lines[i * 4 + 3] - number(from_y))
+  let dots = bytes(w * h * 4)
+  for row in 0..h
+    let sum = 0.0
+    for dot in 0..w
+      sum += sums[row * w + dot]
+      put_int32(dots, (row * w + dot) * 4, 16777215 + int(min(abs(sum), 1.0) * 255.0 + 0.5) * 16777216)
+  push(ui.fresh, Dots(texture=font.texture, x=font.x, y=font.y, w=w, h=h, dots=dots))
+  let out = Letter(x=font.x, y=font.y, w=w, h=h, left=from_x, top=from_y)
+  font.x += w
+  font.row = max(font.row, h)
+  return out
+
+# `y` is where the letters stand. Each letter begins at a whole dot, because everything else looks blurred.
+fn write_font(ui: Ui, font: Font, what: text, left: number, y: number, size: number, color: int)
+  let scale = 1.0 / one_dot(ui)
+  if font.full and font.frame != ui.frame
+    font.full = false
+    font.letters = {}
+    font.x = 0
+    font.y = 0
+    font.row = 0
+  font.frame = ui.frame
+  let quarters = clamp(int(size * scale * 4.0 + 0.5), 1, 65535)
+  let paint = ink(color)
+  let from = length(ui.corners)
+  let x = left
+  let base = round(y * scale)
+  let i = 0
+  while i < length(what)
+    let c = letter_at(what, i)
+    let letter = letter_of(ui, font, c, quarters)
+    if letter.w > 0
+      let a = round(x * scale) + number(letter.left)
+      let b = base + number(letter.top)
+      let u = number(letter.x)
+      let v = number(letter.y)
+      for k in [0, 1, 2, 2, 1, 3]
+        let right = number(k % 2 * letter.w)
+        let down = number(k // 2 * letter.h)
+        add_corner(ui, (a + right) / scale, (b + down) / scale, paint, 1.0, (u + right) / number(sheet), (v + down) / number(sheet))
+    x += step_of(font, c, size)
+    i += bytes_at(what, i)
+  end_shape(ui, from, font.texture)

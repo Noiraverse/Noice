@@ -1,0 +1,80 @@
+# Shapes, smooth letters, pictures and colors that let things show through. It draws 480 by 300 in the size that the system
+# asks for, and everything is sharp on every screen.
+#
+#   noira build drawing.na --window --out build/drawing.exe
+#   build/drawing.exe [font.ttf]
+use noice
+
+record Page value=0.65 name="Đường về nhà" on=true pick=0
+
+fn main()
+  let window = noice.open_window("Noice drawing", 480, 300, 32)
+  noice.fit_window(window, 480, 300)
+  let font = letters_for(window)
+  let cat = noice.load_picture(window, "samples/cat.png", 64, 64)
+  let ui = noice.Ui()
+  let input = noice.Input(x=-1.0, y=-1.0)
+  let page = Page()
+  while noice.next_input(window, input, 200)
+    noice.fit_window(window, 480, 300)
+    # Twice, because a click changes what the next frame shows.
+    draw(window, font, ui, input, page, cat)
+    noice.forget_input(input)
+    draw(window, font, ui, input, page, cat)
+    noice.show(window)
+    noice.set_pointer(window, ui.pointer)
+  noice.close_window()
+
+# The font that somebody named, or the one of the system, or else the pixel letters.
+fn letters_for(window: noice.Window) -> noice.Shapes
+  let file = noice.system_font()
+  if length(args()) > 0
+    file = args()[0]
+  let font = noice.smooth_letters(window, file, 13.0, "") else problem
+    print_error(problem.message)
+    return noice.pixel_letters("")
+  return font
+
+fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Input, page: Page, cat: int)
+  let blue = noice.rgb(94, 144, 255)
+  let rose = noice.rgb(240, 104, 140)
+  let green = noice.rgb(104, 200, 150)
+  noice.begin(ui, input)
+  noice.blend_box(ui, 0.0, 0.0, number(window.w), number(window.h), noice.rgb(32, 34, 52), noice.night())
+  noice.write(ui, font, "Drawing", 20.0, 12.0, 2.0, noice.cream())
+  noice.write(ui, font, "Sharp on every screen. Trăm năm trong cõi người ta", 20.0, 44.0, 1.0, noice.slate())
+
+  # Three circles that show through.
+  noice.circle(ui, 56.0, 112.0, 28.0, noice.faded(blue, 0.7))
+  noice.circle(ui, 88.0, 112.0, 28.0, noice.faded(rose, 0.7))
+  noice.circle(ui, 72.0, 136.0, 28.0, noice.faded(green, 0.7))
+  # A ring that fills with the slider.
+  noice.circle_line(ui, 168.0, 122.0, 34.0, 8.0, noice.edge())
+  noice.arc(ui, 168.0, 122.0, 34.0, -1.5708, -1.5708 + 6.2831855 * page.value, 8.0, blue)
+  let percent = text(int(page.value * 100.0 + 0.5)) + "%"
+  noice.write(ui, font, percent, 168.0 - noice.width_of(font, percent) / 2.0, 113.0, 1.0, noice.cream())
+  # Lines, a bend and a shape with many corners.
+  let points: [number] = []
+  for i in 0..13
+    push(points, 228.0 + number(i) * 8.0)
+    push(points, 112.0 + sin(number(i) * 1.1) * 18.0 * (1.2 - page.value))
+  noice.lines_through(ui, points, false, 2.0, green)
+  noice.bend(ui, [228.0, 156.0, 260.0, 120.0, 292.0, 180.0, 324.0, 140.0], 3.0, rose)
+  noice.polygon(ui, [364.0, 90.0, 388.0, 104.0, 388.0, 132.0, 364.0, 146.0, 340.0, 132.0, 340.0, 104.0], noice.faded(noice.cream(), 0.9))
+  # A shadow under a round box, and a picture that turns with the slider.
+  for i in 0..6
+    let more = number(6 - i) * 2.0
+    noice.round_box(ui, 404.0 - more, 90.0 - more + 4.0, 60.0 + more * 2.0, 60.0 + more * 2.0, 10.0 + more, noice.faded(0, 0.09))
+  noice.round_box(ui, 404.0, 90.0, 60.0, 60.0, 10.0, noice.raised())
+  noice.round_frame(ui, 404.0, 90.0, 60.0, 60.0, 10.0, 1.0, noice.slate())
+  noice.picture_part(ui, cat, [0.0, 0.0, 1.0, 1.0], 414.0, 100.0, 40.0, 40.0, (page.value - 0.65) * 6.0, noice.rgb(255, 255, 255))
+
+  page.value = noice.pixel_slider(ui, font, "Amount", page.value, 0.0, 1.0, 20.0, 186.0, 210.0)
+  page.name = noice.pixel_edit(ui, font, page.name, 20.0, 220.0, 210.0)
+  page.on = noice.pixel_check(ui, font, "Smooth letters", page.on, 20.0, 258.0)
+  page.pick = noice.pixel_dropdown(ui, font, ["Cream", "Slate", "Night"], page.pick, 250.0, 186.0, 210.0)
+  noice.pixel_button(ui, font, "A button", noice.Look(main=true), 250.0, 220.0, 100.0)
+  noice.pixel_button(ui, font, "Another", noice.Look(), 360.0, 220.0, 100.0)
+  noice.finish(ui)
+  noice.clear(window, noice.night())
+  noice.draw_boxes(window, ui)

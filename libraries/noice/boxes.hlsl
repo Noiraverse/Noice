@@ -23,7 +23,9 @@ Dot vs(uint i : SV_VertexID, uint n : SV_InstanceID)
   Dot d;
   d.at = float2(i == 1 || i == 3 || i == 4, i == 2 || i == 4 || i == 5);
   d.position = float4((boxes[n].xy + d.at * boxes[n].zw) * area.xy + area.zw, 0, 1);
-  d.color = float4((colors[n / 4][n % 4] >> uint3(16, 8, 0) & 255) / 255.0, 1);
+  uint color = colors[n / 4][n % 4];
+  // The first byte says how much of it is missing.
+  d.color = float4((color >> uint3(16, 8, 0) & 255) / 255.0, 1 - (color >> 24) / 255.0);
   return d;
 }
 

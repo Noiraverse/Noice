@@ -82,6 +82,7 @@ fn main()
   noice.next_input(window, input, 20)
   same(t, "a gamepad", input.key + " " + text(input.stick_x) + " " + text(noice.is_held(input, "Pad X")), "Pad X -1 true")
 
+  shapes(window, t, font)
   noice.set_title(window, "Đường")
   same(t, "the title", sdl_get_window_title(window.handle), "Đường")
   noice.set_pointer(window, noice.Pointer.hand)
@@ -93,6 +94,43 @@ fn main()
   if t.failed > 0
     exit(1)
   print("the window works")
+
+# Colors that let things show through, a circle, a cut shape, and letters from a font of the system.
+fn shapes(window: noice.Window, t: Test, font: noice.Shapes)
+  let ui = noice.Ui()
+  let letters = noice.pixel_letters("")
+  let file = noice.system_font()
+  if file != ""
+    letters = noice.smooth_letters(window, file, 40.0, "") else problem
+      noice.must(false)
+      exit(1)
+  noice.begin(ui, noice.Input(w=320, h=180, scale=2.0))
+  noice.box(ui, 0.0, 0.0, 320.0, 180.0, noice.rgb(255, 0, 0))
+  noice.box(ui, 10.0, 10.0, 20.0, 20.0, noice.faded(noice.rgb(0, 0, 255), 0.4))
+  noice.circle(ui, 60.0, 40.0, 10.0, noice.rgb(0, 0, 255))
+  noice.box(ui, 58.0, 38.0, 4.0, 4.0, noice.rgb(255, 255, 255))
+  noice.start_clip(ui, 100.0, 0.0, 10.0, 180.0)
+  noice.circle(ui, 100.0, 40.0, 10.0, noice.rgb(0, 255, 0))
+  noice.end_clip(ui)
+  # The upright line of an I, which is about 4 wide and 29 high.
+  noice.write(ui, letters, "I", 200.0, 100.0, 1.0, noice.rgb(0, 0, 0))
+  let middle = int(200.0 + noice.width_of(letters, "I") / 2.0)
+  noice.finish(ui)
+  noice.clear(window, 0)
+  noice.draw_boxes(window, ui)
+  same(t, "a box that lets some through", color_at(window, 20, 20), "153 0 102")
+  same(t, "a circle", color_at(window, 53, 40), "0 0 255")
+  same(t, "beside the circle", color_at(window, 52, 32), "255 0 0")
+  same(t, "a box over the circle", color_at(window, 60, 40), "255 255 255")
+  same(t, "a circle that is cut", color_at(window, 97, 40) + ", " + color_at(window, 103, 40), "255 0 0, 0 255 0")
+  if file != ""
+    same(t, "a smooth letter", color_at(window, middle, 100) + ", " + color_at(window, middle, 118), "0 0 0, 255 0 0")
+  let saved = "build/window_test.png"
+  noice.save_window(window, saved) else problem
+    same(t, "saving the window", problem.message, "")
+  same(t, "a saved window", text(exists(saved)), "true")
+  delete_file(saved)
+  noice.show(window)
 
 fn same(t: Test, what: text, got: text, expected: text)
   if got != expected
