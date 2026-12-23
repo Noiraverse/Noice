@@ -2133,7 +2133,10 @@ fn test_letters_from_other_fonts()
     return
   let one = noice.width_of(font, "😀")
   expect(one > 15.0 and one < 40.0)
-  expect(noice.width_of(font, "👨‍👩‍👧") == noice.width_of(font, "👍🏽") and noice.width_of(font, "👍🏽") == noice.width_of(font, "👍"))
+  expect(noice.width_of(font, "👍🏽") == noice.width_of(font, "👍"))
+  # Windows puts this one together from several shapes.
+  let family = noice.width_of(font, "👨‍👩‍👧‍👦")
+  expect(family > one * 0.8 and family < one * 1.2)
   # Signs that nobody sees take no room.
   expect(noice.width_of(font, "a​b") == noice.width_of(font, "ab"))
   let ui = noice.Ui()

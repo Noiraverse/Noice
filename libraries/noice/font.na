@@ -14,14 +14,14 @@ use cff
 #   steps                   the outlines of most .otf files, instead of `outlines` and `places`
 #   colors, palette         the layers and the colors of emoji
 #   strikes, pictures       emoji as pictures
-#   changes, joins          the table with the shapes for several letters, and the parts of it that `joined_shapes` needs
+#   changes, shifts         the tables with the shapes for several letters, and with how far they move
 #   signs                   each letter that was needed so far. `known_signs` and `quick` say which one a letter is
 #   groups                  emoji of several signs, whose numbers are `grouped` and up
 #   others, tried, added    more fonts, for what this one doesn't have: those that are read, the ones that were looked for,
 #                           and the files that the program named
 #   texture                 the picture with the letters, and where the next one goes in there
 #   full                    whether a letter didn't fit any more. The next frame starts over with an empty picture
-record Font data="" em=1000 outlines=0 places=0 names=0 widths=0 width_count=0 glyphs=0 long=false texture=0 x=0 y=0 row=0 full=false frame=0 letters:{int: Letter} known:{int: int} steps:Outlines colors=0 palette=0 strikes=0 pictures=0 changes=0 has_joins=false joins:[int] signs:[Sign] known_signs:{int: int} quick:[int] groups:[text] group_of:{text: int} others:[Font] tried:{text: int} added:[text] language=""
+record Font data="" em=1000 outlines=0 places=0 names=0 widths=0 width_count=0 glyphs=0 long=false texture=0 x=0 y=0 row=0 full=false frame=0 letters:{int: Letter} known:{int: int} steps:Outlines colors=0 palette=0 strikes=0 pictures=0 changes=0 shifts=0 signs:[Sign] known_signs:{int: int} quick:[int] groups:[text] group_of:{text: int} others:[Font] tried:{text: int} added:[text] language=""
 
 # A letter in the picture. `left` and `top` are from where the line and the letter start, in dots.
 record Letter x=0 y=0 w=0 h=0 left=0 top=0
@@ -67,7 +67,7 @@ fn read_font(data: text, which: int) -> Font or mistake
   let head = part_at(data, start, "head")
   let across = part_at(data, start, "hhea")
   let most = part_at(data, start, "maxp")
-  let out = Font(data=data, outlines=part_at(data, start, "glyf"), places=part_at(data, start, "loca"), widths=part_at(data, start, "hmtx"), colors=part_at(data, start, "COLR"), palette=part_at(data, start, "CPAL"), strikes=part_at(data, start, "CBLC"), pictures=part_at(data, start, "CBDT"), changes=part_at(data, start, "GSUB"), quick=filled(128, -1))
+  let out = Font(data=data, outlines=part_at(data, start, "glyf"), places=part_at(data, start, "loca"), widths=part_at(data, start, "hmtx"), colors=part_at(data, start, "COLR"), palette=part_at(data, start, "CPAL"), strikes=part_at(data, start, "CBLC"), pictures=part_at(data, start, "CBDT"), changes=part_at(data, start, "GSUB"), shifts=part_at(data, start, "GPOS"), quick=filled(128, -1))
   if head == 0 or across == 0 or most == 0 or out.widths == 0
     fail "this isn't a .ttf or .otf file"
   let steps = part_at(data, start, "CFF ")
@@ -402,7 +402,9 @@ fn draw_sign(ui: Ui, font: Font, from: Font, sign: Sign, quarters: int)
   # From here on, y goes down.
   let lines: [[number]] = []
   let colors: [int] = []
-  for which in sign.outlines
+  for n, which in sign.outlines
+    let a = x + number(sign.moves[n * 3]) * scale
+    let b = -number(sign.moves[n * 3 + 1]) * scale
     let shape: [int] = []
     let picture = picture_in(from, which, shape)
     if picture != ""
@@ -411,17 +413,17 @@ fn draw_sign(ui: Ui, font: Font, from: Font, sign: Sign, quarters: int)
     let layers = layers_of(from, which)
     for i in 0..length(layers) // 2
       let part: [number] = []
-      add_outline(from, layers[i * 2], [scale, 0.0, 0.0, -scale, x, 0.0], part, 0)
+      add_outline(from, layers[i * 2], [scale, 0.0, 0.0, -scale, a, b], part, 0)
       push(lines, part)
       push(colors, color_in(from, layers[i * 2 + 1]))
       sign.colored = true
     if length(layers) == 0
       let part: [number] = []
-      add_outline(from, which, [scale, 0.0, 0.0, -scale, x, 0.0], part, 0)
+      add_outline(from, which, [scale, 0.0, 0.0, -scale, a, b], part, 0)
       push(lines, part)
       # White, which the color of the text goes on.
       push(colors, 4294967295)
-    x += number(width_in(from, which)) * scale
+    x += number(width_in(from, which) + sign.moves[n * 3 + 2]) * scale
   let area = [1000000.0, 1000000.0, -1000000.0, -1000000.0]
   for part in lines
     for i in 0..length(part) // 2
