@@ -10,6 +10,8 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_seek_io(io: int, at: int, from: int32) -> int = "SDL_SeekIO"
   fn sdl_read_io(io: int, to: bytes, size: int) -> int = "SDL_ReadIO"
   fn sdl_remove_path(path: text) -> bool = "SDL_RemovePath"
+  fn sdl_time_now(ticks: bytes) -> bool = "SDL_GetCurrentTime"
+  fn sdl_time_to_date(ticks: int, date: bytes, local: bool) -> bool = "SDL_TimeToDateTime"
 
 library "libc.so.6"
   fn real_path(path: text, out: bytes) -> int = "realpath"
@@ -152,15 +154,49 @@ fn check_size(w: int, h: int, most: int) or mistake
   if w > most or h > most or w * h > most
     fail f"it has {w} by {h} dots, and that is more than the {format_int(most)} of `window.most_dots`"
 
-# Saves a surface of SDL3 as a PNG. It goes into a new file first, so that the old one stays whole when something goes wrong in between.
-# A link in the file system stays one, and the file that it leads to is the new one.
-fn save_surface(surface: int, name: text) or mistake
-  let file = name
+# The file that a link in the file system leads to.
+fn behind_link(name: text) -> text
   if platform() == "linux"
     let real = bytes(4096)
     let found = real_path(name, real)
     if found != 0
-      file = text_at(found)
+      return text_at(found)
+  return copy(name)
+
+fn save_whole(name: text, what: text) or mistake
+  let file = behind_link(name)
+  let new = file + ".saving"
+  write_file(new, what) else problem
+    sdl_remove_path(new)
+    fail "can't save " + name + ". The disk may be full, or the folder can't be changed. What was in the file before is still there"
+  if not sdl_rename_path(new, file)
+    let why = sdl_get_error()
+    sdl_remove_path(new)
+    fail "can't save " + name + ": " + why + ". What was in the file before is still there"
+
+fn time_of_file(file: text) -> int
+  let info = bytes(40)
+  if not sdl_path_info(file, info)
+    return 0
+  return address_in(info, 24) // 1000000
+
+fn time_now() -> int
+  let ticks = bytes(8)
+  if not sdl_time_now(ticks)
+    return 0
+  return address_in(ticks, 0) // 1000000
+
+fn moment_at(when: int) -> Moment
+  let date = bytes(40)
+  if not sdl_time_to_date(when * 1000000, date, true)
+    return Moment()
+  # Sunday is 0 in SDL3.
+  return Moment(year=get_int32(date, 0), month=get_int32(date, 4), day=get_int32(date, 8), hour=get_int32(date, 12), minute=get_int32(date, 16), second=get_int32(date, 20), weekday=(get_int32(date, 28) + 6) % 7 + 1)
+
+# Saves a surface of SDL3 as a PNG. It goes into a new file first, so that the old one stays whole when something goes wrong in between.
+# A link in the file system stays one, and the file that it leads to is the new one.
+fn save_surface(surface: int, name: text) or mistake
+  let file = behind_link(name)
   let new = file + ".saving"
   if not sdl_save_png(surface, new)
     let why = sdl_get_error()

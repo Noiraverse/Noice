@@ -54,6 +54,8 @@ fn start_known(ui: Ui)
   if ui.focus != ui.kept_focus
     # The program chose a place itself.
     ui.was_focus = -1
+    if ui.kept_focus >= 0
+      ui.idle = false
   ui.was_over = ui.over
   ui.was_held = ui.held
   ui.was_open = ui.open
@@ -107,7 +109,15 @@ fn meet(ui: Ui, kind: int, what: text, left: number, top: number, w: number, h: 
     push(ui.ids, id)
     ui.next_known = from + 1
   if from != me or renamed
+    let sleeps = ui.focus < 0 and ui.sleeper >= 0
+    if sleeps
+      ui.focus = ui.sleeper
     follow_focus(ui, from, me, renamed)
+    if sleeps and ui.focus == ui.sleeper
+      ui.focus = -1
+    else if sleeps
+      # The one that slept was another widget.
+      ui.sleeper = -1
     ui.over = follow(ui.over, ui.was_over, from, me)
     if ui.over == me and renamed and ui.click
       ui.over = lost
@@ -254,6 +264,10 @@ fn drop_all(items: [int])
 
 fn can_press(kind: int) -> bool
   return kind == a_button or kind == a_check or kind == an_item or kind == a_place
+
+# What waits for somebody to choose it, before Enter works it.
+fn can_sleep(kind: int) -> bool
+  return kind == a_button or kind == a_check or kind == an_item or kind == a_fold or kind == a_dropdown or kind == a_menu
 
 fn is_twice_in(keys: [int], key: int) -> bool
   let first = look_for(keys, key, 0)

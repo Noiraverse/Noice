@@ -67,6 +67,7 @@ fn menu_items(ui: Ui, font: Shapes, items: [text], left: number, top: number) ->
     ui.ok = false
     ui.space = false
     ui.escape = false
+    use_key(ui, false)
     if closes
       ui.open = -1
       return out

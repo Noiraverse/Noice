@@ -231,6 +231,10 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   id_before=-1
   did_press=false
   had_press=false
+  # At the start, a button that comes first doesn't take Enter, because nobody chose it. `idle` is true until somebody uses Tab,
+  # an arrow or the mouse, and `sleeper` is that button in this frame, or -1.
+  idle=true
+  sleeper=-1
   # What is being laid out, the place of the last widget, and how far each list is scrolled and how high it is.
   font:Shapes
   levels:[Level]
@@ -451,6 +455,7 @@ fn begin(ui: Ui, input: Input)
   ui.levels = []
   ui.room = 0
   ui.unsettled = false
+  ui.sleeper = -1
   ui.dialog = -1
   empty(ui.boxes)
   while length(ui.colors) > 0
@@ -487,6 +492,8 @@ fn begin(ui: Ui, input: Input)
     ui.focus = ui.over
   ui.mouse_x = x
   ui.mouse_y = y
+  if input.click and ui.over >= 0
+    ui.idle = false
   if follows or input.click
     if ui.focus == ui.over
       ui.kept_focus = ui.focus
@@ -519,6 +526,16 @@ fn finish(ui: Ui)
       at = ui.focus_before
     ui.focus = at
   ui.modal = ui.dialog
+  let wakes = ui.step != 0 or ui.next != 0
+  if ui.sleeper >= 0
+    if ui.focus < 0
+      ui.focus = ui.sleeper
+      if wakes
+        # The first key goes to it, and the next one goes on.
+        ui.step = 0
+        ui.next = min(ui.next, 0)
+  if wakes
+    ui.idle = false
   let before = ui.focus
   let low = max(ui.modal, 0)
   ui.focus = max(low, min(ui.focus + ui.step, ui.count - 1))
@@ -543,6 +560,7 @@ fn focus_next(ui: Ui)
   focus_on(ui, ui.count)
 
 fn focus_on(ui: Ui, which: int)
+  ui.idle = false
   ui.focus = which
   ui.was_focus = -1
 
@@ -633,6 +651,8 @@ fn button(ui: Ui, label: text) -> bool
   let h = 14.0
   let left = ui.x - w / 2.0
   let top = ui.y
+  # The menu of a game works with Enter right away.
+  ui.idle = false
   let me = put_widget(ui, a_button, label, left, top, w, h)
   let color = small_color(ui, ui.focus == me)
   box(ui, left, top, w, h, color)
@@ -658,7 +678,21 @@ fn small_front(ui: Ui, otherwise: int) -> int
 fn pressed(ui: Ui, me: int) -> bool
   let out = ui.click and ui.over == me or (ui.ok or ui.space) and ui.focus == me
   ui.did_press = ui.did_press or out
+  if out and not ui.click
+    use_key(ui, false)
   return out
+
+# The key was for a widget, so the program doesn't get it too. A text box leaves the program what it has no use for, such as
+# Ctrl+S, and Enter in a box with one line.
+fn use_key(ui: Ui, writes: bool)
+  if not writes
+    ui.key = ""
+    return
+  if ui.ctrl
+    if length(ui.key) == 1 and contains("ACVXYZ", ui.key)
+      ui.key = ""
+  else if ui.typed != "" or contains(["Space", "Backspace", "Delete", "Left", "Right", "Home", "End"], ui.key)
+    ui.key = ""
 
 # The text of a text box that a program draws itself, with what the person typed, selected, copied or took back. The
 # cursor is at `ui.cursor`, and the other end of what is selected at `ui.mark`.
@@ -917,6 +951,9 @@ fn put_widget(ui: Ui, kind: int, what: text, left: number, top: number, w: numbe
     push(ui.spots, -1.0)
     push(ui.spots, 0.0)
   push(ui.spots, h)
+  if ui.idle and ui.focus == ui.count and can_sleep(kind)
+    ui.sleeper = ui.count
+    ui.focus = -1
   ui.y = top + h + ui.gap
   ui.count += 1
   return ui.count - 1
@@ -1235,6 +1272,8 @@ record Look icon=0 main=false off=false
 
 # 26 high. Its frame is lighter while it has the focus or the mouse is over it.
 fn pixel_button(ui: Ui, font: Shapes, what: text, look: Look, left: number, top: number, w: number) -> bool
+  if look.main and ui.focus == ui.count
+    ui.idle = false
   let me = put_widget(ui, a_button, what, left, top, w, box_high(font))
   if look.off
     say_off(ui)
@@ -1308,6 +1347,7 @@ fn pixel_edit(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
   write_edited(ui, font, shown, 0, x - ui.aside, top + 6.0, left, w)
   end_clip(ui)
   end_composing(ui)
+  use_key(ui, true)
   return out
 
 # The color of a frame, which shows the focus and the mouse.
@@ -1417,6 +1457,8 @@ fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
       put_text(ui, font, line_at(out, starts, i), x, line_y, 1.0, ui.front)
   end_clip(ui)
   end_composing(ui)
+  if ui.focus == me
+    use_key(ui, ui.ctrl or not contains(["Return", "Up", "Down", "PageUp", "PageDown"], ui.key))
   return real
 
 # Breaks a text into lines that are no wider than `room`. The font has 14 dots from top to bottom.
@@ -1701,6 +1743,7 @@ fn work_dropdown(ui: Ui, me: int, count: int, chosen: int, each_high: number) ->
   ui.ok = false
   ui.space = false
   ui.escape = false
+  use_key(ui, false)
   return out
 
 # A menu for the top of the window, 26 high and as wide as its name with 10 on each side. Gives back the item that was
@@ -3563,6 +3606,26 @@ fn format_int(n: int) -> text
     out = "," + slice(whole, length(whole) - 3, length(whole)) + out
     whole = slice(whole, 0, length(whole) - 3)
   return sign_of + whole + out
+
+# A date and a time of day, as the clock of the person shows them. `weekday` is 1 for Monday and 7 for Sunday.
+record Moment year=0 month=1 day=1 hour=0 minute=0 second=0 weekday=1
+
+# The date and the time of day right now. `clock()` of Noira only counts from some start, for how long something takes.
+fn now() -> Moment
+  return moment_at(time_now())
+
+# When a file was changed the last time, or 0 when it isn't there. Keep it when you read the file, and when it's another
+# number later, another program wrote into it. It counts milliseconds since 1970, and `moment_of` makes a date of it.
+fn file_time(file: text) -> int
+  return time_of_file(file)
+
+fn moment_of(when: int) -> Moment
+  return moment_at(when)
+
+# Writes a text into a file, as `write_file` does, but the old text stays when the disk is full or the program dies. It goes
+# into a new file first, which then takes the place of the old one.
+fn save_text(file: text, what: text) or mistake
+  try save_whole(file, what)
 
 # How large a file is, for a person: "812 B", "1.5 KB" or "23 MB". A table sorts these by size.
 fn format_size(count: int) -> text

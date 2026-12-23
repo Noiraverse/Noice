@@ -116,7 +116,7 @@ fn ask_file(ui: noice.Ui, page: Page, files: noice.Files, rows: [[text]])
   let out: [text] = []
   for row in rows
     push(out, join(row, ","))
-  write_file(files.file, join(out, "\n") + "\n") else problem
+  noice.save_text(files.file, join(out, "\n") + "\n") else problem
     page.said = problem.message
     return
   page.said = "Saved " + files.name

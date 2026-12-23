@@ -69,7 +69,14 @@ fn main()
 
 When the window is too small for everything in it, the page scrolls. When someone sets another scale in the settings of the system, the window grows with it as far as the screen allows.
 
-`next_frame` waits up to `window.wait` milliseconds, which is 500 unless the program sets it. `window.quits = true` ends the loop. While `window.asks` is true, the window stays when the person closes it, and `window.closes` is true for one frame, which is the moment to ask with a dialog. For letters of your own, set `ui.font` before the loop. What the mouse and the keys did is in `ui`: `ui.key`, `ui.ctrl`, `ui.click`, `ui.mouse_x` and so on. `window.input` has the rest, such as the sticks of a gamepad.
+`next_frame` waits up to `window.wait` milliseconds, which is 500 unless the program sets it. `window.quits = true` ends the loop. While `window.asks` is true, the window stays when the person closes it, and `window.closes` is true for one frame, which is the moment to ask with a dialog. For letters of your own, set `ui.font` before the loop. What the mouse and the keys did is in `ui`: `ui.key`, `ui.ctrl`, `ui.click`, `ui.mouse_x` and so on. `window.input` has the rest, such as the sticks of a gamepad. It can be empty before the first frame, so Noira wants a check:
+
+```
+let did = window.input
+if did
+  if noice.is_held(did, "Left")
+    app.x -= 2.0
+```
 
 Colors, pictures, shapes and everything else below work with this loop too. It opens and closes the layout by itself, so leave out `start_layout` and `end_layout` then. A loop of your own is for shaders and for several windows.
 
@@ -163,7 +170,7 @@ noice.end_layout(ui)
 
 `noice.text_width(ui, "Visitors", 1.0)` says how wide that is. `format_int(1234567)` is "1,234,567", `format_number(1234.5, 2)` is "1,234.50", and `format_size(1536)` is "1.5 KB".
 
-`every` is true once in so many seconds, and the window waits for just that long. A program that measures something once a second needs almost no processor time this way:
+`every` is true in the first frame and then once in so many seconds, and the window waits for just that long. A program that measures something once a second needs almost no processor time this way:
 
 ```
 if noice.every(window, 1.0)
@@ -400,8 +407,25 @@ if app.saves
   if answer >= 0
     app.saves = false
   if answer == 0
-    write_file(files.file, app.notes) else problem
+    noice.save_text(files.file, app.notes) else problem
       app.said = problem.message
+```
+
+`save_text` writes a new file first, which then takes the place of the old one. So the old text stays when the disk is full. `file_time` says when a file was changed. This notices that another program wrote into the open file:
+
+```
+if window.woke and noice.file_time(app.file) != app.time
+  app.said = "Another program changed this file"
+```
+
+`window.woke` is true when the person comes back to the window. Set `app.time = noice.file_time(app.file)` each time the app reads or saves the file.
+
+`noice.now()` is the date and the time of day, and `noice.moment_of(noice.file_time(file))` those of a file:
+
+```
+let now = noice.now()
+let days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+app.said = f"{days[now.weekday - 1]}, {now.hour}:{now.minute}, {now.day}.{now.month}.{now.year}"
 ```
 
 `ask_save` asks before it gives back a file that is there already, and adds the first end when the name has none. An end that the person typed stays, so with `[".csv"]`, "list" becomes "list.csv" and "list.txt" stays as it is. Set `files.name` before to suggest a name. `noice.ask_folder(ui, files, "Where to?")` chooses a folder. With `noice.Files(several=true)`, the person can open several files, and `files.files` has all of them. `files.folder` is where the dialog begins and where the person went.

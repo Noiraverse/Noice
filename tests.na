@@ -355,6 +355,10 @@ fn test_check_tabs_and_number()
   let font = noice.pixel_letters("")
   let d = Desk()
   desk(ui, font, d, noice.Input())
+  # Nobody chose it yet, so the first Tab goes to it.
+  desk(ui, font, d, noice.Input(space=true))
+  expect(not d.tick)
+  desk(ui, font, d, noice.Input(next=1))
   desk(ui, font, d, noice.Input(space=true))
   expect(d.tick)
   desk(ui, font, d, noice.Input(x=5.0, y=5.0, click=true))
@@ -2705,3 +2709,61 @@ fn test_clicks_among_numbers()
         push(xs, ui.line[4])
       expect(abs(xs[3] - xs[1]) < 0.6)
   noice.close_window(window)
+
+# What a program that works out something with Enter does with the keys: "7" is the first button.
+fn keys_left(ui: noice.Ui, font: noice.Shapes, input: noice.Input, main: bool, presses: [int], value: text) -> text
+  noice.begin(ui, input)
+  if noice.pixel_button(ui, font, "7", noice.Look(main=main), 0.0, 0.0, 50.0)
+    push(presses, ui.frame)
+  noice.pixel_edit(ui, font, value, 0.0, 30.0, 100.0)
+  let key = copy(ui.key)
+  noice.finish(ui)
+  return key
+
+fn test_a_key_counts_once()
+  let font = noice.pixel_letters("")
+  let ui = noice.Ui()
+  let presses: [int] = []
+  expect(keys_left(ui, font, noice.Input(ok=true, key="Return"), false, presses, "") == "Return")
+  expect(keys_left(ui, font, noice.Input(ok=true, key="Return"), false, presses, "") == "Return")
+  expect(length(presses) == 0)
+  keys_left(ui, font, noice.Input(next=1), false, presses, "")
+  expect(ui.focus == 0)
+  expect(keys_left(ui, font, noice.Input(ok=true, key="Return"), false, presses, "") == "")
+  expect(length(presses) == 1)
+  # In the text box, Enter and Ctrl+S are for the program, and what it writes and copies isn't.
+  keys_left(ui, font, noice.Input(next=1), false, presses, "")
+  expect(ui.focus == 1)
+  expect(keys_left(ui, font, noice.Input(typed="a", key="A"), false, presses, "") == "")
+  expect(keys_left(ui, font, noice.Input(key="Backspace"), false, presses, "a") == "")
+  expect(keys_left(ui, font, noice.Input(key="C", ctrl=true), false, presses, "a") == "")
+  expect(keys_left(ui, font, noice.Input(key="S", ctrl=true), false, presses, "a") == "S")
+  expect(keys_left(ui, font, noice.Input(ok=true, key="Return"), false, presses, "a") == "Return")
+  expect(length(presses) == 1)
+  # The main button works with Enter from the start.
+  let fresh = noice.Ui()
+  keys_left(fresh, font, noice.Input(), true, presses, "")
+  expect(keys_left(fresh, font, noice.Input(ok=true, key="Return"), true, presses, "") == "")
+  expect(length(presses) == 2)
+
+fn test_save_text()
+  create_folder("build/save")
+  let file = "build/save/a.txt"
+  if exists(file)
+    delete_file(file)
+  expect(noice.file_time(file) == 0)
+  try noice.save_text(file, "one\n")
+  expect((try read_file(file)) == "one\n" and not exists(file + ".saving"))
+  let now = noice.now()
+  let then = noice.moment_of(noice.file_time(file))
+  expect(now.year >= 2026 and then.year == now.year and now.weekday >= 1 and now.weekday <= 7)
+  # What can't be written stays as it was. A folder is in the way here.
+  try write_file("build/save/b.txt", "old")
+  create_folder("build/save/b.txt.saving")
+  let said = ""
+  noice.save_text("build/save/b.txt", "two") else problem
+    said = problem.message
+  expect(contains(said, "can't save build/save/b.txt") and (try read_file("build/save/b.txt")) == "old")
+  # 24 December 2026 was a Thursday, here at noon in London.
+  let day = noice.moment_of(1798113600000)
+  expect(day.year == 2026 and day.month == 12 and (day.day == 24 and day.weekday == 4 or day.day == 25 and day.weekday == 5))

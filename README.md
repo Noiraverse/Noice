@@ -71,7 +71,7 @@ fn save(app: App)
       out += "- "
     out += task.what + "\n"
   app.said = f"{length(app.tasks)} tasks, saved"
-  write_file("tasks.txt", out) else problem
+  noice.save_text("tasks.txt", out) else problem
     app.said = problem.message
 ```
 
@@ -85,7 +85,7 @@ noira build tasks.na --window --out tasks.exe
 - **A layout finds the places.** The list at its end says how high each part is, or how wide in a row. Parts with 0 share what is left, and with `[]` everything gets the size that it needs.
 - **`window.wait` is 500**: for so many milliseconds, a frame waits for something to happen, so the program does nothing while nobody uses it. Set it to 15 or so when something moves by itself. For a clock or a chart that changes once a second, `if noice.every(window, 1.0)` wakes the program just then. `window.quits = true` ends the loop.
 - **`ui.back`, `ui.front` and `ui.quiet`** are colors of the theme, and `noice.rgb(220, 60, 60)` makes others.
-- **A shortcut** is `if ui.ctrl and ui.key == "S" and ui.modal < 0`. The last part keeps it quiet while a dialog is open.
+- **A shortcut** is `if ui.ctrl and ui.key == "S" and ui.modal < 0`. The last part keeps it quiet while a dialog is open. When a widget used a key, `ui.key` is empty, so Enter on a button doesn't reach the program too.
 
 ## What there is
 
@@ -100,6 +100,7 @@ noira build tasks.na --window --out tasks.exe
 | Widgets at places of your own | `pixel_button`, `pixel_edit` and so on, `start_scroll`, and `place` for a widget that you draw yourself |
 | Keys, names and states | `focus_next`, `entered`, `set_name`, `step_next`, `start_off` to turn widgets off, `wrong_next` to mark a text box in red, `is_held` |
 | Text and shapes | `draw_text`, `text_width`, `format_number`, `format_int`, `format_size`, `write`, `wrapped`, `width_of`, `box`, `round_box`, `line`, `lines_through`, `bend`, `polygon`, `circle`, `arc`, `start_clip`, `smooth_letters`, `add_font` |
+| Files and time | `save_text`, `file_time`, `now`, `moment_of` |
 | Pictures | `load_picture` for PNG, JPEG and BMP files, `picture`, `new_canvas` to draw into, `new_painting` to set dots |
 | Sound | `open_speaker`, `load_sound`, `make_sound`, `play_sound`, `repeat_sound` |
 | The window | `fill_window`, `set_title`, `set_icon`, `set_full`, `set_pointer`, `save_window`, `copy_text`, `open_link`, `open_file`, `every` for something that happens once a second, and `other_input` for a second window |

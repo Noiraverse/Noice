@@ -118,7 +118,7 @@ fn say_chart(ui: Ui, series: [Series], left: number, top: number, w: number, h: 
 # At the end of a frame, when it's known which widget has the keys and where a dialog begins.
 fn end_said(ui: Ui)
   for each in ui.said
-    each.keys = each.kind >= 0 and each.widget == ui.focus
+    each.keys = each.kind >= 0 and each.widget == ui.focus and not (ui.idle and ui.focus == ui.sleeper)
     each.behind = ui.modal >= 0 and not each.front
 
 fn said_line(each: Said) -> text
