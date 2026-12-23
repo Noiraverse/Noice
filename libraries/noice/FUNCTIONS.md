@@ -411,12 +411,12 @@ noice.start_layout(ui, noice.page(ui, 10.0), [0.0])
 noice.tree(ui, disk)
 for folder in disk.asks
   let path = noice.entry_path(disk, folder)
-  let names = list_folder(path) else []
-  for name in names
-    if is_folder(path + "/" + name)
-      noice.add_folder(disk, folder, name)
+  let entries = noice.read_folder(path) else []
+  for each in entries
+    if each.folder
+      noice.add_folder(disk, folder, each.name)
     else
-      noice.add_entry(disk, folder, name)
+      noice.add_entry(disk, folder, each.name)
   noice.sort_entries(disk, folder)
 noice.end_layout(ui)
 ```
@@ -485,6 +485,17 @@ if new.again
   app.log = ""
 app.log += new.text
 app.place = new.place
+```
+
+`read_folder` gives everything in a folder with its `name`, `size` in bytes and `time`, and says whether it is a `folder` and whether it is `hidden`. Use it in place of `list_folder` when the program needs more than the names. For a folder with 23,000 entries on Windows, that takes a fraction of a second, and asking for each name takes seconds:
+
+```
+let largest = noice.FolderEntry()
+let entries = noice.read_folder("samples") else []
+for each in entries
+  if each.size > largest.size
+    largest = copy(each)
+app.said = f"{largest.name} has {largest.size} bytes"
 ```
 
 `noice.now()` is the date and the time of day, and `noice.moment_of(noice.file_time(file))` those of a file:

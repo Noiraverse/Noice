@@ -16,6 +16,7 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_time_to_date(ticks: int, date: bytes, local: bool) -> bool = "SDL_TimeToDateTime"
 
 library "kernel32.dll"
+  fn to_wide(page: int32, flags: int32, from: text, size: int32, to: bytes, room: int32) -> int32 = "MultiByteToWideChar"
   fn replace_file(old: bytes, new: bytes, kept: int, how: int32, first: int, second: int) -> bool = "ReplaceFileW"
   fn last_error() -> int32 = "GetLastError"
   fn create_file(path: bytes, how: int32, share: int32, rights: int, when: int32, kind: int32, like: int) -> int = "CreateFileW"

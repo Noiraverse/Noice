@@ -4043,6 +4043,16 @@ fn now() -> Moment
 fn file_time(file: text) -> int
   return time_of_file(file)
 
+# One file or folder in a folder. `size` is in bytes, and 0 for a folder. `time` is when it was changed, for `moment_of`.
+# `hidden` is whether the system hides it from people.
+record FolderEntry name="" folder=false hidden=false size=0 time=0
+
+# Everything in a folder, in the order of the names. It's much faster than `is_folder` and `file_time` for each name of
+# `list_folder`, above all in large folders on Windows. Links that lead nowhere are left out.
+# On Windows, `size` and `time` can be a little old while another program writes into a file. `file_time` is exact.
+fn read_folder(folder: text) -> [FolderEntry] or mistake
+  return try entries_in(folder)
+
 fn moment_of(when: int) -> Moment
   return moment_at(when)
 

@@ -1244,6 +1244,23 @@ fn test_file_dialogs()
   noice.ask_folder(ui, folder, "Choose")
   noice.finish(ui)
 
+fn test_read_folder()
+  let base = "build/test_read_folder"
+  create_folder(base + "/Ảnh 😀")
+  create_folder(base + "/b")
+  try write_file(base + "/B.txt", "12345")
+  try write_file(base + "/a.txt", "")
+  try write_file(base + "/.c", "1")
+  let all = try noice.read_folder(base)
+  let said: [text] = []
+  for each in all
+    push(said, f"{each.name} {each.folder} {each.hidden} {each.size}")
+    expect(each.time == noice.file_time(base + "/" + each.name))
+  expect(said == [".c false true 1", "B.txt false false 5", "a.txt false false 0", "b true false 0", "Ảnh 😀 true false 0"])
+  expect(length(try noice.read_folder(base + "/b")) == 0)
+  let missing = noice.read_folder(base + "/none") else [noice.FolderEntry(name="a mistake")]
+  expect(length(missing) == 1)
+
 # Going up marks the folder where the person was, and shows it.
 fn test_going_up_shows_the_folder()
   let ui = noice.Ui(follow=false)
