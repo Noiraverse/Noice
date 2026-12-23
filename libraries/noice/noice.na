@@ -3264,7 +3264,7 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
 #   asks, closes     set `asks` to true while something isn't saved. The window then stays when the person closes it, and
 #                    `closes` is true for one frame, so that the program can ask first
 #   the others       the graphics card, what shaders draw into and what they get. Only for shaders
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes text_parts:bytes text_ink:bytes sheets:{int: int} most_dots=67108864 input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false soon=0 script:Script shaders="" timers:{int: int} fired:{int: int} turn=0 settling=false unseen=0 was_reset=false sources:{int: Source} renewed:{int: int} last_number=0 failing=0 fails=false
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes text_parts:bytes text_ink:bytes sheets:{int: int} most_dots=67108864 input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false soon=0 script:Script shaders="" timers:{int: int} fired:{int: int} turn=0 settling=false unseen=0 was_reset=false sources:{int: Source} renewed:{int: int} last_number=0 failing=0 fails=false remade=false
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   let handle = new_window(title, w, h, flags)
@@ -3416,6 +3416,8 @@ fn next_input(window: Window, input: Input, longest: int) -> bool
   window.dropped = ""
   window.woke = false
   window.was_reset = false
+  if try_again(window)
+    return true
   window.typed_in = window.types
   window.types = false
   if window.settling
@@ -3470,6 +3472,8 @@ fn other_input(first: Window, window: Window, input: Input) -> bool
   window.dropped = ""
   window.woke = false
   window.was_reset = false
+  if try_again(window)
+    return true
   window.typed_in = window.types
   window.types = false
   window.busy = false
@@ -4019,6 +4023,7 @@ fn show(window: Window)
   worked(window, sdl_render_present(window.renderer))
   if not window.fails
     window.failing = 0
+    window.remade = false
   window.fails = false
   window.behind = false
 

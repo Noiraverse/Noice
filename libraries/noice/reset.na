@@ -141,6 +141,17 @@ fn renew(window: Window, no_card: bool)
       sdl_destroy_texture(before)
     window.renewed[number] = picture
 
+# On a locked screen, SDL3 doesn't notice that the card is gone. So after a second of mistakes, the window gets a new way to
+# draw, once.
+fn try_again(window: Window) -> bool
+  if window.handle == 0 or window.failing == 0 or window.remade or sdl_get_ticks() - window.failing < 1000
+    return false
+  window.remade = true
+  renew(window, true)
+  window.was_reset = true
+  window.busy = true
+  return true
+
 # Frees a picture of a window without shaders.
 fn end_picture(window: Window, number: int)
   let picture = real(window, number)

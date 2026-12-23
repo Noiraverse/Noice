@@ -416,7 +416,7 @@ fn sizes(window: noice.Window, t: Test)
   noice.forget_picture(window, large)
 
 # The driver was updated, or Windows started the card again. What was on it is gone, and SDL3 says so with an event. The
-# second kind means that it didn't come back.
+# second kind means that it didn't come back. 1 stands for a second of mistakes without any event, as on a locked screen.
 fn reset(t: Test)
   let window = noice.open_window("Reset", 320, 180, 0)
   make_double(window)
@@ -434,9 +434,12 @@ fn reset(t: Test)
   let painting = red_dot(window)
   let canvas = noice.new_canvas(window, 20, 20)
   let before = ""
-  for round in [0, 8193, 8193, 8194, 8193]
+  for round in [0, 8193, 8193, 8194, 8193, 1]
     if round != 0
-      noice.must(sdl_push_event(new_event(window, round)))
+      if round == 1
+        window.failing = -1000
+      else
+        noice.must(sdl_push_event(new_event(window, round)))
       noice.next_input(window, input, 200)
       while not window.was_reset and window.busy
         noice.next_input(window, input, 0)
