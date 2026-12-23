@@ -4,6 +4,7 @@
 use noice
 use font
 use gpu
+use preview
 use tools
 use window
 
@@ -81,14 +82,35 @@ fn plain_picture(window: Window, w: int, h: int, canvas: bool) -> int
 
 # A picture file as a surface of SDL3 with this size, which the caller ends.
 fn surface_of_size(window: Window, file: text, w: int, h: int) -> int or mistake
-  let from = try open_surface(file, window.most_dots)
-  let about = bytes(32)
-  sdl_memcpy_from(about, from, 32)
-  if get_int32(about, 8) != w or get_int32(about, 12) != h
-    from = scaled_to(from, get_int32(about, 8), get_int32(about, 12), w, h)
-    if from == 0
-      fail "can't make the picture " + file + " fit: " + sdl_get_error()
+  let from = sized(try open_surface(file, window.most_dots, w, h), w, h)
+  if from == 0
+    fail "can't make the picture " + file + " fit: " + sdl_get_error()
   return from
+
+# The same surface with this size, or 0.
+fn sized(surface: int, w: int, h: int) -> int
+  if surface == 0
+    return 0
+  let about = bytes(32)
+  sdl_memcpy_from(about, surface, 32)
+  if get_int32(about, 8) == w and get_int32(about, 12) == h
+    return surface
+  return scaled_to(surface, get_int32(about, 8), get_int32(about, 12), w, h)
+
+# A surface as a picture for the program, or 0. The surface ends here.
+fn picture_from(window: Window, surface: int) -> int
+  let out = 0
+  if window.device == 0
+    out = sdl_create_texture_from_surface(window.renderer, surface)
+    sdl_destroy_surface(surface)
+  else
+    out = shared_picture(window, surface)
+  if out == 0
+    return 0
+  must(sdl_set_texture_scale_mode(out, 0))
+  if window.device == 0
+    return numbered(window, out, Source())
+  return out
 
 fn picture_in_file(window: Window, file: text, w: int, h: int) -> int or mistake
   let surface = try surface_of_size(window, file, w, h)
@@ -116,6 +138,8 @@ fn made_again(window: Window, source: Source) -> int
 # With `no_card`, SDL3 couldn't get the card back, so it needs a new way to draw. That can be the processor.
 fn renew(window: Window, no_card: bool)
   window.failing = 0
+  # These load again by themselves.
+  drop_previews(window)
   if no_card
     # The same way to draw as before comes first. When SDL3 tries one that this computer doesn't have, on a window that drew
     # already, it counts its Vulkan wrong and takes that away from the other windows, which crashes when they close.

@@ -135,6 +135,7 @@ fn before() -> text
   push(out, "  let input = noice.Input(w=640, h=400)")
   push(out, "  let table = noice.Table()")
   push(out, "  let files = noice.Files()")
+  push(out, "  let photos = [\"a.jpg\", \"b.jpg\"]")
   push(out, "  let prices = noice.Table(edits=true)")
   push(out, "  let rows = [[\"a\", \"b\"]]")
   return join(out, "\n") + "\n"

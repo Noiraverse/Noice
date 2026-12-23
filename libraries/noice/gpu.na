@@ -1042,11 +1042,12 @@ fn hand_painting(window: Window, painting: Painting)
   if through != 0
     sdl_release_gpu_transfer_buffer(window.device, through)
 
-# A picture file as a surface of SDL3, which the caller ends.
-fn open_surface(file: text, most: int) -> int or mistake
+# A picture file as a surface of SDL3, which the caller ends. A .jpg can come out smaller than it is when only `least_w` by
+# `least_h` dots are needed, because that is much faster. 0 is for all of it.
+fn open_surface(file: text, most: int, least_w: int, least_h: int) -> int or mistake
   let data = try read_file(file)
   if is_jpeg(data)
-    let jpeg = jpeg_surface(data, most) else problem
+    let jpeg = jpeg_surface(data, most, least_w, least_h) else problem
       fail "can't read the picture " + file + ": " + problem.message
     return jpeg
   check_picture(data, most) else problem
@@ -1059,7 +1060,7 @@ fn open_surface(file: text, most: int) -> int or mistake
 # The same for a picture that is in the memory already.
 fn surface_in(data: text, most: int) -> int or mistake
   if is_jpeg(data)
-    return try jpeg_surface(data, most)
+    return try jpeg_surface(data, most, 0, 0)
   try check_picture(data, most)
   # Bytes, because a text with zeros in it can't go to a library.
   let all = bytes(length(data))
@@ -1073,16 +1074,17 @@ fn surface_in(data: text, most: int) -> int or mistake
 fn is_jpeg(data: text) -> bool
   return length(data) > 2 and data[0] == 255 and data[1] == 216
 
-fn jpeg_surface(data: text, most: int) -> int or mistake
-  let jpeg = try read_jpeg(data, most)
-  let dots = colors_of(jpeg)
+fn jpeg_surface(data: text, most: int, least_w: int, least_h: int) -> int or mistake
+  return try surface_of_jpeg(try read_jpeg(data, most, least_w, least_h))
+
+fn surface_of_jpeg(jpeg: Jpeg) -> int or mistake
   let w = jpeg.w
   let h = jpeg.h
   if jpeg.way > 4
     w = jpeg.h
     h = jpeg.w
   # A surface of its own, because the first one only borrows the dots.
-  let borrowed = sdl_create_surface_from(w, h, 376840196, dots, w * 4)
+  let borrowed = sdl_create_surface_from(w, h, 376840196, jpeg.out, w * 4)
   let out = sdl_convert_surface(borrowed, 376840196)
   sdl_destroy_surface(borrowed)
   if out == 0

@@ -3104,3 +3104,76 @@ fn wav_of(rate: int) -> text
 
 fn four(n: int) -> text
   return from_bytes([n % 256, n // 256 % 256, n // 65536 % 256, n // 16777216 % 256])
+
+fn test_small_photos()
+  create_folder("build")
+  # Red is at the top left of the file, so it's at the top right of the photo that was taken upright.
+  try small_photo("samples/upright.jpg", 128, 192, true)
+  try small_photo("samples/wide.jpg", 192, 128, false)
+  try small_photo("samples/gray.jpg", 192, 128, false)
+  expect(try noice.picture_size("samples/cat.png") == [96, 96])
+  expect(size_mistake("samples/none.jpg") == "there is no file samples/none.jpg")
+  expect(size_mistake("samples/ring.ogg") == "Noice reads .png, .jpg and .bmp pictures, and this is none of them")
+
+# At a half, a quarter and an eighth of its size, a photo has the colors of the whole one.
+fn small_photo(file: text, w: int, h: int, at_right: bool) or mistake
+  expect(try noice.picture_size(file) == [w, h])
+  let window = noice.open_window("Photos", 200, 200, 0)
+  let whole = try noice.load_painting(window, file)
+  expect(whole.w == w and whole.h == h)
+  for part in [2, 4, 8]
+    let small = try noice.load_picture(window, file, w // part, h // part)
+    noice.clear(window, 0)
+    noice.draw_picture(window, small, 0.0, 0.0, number(w // part), number(h // part))
+    try noice.save_window(window, "build/small.png")
+    let seen = try noice.load_painting(window, "build/small.png")
+    # The window can be shown twice as large, or more.
+    let times = seen.w // 200
+    let far = 0
+    let all = 0
+    for y in 0..h // part
+      for x in 0..w // part
+        for k in [1, 256, 65536]
+          let sum = 0
+          for i in 0..part * part
+            sum += noice.dot_at(whole, x * part + i % part, y * part + i // part) // k % 256
+          let off = abs(sum // (part * part) - noice.dot_at(seen, x * times, y * times) // k % 256)
+          far = max(far, off)
+          all += off
+    # Only next to the red corner, some are a little further off.
+    expect(far < 60 and all < (w // part) * (h // part) * 3 * 3)
+    noice.free_painting(window, seen)
+    noice.forget_picture(window, small)
+  let corner = noice.dot_at(whole, 8, 8)
+  if at_right
+    corner = noice.dot_at(whole, w - 9, 8)
+  if file != "samples/gray.jpg"
+    expect(corner // 65536 > 200 and corner % 256 < 60)
+  noice.free_painting(window, whole)
+  noice.close_window(window)
+
+fn size_mistake(file: text) -> text
+  noice.picture_size(file) else problem
+    return problem.message
+  return ""
+
+fn test_previews()
+  let window = noice.open_window("Previews", 200, 200, 0)
+  let ui = noice.Ui()
+  let input = noice.Input()
+  let there: [bool] = []
+  for i in 0..40
+    noice.next_input(window, input, 0)
+    noice.begin(ui, input)
+    there = []
+    for k, file in ["samples/upright.jpg", "samples/wide.jpg", "samples/cat.png", "samples/ring.ogg", "samples/none.jpg"]
+      push(there, noice.preview(window, ui, file, number(k) * 40.0, 0.0, 36.0, 36.0))
+    # Nobody sees this one, so it doesn't load.
+    push(there, noice.preview(window, ui, "samples/gray.jpg", 0.0, 300.0, 36.0, 36.0))
+    noice.finish(ui)
+    noice.clear(window, 0)
+    noice.draw_boxes(window, ui)
+    noice.show(window)
+  expect(there == [true, true, true, false, false, false])
+  noice.forget_previews(window)
+  noice.close_window(window)

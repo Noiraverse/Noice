@@ -27,6 +27,7 @@ use obj
 use json
 use gltf
 use jpeg
+use preview
 use sound
 use vorbis
 use gpu
@@ -3295,7 +3296,7 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
 #   asks, closes     set `asks` to true while something isn't saved. The window then stays when the person closes it, and
 #                    `closes` is true for one frame, so that the program can ask first
 #   the others       the graphics card, what shaders draw into and what they get. Only for shaders
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes text_parts:bytes text_ink:bytes sheets:{int: int} most_dots=67108864 input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false soon=0 script:Script shaders="" timers:{int: int} fired:{int: int} turn=0 settling=false unseen=0 was_reset=false sources:{int: Source} renewed:{int: int} last_number=0 failing=0 fails=false remade=false
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes text_parts:bytes text_ink:bytes sheets:{int: int} most_dots=67108864 input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false soon=0 script:Script shaders="" timers:{int: int} fired:{int: int} turn=0 settling=false unseen=0 was_reset=false sources:{int: Source} renewed:{int: int} last_number=0 failing=0 fails=false remade=false previews:Previews
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   let handle = new_window(title, w, h, flags)
@@ -3867,6 +3868,34 @@ fn load_picture(window: Window, file: text, w: int, h: int) -> int or mistake
   must(sdl_set_texture_scale_mode(out, 0))
   return out
 
+# How wide and high the picture in a file is, as [w, h], without loading it. A photo is as wide and high as it is seen, also when
+# the camera was held upright.
+fn picture_size(file: text) -> [int] or mistake
+  return try size_of_picture(file)
+
+# A photo from a file, as large as fits into this place and in its middle. It loads while the program goes on, and this is true
+# once it is there. Only what can be seen loads, so a list can have thousands of them. Call it in every frame.
+fn preview(window: Window, ui: Ui, file: text, left: number, top: number, w: number, h: number) -> bool
+  let area = [0.0, 0.0, number(window.w), number(window.h)]
+  let cuts = length(ui.clip)
+  if cuts > 0
+    area = [ui.clip[cuts - 4], ui.clip[cuts - 3], ui.clip[cuts - 2], ui.clip[cuts - 1]]
+  if w < 1.0 or h < 1.0 or left >= area[2] or top >= area[3] or left + w <= area[0] or top + h <= area[1]
+    return false
+  # As many dots as the screen has there.
+  let scale = scale_of(window)
+  let one = preview_of(window, ui, file, int(w * scale + 0.5), int(h * scale + 0.5))
+  if one.picture <= 0
+    return false
+  let wide = number(one.w) / scale
+  let high = number(one.h) / scale
+  picture(ui, one.picture, left + floor((w - wide) / 2.0), top + floor((h - high) / 2.0), wide, high)
+  return true
+
+# Frees all previews. Those that are still asked for load again, so this also shows files that changed.
+fn forget_previews(window: Window)
+  drop_previews(window)
+
 fn draw_picture(window: Window, picture: int, left: number, top: number, w: number, h: number)
   if window.lost
     return
@@ -3953,7 +3982,7 @@ fn set_title(window: Window, title: text)
 
 # The picture for the window in its corner and in the bar of the system, from a PNG file. 64 by 64 dots are enough.
 fn set_icon(window: Window, file: text) or mistake
-  let icon = try open_surface(file, window.most_dots)
+  let icon = try open_surface(file, window.most_dots, 0, 0)
   let worked_out = sdl_set_window_icon(window.handle, icon)
   sdl_destroy_surface(icon)
   # A window that a script works can be one that nothing shows.
@@ -4217,7 +4246,7 @@ fn update_painting(window: Window, painting: Painting)
   hand_painting(window, painting)
 
 fn load_painting(window: Window, file: text) -> Painting or mistake
-  let from = try open_surface(file, window.most_dots)
+  let from = try open_surface(file, window.most_dots, 0, 0)
   let dots = dots_of(from)
   let end = length(dots) - 8
   if end <= 0
@@ -4627,7 +4656,7 @@ fn free_copies(window: Window, copies: Copies)
 
 # A PNG, JPEG or BMP file for shaders.
 fn load_shader_picture(window: Window, file: text) -> Picture or mistake
-  return try picture_on_shaders(window, try open_surface(file, window.most_dots), file)
+  return try picture_on_shaders(window, try open_surface(file, window.most_dots, 0, 0), file)
 
 # The picture of a part of a model, or a white one when it has none.
 fn load_part_picture(window: Window, part: ModelPart) -> Picture or mistake

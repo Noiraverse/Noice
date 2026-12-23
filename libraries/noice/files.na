@@ -237,6 +237,10 @@ fn is_device(name: text) -> bool
 
 # Reads the size of a PNG or BMP from its first bytes, and refuses one that would fill the memory. Reading a .jpg checks that by itself.
 fn check_picture(data: text, most: int) or mistake
+  let size = try size_in_head(data)
+  try check_size(size[0], size[1], most)
+
+fn size_in_head(data: text) -> [int] or mistake
   let w = 0
   let h = 0
   if length(data) >= 24 and data[0] == 137 and slice(data, 1, 4) == "PNG"
@@ -255,7 +259,7 @@ fn check_picture(data: text, most: int) or mistake
         h = 4294967296 - h
   else
     fail "Noice reads .png, .jpg and .bmp pictures, and this is none of them"
-  try check_size(w, h, most)
+  return [w, h]
 
 # `most` is `window.most_dots`.
 fn check_size(w: int, h: int, most: int) or mistake

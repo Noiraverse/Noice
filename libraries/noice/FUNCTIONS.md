@@ -511,6 +511,29 @@ noice.picture_part(ui, cat, [0.0, 0.0, 0.5, 0.5], 100.0, 20.0, 64.0, 64.0, 90.0,
 
 A program that shows one picture after another frees each with `noice.forget_picture(window, cat)`.
 
+For photos, `preview` is easier. It loads a file while the program goes on, a few milliseconds in each frame, and draws it as large as fits into its place. It is true once the photo is there. Only photos that can be seen are loaded, and those that nobody saw for the longest time are freed when all of them need more than 64 MB. So this can be a folder with thousands of photos, in a layout:
+
+```
+noice.start_list(ui)
+for row in 0..(length(photos) + 3) // 4
+  let at = noice.next_place(ui, 0.0, 100.0)
+  for i in row * 4..min(row * 4 + 4, length(photos))
+    if not noice.preview(window, ui, photos[i], at[0] + number(i - row * 4) * 140.0, at[1], 130.0, 100.0)
+      noice.frame(ui, at[0] + number(i - row * 4) * 140.0, at[1], 130.0, 100.0, ui.edge, ui.panel)
+noice.end_list(ui)
+```
+
+A file that can't be read stays false. `noice.forget_previews(window)` frees them all, and also shows files that changed since. Call it before `restart_card`. Large PNG files still load in one piece.
+
+`noice.picture_size("cat.png")` gives the width and the height of a picture without loading it, and a photo from a camera that was held upright is upright there too:
+
+```
+let size = noice.picture_size("cat.png") else [0, 0]
+app.said = f"{size[0]} by {size[1]} dots"
+```
+
+`load_picture` is fast for small pictures of large .jpg files too, because it reads them at a half, a quarter or an eighth of their size.
+
 A painting is a picture whose dots the program sets itself, such as the image of a paint program. This makes one before the loop, with 64 by 64 dots. `noice.load_painting(window, "cat.png")` makes one from a file:
 
 ```
