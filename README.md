@@ -453,11 +453,11 @@ noice.save_canvas(window, canvas, "painting.png") else problem
 
 A canvas has to be filled before `draw_boxes` puts it on the window. `noice.free_canvas(window, canvas)` frees it.
 
-Sounds are .wav files, or numbers from -1 to 1 with 44,100 of them for each second. Many can play at once. Without a speaker, nothing is heard and nothing goes wrong. Before the loop:
+Sounds are .wav files, .ogg files with Vorbis in them, or numbers from -1 to 1 with 44,100 of them for each second. Many can play at once. Without a speaker, nothing is heard and nothing goes wrong. An .ogg file is unpacked when it is loaded, and 3 minutes of music take about half a second, so load it before the loop:
 
 ```
 let speaker = noice.open_speaker()
-let song = noice.load_sound("song.wav") else noice.Sound()
+let song = noice.load_sound("song.ogg") else noice.Sound()
 let waves: [number] = []
 for i in 0..4410
   push(waves, sin(number(i) * 0.06))

@@ -15,6 +15,7 @@ use layout
 use chart
 use folders
 use sound
+use vorbis
 use gpu
 
 # Buttons, sliders and lists. A program calls them between `begin` and `finish` in every frame, in the same order. They
@@ -2462,9 +2463,12 @@ fn close_speaker(speaker: Speaker)
     sdl_close_audio_device(speaker.device)
   speaker.device = 0
 
-# A .wav file. `free_sound` frees it, and otherwise it stays until the program ends.
-# shortcut: no .ogg and .mp3 files. Those need a library of their own.
+# A .wav file, or an .ogg file with Vorbis in it, which is what most programs write. `free_sound` frees it, and otherwise
+# it stays until the program ends.
+# shortcut: an .ogg file is worked out as a whole, and the program waits for that. No .mp3 and no .ogg files with Opus.
 fn load_sound(file: text) -> Sound or mistake
+  if ends_with(lower(file), ".ogg")
+    return try load_ogg(file)
   let how = bytes(12)
   let data = bytes(8)
   let size = bytes(4)
@@ -2478,6 +2482,19 @@ fn load_sound(file: text) -> Sound or mistake
     fail "the sound " + file + " is empty"
   out.seconds = number(out.size // each) / number(get_int32(out.how, 8))
   return out
+
+fn load_ogg(file: text) -> Sound or mistake
+  let data = try read_file(file)
+  let about: [int] = []
+  let what = read_vorbis(data, about) else problem
+    fail "can't read the sound " + file + ": " + problem.message
+  let how = bytes(12)
+  # 16 bits with a sign.
+  put_int32(how, 0, 32784)
+  put_int32(how, 4, about[0])
+  put_int32(how, 8, about[1])
+  let size = about[0] * about[2] * 2
+  return Sound(data=keep(what), size=size, how=how, seconds=number(about[2]) / number(about[1]))
 
 # A sound from numbers between -1 and 1, 44,100 for each second.
 fn make_sound(waves: [number]) -> Sound

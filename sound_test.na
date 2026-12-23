@@ -54,13 +54,31 @@ fn main()
   expect(not noice.is_playing(speaker, playing))
   expect(noice.play_sound(speaker, loaded, 1.0) == 0)
   delete_file(file)
-  noice.load_sound("build/no.wav") else problem
-    expect(starts_with(problem.message, "can't read the sound build/no.wav"))
-    noice.free_sound(speaker, short)
-    noice.close_speaker(speaker)
-    print("the sound works")
-    return
-  expect(false)
+  # An .ogg file with 2 channels and 0.6 seconds.
+  let ring = try noice.load_sound("samples/ring.ogg")
+  expect(abs(ring.seconds - 0.6) < 0.001 and ring.size == 13230 * 4)
+  let rings = noice.play_sound(speaker, ring, 1.0)
+  sleep(300000)
+  expect(noice.is_playing(speaker, rings))
+  sleep(600000)
+  expect(not noice.is_playing(speaker, rings))
+  noice.free_sound(speaker, ring)
+  # One that is cut off in the middle of its start says so.
+  let cut: [int] = []
+  let whole = try read_file("samples/ring.ogg")
+  for i in 0..2000
+    push(cut, whole[i])
+  try write_bytes("build/cut.ogg", cut)
+  expect(is_refused("build/cut.ogg") and is_refused("build/no.wav") and is_refused("build/no.ogg"))
+  delete_file("build/cut.ogg")
+  noice.free_sound(speaker, short)
+  noice.close_speaker(speaker)
+  print("the sound works")
+
+fn is_refused(file: text) -> bool
+  let sound = noice.load_sound(file) else problem
+    return contains(problem.message, file)
+  return sound.size == 0
 
 fn add_number(to: [int], n: int, size: int)
   let left = n
