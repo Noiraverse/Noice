@@ -4,594 +4,139 @@
 
 An open-source, AI-first graphics and GUI framework for games and apps, made for [Noira](https://github.com/Noiraverse/Noira) and inspired by Qt. Designed for less code, fast drawing and the same look on every system.
 
-**Status:** early, and there is nothing to install. The widgets below work and have tests. They draw into a window through SDL3, on Windows and Linux. Macs are paused. The first real program is [NoirEngine's project manager](https://github.com/Noiraverse/NoirEngine/tree/main/manager). It also draws with shaders, in 2D and 3D. Noice needs Noira 0.2.22 or later.
+**Status:** early, and names can still change. Everything here works and has tests, on Windows and Linux. The first real program is [NoirEngine's project manager](https://github.com/Noiraverse/NoirEngine/tree/main/manager). Noice needs Noira 0.2.22 or later.
 
-## What it looks like
+## A small app
 
-A program asks for each widget in every frame and gets the answer right away. The names can still change:
-
-```
-noice.begin(ui, input)
-ui.x = 160.0
-ui.y = 20.0
-if noice.button(ui, "PLAY")
-  start_level(game)
-volume = noice.slider(ui, "VOLUME", volume, 0.0, 1.0)
-level = noice.choice(ui, ["EASY", "NORMAL", "HARD"], level)
-noice.finish(ui)
-```
-
-`begin` takes what the mouse and the keys did. After `finish`, `ui.boxes` and `ui.colors` say what to draw. `noice.open_window` opens a window, `noice.next_input` fills in the first and `noice.draw_boxes` draws the second. Programs with Noice need SDL 3.4 or later. On Windows, put `SDL3.dll` from [SDL 3.4.22](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22) next to them. On Linux and Macs, `libSDL3.so.0` or `libSDL3.dylib` can be next to them too, or where the system keeps its libraries. On Ubuntu 26.04, `sudo apt install libsdl3-0` installs it. Ubuntu 24.04 has no package for it, so build SDL 3.4.22 [from its source](https://wiki.libsdl.org/SDL3/README-linux) there and put `libSDL3.so.0` next to the program. When a program on Linux stops with `error while loading shared libraries: libSDL3.so.0`, this file is missing.
-
-[main.na](https://github.com/Noiraverse/Noice/blob/main/main.na) is this menu in a window. The library is the folder `libraries/noice`, and the names in its `noice.na` are the ones that programs can use.
-
-## Widgets
-
-<p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/widgets.png" alt="Four windows with widgets: an open dropdown, a question with two buttons, a text box with a selected word, and a list that scrolls" width="640"></p>
-
-These have the look of the project manager, with a pixel font that has Vietnamese letters. [widgets.na](https://github.com/Noiraverse/Noice/blob/main/widgets.na) shows the first of them in one window, and [files.na](https://github.com/Noiraverse/Noice/blob/main/files.na) has the menus, a table, a list that folds open, sounds, and dialogs that open and save a file. [notes.na](https://github.com/Noiraverse/Noice/blob/main/notes.na) is a whole small app: it finds, writes and saves notes. Each works with the mouse and with the keys, except charts, which only show their values under the mouse.
-
-| Name | What it is |
-|---|---|
-| `pixel_button` | A button, with or without an icon |
-| `pixel_check` | A box that can be ticked |
-| `pixel_choice`, `pixel_dropdown` | One of several items, as a list or as a button that opens one |
-| `pixel_tabs` | A row of pages |
-| `pixel_slider`, `pixel_number` | A number, on a line or with - and + |
-| `pixel_edit`, `pixel_area` | A text box with one line, or with several |
-| `pixel_progress` | How far something is |
-| `pixel_ask` | A question over everything else. `start_dialog` makes a dialog with widgets of your own |
-| `tip` | A hint for the last widget, when the mouse stays on it |
-| `start_scroll`, `end_scroll` | A part of the window that scrolls |
-| `pixel_menu`, `pixel_context` | A menu at the top of the window, or one for a right click |
-| `pixel_table` | Rows and columns that sort and scroll, with one row chosen or several |
-| `ask_open`, `ask_save`, `ask_folder` | Dialogs to open a file, to save one and to choose a folder |
-| `pixel_color` | A color, from a square, a bar of hues or a text such as FF8800 |
-| `pixel_line_chart`, `pixel_bar_chart` | Numbers as lines or as bars, with the values under the mouse |
-| `pixel_fold`, `pixel_item` | A row that folds open, and one that can be chosen, for lists and trees |
-
-<p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/files.png" alt="A window with an open File menu, a list that folds open, and a table of books" width="640"></p>
-
-Text boxes take what an input method such as Telex writes, and show its letters while it still works on them. Without a text box of Noice, they are in `input.composing`. Text boxes can select with the mouse or with Shift. Ctrl+A, C, X and V work as in other programs, Ctrl+Z takes back a change, and Ctrl+Y brings it again.
-
-`input.key` is the name of the key that was pressed, so a shortcut is `if input.key == "S" and input.ctrl`. `noice.is_held(input, "W")` is true for as long as a key is down. `input` also has the right and middle buttons of the mouse, double clicks, and the sticks of a gamepad.
-
-`noice.set_title`, `noice.set_full` and `noice.set_pointer` change the window's title, make it cover the screen and change the mouse pointer. `noice.copy_text` and `noice.copied_text` use the clipboard, and `noice.open_link` opens a page in the browser.
-
-## Shapes and smooth letters
-
-<p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/drawing.png" alt="A window with smooth letters, three circles that show through each other, a ring, two lines, a round box with a picture, and widgets" width="640"></p>
-
-[drawing.na](https://github.com/Noiraverse/Noice/blob/main/drawing.na) is this window. Shapes go between `begin` and `finish` too, and are drawn in the order in which they were added:
-
-```
-noice.circle(ui, 88.0, 112.0, 28.0, noice.faded(rose, 0.7))
-noice.arc(ui, 168.0, 122.0, 34.0, 0.0, 3.14, 8.0, blue)
-noice.round_box(ui, 404.0, 90.0, 60.0, 60.0, 10.0, noice.raised())
-```
-
-There are also `line`, `lines_through`, `bend`, `polygon`, `circle_line`, `round_frame` and `blend_box`, which goes from one color to another. `picture` draws a picture, and `picture_part` can turn it, tint it or take only a part of it. `faded` lets what is behind a color show through, and `mixed` gives a color between two others. `save_window` saves what was drawn as a PNG.
-
-`noice.smooth_letters(window, "font.ttf", 13.0, "")` gives letters from a .ttf or .otf file. All widgets take them in place of `pixel_letters`. `noice.system_font()` finds a font that comes with the system. Scripts such as Arabic and Hindi, whose letters change with those next to them, come out wrong.
-
-A window of `open_window` starts with 2 dots of the screen for each of its own, and with more where the person set a larger scale. With `noice.fit_window`, everything has the size that the person chose in the settings of the system, and letters and shapes are sharp there. `noice.set_smallest(window, 400, 240)`, once before the loop, keeps the person from making such a window too small for its widgets. `noice.fill_window` is for pixel art: it makes everything larger by a whole number.
-
-## Shaders
-
-<p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/shaders.png" alt="The shader app: a shaded blue ring in 3D, and under it a box that says: Line 15: undeclared identifier 'light'" width="640"></p>
-
-A shader is a small program that the graphics card runs for each dot of the window. [shaders.na](https://github.com/Noiraverse/Noice/blob/main/shaders.na) is an app for trying them out. It draws a file that you edit in any editor and reads it again each time you save. When the file has a mistake, the app names the line and keeps the last picture that worked. To build it, put `SDL3.dll` into `build`:
-
-```
-noira build shaders.na --window --out build/shaders.exe
-build/shaders.exe samples/waves.hlsl
-```
-
-You can also drop a file on the window. The left and right arrows open the other files in its folder. In 3D, drag with the mouse to turn the camera, and use the wheel to move it closer or away.
-
-Shaders are written in HLSL. This one fills the window:
-
-```hlsl
-float4 ps(Dot p) : SV_Target
-{
-  return float4(p.position.xy / size, 0.5 + 0.5 * sin(time), 1);
-}
-```
-
-| Name | What it is |
-|---|---|
-| `time` | Seconds since the file was opened |
-| `size` | Width and height of the window in dots |
-| `mouse`, `down` | Where the mouse is, in dots from the top left, and 1 while its button is down |
-| `p.position.xy` | The dot that `ps` gives a color to |
-| `p.at` | The same place from 0 to 1, or the place on a picture in 3D |
-| `picture0` to `picture3`, `smooth` | Up to 4 pictures, as in `picture0.Sample(smooth, p.at)` |
-| `eye`, `camera` | Where the camera is, and the matrix that turns a place in space into one on the screen |
-| `which` | The number of the mesh, from 0 |
-| `p.color` | The color of the mesh, which is white unless the program gives one |
-| `p.copy` | The number of the copy, from 0, when a program draws many copies of a mesh at once |
-| `numbers` | 8 numbers from the program, as in `numbers[0].x`. The app fills them from sliders and buttons |
-
-With a function `vs` too, the shader draws meshes in 3D. `vs` gets each corner as a `Corner c`, can move `c.place`, and ends with `return seen(c);`. [samples/light.hlsl](https://github.com/Noiraverse/Noice/blob/main/samples/light.hlsl) is a short one.
-
-Lines like these at the start tell the app which pictures and meshes to use, from the folder of the shader:
-
-```hlsl
-// picture: bricks.png
-// mesh: floor.obj 0 -1 0
-// mesh: ball 0.9 -0.4 0.6 0.6
-// mesh: tree.obj 1.9 -1 -1.6 0.8 40
-```
-
-Pictures are PNG or BMP files. A mesh is `cube`, `ball`, `ring` or an `.obj` file, which most programs for 3D can write. The numbers are its x, y and z, its size, and how many degrees it is turned. You can leave out those at the end. This is [samples/scene.hlsl](https://github.com/Noiraverse/Noice/blob/main/samples/scene.hlsl), with five meshes:
-
-<p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/shader_scene.png" alt="The shader app with a scene: two trees, a yellow ball and a blue ring on a floor of bricks" width="640"></p>
-
-Sliders and buttons change the shader while it runs. They also go at the start of the file, up to 8 of them:
-
-```hlsl
-// slider: speed 0.6 0 3
-// button: checks 1
-```
-
-`speed` is now a number in the shader. It starts at 0.6 and goes from 0 to 3. `checks` is 0 or 1. When you save the file, they stay where you put them. This is [samples/tunnel.hlsl](https://github.com/Noiraverse/Noice/blob/main/samples/tunnel.hlsl):
-
-<p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/shader_sliders.png" alt="The shader app with a checkered tunnel in blue and purple, and on it four sliders and a button" width="640"></p>
-
-In a program of your own, `noice.open_shader_window` opens the window. `noice.load_shader`, `noice.load_mesh` and `noice.load_shader_picture` put things on the graphics card, and `noice.obj_corners` reads an `.obj` file. In each frame, call `noice.draw_shader` for each mesh, between `noice.start_shaders` and `noice.finish_shaders`. Buttons and text go on top as in any other window, and `noice.pixel_slider` is the slider of the app. What the person sets goes to the shader through `view.numbers`. `noice.hurry` draws as many frames as the computer can, for measuring. With `window.kept = true`, a test can call `noice.look` and then read the colors of the frame through SDL3.
-
-To draw one mesh hundreds of times, give all the places, sizes and colors to `noice.load_copies` and call `noice.draw_copies` once. That is much faster than `noice.draw_shader` for each. `noice.move_copies` gives them new places, before `noice.start_shaders`. [shader_test.na](https://github.com/Noiraverse/Noice/blob/main/shader_test.na) uses all of it.
-
-Windows resets the graphics card when a shader keeps it busy for too long. `window.lost` is true then, and `noice.restart_card` starts again. The app does that by itself and says so.
-
-On Windows, shaders need a graphics card with Direct3D 12. The compiler for them is a part of Windows, so programs need no file for it. On Linux, they need a driver with Vulkan and the program `glslc`, which compiles the same shaders. On Ubuntu, `sudo apt install glslc mesa-vulkan-drivers` installs both. Without a graphics card, the processor draws them, which is slow. Programs without shaders need neither. The edges of meshes are smoothed, with 4 samples for each dot. A program that draws no meshes can turn that off with `window.smooth = false`, before it loads a shader. `noice.obj_corners` leaves out the materials in `.obj` files, and `noice.read_obj` reads them.
-
-## Every function
-
-This is a whole program with a window, one widget and smooth letters. All examples after it go on from here:
+This is a whole program: a list of tasks that saves itself. Most apps have this form.
 
 ```
 use noice
 
+record Task what="" done=false
+
+record App tasks:[Task] new="" said=""
+
 fn main()
-  let window = noice.open_window("My app", 640, 400, 32)
-  let font = noice.pixel_letters("")
-  let file = noice.system_font()
-  if file != ""
-    font = noice.smooth_letters(window, file, 13.0, "") else noice.pixel_letters("")
+  let window = noice.open_window("Tasks", 420, 360, 32)
+  noice.set_smallest(window, 300, 200)
   let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
   let input = noice.Input(x=-1.0, y=-1.0)
-  let clicks = 0
-  while noice.next_input(window, input, 200)
-    noice.fit_window(window, 640, 400)
+  let app = App()
+  load(app)
+  while noice.next_input(window, input, 500)
+    noice.fit_window(window, 420, 360)
     noice.begin(ui, input)
-    if noice.pixel_button(ui, font, f"Clicked {clicks} times", noice.Look(main=true), 20.0, 20.0, 200.0)
-      clicks += 1
+    page(ui, app)
     noice.finish(ui)
-    noice.clear(window, noice.night())
+    noice.clear(window, ui.back)
     noice.draw_boxes(window, ui)
     noice.show(window)
+    noice.set_pointer(window, ui.pointer)
   noice.close_window(window)
-```
 
-`next_input` waits up to 200 milliseconds for something to happen, so the program does nothing while nobody uses it. After a click or a key, the next call doesn't wait, because the frame after it often looks different. `window.busy` is false once nothing happened for that long, which is a good moment to save. A game that always moves passes 0. The 32 lets the person change the size of the window, and 0 keeps it fixed.
-
-### Widgets that find their own place
-
-Between `start_layout` and `end_layout`, widgets go one under the other, and the program works out no places. It needs `ui.font = font`, once before the loop. This is a page with settings:
-
-```
-noice.start_layout(ui, noice.page(ui, 10.0), [])
-noice.label(ui, "Settings", 2.0)
-noice.words(ui, "A longer text, which breaks into lines by itself.", ui.quiet)
-app.name = noice.edit(ui, app.name, "Your name")
-app.sound = noice.check(ui, "Sound", app.sound)
-noice.hint(ui, "Turns all sounds on or off")
-app.size = noice.choice(ui, ["Small", "Large"], app.size)
-app.volume = noice.slider(ui, "Volume", app.volume, 0.0, 1.0)
-app.lives = noice.number_box(ui, "Lives", app.lives, 0.0, 9.0, 1.0)
-app.color = noice.dropdown(ui, ["Red", "Green", "Blue"], app.color)
-noice.progress(ui, "Loading", 0.4)
-noice.start_row(ui, [100.0, 100.0])
-if noice.button(ui, "Cancel")
-  app.page = 0
-if noice.main_button(ui, "Save")
-  save(app)
-noice.end_row(ui)
-noice.end_layout(ui)
-```
-
-The list at the end of `start_layout`, `start_row` and `start_column` says how large each part is: heights in a layout and in a column, widths in a row. Parts with 0 share what is left. With `[]`, everything gets the size that it needs. Each widget, row, column or list takes the next part. This is a window with menus, a list at the left, a text box that fills the rest, and a line at the bottom:
-
-```
-noice.start_layout(ui, noice.page(ui, 10.0), [26.0, 0.0, 16.0])
-noice.start_row(ui, [])
-if noice.menu(ui, "File", ["Save", "Quit"]) == 0
-  save(app)
-if noice.menu(ui, "Help", ["Website"]) == 0
-  noice.open_link("https://github.com/Noiraverse/Noice")
-noice.end_row(ui)
-noice.start_row(ui, [160.0, 0.0])
-noice.start_list(ui)
-app.open = noice.fold(ui, "Notes", app.open)
-if app.open
-  for i in 0..50
-    if noice.item(ui, f"Note {i}", app.folder == i)
-      app.folder = i
-noice.end_list(ui)
-if noice.context(ui, ["Delete"]) == 0
-  app.asks = true
-app.notes = noice.area(ui, app.notes)
-noice.end_row(ui)
-noice.start_row(ui, [0.0, 80.0])
-noice.words(ui, "Saved", ui.quiet)
-noice.words_right(ui, "50 notes", ui.quiet)
-noice.end_row(ui)
-noice.end_layout(ui)
-if app.asks
-  let answer = noice.ask(ui, "Delete it?", "It can't be brought back.", ["Delete", "Cancel"])
-  if answer >= 0
-    app.asks = false
-```
-
-`noice.tabs(ui, ["One", "Two"], app.page)` and `noice.table(ui, table, ["Name", "Size"], rows)` work the same way. `words_right` ends at the right edge of its part. The program stops with a message when more or fewer things come than there are parts. When a part has nothing in it for now, call `noice.skip(ui)` for it, for example in an `else`. `noice.next_place(ui, 0.0, 0.0)` takes the next part and gives back left, top, width and height, so your own drawings can stand in a layout too. `app.paint = noice.color_box(ui, app.paint)` picks a color. `noice.line_chart(ui, series, labels)` and `noice.bar_chart(ui, series, labels)` fill their part, and `noice.Series` is explained in the next section. A dialog can have a layout: `noice.start_layout(ui, noice.start_dialog(ui, font, "A new name", 240.0, 110.0), [])`.
-
-### Widgets at places of your own
-
-Every place and size is a number with a point, from the top left. A widget gives its value back, so the program keeps it and hands it over again in the next frame. The three numbers at the end are left, top and width. Only `pixel_check`, `pixel_tabs` and `pixel_menu` work out their own width.
-
-```
-app.name = noice.pixel_edit(ui, font, app.name, 20.0, 60.0, 200.0)
-app.notes = noice.pixel_area(ui, font, app.notes, 20.0, 90.0, 200.0, 100.0)
-app.sound = noice.pixel_check(ui, font, "Sound", app.sound, 20.0, 200.0)
-noice.tip(ui, font, "Turns all sounds on or off")
-app.page = noice.pixel_tabs(ui, font, ["One", "Two"], app.page, 240.0, 20.0)
-app.size = noice.pixel_choice(ui, font, ["Small", "Large"], app.size, 240.0, 60.0, 160.0)
-app.color = noice.pixel_dropdown(ui, font, ["Red", "Green", "Blue"], app.color, 240.0, 110.0, 160.0)
-app.volume = noice.pixel_slider(ui, font, "Volume", app.volume, 0.0, 1.0, 240.0, 140.0, 160.0)
-app.lives = noice.pixel_number(ui, font, "Lives", app.lives, 0.0, 9.0, 1.0, 240.0, 170.0, 160.0)
-noice.pixel_progress(ui, font, "Loading", 0.4, 240.0, 200.0, 160.0)
-```
-
-An arrow moves a slider by a tenth of its way, and by a hundredth with Shift. For whole numbers, call `noice.step_next` right before the slider. The mouse stops at these steps too:
-
-```
-noice.step_next(ui, 1.0)
-app.red = noice.pixel_slider(ui, font, f"Red: {app.red}", app.red, 0.0, 255.0, 240.0, 230.0, 160.0)
-```
-
-A text box has no name in it, so write one into it while it is empty. `focus_next` gives the keys to the next widget, for example to a text box that just appeared. Call it once, not in every frame:
-
-```
-if app.adds
-  noice.focus_next(ui)
-  app.adds = false
-app.search = noice.pixel_edit(ui, font, app.search, 20.0, 60.0, 200.0)
-if app.search == ""
-  noice.write(ui, font, "Search", 32.0, 66.0, 1.0, noice.slate())
-```
-
-Widgets can come and go from one frame to the next. Noice recognizes each by its kind and its text, so the focus and a click stay with the right one. When it isn't sure, nothing is pressed. Widgets without a text of their own, such as text boxes, or rows that all have a button "Delete", need a name when rows can come and go. It counts for all widgets up to the next name:
-
-```
-for i, task in ["Buy milk", "Call An"]
-  noice.set_name(ui, task)
-  if noice.pixel_button(ui, font, "Delete", noice.Look(), 20.0, 40.0 + number(i) * 30.0, 80.0)
+fn page(ui: noice.Ui, app: App)
+  # From top to bottom: a row, a list that gets the room that is left, and a line of text.
+  noice.start_layout(ui, noice.page(ui, 10.0), [26.0, 0.0, 16.0])
+  noice.start_row(ui, [0.0, 80.0])
+  app.new = noice.edit(ui, app.new, "What is to do?")
+  let enter = noice.entered(ui)
+  if (noice.main_button(ui, "Add") or enter) and trim(app.new) != ""
+    push(app.tasks, Task(what=trim(app.new)))
+    app.new = ""
     save(app)
-noice.set_name(ui, "")
+  noice.end_row(ui)
+  noice.start_list(ui)
+  let gone = -1
+  for i, task in app.tasks
+    # A name that stays with the task, so that clicks and keys stay with it when others go.
+    noice.set_name(ui, task.what)
+    noice.start_row(ui, [0.0, 70.0])
+    let done = noice.check(ui, task.what, task.done)
+    if done != task.done
+      task.done = done
+      save(app)
+    if noice.button(ui, "Delete")
+      gone = i
+    noice.end_row(ui)
+  noice.set_name(ui, "")
+  noice.end_list(ui)
+  if gone >= 0
+    remove(app.tasks, gone)
+    save(app)
+  noice.words(ui, app.said, ui.quiet)
+  noice.end_layout(ui)
+
+fn load(app: App)
+  let source = read_file("tasks.txt") else ""
+  for line in lines(source)
+    if length(line) > 2
+      push(app.tasks, Task(what=slice(line, 2, length(line)), done=starts_with(line, "x")))
+
+fn save(app: App)
+  let out = ""
+  for task in app.tasks
+    if task.done
+      out += "x "
+    else
+      out += "- "
+    out += task.what + "\n"
+  app.said = f"{length(app.tasks)} tasks, saved"
+  write_file("tasks.txt", out) else problem
+    app.said = problem.message
 ```
 
-Menus give back which item was chosen in this frame, counted from 0, or -1. What comes after `\t` is at the right, and `-` is a line, which counts too. `pixel_context` is a menu for a right click in an area:
+[`noi add noice`](https://github.com/Noiraverse/Noi) puts Noice into a project. Without Noi, put the folder `libraries/noice` next to the program. This builds the app without a console window:
 
 ```
-let chosen = noice.pixel_menu(ui, font, "File", ["Open\tCtrl+O", "Save\tCtrl+S", "-", "Quit"], 0.0, 0.0)
-if chosen == 1 or input.ctrl and input.key == "S"
-  save(app)
-chosen = noice.pixel_menu(ui, font, "Help", ["Website"], 48.0, 0.0)
-if chosen == 0
-  noice.open_link("https://github.com/Noiraverse/Noice")
-if noice.pixel_context(ui, font, ["Copy"], 20.0, 90.0, 200.0, 100.0) == 0
-  noice.copy_text(app.notes)
+noira build tasks.na --window --out tasks.exe
 ```
 
-A table needs a `noice.Table()` that the program makes once, before its loop. It sorts by itself when somebody clicks on a name, and `table.chosen` is still the place in `rows`. When the columns don't fit, it scrolls sideways:
+- **Every frame, the program asks for each widget and gets the answer right away.** `begin` takes what the mouse and the keys did, and `finish` ends the frame. A widget that changes something gives back the new value.
+- **A layout finds the places.** The list at its end says how high each part is, or how wide in a row. Parts with 0 share what is left, and with `[]` everything gets the size that it needs.
+- **`next_input` waits** up to 500 milliseconds for something to happen, so the program does nothing while nobody uses it. A game that always moves passes 0.
+- **`ui.back`, `ui.front` and `ui.quiet`** are colors of the theme, and `noice.rgb(220, 60, 60)` makes others.
+- **A shortcut** is `if input.ctrl and input.key == "S" and ui.modal < 0`. The last part keeps it quiet while a dialog is open.
 
-```
-let rows = [["cat.png", "812"], ["dog.png", "96"]]
-if noice.pixel_table(ui, font, table, ["Name", "Size"], rows, 20.0, 220.0, 300.0, 120.0)
-  open_file(rows[table.chosen][0])
-```
+## What there is
 
-Numbers are sorted as numbers, so "cell 2" comes before "cell 10", and 900 KB before 2 MB. With `noice.Table(several=true)`, Ctrl, Shift and Ctrl+A mark several rows, and `table.marked` has their places in `rows`, the smallest first. Remove rows from the last one up, and empty the list then:
+[FUNCTIONS.md](https://github.com/Noiraverse/Noice/blob/main/FUNCTIONS.md) has an example for each of these. Read the sections that your program needs. All names start with `noice.`, as in `noice.button`.
 
-```
-if input.key == "Delete"
-  reverse(table.marked)
-  for i in table.marked
-    remove(rows, i)
-  table.marked = []
-  table.chosen = -1
-```
+| For | Names |
+|---|---|
+| Layouts | `start_layout`, `page`, `start_row`, `start_column`, `start_list`, `skip`, `next_place` |
+| Widgets in a layout | `button`, `main_button`, `label`, `words`, `words_right`, `edit`, `area`, `check`, `choice`, `dropdown`, `slider`, `number_box`, `progress`, `tabs`, `item`, `fold`, `table`, `color_box`, `line_chart`, `bar_chart`, `menu`, `context`, `hint` |
+| Dialogs | `ask`, `start_dialog`, `ask_open`, `ask_save`, `ask_folder` |
+| Widgets at places of your own | `pixel_button`, `pixel_edit` and so on, `start_scroll`, and `place` for a widget that you draw yourself |
+| Keys, names and steps | `focus_next`, `entered`, `set_name`, `step_next`, `is_held` |
+| Text and shapes | `write`, `wrapped`, `width_of`, `box`, `round_box`, `line`, `lines_through`, `bend`, `polygon`, `circle`, `arc`, `start_clip`, `smooth_letters` |
+| Pictures | `load_picture`, `picture`, `new_canvas` to draw into, `new_painting` to set dots |
+| Sound | `open_speaker`, `load_sound`, `make_sound`, `play_sound`, `repeat_sound` |
+| The window | `open_window`, `fit_window`, `fill_window`, `set_title`, `set_icon`, `set_full`, `set_pointer`, `save_window`, `copy_text`, `open_link` |
+| Themes | `dark_theme`, `light_theme`, `system_is_light`, `set_theme` |
+| Shaders and 3D | `open_shader_window`, `load_shader`, `load_mesh`, `read_obj`, `start_shaders`, `start_part`, `draw_shader`, `draw_copies` |
 
-A color picker gives back the color, which is the same kind of number that `noice.rgb` makes. The four numbers are left, top, width and height:
+## Examples
 
-```
-app.paint = noice.pixel_color(ui, font, app.paint, 20.0, 40.0, 180.0, 160.0)
-noice.box(ui, 210.0, 40.0, 40.0, 40.0, app.paint)
-```
+<p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/files.png" alt="A window with an open File menu, a list that folds open, and a table of books" width="640"></p>
 
-A chart takes a list of series, each with a name and its values, and the names along the bottom, or `[]` for none. It finds round numbers for the side by itself, and a bar chart always starts at 0. Where a value is missing, `0.0 / 0.0` leaves a gap. Make the series once and keep them, instead of making them again in every frame:
+<p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/paint.png" alt="A paint program with a color picker, a brush, and three circles and a line on white" width="640"></p>
 
-```
-let days = ["Mon", "Tue", "Wed"]
-let weather = [noice.Series(name="Hanoi", values=[17.0, 18.5, 22.0]), noice.Series(name="Da Lat", values=[15.0, 14.5, 16.0])]
-noice.pixel_line_chart(ui, font, weather, days, 20.0, 40.0, 280.0, 140.0)
-noice.pixel_bar_chart(ui, font, weather, days, 320.0, 40.0, 280.0, 140.0)
-```
+- [notes.na](https://github.com/Noiraverse/Noice/blob/main/notes.na) finds, writes and saves notes.
+- [paint.na](https://github.com/Noiraverse/Noice/blob/main/paint.na) is a paint program with colors, undo and files.
+- [files.na](https://github.com/Noiraverse/Noice/blob/main/files.na) has menus, a table, a list that folds open, sounds and file dialogs.
+- [widgets.na](https://github.com/Noiraverse/Noice/blob/main/widgets.na) shows widgets at places of their own, and [drawing.na](https://github.com/Noiraverse/Noice/blob/main/drawing.na) shapes and smooth letters.
+- [main.na](https://github.com/Noiraverse/Noice/blob/main/main.na) is the menu of a game.
+- [shaders.na](https://github.com/Noiraverse/Noice/blob/main/shaders.na) runs shaders while you write them.
 
-The colors of the series come from `noice.chart_color(ui, 0)` to `noice.chart_color(ui, 7)`. People with color blindness can tell neighbors apart, in the dark and in the light theme. From the ninth on, series are gray, so add small ones up before.
+## SDL3
 
-`pixel_fold` is a row that folds open, and `pixel_item` is a row that can be chosen. Together they make a tree:
+Programs with Noice need SDL 3.4 or later. On Windows, put `SDL3.dll` from [SDL 3.4.22](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22) next to them. On Linux and Macs, `libSDL3.so.0` or `libSDL3.dylib` can be next to them too, or where the system keeps its libraries. On Ubuntu 26.04, `sudo apt install libsdl3-0` installs it. Ubuntu 24.04 has no package for it, so build SDL 3.4.22 [from its source](https://wiki.libsdl.org/SDL3/README-linux) there and put `libSDL3.so.0` next to the program. When a program on Linux stops with `error while loading shared libraries: libSDL3.so.0`, this file is missing.
 
-```
-app.open = noice.pixel_fold(ui, font, "Pictures", app.open, 20.0, 40.0, 140.0)
-if app.open
-  for i, name in ["Cats", "Dogs"]
-    if noice.pixel_item(ui, font, name, app.folder == i, 36.0, 62.0 + number(i) * 22.0, 124.0)
-      app.folder = i
-```
+## Systems
 
-A part that scrolls, a question and a dialog of your own. Dialogs come after all other widgets:
-
-```
-app.offset = noice.start_scroll(ui, app.offset, 20.0, 40.0, 200.0, 100.0, 20.0 * 26.0)
-for i in 0..20
-  noice.pixel_button(ui, font, f"Item {i}", noice.Look(), 20.0, 40.0 - app.offset + number(i) * 26.0, 190.0)
-noice.end_scroll(ui)
-
-if app.asks
-  let answer = noice.pixel_ask(ui, font, "Delete it?", "It can't be brought back.", ["Delete", "Cancel"])
-  if answer >= 0
-    app.asks = false
-if app.names_it
-  let at = noice.start_dialog(ui, font, "A new name", 240.0, 110.0)
-  app.name = noice.pixel_edit(ui, font, app.name, at[0], at[1], 208.0)
-  if noice.pixel_button(ui, font, "Done", noice.Look(main=true), at[0], at[1] + 36.0, 80.0) or ui.escape
-    app.names_it = false
-```
-
-Dialogs for files need `ui.font = font`, once before the loop, and a `noice.Files()` that the program makes there too. Each gives back 0 when something was chosen, 1 for Cancel and -1 for nothing so far. What was chosen is in `files.file`, with its whole path. The list at the end says which files it shows, and `[]` shows all:
-
-```
-if app.opens
-  let answer = noice.ask_open(ui, files, "Open a picture", [".png", ".jpg"])
-  if answer >= 0
-    app.opens = false
-  if answer == 0
-    open_file(files.file)
-if app.saves
-  let answer = noice.ask_save(ui, files, "Save the text", [".txt"])
-  if answer >= 0
-    app.saves = false
-  if answer == 0
-    write_file(files.file, app.notes) else problem
-      app.said = problem.message
-```
-
-`ask_save` asks before it gives back a file that is there already, and adds the first end when the name has none. An end that the person typed stays, so with `[".csv"]`, "list" becomes "list.csv" and "list.txt" stays as it is. Set `files.name` before to suggest a name. `noice.ask_folder(ui, files, "Where to?")` chooses a folder. With `noice.Files(several=true)`, the person can open several files, and `files.files` has all of them. `files.folder` is where the dialog begins and where the person went.
-
-A theme has the colors of all widgets. `dark_theme` is what they have by themselves, `light_theme` is the other one, and `set_theme` can be called again at any time. `main` is the color of the main button, ticks and sliders:
-
-```
-let theme = noice.dark_theme()
-if noice.system_is_light()
-  theme = noice.light_theme()
-theme.main = noice.rgb(47, 91, 208)
-noice.set_theme(ui, theme)
-```
-
-Write with these colors too, so that the text fits every theme: `ui.back` is behind everything, `ui.front` is for text and `ui.quiet` for text that matters less. There are also `ui.panel`, `ui.raised`, `ui.edge`, `ui.main` and `ui.on_main`. `noice.night()` and `noice.cream()` in the examples below are `ui.back` and `ui.front` of the dark theme, and never change.
-
-Text and shapes. The numbers of a color go from 0 to 255. The number after a text's left is the top of its line:
-
-```
-let red = noice.rgb(220, 60, 60)
-noice.write(ui, font, "Hello", 20.0, 110.0, 1.0, noice.cream())
-noice.write(ui, font, noice.start_of(font, app.notes, 100.0), 20.0, 130.0, 1.0, noice.slate())
-let right = 300.0 - noice.width_of(font, "Right")
-noice.write(ui, font, "Right", right, 110.0, 1.0, noice.cream())
-for i, row in noice.wrapped(font, app.notes, 200.0)
-  noice.write(ui, font, row, 20.0, 160.0 + number(i) * 16.0, 1.0, noice.cream())
-noice.box(ui, 10.0, 10.0, 50.0, 20.0, red)
-noice.frame(ui, 10.0, 40.0, 50.0, 20.0, noice.edge(), noice.panel())
-noice.blend_box(ui, 10.0, 70.0, 50.0, 20.0, red, noice.night())
-noice.round_box(ui, 70.0, 10.0, 50.0, 20.0, 6.0, noice.faded(red, 0.5))
-noice.round_frame(ui, 70.0, 40.0, 50.0, 20.0, 6.0, 2.0, red)
-noice.line(ui, 130.0, 10.0, 180.0, 60.0, 2.0, red)
-noice.lines_through(ui, [130.0, 60.0, 150.0, 20.0, 180.0, 40.0], false, 2.0, red)
-noice.bend(ui, [130.0, 80.0, 150.0, 40.0, 160.0, 120.0, 180.0, 80.0], 2.0, red)
-noice.polygon(ui, [200.0, 60.0, 220.0, 20.0, 240.0, 60.0], noice.mixed(red, noice.cream(), 0.5))
-noice.circle(ui, 270.0, 40.0, 20.0, red)
-noice.circle_line(ui, 320.0, 40.0, 20.0, 3.0, red)
-noice.arc(ui, 370.0, 40.0, 20.0, 0.0, 3.14, 3.0, red)
-noice.start_clip(ui, 400.0, 20.0, 40.0, 40.0)
-noice.circle(ui, 400.0, 20.0, 40.0, red)
-noice.end_clip(ui)
-noice.start_top(ui)
-noice.box(ui, 0.0, 380.0, 640.0, 20.0, noice.panel())
-noice.end_top(ui)
-```
-
-What is between `start_top` and `end_top` is drawn over everything else.
-
-Load a picture once, before the loop. Nothing is drawn for a picture that is 0:
-
-```
-let cat = noice.load_picture(window, "cat.png", 64, 64) else 0
-```
-
-```
-noice.picture(ui, cat, 20.0, 20.0, 64.0, 64.0)
-noice.picture_part(ui, cat, [0.0, 0.0, 0.5, 0.5], 100.0, 20.0, 64.0, 64.0, 1.57, noice.faded(noice.cream(), 0.5))
-```
-
-A painting is a picture whose dots the program sets itself, such as the image of a paint program. This makes one before the loop, with 64 by 64 dots. `noice.load_painting(window, "cat.png")` makes one from a file:
-
-```
-let art = noice.new_painting(window, 64, 64)
-```
-
-After the dots changed, call `noice.update_painting` once. The mouse can move several times between two frames, and `input.trail` has all of these places as x, y, x, y and so on, so fast lines stay round:
-
-```
-if input.down and length(input.trail) > 0
-  for i in 0..length(input.trail) // 2
-    noice.set_dot(art, int(input.trail[i * 2]) - 20, int(input.trail[i * 2 + 1]) - 20, noice.cream())
-  noice.update_painting(window, art)
-noice.picture(ui, art.picture, 20.0, 20.0, 64.0, 64.0)
-if noice.dot_at(art, 0, 0) == noice.cream()
-  noice.save_painting(art, "art.png") else problem
-    print(problem.message)
-```
-
-`noice.free_painting(window, art)` frees it. For lines and circles, a canvas is easier.
-
-Things about the window. `save_window` comes after `draw_boxes` and before `show`:
-
-```
-noice.set_title(window, "My app: " + app.name)
-noice.set_icon(window, "cat.png") else problem
-  print(problem.message)
-noice.set_smallest(window, 400, 240)
-noice.set_full(window, app.full)
-noice.set_pointer(window, ui.pointer)
-app.notes = noice.copied_text()
-if window.dropped != ""
-  open_file(window.dropped)
-noice.save_window(window, "picture.png") else problem
-  print(problem.message)
-```
-
-A canvas is a picture that the program draws itself. Use one for an effect, for a painting, or for something that takes long to draw and rarely changes. Make it once. This one keeps what is in it, because of the -1. A color there, such as `noice.night()`, fills it first:
-
-```
-let canvas = noice.new_canvas(window, 200, 100)
-```
-
-```
-let brush = noice.Ui()
-noice.begin(brush, noice.Input())
-noice.circle(brush, input.x, input.y, 4.0, noice.cream())
-noice.finish(brush)
-noice.start_canvas(window, canvas, noice.View(), -1)
-noice.draw_boxes(window, brush)
-noice.finish_canvas(window)
-noice.picture(ui, canvas.picture, 0.0, 0.0, 200.0, 100.0)
-noice.save_canvas(window, canvas, "painting.png") else problem
-  print(problem.message)
-```
-
-A canvas has to be filled before `draw_boxes` puts it on the window. `noice.free_canvas(window, canvas)` frees it.
-
-Sounds are .wav files, .ogg files with Vorbis in them, or numbers from -1 to 1 with 44,100 of them for each second. Many can play at once. Without a speaker, nothing is heard and nothing goes wrong. An .ogg file is unpacked when it is loaded, and 3 minutes of music take about half a second, so load it before the loop:
-
-```
-let speaker = noice.open_speaker()
-let song = noice.load_sound("song.ogg") else noice.Sound()
-let waves: [number] = []
-for i in 0..4410
-  push(waves, sin(number(i) * 0.06))
-let beep = noice.make_sound(waves)
-let music = noice.repeat_sound(speaker, song, 0.5)
-```
-
-And whenever something happens:
-
-```
-noice.play_sound(speaker, beep, 1.0)
-noice.pause_sound(speaker, music, true)
-noice.pause_sound(speaker, music, false)
-noice.set_volume(speaker, music, 0.2)
-noice.set_pitch(speaker, music, 1.5)
-noice.set_loudness(speaker, app.volume)
-if not noice.is_playing(speaker, music)
-  music = noice.repeat_sound(speaker, song, 0.5)
-noice.stop_sound(speaker, music)
-```
-
-`noice.free_sound(speaker, beep)` frees one sound, and `noice.close_speaker(speaker)` ends them all.
-
-Shaders need `noice.open_shader_window` in place of `open_window`. Before the loop:
-
-```
-let colors = noice.load_shader(window, "float4 ps(Dot p) : SV_Target { return float4(p.at, 0.5 + 0.5 * sin(time), 1); }")
-let light = noice.load_shader(window, "Dot vs(Corner c) { return seen(c); } float4 ps(Dot p) : SV_Target { return float4(p.color * (0.6 + 0.4 * p.normal.y), 1); }")
-let gray = noice.load_shader(window, "float4 ps(Dot p) : SV_Target { return dot(picture0.Sample(smooth, p.at).rgb, 1.0 / 3); }")
-if light.mistakes != ""
-  print(light.mistakes)
-let ball = noice.load_mesh(window, noice.ball())
-let many = noice.load_copies(window, [noice.Spot(x=-1.0, size=0.3), noice.Spot(x=1.0, size=0.3)])
-let scene = noice.new_canvas(window, 640, 400)
-let view = noice.View()
-```
-
-In each frame, this draws a ball and two copies of it into a canvas, and then shows the canvas in gray, with the widgets on top. Without the effect, the four lines from `draw_shader` to `draw_copies` go between `start_shaders` and `finish_shaders`, and the canvas isn't needed:
-
-```
-view.time = number(clock()) / 1000000.0
-noice.move_copies(window, many, [noice.Spot(x=-1.0, size=0.3), noice.Spot(y=sin(view.time), x=1.0, size=0.3)])
-noice.start_canvas(window, scene, view, 0)
-noice.draw_shader(window, colors, noice.Mesh(), noice.Spot(), [])
-noice.draw_shader(window, light, ball, noice.Spot(size=0.5, color=noice.rgb(255, 200, 80)), [])
-noice.draw_copies(window, light, ball, many, [])
-noice.finish_canvas(window)
-noice.start_shaders(window, view)
-noice.draw_shader(window, gray, noice.Mesh(), noice.Spot(), [noice.picture_of(scene)])
-noice.finish_shaders(window)
-noice.draw_boxes(window, ui)
-noice.show(window)
-```
-
-For 3D in a part of the window, beside widgets, call `noice.start_part` between `start_shaders` and `finish_shaders`. The numbers are left, top, width and height, in the size that the window draws in. The camera then looks at the middle of that part, and several parts can each have a view of their own. In a shader, `p.at` goes from 0 to 1 over the part:
-
-```
-noice.start_shaders(window, view)
-noice.start_part(window, view, 200.0, 0.0, 440.0, 400.0)
-noice.draw_shader(window, light, ball, noice.Spot(size=0.5), [])
-noice.finish_shaders(window)
-noice.draw_boxes(window, ui)
-noice.show(window)
-```
-
-`noice.read_obj` reads an .obj file with the colors of its .mtl file. It gives back one part for each material, with `material`, `color`, `corners` and `picture`, which is the file of its picture or "". Load them once, before the loop:
-
-```
-let meshes: [noice.Mesh] = []
-let spots: [noice.Spot] = []
-for part in try noice.read_obj("samples/tree.obj")
-  push(meshes, noice.load_mesh(window, part.corners))
-  push(spots, noice.Spot(color=part.color))
-```
-
-And in each frame, between `start_shaders` and `finish_shaders`:
-
-```
-for i in 0..length(meshes)
-  noice.draw_shader(window, light, meshes[i], spots[i], [])
-```
-
-`noice.free_shader`, `noice.free_mesh`, `noice.free_copies`, `noice.free_picture` and `noice.free_canvas` free what isn't needed any more, as in `noice.free_mesh(window, ball)`. Shaders and meshes can't be used after `noice.close_window`.
-
-## The first version
-
-It will have what the menus of [NoirEngine](https://github.com/Noiraverse/NoirEngine) use today:
-
-- a window
-- colored boxes, pictures and text
-- the mouse, the keyboard and gamepads
-- the widgets above, which also work without a mouse
-
-It works on Windows and Linux with Intel and AMD processors. On Linux, it is tested with Ubuntu 26.04 in WSL and with Ubuntu 24.04 in the cloud. The processor draws the shaders in both, so nobody has tried a graphics card there yet. Macs are paused: their code is still here, and version 0.0.16 passed its tests there, but nobody tests newer versions for now. In WSL, SDL3 can't turn on typing, so Noice works out the letters from the keys. That leaves out input methods such as Telex. Anything else waits until a game or an app needs it.
+It works on Windows and Linux with Intel and AMD processors. On Linux, it is tested with Ubuntu 26.04 in WSL and with Ubuntu 24.04 in the cloud. The processor draws the shaders in both, so nobody has tried a graphics card there yet. Macs are paused: their code is still here, and version 0.0.16 passed its tests there, but nobody tests newer versions for now. In WSL, SDL3 can't turn on typing, so Noice works out the letters from the keys. That leaves out input methods such as Telex.
 
 ## Tests
 

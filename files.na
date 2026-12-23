@@ -45,11 +45,11 @@ fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Inp
   noice.begin(ui, input)
   noice.box(ui, 0.0, 0.0, 480.0, 26.0, noice.panel())
   let chosen = noice.pixel_menu(ui, font, "File", ["Open...\tCtrl+O", "Save as...\tCtrl+S", "-", "Quit\tCtrl+Q"], 0.0, 0.0)
-  if chosen == 0 or input.ctrl and input.key == "O"
+  if chosen == 0 or ui.modal < 0 and input.ctrl and input.key == "O"
     page.asks = 0
-  if chosen == 1 or input.ctrl and input.key == "S"
+  if chosen == 1 or ui.modal < 0 and input.ctrl and input.key == "S"
     page.asks = 1
-  if chosen == 3 or input.ctrl and input.key == "Q"
+  if chosen == 3 or ui.modal < 0 and input.ctrl and input.key == "Q"
     page.quits = true
   chosen = noice.pixel_menu(ui, font, "View", ["Sort by name", "Sort by year", "Don't sort"], 48.0, 0.0)
   if chosen >= 0

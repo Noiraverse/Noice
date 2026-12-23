@@ -145,13 +145,13 @@ fn draw(window: noice.Window, ui: noice.Ui, input: noice.Input, app: App)
 
 fn menus(ui: noice.Ui, input: noice.Input, app: App)
   let chosen = noice.menu(ui, "Note", ["New\tCtrl+N", "Save\tCtrl+S", "-", "Delete", "-", "Quit\tCtrl+Q"])
-  if chosen == 0 or input.ctrl and input.key == "N"
+  if chosen == 0 or ui.modal < 0 and input.ctrl and input.key == "N"
     add(app)
-  if chosen == 1 or input.ctrl and input.key == "S"
+  if chosen == 1 or ui.modal < 0 and input.ctrl and input.key == "S"
     save(app)
   if chosen == 3 and app.chosen < length(app.notes)
     app.asks = true
-  if chosen == 5 or input.ctrl and input.key == "Q"
+  if chosen == 5 or ui.modal < 0 and input.ctrl and input.key == "Q"
     leave(app)
   chosen = noice.menu(ui, "View", ["Light", "Dark"])
   if chosen >= 0

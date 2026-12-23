@@ -416,6 +416,10 @@ fn focus_on(ui: Ui, which: int)
   ui.focus = which
   ui.was_focus = -1
 
+# Whether Enter was pressed in the last widget, for example in a text box. Call it right after that widget.
+fn entered(ui: Ui) -> bool
+  return ui.ok and ui.count > 0 and ui.focus == ui.count - 1
+
 # A name for the widgets from here on, up to the next `set_name` or `finish`. Noice recognizes a widget in the next frame by
 # its kind and its text, so two buttons "Delete" in two rows look the same to it, and so do two text boxes. Give each row a
 # name that stays, such as the number of its task, when rows can come and go. `""` ends it.
@@ -3086,6 +3090,8 @@ fn fit_window(window: Window, w: int, h: int)
     let dense = max(sdl_get_window_pixel_density(window.handle), 0.1)
     sdl_set_window_minimum_size(window.handle, 1, 1)
     sdl_set_window_size(window.handle, int(number(w) * scale / dense), int(number(h) * scale / dense))
+    # It gets smaller from its top left corner, so it has to go back to the middle of the screen.
+    sdl_set_window_position(window.handle, 805240832, 805240832)
     sdl_sync_window(window.handle)
   if window.scale != scale
     window.scale = scale

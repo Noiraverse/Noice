@@ -1,0 +1,200 @@
+# A small paint program: a brush, colors, undo, and pictures that open and save.
+#
+#   noira build paint.na --window --out build/paint.exe
+#   build/paint.exe picture.png
+use noice
+
+# A line that the person drew: x, y, x, y and so on, in dots of the picture.
+record Line points:[number] color=0 size=0.0
+
+# What is seen is `start`, a picture from a file or 0, with all `lines` on it. To undo, the app takes the last one away and
+# draws the others again. `drawing` is true from a click on the picture until the button comes up.
+record App canvas:noice.Canvas start:noice.Painting lines:[Line] undone:[Line] color=2895667 size=6.0 drawing=false file="" changed=false said="" opens=false saves=false loses=0 quits=false
+
+const nothing = 0
+const new_one = 1
+const other_file = 2
+const to_quit = 3
+
+fn main()
+  let window = noice.open_window("Paint", 760, 480, 32)
+  noice.set_smallest(window, 480, 340)
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  let app = App()
+  begin_picture(window, app, noice.Painting(w=560, h=400))
+  if length(args()) > 0
+    open_picture(window, app, args()[0])
+  let files = noice.Files()
+  let input = noice.Input(x=-1.0, y=-1.0)
+  while not app.quits
+    if not noice.next_input(window, input, 500)
+      lose(window, app, to_quit)
+    noice.fit_window(window, 760, 480)
+    noice.begin(ui, input)
+    noice.start_layout(ui, noice.page(ui, 10.0), [26.0, 0.0, 16.0])
+    noice.start_row(ui, [])
+    menus(window, ui, input, app)
+    noice.end_row(ui)
+    noice.start_row(ui, [170.0, 0.0])
+    noice.start_column(ui, [170.0, 26.0, 0.0])
+    app.color = noice.color_box(ui, app.color)
+    noice.step_next(ui, 1.0)
+    app.size = noice.slider(ui, f"Brush: {int(app.size)}", app.size, 1.0, 64.0)
+    noice.skip(ui)
+    noice.end_column(ui)
+    picture(window, ui, input, app)
+    noice.end_row(ui)
+    noice.words(ui, app.said, ui.quiet)
+    noice.end_layout(ui)
+    questions(window, ui, app, files)
+    noice.finish(ui)
+    noice.clear(window, ui.back)
+    noice.draw_boxes(window, ui)
+    noice.show(window)
+    noice.set_pointer(window, ui.pointer)
+  noice.close_window(window)
+
+fn menus(window: noice.Window, ui: noice.Ui, input: noice.Input, app: App)
+  let key = ""
+  if input.ctrl and ui.modal < 0
+    key = input.key
+  let chosen = noice.menu(ui, "File", ["New\tCtrl+N", "Open...\tCtrl+O", "Save...\tCtrl+S", "-", "Quit\tCtrl+Q"])
+  if chosen == 0 or key == "N"
+    lose(window, app, new_one)
+  if chosen == 1 or key == "O"
+    lose(window, app, other_file)
+  if chosen == 2 or key == "S"
+    app.saves = true
+  if chosen == 4 or key == "Q"
+    lose(window, app, to_quit)
+  chosen = noice.menu(ui, "Edit", ["Undo\tCtrl+Z", "Redo\tCtrl+Y"])
+  if (chosen == 0 or key == "Z") and length(app.lines) > 0
+    push(app.undone, pop(app.lines))
+    draw_again(window, app)
+  if (chosen == 1 or key == "Y") and length(app.undone) > 0
+    push(app.lines, pop(app.undone))
+    draw_again(window, app)
+
+# The picture in the middle of its part, smaller when it doesn't fit.
+fn picture(window: noice.Window, ui: noice.Ui, input: noice.Input, app: App)
+  if app.canvas
+    let canvas = app.canvas
+    let area = noice.next_place(ui, 0.0, 0.0)
+    let zoom = min(1.0, min(area[2] / number(canvas.w), area[3] / number(canvas.h)))
+    let w = number(canvas.w) * zoom
+    let h = number(canvas.h) * zoom
+    let left = area[0] + floor((area[2] - w) / 2.0)
+    let top = area[1] + floor((area[3] - h) / 2.0)
+    let me = noice.place(ui, left, top, w, h)
+    if ui.over == me
+      ui.pointer = noice.Pointer.cross
+    if ui.click and ui.over == me
+      app.drawing = true
+      app.undone = []
+      let x = (input.x - left) / zoom
+      let y = (input.y - top) / zoom
+      push(app.lines, Line(points=[x, y], color=app.color, size=app.size))
+      add_to_canvas(window, app, app.lines[length(app.lines) - 1], 0)
+    else if app.drawing
+      let line = app.lines[length(app.lines) - 1]
+      let from = length(line.points) - 2
+      for i in 0..length(input.trail) // 2
+        push(line.points, (input.trail[i * 2] - left) / zoom)
+        push(line.points, (input.trail[i * 2 + 1] - top) / zoom)
+      if length(line.points) > from + 2
+        add_to_canvas(window, app, line, from)
+      app.drawing = input.down
+    noice.picture(ui, canvas.picture, left, top, w, h)
+
+# Draws a line into the picture, from the place in `points` on.
+fn add_to_canvas(window: noice.Window, app: App, line: Line, from: int)
+  let ui = noice.Ui()
+  noice.begin(ui, noice.Input())
+  draw_line(ui, line, from)
+  into_canvas(window, app, ui, -1)
+
+fn draw_line(ui: noice.Ui, line: Line, from: int)
+  let points = slice(line.points, from, length(line.points))
+  noice.circle(ui, points[0], points[1], line.size / 2.0, line.color)
+  if length(points) > 2
+    noice.lines_through(ui, points, false, line.size, line.color)
+    noice.circle(ui, points[length(points) - 2], points[length(points) - 1], line.size / 2.0, line.color)
+
+fn draw_again(window: noice.Window, app: App)
+  let ui = noice.Ui()
+  noice.begin(ui, noice.Input())
+  if app.start
+    noice.picture(ui, app.start.picture, 0.0, 0.0, number(app.start.w), number(app.start.h))
+  for line in app.lines
+    draw_line(ui, line, 0)
+  into_canvas(window, app, ui, noice.rgb(255, 255, 255))
+
+fn into_canvas(window: noice.Window, app: App, ui: noice.Ui, back: int)
+  app.changed = true
+  noice.finish(ui)
+  if app.canvas
+    noice.start_canvas(window, app.canvas, noice.View(), back)
+    noice.draw_boxes(window, ui)
+    noice.finish_canvas(window)
+
+fn begin_picture(window: noice.Window, app: App, take start: noice.Painting)
+  if app.canvas
+    noice.free_canvas(window, app.canvas)
+  if app.start
+    noice.free_painting(window, app.start)
+  app.canvas = noice.new_canvas(window, start.w, start.h)
+  app.said = f"{start.w} x {start.h}"
+  app.start = start
+  app.lines = []
+  app.undone = []
+  app.file = ""
+  draw_again(window, app)
+  app.changed = false
+
+fn open_picture(window: noice.Window, app: App, file: text)
+  let start = noice.load_painting(window, file) else problem
+    app.said = problem.message
+    return
+  begin_picture(window, app, start)
+  app.file = file
+
+# Does what would lose the picture, or asks first when it isn't saved.
+fn lose(window: noice.Window, app: App, what: int)
+  if app.changed
+    app.loses = what
+  else
+    go_on(window, app, what)
+
+fn go_on(window: noice.Window, app: App, what: int)
+  if what == new_one
+    begin_picture(window, app, noice.Painting(w=560, h=400))
+  else if what == other_file
+    app.opens = true
+  else if what == to_quit
+    app.quits = true
+
+fn questions(window: noice.Window, ui: noice.Ui, app: App, files: noice.Files)
+  if app.loses != nothing
+    let answer = noice.ask(ui, "Leave this picture?", "What you drew isn't saved.", ["Leave it", "Cancel"])
+    let what = app.loses
+    if answer >= 0
+      app.loses = nothing
+    if answer == 0
+      go_on(window, app, what)
+  else if app.opens
+    let answer = noice.ask_open(ui, files, "Open a picture", [".png", ".bmp"])
+    if answer >= 0
+      app.opens = false
+    if answer == 0
+      open_picture(window, app, files.file)
+  else if app.saves
+    let answer = noice.ask_save(ui, files, "Save the picture", [".png"])
+    if answer >= 0
+      app.saves = false
+    if answer == 0 and app.canvas
+      app.said = "Saved"
+      app.changed = false
+      noice.save_canvas(window, app.canvas, files.file) else problem
+        app.said = problem.message
+        app.changed = true
