@@ -108,9 +108,12 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   line:[number]
   letters:Shapes
   wrote=""
-  run=-1
-  steps:[Step]
-  undone:[Step]
+  # The histories of the text boxes by the names from `history_next`, with "" for a text box without one. `given` is the name
+  # for the text box `given_for`, and `history` the one that the keys work on.
+  kept:{text: History}
+  given=""
+  given_for=-1
+  history=""
   # What is drawn is cut off at the last four of these: left, top, right and bottom.
   clip:[number]
   # Drawn after everything else.
@@ -509,6 +512,8 @@ fn finish(ui: Ui)
   if length(ui.offs) > 0
     stop("noice.end_off is missing before noice.finish")
   ui.wrong = -1
+  ui.given_for = -1
+  ui.given = ""
   if length(ui.levels) > 0
     stop("noice.end_layout is missing before noice.finish")
   if ui.unsettled
@@ -631,6 +636,48 @@ fn end_off(ui: Ui)
   ui.awake = none
 
 record Awake click=false ok=false space=false left=false right=false step=0 typed="" key="" focus=0 over=0 held=0 front=0 main=0 raised=0 on_main=0 rim=0 depth=0
+
+# What Ctrl+Z and Ctrl+Y have to go by in one text: the changes, not copies of the text, so it stays small in a long text.
+# Each text box has one by itself, which begins again whenever the keys come to it. `history_next` gives a text one that
+# stays, and `ui.kept` has them by their names.
+#   limit            how many bytes the changes may take, 8 MB unless the program sets it. The oldest ones go first, and the
+#                    newest one always stays
+#   steps, undone    what Ctrl+Z takes back, and what Ctrl+Y does again. `bytes` is what both take
+#   cursor, mark     where the cursor and the other end of what is marked were when the text last had the keys
+#   the others       for Noice: where the last typed letter ended, and how to tell that the text is still the same
+record History limit=8000000 steps:[Step] undone:[Step] bytes=0 cursor=0 mark=0 run=-1 size=-1 mix=0
+
+# Gives the next text box or text area a history of its own, which stays while another text box or another text has the
+# keys. So each tab of an editor takes back its own changes, and the cursor is where it was. `name` says which text it is,
+# such as the name of its file. Call it right before the text box, in every frame:
+#   noice.history_next(ui, tab.file)
+#   tab.text = noice.area(ui, tab.text)
+# When the program changes the text itself, its history begins again, because the steps don't fit any more.
+fn history_next(ui: Ui, name: text)
+  ui.given = name
+  ui.given_for = ui.count
+
+# Frees the history with this name, for a tab that was closed.
+fn forget_history(ui: Ui, name: text)
+  if name != "" and contains(ui.kept, name)
+    remove(ui.kept, name)
+    if ui.history == name
+      ui.typing = -1
+
+# Whether Ctrl+Z and Ctrl+Y would do something in the text with this name, for a menu that shows "Undo" and "Redo" in gray.
+# "" is the text box that has the keys and no name.
+fn can_undo(ui: Ui, name: text) -> bool
+  return contains(ui.kept, name) and length(ui.kept[name].steps) > 0
+
+fn can_redo(ui: Ui, name: text) -> bool
+  return contains(ui.kept, name) and length(ui.kept[name].undone) > 0
+
+# How many bytes of changes a history may keep, in place of 8 MB. The oldest steps go first.
+fn set_history_limit(ui: Ui, name: text, bytes: int)
+  if not contains(ui.kept, name)
+    ui.kept[name] = History()
+  ui.kept[name].limit = max(bytes, 0)
+  trim_steps(ui.kept[name])
 
 # Marks the next text box in red when `wrong` is true, for example around a date that isn't one.
 fn wrong_next(ui: Ui, wrong: bool)

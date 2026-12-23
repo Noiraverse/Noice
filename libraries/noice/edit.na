@@ -5,8 +5,12 @@ use laid
 use signs
 use tools
 
-# A text as it was before a change, for Ctrl+Z.
-record Step value="" cursor=0 mark=0
+# One change of a text, for Ctrl+Z and Ctrl+Y: at byte `at`, `old` became `new`. The cursor and the mark are those from before
+# the change, and `cursor_to` and `mark_to` those after it. Only what changed is kept, so a step in a long text is small.
+record Step at=0 old="" new="" cursor=0 mark=0 cursor_to=0 mark_to=0
+
+# What a step counts against the limit of its history: its two texts, and what the record itself needs.
+const step_room = 64
 
 # The text with what the person did to it. `many` is for a text with several lines, which has Home, End, up and down of its
 # own, because those depend on where the lines break.
@@ -16,16 +20,7 @@ fn edit_text(ui: Ui, me: int, value: text, many: bool) -> text
       ui.typing = -1
     return value
   ui.types = true
-  if ui.typing != me
-    ui.typing = me
-    ui.cursor = length(value)
-    ui.mark = ui.cursor
-    ui.aside = -1.0
-    ui.wrote = value
-    forget_steps(ui)
-  else if ui.wrote != value
-    # The program changed the text, so the old steps don't fit any more.
-    forget_steps(ui)
+  let history = history_of(ui, me, value)
   ui.cursor = letter_start(value, ui.cursor)
   ui.mark = letter_start(value, ui.mark)
   let out = value
@@ -43,17 +38,70 @@ fn edit_text(ui: Ui, me: int, value: text, many: bool) -> text
       if ui.key == "X"
         typed += from_bytes([8])
     else if ui.key == "Y" or ui.key == "Z" and ui.shift
-      out = go_to_step(ui, value, ui.undone, ui.steps)
+      out = go_to_step(ui, history, value, false)
     else if ui.key == "Z"
-      out = go_to_step(ui, value, ui.steps, ui.undone)
+      out = go_to_step(ui, history, value, true)
   if many and ui.ok
     # `with_typed` makes it the kind of line end that the text has.
     typed += "\n"
     ui.ok = false
   if typed != ""
-    out = with_typed(ui, out, typed, many)
+    out = with_typed(ui, history, out, typed, many)
   move_cursor(ui, out, many)
   ui.wrote = out
+  history.cursor = ui.cursor
+  history.mark = ui.mark
+  history.size = length(out)
+  history.mix = mix_of(out)
+  return out
+
+# The history of the text box `me`, which has the keys. One that `noice.history_next` named stays until `forget_history`,
+# also while another text box or another text has the keys. Without a name, the text box has the one with the name "",
+# which begins again each time the keys come to it.
+fn history_of(ui: Ui, me: int, value: text) -> History
+  let key = ui.given
+  let mine = ui.given_for == me and key != ""
+  ui.given_for = -1
+  ui.given = ""
+  if not mine
+    key = ""
+  if not contains(ui.kept, key)
+    ui.kept[key] = History()
+  let history = ui.kept[key]
+  if ui.typing != me or ui.history != key
+    # The keys come to this text, or another text is in the same text box now, as with the tabs of an editor.
+    if ui.typing != me
+      ui.aside = -1.0
+    ui.typing = me
+    ui.history = key
+    if key == "" or history.size != length(value) or history.mix != mix_of(value)
+      # It begins again: it is the one that every text box has, or the program changed the text since.
+      forget_steps(history)
+      history.cursor = length(value)
+      history.mark = history.cursor
+    ui.cursor = min(history.cursor, length(value))
+    ui.mark = min(history.mark, length(value))
+    ui.wrote = value
+  else if ui.wrote != value
+    # The program changed the text, so the old steps don't fit any more.
+    forget_steps(history)
+  return history
+
+# A number that is another one for most other texts, from the length and from up to 1,500 of the bytes: the first and the
+# last 256, and 1,024 in between. It says whether a text is still the one that a history is for, without keeping the text.
+fn mix_of(value: text) -> int
+  let count = length(value)
+  let out = count
+  let ends = min(count, 256)
+  for i in 0..ends
+    out = (out * 31 + value[i]) % 2147483647
+    out = (out * 31 + value[count - 1 - i]) % 2147483647
+  if count > 512
+    let each = max((count - 512) // 1024, 1)
+    let i = 256
+    while i < count - 256
+      out = (out * 31 + value[i]) % 2147483647
+      i += each
   return out
 
 # The text as it is shown while an input method works on some letters at the cursor. `end_composing` puts the cursor back.
@@ -75,23 +123,71 @@ fn end_composing(ui: Ui)
     ui.mark = ui.parked[1]
     ui.parked = []
 
-fn forget_steps(ui: Ui)
-  ui.steps = []
-  ui.undone = []
-  ui.run = -1
+fn forget_steps(history: History)
+  history.steps = []
+  history.undone = []
+  history.run = -1
+  history.bytes = 0
 
-# Goes to the last step in `from`, and keeps the text of now in `to`.
-fn go_to_step(ui: Ui, value: text, from: [Step], to: [Step]) -> text
+# Takes back the last step with `back`, or does the last one that was taken back again. A step that doesn't fit the text any
+# more ends the history, and the text stays as it is.
+fn go_to_step(ui: Ui, history: History, value: text, back: bool) -> text
+  let from = history.undone
+  let to = history.steps
+  if back
+    from = history.steps
+    to = history.undone
   if length(from) == 0
     return value
-  push(to, Step(value=value, cursor=ui.cursor, mark=ui.mark))
   let step = pop(from)
-  ui.cursor = step.cursor
-  ui.mark = step.mark
-  ui.run = -1
-  return step.value
+  let there = step.old
+  let wanted = step.new
+  if back
+    there = step.new
+    wanted = step.old
+  let end = step.at + length(there)
+  if end > length(value) or slice(value, step.at, end) != there
+    forget_steps(history)
+    return value
+  # Going the other way comes back to the cursor of now.
+  let cursor = step.cursor_to
+  let mark = step.mark_to
+  if back
+    cursor = step.cursor
+    mark = step.mark
+    step.cursor_to = ui.cursor
+    step.mark_to = ui.mark
+  else
+    step.cursor = ui.cursor
+    step.mark = ui.mark
+  let out = slice(value, 0, step.at) + wanted + slice(value, end, length(value))
+  push(to, step)
+  ui.cursor = cursor
+  ui.mark = mark
+  history.run = -1
+  return out
 
-fn with_typed(ui: Ui, value: text, typed: text, many: bool) -> text
+# Adds a step, and lets the oldest ones go when the history has more bytes than its limit. The newest one always stays.
+fn add_step(history: History, take step: Step)
+  for gone in history.undone
+    history.bytes -= length(gone.old) + length(gone.new) + step_room
+  history.undone = []
+  history.bytes += length(step.old) + length(step.new) + step_room
+  push(history.steps, step)
+  trim_steps(history)
+
+fn trim_steps(history: History)
+  let gone = 0
+  let bytes = history.bytes
+  while bytes > history.limit and gone < length(history.steps) - 1
+    let step = history.steps[gone]
+    bytes -= length(step.old) + length(step.new) + step_room
+    gone += 1
+  if gone > 0
+    history.steps = slice(history.steps, gone, length(history.steps))
+    history.bytes = bytes
+
+fn with_typed(ui: Ui, history: History, value: text, typed: text, many: bool) -> text
   let low = min(ui.cursor, ui.mark)
   let high = max(ui.cursor, ui.mark)
   let picked = low < high
@@ -99,6 +195,8 @@ fn with_typed(ui: Ui, value: text, typed: text, many: bool) -> text
   let after = slice(value, high, length(value))
   let changed = false
   let line_end = ""
+  # Up to here the text stays as it is.
+  let same = low
   let i = 0
   while i < length(typed)
     let next = i + bytes_at(typed, i)
@@ -115,6 +213,7 @@ fn with_typed(ui: Ui, value: text, typed: text, many: bool) -> text
         else
           # An accent goes alone, and an emoji of several signs as a whole.
           before = slice(before, 0, joined_start(before, last_letter(before)))
+        same = min(same, length(before))
         changed = true
       else if c == 127 and after != ""
         if ui.ctrl and ui.key == "Delete"
@@ -146,16 +245,23 @@ fn with_typed(ui: Ui, value: text, typed: text, many: bool) -> text
     return value
   # Letters typed one after the other are one step, up to the next space.
   let one = bytes_at(typed, 0) == length(typed) and typed[0] > 32 and typed[0] != 127 and low == high
-  if not one or ui.run != ui.cursor
-    push(ui.steps, Step(value=value, cursor=ui.cursor, mark=ui.mark))
-    if length(ui.steps) > 200
-      remove(ui.steps, 0)
-  ui.undone = []
-  ui.cursor = length(before)
+  let old = slice(value, same, length(value) - length(after))
+  let new = slice(before, same, length(before))
+  let cursor = length(before)
+  if one and history.run == ui.cursor and length(history.steps) > 0 and length(history.undone) == 0
+    let last = history.steps[length(history.steps) - 1]
+    last.new += new
+    last.cursor_to = cursor
+    last.mark_to = cursor
+    history.bytes += length(new)
+    trim_steps(history)
+  else
+    add_step(history, Step(at=same, old=old, new=new, cursor=ui.cursor, mark=ui.mark, cursor_to=cursor, mark_to=cursor))
+  ui.cursor = cursor
   ui.mark = ui.cursor
-  ui.run = -1
+  history.run = -1
   if one
-    ui.run = ui.cursor
+    history.run = ui.cursor
   return before + after
 
 # How the lines of a text end: like the one before `at`, or else the first one after it.

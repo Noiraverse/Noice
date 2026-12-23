@@ -287,6 +287,113 @@ fn test_undo()
   t = edit(ui, font, "new", false, undo)
   expect(t == "new")
 
+# A text box with the history `name`, in a frame of its own.
+fn edit_named(ui: noice.Ui, font: noice.Shapes, name: text, value: text, input: noice.Input) -> text
+  noice.begin(ui, input)
+  noice.history_next(ui, name)
+  let out = noice.pixel_area(ui, font, value, 0.0, 0.0, 100.0, 60.0)
+  noice.finish(ui)
+  return out
+
+fn test_undo_keeps_only_the_change()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let lines: [text] = []
+  for i in 0..20000
+    push(lines, "a line of fifty letters, which is long enough here")
+  let first = join(lines, "\r\n")
+  let t = edit(ui, font, first, true, noice.Input())
+  for i in 0..30
+    for letter in ["w", "o", "r", "d", " "]
+      t = edit(ui, font, t, true, noice.Input(typed=letter))
+  expect(length(t) == length(first) + 150)
+  # 30 words and 30 spaces, a few bytes each, where whole copies would be 60 MB.
+  let history = ui.kept[""]
+  expect(length(history.steps) == 60)
+  expect(history.bytes < 6000)
+  let undo = noice.Input(key="Z", ctrl=true)
+  t = edit(ui, font, t, true, undo)
+  expect(ends_with(t, "word"))
+  for i in 0..59
+    t = edit(ui, font, t, true, undo)
+  expect(t == first)
+  expect(not noice.can_undo(ui, "") and noice.can_redo(ui, ""))
+  # Marked text that is replaced, and pasted text with the line ends of the file.
+  t = edit(ui, font, t, true, noice.Input(key="A", ctrl=true))
+  t = edit(ui, font, t, true, noice.Input(typed="x"))
+  expect(t == "x")
+  t = edit(ui, font, t, true, noice.Input(typed="một\nhai"))
+  t = edit(ui, font, t, true, undo)
+  expect(t == "x")
+  t = edit(ui, font, t, true, undo)
+  expect(t == first and ui.mark == 0 and ui.cursor == length(first))
+  t = edit(ui, font, t, true, noice.Input(key="Y", ctrl=true))
+  expect(t == "x" and ui.cursor == 1)
+
+fn test_undo_has_a_limit()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  noice.set_history_limit(ui, "notes", 1000)
+  let t = edit_named(ui, font, "notes", "", noice.Input())
+  for i in 0..100
+    t = edit_named(ui, font, "notes", t, noice.Input(typed="twenty letters long "))
+  let history = ui.kept["notes"]
+  expect(history.bytes <= 1000 and length(history.steps) > 5 and length(history.steps) < 15)
+  let undo = noice.Input(key="Z", ctrl=true)
+  for i in 0..100
+    t = edit_named(ui, font, "notes", t, undo)
+  # The oldest steps are gone, and the text is whole.
+  expect(length(t) > 1700 and length(t) % 20 == 0 and not noice.can_undo(ui, "notes"))
+  # One step that is larger than the limit still goes back.
+  t = edit_named(ui, font, "notes", t, noice.Input(key="A", ctrl=true))
+  let before = t
+  t = edit_named(ui, font, "notes", t, noice.Input(typed="x"))
+  expect(t == "x" and length(ui.kept["notes"].steps) == 1)
+  t = edit_named(ui, font, "notes", t, undo)
+  expect(t == before)
+
+fn test_each_text_has_its_history()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let undo = noice.Input(key="Z", ctrl=true)
+  # Two tabs in the same text area.
+  let one = edit_named(ui, font, "one", "first", noice.Input())
+  one = edit_named(ui, font, "one", one, noice.Input(typed="!"))
+  one = edit_named(ui, font, "one", one, noice.Input(jump=-1, ctrl=true))
+  let two = edit_named(ui, font, "two", "second", noice.Input())
+  expect(ui.cursor == 6)
+  two = edit_named(ui, font, "two", two, noice.Input(typed="?"))
+  two = edit_named(ui, font, "two", two, noice.Input(typed=" more"))
+  # Back in the first one: the cursor is where it was, and Ctrl+Z takes back its own change.
+  one = edit_named(ui, font, "one", one, noice.Input())
+  expect(one == "first!" and ui.cursor == 0)
+  one = edit_named(ui, font, "one", one, undo)
+  expect(one == "first" and not noice.can_undo(ui, "one"))
+  two = edit_named(ui, font, "two", two, undo)
+  expect(two == "second?")
+  two = edit_named(ui, font, "two", two, undo)
+  expect(two == "second")
+  two = edit_named(ui, font, "two", two, noice.Input(key="Y", ctrl=true))
+  expect(two == "second?")
+  # A text that the program changed while another one had the keys begins again.
+  one = edit_named(ui, font, "one", one, noice.Input(typed="x"))
+  two = edit_named(ui, font, "two", two, noice.Input())
+  one = edit_named(ui, font, "one", "read again from its file", noice.Input())
+  expect(not noice.can_undo(ui, "one"))
+  one = edit_named(ui, font, "one", one, undo)
+  expect(one == "read again from its file")
+  # With the same length too, and a step that doesn't fit changes nothing.
+  two = edit_named(ui, font, "two", two, noice.Input())
+  expect(noice.can_undo(ui, "two"))
+  two = edit_named(ui, font, "two", "SECOND?", undo)
+  expect(two == "SECOND?" and not noice.can_undo(ui, "two"))
+  noice.forget_history(ui, "two")
+  expect(not contains(ui.kept, "two"))
+  # A text box without a name begins again when the keys come back, as before.
+  let ui2 = noice.Ui()
+  edit(ui2, font, "", false, noice.Input(typed="a"))
+  expect(noice.can_undo(ui2, ""))
+
 fn test_several_lines()
   let ui = noice.Ui()
   let font = noice.pixel_letters("")

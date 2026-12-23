@@ -808,6 +808,15 @@ These have the look of the project manager, with a pixel font that has Vietnames
 
 Text boxes take what an input method such as Telex writes, and show its letters while it still works on them. Without a text box of Noice, they are in `input.composing`. Text boxes can select with the mouse or with Shift. Ctrl+A, C, X and V work as in other programs, Ctrl+Z takes back a change, and Ctrl+Y brings it again.
 
+Ctrl+Z keeps only what changed, so it costs little in a long text, up to 8 MB of changes for one text. A text box begins a new history whenever the keys come to it. `history_next` gives the next text box a history with a name, which stays while another text box or another text has the keys. So each tab of an editor takes back its own changes, and its cursor is where it was:
+
+```
+noice.history_next(ui, tab.file)
+tab.text = noice.area(ui, tab.text)
+```
+
+When the program changes such a text itself, its history begins again. `noice.can_undo(ui, tab.file)` and `noice.can_redo(ui, tab.file)` say whether Ctrl+Z and Ctrl+Y would do something, for a menu. `noice.forget_history(ui, tab.file)` frees the history of a tab that was closed, and `noice.set_history_limit(ui, tab.file, 1000000)` sets another limit in bytes.
+
 `input.key` is the name of the key that was pressed, so a shortcut is `if input.key == "S" and input.ctrl`. `noice.is_held(input, "W")` is true for as long as a key is down. `input` also has the right and middle buttons of the mouse, double clicks, and the sticks of a gamepad.
 
 `noice.set_title`, `noice.set_full` and `noice.set_pointer` change the window's title, make it cover the screen and change the mouse pointer. `noice.copy_text` and `noice.copied_text` use the clipboard, and `noice.open_link` opens a page in the browser or a new mail. It does nothing with other addresses. `noice.open_file("report.pdf")` opens a file or a folder with the program that the system has for it. That starts programs too, so don't give it a name that came from someone else.
