@@ -345,9 +345,16 @@ fn lines_of(ui: Ui, font: Shapes, id: int, what: text, room: number) -> Broken
     if each.frame < ui.broken[oldest].frame
       oldest = i
   # The program shows another text, for example on another page. When it was there before, it's where it was then.
-  if at >= 0 and ui.broken[at].value != what and are_different(ui.broken[at].value, what)
-    ui.broken[at].id = -1
-    at = -1
+  let first = 0
+  let tail = 0
+  if at >= 0 and ui.broken[at].value != what
+    let before = ui.broken[at].value
+    first = same_start(before, what)
+    tail = same_end(before, what, first)
+    # They have less than a quarter at their start and end in common.
+    if (first + tail) * 4 < min(length(before), length(what))
+      ui.broken[at].id = -1
+      at = -1
   if at < 0 and what != ""
     for i, each in ui.broken
       # Not that of an area that is still there and shows the same text.
@@ -365,7 +372,7 @@ fn lines_of(ui: Ui, font: Shapes, id: int, what: text, room: number) -> Broken
   if same and out.value == what
     return out
   if same
-    break_again(font, out, what)
+    break_again(font, out, what, first, tail)
   else
     out.starts = line_starts(font, what, room)
   out.value = what
@@ -374,27 +381,31 @@ fn lines_of(ui: Ui, font: Shapes, id: int, what: text, room: number) -> Broken
   out.font = font.made
   return out
 
-# Whether two texts have less than a quarter at their start and end in common.
-fn are_different(a: text, b: text) -> bool
+# How many bytes two texts have in common at their start. Whole parts are compared at once, which is much faster in a long text.
+fn same_start(a: text, b: text) -> int
   let most = min(length(a), length(b))
   let same = 0
+  while same + 4096 <= most and slice(a, same, same + 4096) == slice(b, same, same + 4096)
+    same += 4096
   while same < most and a[same] == b[same]
     same += 1
-  let tail = 0
-  while tail < most - same and a[length(a) - 1 - tail] == b[length(b) - 1 - tail]
-    tail += 1
-  return (same + tail) * 4 < most
+  return same
 
-# Keeps the lines before and after what changed.
-fn break_again(font: Shapes, old: Broken, what: text)
+# The same at their end, without the first `start` bytes.
+fn same_end(a: text, b: text, start: int) -> int
+  let most = min(length(a), length(b)) - start
+  let from = length(a)
+  let to = length(b)
+  let same = 0
+  while same + 4096 <= most and slice(a, from - same - 4096, from - same) == slice(b, to - same - 4096, to - same)
+    same += 4096
+  while same < most and a[from - 1 - same] == b[to - 1 - same]
+    same += 1
+  return same
+
+# Keeps the lines before and after what changed. The first `first` and the last `tail` bytes are the same as before.
+fn break_again(font: Shapes, old: Broken, what: text, first: int, tail: int)
   let before = old.value
-  let most = min(length(before), length(what))
-  let first = 0
-  while first < most and before[first] == what[first]
-    first += 1
-  let tail = 0
-  while tail < most - first and before[length(before) - 1 - tail] == what[length(what) - 1 - tail]
-    tail += 1
   # From the start of the paragraph on, because a shorter word can go back to the line before.
   let keep = line_of(old.starts, first)
   while keep > 0 and (old.starts[keep] > first or before[old.starts[keep] - 1] != 10)

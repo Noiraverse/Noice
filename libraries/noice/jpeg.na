@@ -307,24 +307,30 @@ fn jpeg_block(j: Jpeg, s: text, plane: Plane, which: int, block: [int], waves: [
     else
       finer_part(j, s, plane, which * 256, order)
     return
-  for i in 0..64
-    block[i] = 0
   plane.before += next_signed(j, s, min(next_code(j, s, j.codes[plane.dc]), 16))
   block[0] = plane.before
+  # Which columns have more than their first number, one bit for each.
+  let columns = 0
   let k = 1
   let last = 0
+  let table = plane.ac
   while k < 64
-    let code = next_code(j, s, j.codes[plane.ac])
+    let code = next_code(j, s, j.codes[table])
     let size = code % 16
     k += code // 16
     if size == 0
       if code != 240
         break
     else if k < 64
-      block[order[k]] = next_signed(j, s, size)
+      let place = order[k]
+      block[place] = next_signed(j, s, size)
+      if place > 7
+        columns = bit_or(columns, shift_left(1, bit_and(place, 7)))
       last = k
     k += 1
-  dots_from(plane, which, block, waves, j.scales[plane.table], last == 0)
+  dots_from(plane.dots, plane.wide, which, block, waves, j.scales[plane.table], last == 0, columns)
+  for i in 0..last + 1
+    block[order[i]] = 0
 
 fn first_part(j: Jpeg, s: text, plane: Plane, at: int, order: [int])
   if j.run > 0
@@ -405,29 +411,41 @@ fn finish_plane(j: Jpeg, plane: Plane)
     for i in 0..64
       block[i] = get_int32(plane.parts, (which * 64 + i) * 4)
       flat = flat and (i == 0 or block[i] == 0)
-    dots_from(plane, which, block, waves, j.scales[plane.table], flat)
+    dots_from(plane.dots, plane.wide, which, block, waves, j.scales[plane.table], flat, 255)
   plane.parts = bytes(0)
 
 # 64 numbers for waves become 8 x 8 dots, first down and then across. This is the way of Arai, Agui and Nakajima.
-fn dots_from(plane: Plane, which: int, block: [int], w: [number], scale: [number], flat: bool)
-  let left = which % plane.wide * 8
-  let top = which // plane.wide * 8
-  let row = plane.wide * 8
+# `columns` has a bit for each column with more than its first number.
+fn dots_from(dots: bytes, wide: int, which: int, block: [int], w: [number], scale: [number], flat: bool, columns: int)
+  let left = which % wide * 8
+  let top = which // wide * 8
+  let row = wide * 8
   if flat
     let c = clamp(int(floor(number(block[0]) * scale[0] + 128.5)), 0, 255)
+    # Four dots at once.
+    let four = c * 16843009
+    if four > 2147483647
+      four -= 4294967296
     for y in top..top + 8
-      for x in left..left + 8
-        put_byte(plane.dots, y * row + x, c)
+      put_int32(dots, y * row + left, four)
+      put_int32(dots, y * row + left + 4, four)
     return
-  for i in 0..64
-    w[i] = number(block[i]) * scale[i]
   for x in 0..8
+    if bit_and(shift_right(columns, x), 1) == 0
+      let same = number(block[x]) * scale[x]
+      for y in 0..8
+        w[y * 8 + x] = same
+      continue
+    for y in 0..8
+      w[y * 8 + x] = number(block[y * 8 + x]) * scale[y * 8 + x]
     eight(w, x, 8)
   for y in 0..8
-    eight(w, y * 8, 1)
+    let at = y * 8
+    eight(w, at, 1)
     let to = (top + y) * row + left
     for x in 0..8
-      put_byte(plane.dots, to + x, clamp(int(floor(w[y * 8 + x] + 128.5)), 0, 255))
+      # `int` rounds towards 0, which only differs from rounding down below 0, and that becomes 0 anyway.
+      put_byte(dots, to + x, clamp(int(w[at + x] + 128.5), 0, 255))
 
 fn eight(w: [number], at: int, step: int)
   let a = w[at]
@@ -503,17 +521,15 @@ fn finer_plane(j: Jpeg, plane: Plane)
     let second = 2
     let left = get_byte(plane.dots, near)
     if twice_down
-      much = 16
-      first = 8
-      second = 7
       left = left * 3 + get_byte(plane.dots, far)
+    if twice_down
+      finer_rows(out, plane.dots, near, far, to, last, left)
+      continue
     let now = left
     for x in 0..last + 1
       let right = now
       if x < last
         right = get_byte(plane.dots, near + x + 1)
-        if twice_down
-          right = right * 3 + get_byte(plane.dots, far + x + 1)
       put_byte(out, to + x * 2, (now * 3 + left + first) // much)
       put_byte(out, to + x * 2 + 1, (now * 3 + right + second) // much)
       left = now
@@ -525,6 +541,31 @@ fn finer_plane(j: Jpeg, plane: Plane)
   if twice_down
     plane.high *= 2
     plane.down *= 2
+
+# One row, twice as fine, from the two rows next to it. The bytes are handed over because that is much faster than plane.dots.
+fn finer_rows(out: bytes, dots: bytes, near: int, far: int, to: int, last: int, first: int)
+  let left = first
+  let now = first
+  for x in 0..last
+    let right = get_byte(dots, near + x + 1) * 3 + get_byte(dots, far + x + 1)
+    put_byte(out, to + x * 2, shift_right(now * 3 + left + 8, 4))
+    put_byte(out, to + x * 2 + 1, shift_right(now * 3 + right + 7, 4))
+    left = now
+    now = right
+  put_byte(out, to + last * 2, shift_right(now * 3 + left + 8, 4))
+  put_byte(out, to + last * 2 + 1, shift_right(now * 4 + 7, 4))
+
+# One row of a picture as most are: brightness, blue and red, all equally fine.
+fn colors_row(out: bytes, bright: bytes, blues: bytes, reds: bytes, from: int, from_blue: int, from_red: int, w: int, to: int, across: int)
+  for x in 0..w
+    # 256 more keeps the numbers above 0, where a shift rounds down.
+    let a = get_byte(bright, from + x) * 65536 + 16809984
+    let b = get_byte(blues, from_blue + x) - 128
+    let c = get_byte(reds, from_red + x) - 128
+    let red = clamp(shift_right(a + 91881 * c, 16) - 256, 0, 255)
+    let green = clamp(shift_right(a - 22554 * b - 46802 * c, 16) - 256, 0, 255)
+    let blue = clamp(shift_right(a + 116130 * b, 16) - 256, 0, 255)
+    put_int32(out, (to + x * across) * 4, blue * 65536 + green * 256 + red - 16777216)
 
 # Red, green, blue and alpha for each dot, turned as the camera was held.
 fn colors_of(j: Jpeg) -> bytes
@@ -568,8 +609,14 @@ fn colors_of(j: Jpeg) -> bytes
   for plane in j.planes
     push(steps, plane.across * 65536 // j.most_across)
     push(steps, plane.down * 65536 // j.most_down)
+  let plain = count == 3 and j.adobe != 0
+  for each in steps
+    plain = plain and each == 65536
   for y in 0..h
     let to = start + y * down
+    if plain
+      colors_row(out, y_plane.dots, j.planes[1].dots, j.planes[2].dots, y * y_plane.wide * 8, y * j.planes[1].wide * 8, y * j.planes[2].wide * 8, w, to, across)
+      continue
     let from = y * steps[1] // 65536 * y_plane.wide * 8
     for x in 0..w
       let a = get_byte(y_plane.dots, from + x * steps[0] // 65536)
