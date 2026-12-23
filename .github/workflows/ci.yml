@@ -37,13 +37,16 @@ jobs:
         run: |
           mkdir -p build
           curl -fsSL -o build/noira.exe "$NOIRA/${{ matrix.noira }}"
-          echo "${{ matrix.sha }}  build/noira.exe" | shasum -a 256 -c -
+          # Windows has no shasum there, and older Macs have no sha256sum.
+          check="shasum -a 256"
+          command -v shasum || check=sha256sum
+          echo "${{ matrix.sha }}  build/noira.exe" | $check -c -
           chmod +x build/noira.exe
       - name: Get SDL 3.4.22 for Windows
         if: runner.os == 'Windows'
         run: |
           curl -fsSL -o build/sdl.zip "$SDL3/SDL3-3.4.22-win32-x64.zip"
-          echo "274a51d063f1e66dc4a529af80e52e5f9de382be3f045b84f0560d76b277f417  build/sdl.zip" | shasum -a 256 -c -
+          echo "274a51d063f1e66dc4a529af80e52e5f9de382be3f045b84f0560d76b277f417  build/sdl.zip" | sha256sum -c -
           "$SYSTEMROOT/System32/tar.exe" -xf build/sdl.zip -C build SDL3.dll
       # SDL has no ready file for Linux, so this is the one of Ubuntu.
       - name: Get SDL3 for Linux, and a virtual screen
