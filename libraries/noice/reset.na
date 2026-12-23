@@ -117,9 +117,14 @@ fn made_again(window: Window, source: Source) -> int
 fn renew(window: Window, no_card: bool)
   window.failing = 0
   if no_card
+    # The same way to draw as before comes first. When SDL3 tries one that this computer doesn't have, on a window that drew
+    # already, it counts its Vulkan wrong and takes that away from the other windows, which crashes when they close.
+    let way = copy(sdl_get_renderer_name(window.renderer))
     # This frees all pictures too.
     sdl_destroy_renderer(window.renderer)
-    window.renderer = sdl_create_renderer(window.handle, 0)
+    window.renderer = sdl_create_renderer_named(window.handle, way)
+    if window.renderer == 0
+      window.renderer = sdl_create_renderer(window.handle, 0)
     must(window.renderer != 0)
     set_size(window)
     sdl_set_render_vsync(window.renderer, clamp(2 - count_windows(), 0, 1))
