@@ -452,17 +452,17 @@ fn marked_in(font: Shapes, what: text, from: int, to: int) -> [number]
 
 # Which byte of a line is the nearest to `x`.
 fn nearest_laid(font: Shapes, row: Laid, x: number) -> int
+  let last = length(row.starts) - 1
   let best = 0
   let far = 1000000000.0
-  for k in 0..length(row.froms)
+  # Only where the cursor can be. Next to where letters turn around, two of them end and begin at the same place.
+  for k in 0..last
     let from = abs(row.froms[k] * font.size - x)
     if from < far
       far = from
       best = row.starts[k]
-    let to = abs(row.tos[k] * font.size - x)
-    if to < far
-      far = to
-      best = row.starts[k + 1]
+  if last > 0 and abs(row.tos[last - 1] * font.size - x) < far
+    best = row.starts[last]
   return best
 
 # The most that has room at the start of a text, or with `start` false at its end: where that ends, or where it begins.

@@ -940,7 +940,7 @@ fn outline(ui: Ui, me: int, left: number, top: number, w: number, h: number)
 # Shapes made of boxes, as tools/pixels.py writes them. `starts` is where the boxes of each number begin in `source`.
 # With a `smooth` font, letters come from there, `size` large, and only the other shapes are made of boxes. `made` tells one font
 # from another, and is the same for equal pixel letters.
-record Shapes source="" starts:[int] widths:[int] smooth:Font size=0.0 made=0 places:[int] sheet_h=0
+record Shapes source="" starts:[int] widths:[int] smooth:Font size=0.0 made=0 places:[int] sheet_h=0 wides:{text: number}
 
 # The colors of all widgets. `set_theme` gives them to a `Ui`, and there they are `ui.back`, `ui.front` and so on.
 #   back             behind everything
@@ -1029,6 +1029,7 @@ fn add_font(font: Shapes, file: text) or mistake
   smooth.known_signs = {}
   smooth.quick = filled(128, -1)
   smooth.letters = {}
+  font.wides = {}
 
 # Smooth letters in the font of the system, `size` dots large, or the pixel letters when there is none. The shortest way to
 # smooth letters:
@@ -1255,7 +1256,8 @@ fn pixel_button(ui: Ui, font: Shapes, what: text, look: Look, left: number, top:
       line = ui.main
   frame(ui, left, top, w, box_high(font), line, inside)
   if look.icon == 0
-    put_text(ui, font, what, floor(left + (w - width_of(font, what)) / 2.0), top + 6.0, 1.0, color)
+    let shown = start_of(font, what, max(w - 6.0, 0.0))
+    put_text(ui, font, shown, floor(left + (w - width_of(font, shown)) / 2.0), top + 6.0, 1.0, color)
   else
     shape(ui, font, look.icon, left + 10.0, top + 8.0 + floor(taller(font) / 2.0), 1.0, color)
     put_text(ui, font, what, left + 28.0, top + 6.0, 1.0, color)

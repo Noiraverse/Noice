@@ -49,11 +49,11 @@ const is_medial = 11
 const is_killer = 12
 
 # What signs.txt says about a sign. It has 8 letters for each group of signs in a row that are the same: the first one of them
-# with 3 digits, and then a digit for each thing. A second line has the pairs that mirror each other.
+# with 3 digits, and then a digit for each thing.
 fn about(code: int, which: int) -> int
   let table = embed("signs.txt")
   let low = 0
-  let high = find(table, "\n") // 8 - 1
+  let high = length(table) // 8 - 1
   while low < high
     let middle = (low + high + 1) // 2
     if sign_digits(table, middle * 8) <= code
@@ -65,17 +65,16 @@ fn about(code: int, which: int) -> int
 fn sign_digits(table: text, at: int) -> int
   return (table[at] - 48) * 4096 + (table[at + 1] - 48) * 64 + table[at + 2] - 48
 
-# The sign that looks like this one in a mirror, such as ) for (, and 1 when it opens something, or 2 when it closes it.
+# The sign that looks like this one in a mirror, from mirrors.txt, such as ) for (, and 1 when it opens something, or 2 when it closes it.
 fn mirrored(code: int) -> [int]
-  let table = embed("signs.txt")
-  let from = find(table, "\n") + 1
+  let table = embed("mirrors.txt")
   let low = 0
-  let high = (length(table) - from) // 7 - 1
+  let high = length(table) // 7 - 1
   while low <= high
     let middle = (low + high) // 2
-    let there = sign_digits(table, from + middle * 7)
+    let there = sign_digits(table, middle * 7)
     if there == code
-      return [sign_digits(table, from + middle * 7 + 3), table[from + middle * 7 + 6] - 48]
+      return [sign_digits(table, middle * 7 + 3), table[middle * 7 + 6] - 48]
     if there < code
       low = middle + 1
     else

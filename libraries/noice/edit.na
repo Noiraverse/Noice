@@ -391,11 +391,12 @@ fn break_ordered(font: Shapes, what: text, room: number, out: [int], from: int, 
     let word = slice(what, i, end)
     # A space at the end of a line doesn't need room.
     let bare = trim_end(word)
-    if wide + width_of(font, bare) > room and i > start
+    let long = width_of_word(font, bare)
+    if wide + long > room and i > start
       start = i
       push(out, start)
       wide = 0.0
-    while width_of(font, trim_end(slice(what, i, end))) > room
+    while long > room
       # A word that is too long.
       let much = letter_that_fits(font, slice(what, i, end), room, true)
       if much == 0
@@ -406,9 +407,22 @@ fn break_ordered(font: Shapes, what: text, room: number, out: [int], from: int, 
       start = i
       push(out, start)
       wide = 0.0
+      long = width_of(font, trim_end(slice(what, i, end)))
     if i < end
-      wide += width_of(font, slice(what, i, end))
+      wide += long
+      if length(bare) < length(word)
+        wide += letter_width(font, 32)
     i = end
+
+# Laying a word out takes a while, so its width is kept for when the window gets another size.
+fn width_of_word(font: Shapes, word: text) -> number
+  if contains(font.wides, word)
+    return font.wides[word]
+  let out = width_of(font, word)
+  if length(font.wides) > 100000
+    font.wides = {}
+  font.wides[word] = out
+  return out
 
 fn trim_end(what: text) -> text
   let end = length(what)

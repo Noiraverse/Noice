@@ -2676,3 +2676,32 @@ fn test_names_after_a_table()
     noice.end_layout(ui)
     noice.finish(ui)
   expect(contains(noice.describe(ui), "text box = \"x\""))
+
+# A click where the cursor is finds the same place again, also behind a number in Hebrew.
+fn test_clicks_among_numbers()
+  let window = noice.open_app("Clicks", 200, 200)
+  let font = noice.system_letters(window, 20.0)
+  for line in ["שלום 123", "שלום Hello עולם 45", "abc שלום 123 def", "مرحبا ١٢٣", "(שלום) 50%"]
+    let ui = noice.Ui()
+    for i in 0..length(line) + 1
+      if i > 0 and i < length(line) and line[i] >= 128 and line[i] < 192
+        continue
+      let xs: [number] = []
+      for turn in 0..4
+        let input = noice.Input(w=400, h=100)
+        if turn == 2
+          input.click = true
+          input.x = xs[1]
+          input.y = 20.0
+        if turn == 3
+          input.x = xs[1]
+          input.y = 20.0
+        noice.begin(ui, input)
+        if turn == 1
+          ui.cursor = i
+          ui.mark = i
+        noice.pixel_edit(ui, font, line, 10.0, 10.0, 380.0)
+        noice.finish(ui)
+        push(xs, ui.line[4])
+      expect(abs(xs[3] - xs[1]) < 0.6)
+  noice.close_window(window)
