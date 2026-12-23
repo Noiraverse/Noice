@@ -101,15 +101,19 @@ fn cut_side(corners: [number], side: int, limit: number) -> [number]
         push(out, lerp(corners[i * 8 + n], corners[j * 8 + n], way))
   return out
 
+# Nearer than this, two points are the same. A whole turn doesn't end exactly where it began, and the short line between
+# both would look any way.
+const same_point = 0.001
+
 # The points without those that are the same as the one before.
 fn different(points: [number], closed: bool) -> [number]
   let out: [number] = []
   for i in 0..length(points) // 2
     let last = length(out)
-    if last == 0 or out[last - 2] != points[i * 2] or out[last - 1] != points[i * 2 + 1]
+    if last == 0 or abs(out[last - 2] - points[i * 2]) > same_point or abs(out[last - 1] - points[i * 2 + 1]) > same_point
       push(out, points[i * 2])
       push(out, points[i * 2 + 1])
-  while closed and length(out) > 2 and out[0] == out[length(out) - 2] and out[1] == out[length(out) - 1]
+  while closed and length(out) > 2 and abs(out[0] - out[length(out) - 2]) <= same_point and abs(out[1] - out[length(out) - 1]) <= same_point
     pop(out)
     pop(out)
   return out

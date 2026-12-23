@@ -1,0 +1,69 @@
+# Plays sounds and checks when they end. With SDL_AUDIO_DRIVER=dummy, it needs no speaker and nobody hears it.
+use noice
+
+fn main()
+  let speaker = noice.open_speaker()
+  if speaker.device == 0
+    print("there is no speaker here")
+    return
+  noice.set_loudness(speaker, 0.2)
+  let waves: [number] = []
+  for i in 0..4410
+    push(waves, sin(number(i) * 0.0627) * 0.5)
+  let short = noice.make_sound(waves)
+  expect(abs(short.seconds - 0.1) < 0.001)
+  let once = noice.play_sound(speaker, short, 1.0)
+  let music = noice.repeat_sound(speaker, short, 0.5)
+  let held = noice.play_sound(speaker, short, 1.0)
+  noice.pause_sound(speaker, held, true)
+  expect(noice.is_playing(speaker, once) and noice.is_playing(speaker, music))
+  sleep(600000)
+  expect(not noice.is_playing(speaker, once))
+  expect(noice.is_playing(speaker, music) and noice.is_playing(speaker, held))
+  noice.pause_sound(speaker, held, false)
+  noice.set_volume(speaker, music, 0.1)
+  noice.set_pitch(speaker, music, 2.0)
+  sleep(400000)
+  expect(not noice.is_playing(speaker, held))
+  # Nothing happens for a sound that has ended.
+  noice.set_volume(speaker, once, 1.0)
+  noice.stop_sound(speaker, once)
+  noice.stop_sound(speaker, music)
+  expect(not noice.is_playing(speaker, music))
+
+  # A file, as programs write them: 1 channel, 8,000 numbers of 8 bits for a second, and 800 of those.
+  let wav: [int] = []
+  for word in ["RIFF", "", "WAVEfmt "]
+    for i in 0..length(word)
+      push(wav, word[i])
+    if word == ""
+      add_number(wav, 836, 4)
+  for pair in [[16, 4], [1, 2], [1, 2], [8000, 4], [8000, 4], [1, 2], [8, 2]]
+    add_number(wav, pair[0], pair[1])
+  for c in [100, 97, 116, 97]
+    push(wav, c)
+  add_number(wav, 800, 4)
+  for i in 0..800
+    push(wav, 128 + i % 20)
+  let file = "build/sound_test.wav"
+  try write_bytes(file, wav)
+  let loaded = try noice.load_sound(file)
+  expect(abs(loaded.seconds - 0.1) < 0.001)
+  let playing = noice.play_sound(speaker, loaded, 1.0)
+  noice.free_sound(speaker, loaded)
+  expect(not noice.is_playing(speaker, playing))
+  expect(noice.play_sound(speaker, loaded, 1.0) == 0)
+  delete_file(file)
+  noice.load_sound("build/no.wav") else problem
+    expect(starts_with(problem.message, "can't read the sound build/no.wav"))
+    noice.free_sound(speaker, short)
+    noice.close_speaker(speaker)
+    print("the sound works")
+    return
+  expect(false)
+
+fn add_number(to: [int], n: int, size: int)
+  let left = n
+  for i in 0..size
+    push(to, left % 256)
+    left = left // 256

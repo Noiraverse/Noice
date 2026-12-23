@@ -525,6 +525,98 @@ fn shared_picture(window: Window, surface: int) -> int
     must(sdl_set_texture_blend_mode(out, 1))
   return out
 
+# The same for a canvas: what shaders draw into, with all samples in `fine` and how far away each dot is in `depth`. It stays
+# empty when the graphics card was reset.
+fn canvas_on_card(window: Window, canvas: Canvas)
+  if not is_there(window)
+    return
+  let what = bytes(36)
+  put_int32(what, 4, window.form)
+  # For shaders to read and to draw in.
+  put_int32(what, 8, 3)
+  put_int32(what, 12, canvas.w)
+  put_int32(what, 16, canvas.h)
+  put_int32(what, 20, 1)
+  put_int32(what, 24, 1)
+  canvas.texture = sdl_create_gpu_texture(window.device, what)
+  if window.smooth
+    canvas.fine = sampled(window, window.form, 2, canvas.w, canvas.h)
+  canvas.depth = sampled(window, depth_form, 4, canvas.w, canvas.h)
+  if not worked(window, canvas.texture != 0 and canvas.depth != 0 and (canvas.fine != 0 or not window.smooth))
+    return
+  let how = sdl_create_properties()
+  must(sdl_set_pointer_property(how, "SDL.texture.create.gpu.texture", canvas.texture))
+  must(sdl_set_number_property(how, "SDL.texture.create.format", order_of(window)))
+  must(sdl_set_number_property(how, "SDL.texture.create.access", 2))
+  must(sdl_set_number_property(how, "SDL.texture.create.width", canvas.w))
+  must(sdl_set_number_property(how, "SDL.texture.create.height", canvas.h))
+  canvas.picture = sdl_create_texture_with_properties(window.renderer, how)
+  sdl_destroy_properties(how)
+  must(canvas.picture != 0)
+
+# SDL3's name for a texture with the same order of colors as the window.
+fn order_of(window: Window) -> int
+  if window.form == 4
+    return 376840196
+  return 372645892
+
+# Starts to draw into the canvas. Until `finish_canvas`, the window has its size.
+fn canvas_pass(window: Window, canvas: Canvas, view: View, back: int)
+  if not is_there(window) or of_frame(window) == 0
+    return
+  window.before = [window.w, window.h, window.picture_w, window.picture_h]
+  window.picture_w = canvas.w
+  window.picture_h = canvas.h
+  let color = bytes(64)
+  put_address(color, 0, canvas.texture)
+  if window.smooth
+    # Put the average of the samples into the canvas, and keep them for the next time.
+    put_address(color, 0, canvas.fine)
+    put_int32(color, 36, 3)
+    put_address(color, 40, canvas.texture)
+  if back >= 0
+    let much = alpha_of(back)
+    put_number(color, 16, shade(back, 65536) * much)
+    put_number(color, 20, shade(back, 256) * much)
+    put_number(color, 24, shade(back, 1) * much)
+    put_number(color, 28, much)
+    put_int32(color, 32, 1)
+  window.known = values(window, view)
+  window.w = canvas.w
+  window.h = canvas.h
+  window.pass = sdl_begin_gpu_render_pass(window.commands, color, 1, empty_depth(canvas.depth))
+  worked(window, window.pass != 0)
+  canvas.used = true
+
+# A copy of the surface for a file, where the colors don't have their alpha in them. The surface ends here.
+fn without_alpha_in_colors(surface: int) -> int
+  let plain = sdl_convert_surface(surface, 376840196)
+  sdl_destroy_surface(surface)
+  if plain == 0
+    return 0
+  let about = bytes(32)
+  sdl_memcpy_from(about, plain, 32)
+  let size = get_int32(about, 12) * get_int32(about, 16)
+  let dots = bytes(size)
+  sdl_memcpy_from(dots, address_in(about, 24), size)
+  for i in 0..size // 4
+    let much = get_byte(dots, i * 4 + 3)
+    if much > 0 and much < 255
+      for k in 0..3
+        put_byte(dots, i * 4 + k, min(255, (get_byte(dots, i * 4 + k) * 255 + much // 2) // much))
+  sdl_memcpy(address_in(about, 24), dots, size)
+  return plain
+
+fn empty_depth(texture: int) -> bytes
+  let out = bytes(32)
+  put_address(out, 0, texture)
+  put_number(out, 8, 1.0)
+  put_int32(out, 12, 1)
+  put_int32(out, 16, 1)
+  put_int32(out, 20, 2)
+  put_int32(out, 24, 1)
+  return out
+
 # The commands of this frame. `show` hands them in.
 fn of_frame(window: Window) -> int
   if window.commands == 0
@@ -559,11 +651,7 @@ fn target_of(window: Window) -> int
       window.fine = sampled(window, window.form, 2, wide, high)
     window.depth = sampled(window, depth_form, 4, wide, high)
     if window.kept
-      # SDL3's names for a texture with the same order of colors.
-      let order = 372645892
-      if window.form == 4
-        order = 376840196
-      window.picture = sdl_create_texture(window.renderer, order, 2, wide, high)
+      window.picture = sdl_create_texture(window.renderer, order_of(window), 2, wide, high)
     if not worked(window, (window.picture != 0 or not window.kept) and (window.fine != 0 or not window.smooth) and window.depth != 0)
       return 0
     window.picture_w = wide
@@ -628,8 +716,15 @@ fn values(window: Window, view: View) -> bytes
   let y = bytes(4)
   must(sdl_render_coordinates_to_window(window.renderer, view.x, view.y, x, y))
   let dense = sdl_get_window_pixel_density(window.handle)
-  put_number(out, 152, get_number(x, 0) * dense)
-  put_number(out, 156, get_number(y, 0) * dense)
+  let mouse_x = get_number(x, 0) * dense
+  let mouse_y = get_number(y, 0) * dense
+  if length(window.before) > 0
+    # In a canvas, the mouse is where it would be with the canvas over the whole window.
+    let all = size_of(window)
+    mouse_x *= number(window.picture_w) / number(all[0])
+    mouse_y *= number(window.picture_h) / number(all[1])
+  put_number(out, 152, mouse_x)
+  put_number(out, 156, mouse_y)
   if view.down
     put_number(out, 160, 1.0)
   for i in 0..min(length(view.numbers), 8)
@@ -712,8 +807,12 @@ fn corners_over(window: Window, ui: Ui, i: int)
     if not worked(window, window.shapes != 0)
       return
   let texture = window.white
+  let aside = 0.0
   if ui.boxes[i * 4 + 2] >= 0.0
-    texture = texture_of(ui.pictures[int(ui.boxes[i * 4 + 2])])
+    let picture = ui.pictures[int(ui.boxes[i * 4 + 2])]
+    texture = texture_of(picture)
+    if contains(window.canvases, picture)
+      aside = 4.0
   sdl_bind_gpu_graphics_pipeline(window.pass, window.shapes)
   bind_pictures(window, [Picture(texture=texture)])
   let what = bytes(shapes_size)
@@ -726,7 +825,7 @@ fn corners_over(window: Window, ui: Ui, i: int)
       let from = (first + n) * 8
       put_number(what, 16 + n * 16, ui.corners[from])
       put_number(what, 20 + n * 16, ui.corners[from + 1])
-      put_number(what, 24 + n * 16, ui.corners[from + 6])
+      put_number(what, 24 + n * 16, ui.corners[from + 6] + aside)
       put_number(what, 28 + n * 16, ui.corners[from + 7])
       for k in 0..4
         put_byte(what, 16 + corners_at_once * 16 + n * 4 + k, int(ui.corners[from + 2 + k] * 255.0 + 0.5))
@@ -831,6 +930,8 @@ fn put_dots(commands: int, through: int, texture: int, x: int, y: int, w: int, h
 
 # Where the program draws in the window, in dots of the screen: left, top, width and height.
 fn area_of(window: Window) -> [number]
+  if length(window.before) > 0
+    return [0.0, 0.0, number(window.picture_w), number(window.picture_h)]
   let dense = sdl_get_window_pixel_density(window.handle)
   let from = [bytes(4), bytes(4)]
   let to = [bytes(4), bytes(4)]

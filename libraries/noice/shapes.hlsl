@@ -32,5 +32,10 @@ float4 ps(Dot d) : SV_Target
 {
   float2 size;
   picture0.GetDimensions(size.x, size.y);
-  return d.color * picture0.Load(int3(clamp(d.at * size, 0, size - 1), 0));
+  // Those of a canvas are 4 further to the right. Its colors have their alpha in them already.
+  bool canvas = d.at.x > 2.5;
+  d.at.x -= canvas ? 4 : 0;
+  float4 color = picture0.Load(int3(clamp(d.at * size, 0, size - 1), 0));
+  color.rgb /= canvas ? max(color.a, 0.001) : 1;
+  return d.color * color;
 }

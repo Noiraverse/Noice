@@ -10,6 +10,8 @@ use tools
 use edit
 use shapes
 use font
+use lists
+use sound
 use gpu
 
 # Buttons, sliders and lists. A program calls them between `begin` and `finish` in every frame, in the same order. They
@@ -56,7 +58,7 @@ fn is_held(input: Input, name: text) -> bool
 #   copied          what was copied in this frame. `finish` puts it on the clipboard
 #   pointer         how the mouse pointer should look, for `set_pointer`
 #   patience        after how many seconds with the mouse on a widget its `tip` comes
-#   open            the dropdown whose items are shown, or -1
+#   open            the dropdown or menu whose items are shown, or -1
 #   modal           the first widget of the dialog that is shown, or -1. Those before it don't work
 #   w, h            the size that the window draws in, or 0 when nobody said
 #   scale           how many dots of the screen one of its dots is, for smooth edges and letters
@@ -81,6 +83,12 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   shown=false
   pick=0
   first=0
+  # The top of the row of menus that one is open in, or -1, how many areas had a `pixel_context` in this frame, and where
+  # the right click was.
+  bar_top=-1.0
+  contexts=0
+  menu_x=0.0
+  menu_y=0.0
   # The dialog of this frame, and the focus from before it.
   dialog=-1
   focus_before=0
@@ -234,6 +242,7 @@ fn begin(ui: Ui, input: Input)
   empty(ui.spots)
   ui.areas = 0
   ui.shown = false
+  ui.contexts = 0
   ui.dialog = -1
   empty(ui.boxes)
   while length(ui.colors) > 0
@@ -264,7 +273,7 @@ fn begin(ui: Ui, input: Input)
   if ui.tip != ui.over
     ui.tip = -1
   ui.moved = input.x != ui.mouse_x or input.y != ui.mouse_y
-  if ui.held < 0 and ui.bar < 0 and ui.over >= 0 and (ui.moved and ui.follow or input.click)
+  if ui.held < 0 and ui.bar < 0 and ui.over >= 0 and ui.over < 1000000 and (ui.moved and ui.follow or input.click)
     ui.focus = ui.over
   ui.mouse_x = input.x
   ui.mouse_y = input.y
@@ -1050,6 +1059,220 @@ fn work_dropdown(ui: Ui, me: int, count: int, chosen: int) -> int
   ui.escape = false
   return out
 
+# A menu for the top of the window, 26 high and as wide as its name with 10 on each side. Gives back the item that was
+# chosen, counted from 0, or -1. What comes after a "\t" in an item is at the right, for its keys. An item "-" is a line
+# between two groups, and counts too. Menus with the same `top` that come one after the other belong together: the mouse
+# and the left and right arrows go from one to the next while one is open.
+#
+#   let chosen = noice.pixel_menu(ui, font, "File", ["Open\tCtrl+O", "Save\tCtrl+S", "-", "Quit"], 0.0, 0.0)
+#   if chosen == 3
+#     quits = true
+fn pixel_menu(ui: Ui, font: Shapes, name: text, items: [text], left: number, top: number) -> int
+  let w = width_of(font, name) + 20.0
+  let me = place(ui, left, top, w, 26.0)
+  let out = -1
+  let near = ui.open >= 0 and ui.open != me and ui.bar_top == top
+  if near and (ui.moved and inside([left, top, w, 26.0], ui.mouse_x, ui.mouse_y) or ui.right and ui.open == me - 1 or ui.left and ui.open == me + 1)
+    # The one before this has drawn its items in this frame already.
+    empty(ui.top_boxes)
+    ui.top_colors = []
+    open_menu(ui, me, items, ui.left or ui.right)
+    ui.focus = me
+    ui.left = false
+    ui.right = false
+  else if not ui.covered and ui.open < 0 and pressed(ui, me)
+    open_menu(ui, me, items, ui.ok or ui.space)
+    ui.bar_top = top
+  if ui.open == me
+    out = menu_items(ui, font, items, left, top + 26.0)
+  let color = slate()
+  if ui.open == me or ui.over == me or ui.focus == me
+    color = cream()
+  if ui.open == me
+    box(ui, left, top, w, 26.0, raised())
+  write(ui, font, name, left + 10.0, top + 6.0, 1.0, color)
+  return out
+
+# A menu that opens where the right button was pressed in this area. Gives back the item that was chosen, or -1. Call it in
+# every frame. When two areas have the same place, the first one gets the click.
+fn pixel_context(ui: Ui, font: Shapes, items: [text], left: number, top: number, w: number, h: number) -> int
+  # Numbers below are for widgets and areas that scroll.
+  let me = 2000000 + ui.contexts
+  ui.contexts += 1
+  let here = ui.right_click and inside([left, top, w, h], ui.mouse_x, ui.mouse_y)
+  if ui.open == me and here and not inside(ui.cover, ui.mouse_x, ui.mouse_y) or here and not ui.covered and ui.open < 0 and ui.count >= ui.modal
+    open_menu(ui, me, items, false)
+    ui.bar_top = -1.0
+    ui.menu_x = floor(ui.mouse_x)
+    ui.menu_y = floor(ui.mouse_y)
+  if ui.open != me
+    return -1
+  return menu_items(ui, font, items, ui.menu_x, ui.menu_y)
+
+# One row of a list, 22 high. Gives back whether it was pressed. `chosen` marks it.
+fn pixel_item(ui: Ui, font: Shapes, what: text, chosen: bool, left: number, top: number, w: number) -> bool
+  let me = place(ui, left, top, w, 22.0)
+  row_back(ui, me, chosen, left, top, w)
+  let color = slate()
+  if chosen or ui.over == me
+    color = cream()
+  write(ui, font, start_of(font, what, w - 20.0), left + 10.0, top + 4.0, 1.0, color)
+  return pressed(ui, me)
+
+# A row that folds open, 22 high, for parts of a page and for trees. Gives back whether it is open. The program draws what
+# is in it only then, and starts it further to the right. The right arrow opens it and the left one closes it.
+fn pixel_fold(ui: Ui, font: Shapes, what: text, open: bool, left: number, top: number, w: number) -> bool
+  let me = place(ui, left, top, w, 22.0)
+  let out = open
+  if pressed(ui, me)
+    out = not open
+  else if ui.focus == me and ui.left != ui.right
+    out = ui.right
+  row_back(ui, me, false, left, top, w)
+  for i in 0..4
+    if out
+      box(ui, left + 6.0 + number(i), top + 9.0 + number(i), 7.0 - number(i) * 2.0, 1.0, slate())
+    else
+      box(ui, left + 8.0 + number(i), top + 7.0 + number(i), 1.0, 7.0 - number(i) * 2.0, slate())
+  write(ui, font, start_of(font, what, w - 30.0), left + 20.0, top + 4.0, 1.0, cream())
+  return out
+
+fn row_back(ui: Ui, me: int, chosen: bool, left: number, top: number, w: number)
+  if ui.focus == me
+    frame(ui, left, top, w, 22.0, slate(), raised())
+  else if chosen
+    box(ui, left, top, w, 22.0, raised())
+  else if ui.over == me
+    box(ui, left, top, w, 22.0, panel())
+
+# What a table remembers from one frame to the next.
+#   chosen       the row that is marked, as its place in `rows`, or -1
+#   sort, down   the column that it is sorted by, or -1 for the order of `rows`, and whether the largest is first
+#   widths       how wide each column is. They always fill the table. Empty means that it works them out
+#   offset       how far it is scrolled
+#   order        the places in `rows` in the order in which they are shown
+record Table chosen=-1 sort=-1 down=false offset=0.0 widths:[number] order:[int]
+  # For sorting only when something changed, and the line between two columns that the mouse drags.
+  sorted_by=-1
+  sorted_down=false
+  cells:[text]
+  drag=-1
+
+# A table with a name over each column. A click on a name sorts by that column, and one more the other way around. Numbers
+# are sorted as numbers. The lines between the names can be moved, and the arrows, Page Up and Down, Home and End go through
+# the rows. True when a row was opened with a double click or Enter, which is then `table.chosen`.
+#
+#   if noice.pixel_table(ui, font, table, ["Name", "Size"], [["cat.png", "812"], ["dog.png", "96"]], 10.0, 10.0, 300.0, 200.0)
+#     open(files[table.chosen])
+fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]], left: number, top: number, w: number, h: number) -> bool
+  let me = place(ui, left, top, w, h)
+  let count = length(rows)
+  let room = w - 12.0
+  fit_columns(font, table, names, rows, room)
+  if table.sort >= length(names)
+    table.sort = -1
+  if table.chosen >= count
+    table.chosen = -1
+  let out = false
+  # The names over the columns.
+  if not ui.down and not ui.click
+    table.drag = -1
+  let on_names = ui.over == me and ui.mouse_y < top + 26.0
+  let x = left + 2.0
+  let named = -1
+  for i in 0..length(names)
+    let end = x + table.widths[i]
+    if i + 1 < length(names) and (on_names and abs(ui.mouse_x - end) < 4.0 and table.drag < 0 or table.drag == i)
+      ui.pointer = Pointer.wide
+      named = -2
+      if ui.click
+        table.drag = i
+    else if on_names and named == -1 and ui.mouse_x >= x and ui.mouse_x < end
+      named = i
+    if table.drag == i and i + 1 < length(names)
+      let both = table.widths[i] + table.widths[i + 1]
+      let least = min(24.0, both / 2.0)
+      table.widths[i] = floor(clamp(ui.mouse_x - x, least, both - least))
+      table.widths[i + 1] = both - table.widths[i]
+    x += table.widths[i]
+  if ui.click and named >= 0 and table.drag < 0
+    table.down = table.sort == named and not table.down
+    table.sort = named
+  sort_table(table, rows)
+  # The rows.
+  let y = top + 26.0
+  let high = h - 28.0
+  let inside_h = number(count) * 22.0
+  if ui.over == me
+    table.offset -= ui.wheel * 66.0
+  table.offset = scroll_bar(ui, me, ui.count > ui.modal, left + w - 8.0, y + 2.0, high - 4.0, table.offset, inside_h + 4.0)
+  let under = -1
+  if ui.over == me and ui.mouse_y >= y and ui.mouse_y < y + high and ui.mouse_x < left + w - 10.0
+    under = int(floor((ui.mouse_y - y + table.offset) / 22.0))
+    if under >= count
+      under = -1
+  # The right button marks it too, so that a `pixel_context` after the table knows the row.
+  if (ui.click or ui.right_click) and under >= 0
+    table.chosen = table.order[under]
+    out = ui.click and ui.clicks == 2
+  if ui.focus == me and count > 0
+    let at = find(table.order, table.chosen)
+    let to = at
+    if ui.key == "PageDown"
+      to = max(at, 0) + max(1, int(high / 22.0) - 1)
+    else if ui.key == "PageUp"
+      to = at - max(1, int(high / 22.0) - 1)
+    else if ui.jump < 0
+      to = 0
+    else if ui.jump > 0
+      to = count - 1
+    else if ui.step != 0 and at + ui.step < count and (at + ui.step >= 0 or at < 0)
+      to = at + ui.step
+      ui.step = 0
+    if to != at
+      to = clamp(to, 0, count - 1)
+      table.chosen = table.order[to]
+      table.offset = clamp(table.offset, number(to + 1) * 22.0 - high, number(to) * 22.0)
+    if ui.ok and table.chosen >= 0
+      out = true
+  table.offset = clamp(table.offset, 0.0, max(0.0, inside_h - high))
+  frame(ui, left, top, w, h, line_color(ui, me), panel())
+  box(ui, left + 2.0, top + 2.0, w - 4.0, 22.0, raised())
+  x = left + 2.0
+  for i, name in names
+    let color = slate()
+    if i == named or i == table.sort
+      color = cream()
+    let wide = table.widths[i]
+    write(ui, font, start_of(font, name, wide - 26.0), x + 8.0, top + 6.0, 1.0, color)
+    if i == table.sort
+      for k in 0..4
+        let line = top + 11.0 + number(k)
+        if not table.down
+          line = top + 14.0 - number(k)
+        box(ui, x + wide - 14.0 + number(k), line, 7.0 - number(k) * 2.0, 1.0, cream())
+    if i > 0
+      box(ui, x, top + 6.0, 1.0, 14.0, edge())
+    x += wide
+  start_clip(ui, left + 2.0, y, w - 12.0, high)
+  let first = int(table.offset / 22.0)
+  for i in first..min(count, first + int(high / 22.0) + 2)
+    let line = y + number(i) * 22.0 - table.offset
+    let which = table.order[i]
+    let color = slate()
+    if which == table.chosen
+      box(ui, left + 2.0, line, w - 12.0, 22.0, edge())
+      color = cream()
+    else if i == under
+      box(ui, left + 2.0, line, w - 12.0, 22.0, raised())
+      color = cream()
+    x = left + 2.0
+    for k in 0..length(names)
+      write(ui, font, start_of(font, cell(rows[which], k), table.widths[k] - 12.0), x + 8.0, line + 4.0, 1.0, color)
+      x += table.widths[k]
+  end_clip(ui)
+  return out
+
 # Shows `what` next to the mouse when it stays on the last widget for `ui.patience` seconds. Call it right after that
 # widget. A program that waits for something to happen has to draw at least once in a while, so that it can appear.
 fn tip(ui: Ui, font: Shapes, what: text)
@@ -1200,8 +1423,9 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, w: number, h: number) -> [num
 #   kept             keeps each frame, so that `look` can put it where SDL3 can read it. That is slower
 #   scale            how many dots of the screen one of the program's is, after `fit_window`. 0 stands for the whole number
 #                    that fits
+#   canvases, before the pictures of all canvases, and what `finish_canvas` puts back. Empty while nothing draws into one
 #   the others       the graphics card, what shaders draw into and what they get. Only for shaders
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int]
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   let handle = new_window(title, w, h, flags)
@@ -1369,12 +1593,18 @@ fn draw_corners(window: Window, ui: Ui, i: int)
   let picture = 0
   if ui.boxes[i * 4 + 2] >= 0.0
     picture = ui.pictures[int(ui.boxes[i * 4 + 2])]
+  let canvas = picture != 0 and contains(window.canvases, picture)
   let first = int(ui.boxes[i * 4])
   let end = first + int(ui.boxes[i * 4 + 1])
   while first < end
     let count = min(6000, end - first)
     for n in 0..count * 8
       put_number(window.corners, n * 4, ui.corners[first * 8 + n])
+    if canvas
+      # The colors of a canvas have their alpha in them already, so what tints them needs that too.
+      for n in 0..count
+        for k in 2..5
+          put_number(window.corners, n * 32 + k * 4, ui.corners[(first + n) * 8 + k] * ui.corners[(first + n) * 8 + 5])
     worked(window, sdl_render_geometry(window.renderer, picture, window.corners, count, 0, 0))
     first += count
 
@@ -1404,6 +1634,11 @@ fn load_picture(window: Window, file: text, w: int, h: int) -> int
 
 fn draw_picture(window: Window, picture: int, left: number, top: number, w: number, h: number)
   if window.lost
+    return
+  if window.pass != 0 and contains(window.canvases, picture)
+    let ui = Ui()
+    picture_part(ui, picture, [0.0, 0.0, 1.0, 1.0], left, top, w, h, 0.0, 16777215)
+    boxes_over(window, ui)
     return
   if window.pass != 0
     let what = bytes(boxes_size)
@@ -1485,7 +1720,7 @@ fn save_window(window: Window, file: text) or mistake
   if window.pass != 0
     if not window.kept
       fail "a window for shaders needs `window.kept = true` before the frame"
-    look(window)
+  look(window)
   if window.lost
     fail "the graphics card was reset"
   to_renderer(window)
@@ -1497,9 +1732,209 @@ fn save_window(window: Window, file: text) or mistake
   if not saved
     fail "can't write " + file + ": " + sdl_get_error()
 
+# A picture that a program draws itself, for effects, for a painting that stays, or for something that takes long to draw
+# and rarely changes. `picture` is for `picture` and `draw_picture`, and `picture_of` gives it to shaders.
+record Canvas w=0 h=0 picture=0 texture=0 fine=0 depth=0 used=false
+
+# `w` and `h` are its size in dots. It works in both kinds of windows.
+fn new_canvas(window: Window, w: int, h: int) -> Canvas
+  if w < 1 or h < 1 or w > 16384 or h > 16384
+    stop(f"noice.new_canvas can't make {w} by {h} dots")
+  let out = Canvas(w=w, h=h)
+  if window.device != 0
+    canvas_on_card(window, out)
+  else
+    out.picture = sdl_create_texture(window.renderer, 376840196, 2, w, h)
+    must(out.picture != 0)
+  if out.picture != 0
+    must(sdl_set_texture_blend_mode(out.picture, 16))
+    must(sdl_set_texture_scale_mode(out.picture, 0))
+    push(window.canvases, out.picture)
+  return out
+
+# Everything goes into the canvas until `finish_canvas`: `draw_boxes`, `draw_picture`, and in a window for shaders also
+# `draw_shader` and `draw_copies`, which use `view`. It starts filled with `back`, which can be a `faded` color, and with -1
+# it keeps what is in it. Call it before `start_shaders`. In a canvas, 1 is always one dot of it.
+fn start_canvas(window: Window, canvas: Canvas, view: View, back: int)
+  if window.pass != 0 or length(window.before) > 0
+    stop("noice.start_canvas has to come before noice.start_shaders, and after noice.finish_canvas of the canvas before it")
+  if window.lost or canvas.picture == 0
+    return
+  let color = back
+  if back < 0 and not canvas.used
+    color = faded(0, 0.0)
+  if window.device != 0
+    canvas_pass(window, canvas, view, color)
+    return
+  to_renderer(window)
+  window.before = [window.w, window.h]
+  worked(window, sdl_set_render_target(window.renderer, canvas.picture))
+  if color >= 0
+    let much = alpha_of(color)
+    worked(window, sdl_set_render_draw_color_float(window.renderer, shade(color, 65536) * much, shade(color, 256) * much, shade(color, 1) * much, much))
+    worked(window, sdl_render_clear(window.renderer))
+  canvas.used = true
+
+fn finish_canvas(window: Window)
+  if length(window.before) == 0
+    return
+  if window.device == 0
+    worked(window, sdl_set_render_target(window.renderer, 0))
+  else
+    sdl_end_gpu_render_pass(window.pass)
+    window.pass = 0
+    window.w = window.before[0]
+    window.h = window.before[1]
+    window.picture_w = window.before[2]
+    window.picture_h = window.before[3]
+  window.before = []
+
+# The canvas for `draw_shader`. `free_canvas` frees it, and not `free_picture`.
+fn picture_of(canvas: Canvas) -> Picture
+  return Picture(texture=canvas.texture)
+
+# Saves it as a PNG. Call it between `finish_canvas` and `start_shaders`, or after `show`.
+fn save_canvas(window: Window, canvas: Canvas, file: text) or mistake
+  if window.pass != 0 or length(window.before) > 0
+    fail "a canvas can't be saved while something is drawn"
+  look(window)
+  if window.lost or canvas.picture == 0
+    fail "the graphics card was reset"
+  worked(window, sdl_set_render_target(window.renderer, canvas.picture))
+  let dots = sdl_render_read_pixels(window.renderer, 0)
+  worked(window, sdl_set_render_target(window.renderer, 0))
+  if dots == 0
+    fail "can't read the canvas: " + sdl_get_error()
+  let plain = without_alpha_in_colors(dots)
+  let saved = plain != 0 and sdl_save_png(plain, file)
+  sdl_destroy_surface(plain)
+  if not saved
+    fail "can't write " + file + ": " + sdl_get_error()
+
+fn free_canvas(window: Window, canvas: Canvas)
+  if canvas.picture == 0
+    return
+  remove(window.canvases, find(window.canvases, canvas.picture))
+  sdl_destroy_texture(canvas.picture)
+  for texture in [canvas.texture, canvas.fine, canvas.depth]
+    if texture != 0
+      sdl_release_gpu_texture(window.device, texture)
+  canvas.picture = 0
+  canvas.texture = 0
+  canvas.fine = 0
+  canvas.depth = 0
+
 # Closes the window. The program goes on.
 fn close_window()
   sdl_quit()
+
+# Sound. A `Speaker` is where it comes out. Without one in the computer, everything here still works and nothing is heard.
+record Speaker device=0 last=0 voices:{int: Voice}
+
+# A sound in memory: where it is, how many bytes it has, and how SDL3 has to read it. `seconds` is how long it takes.
+record Sound data=0 size=0 how:bytes seconds=0.0
+
+fn open_speaker() -> Speaker
+  let out = Speaker()
+  if sdl_init(16)
+    out.device = sdl_open_audio_device(-1, 0)
+  return out
+
+fn close_speaker(speaker: Speaker)
+  let all: [int] = []
+  for playing, voice in speaker.voices
+    push(all, playing)
+  for playing in all
+    end_voice(speaker, playing)
+  if speaker.device != 0
+    sdl_close_audio_device(speaker.device)
+  speaker.device = 0
+
+# A .wav file. `free_sound` frees it, and otherwise it stays until the program ends.
+# shortcut: no .ogg and .mp3 files. Those need a library of their own.
+fn load_sound(file: text) -> Sound or mistake
+  let how = bytes(12)
+  let data = bytes(8)
+  let size = bytes(4)
+  if not sdl_load_wav(file, how, data, size)
+    fail "can't read the sound " + file + ": " + sdl_get_error()
+  let out = Sound(data=address_in(data, 0), size=get_int32(size, 0), how=how)
+  # The lowest 8 bits of the form are the bits of one number.
+  let each = get_int32(out.how, 0) % 256 // 8 * get_int32(out.how, 4)
+  if out.size <= 0 or each <= 0
+    sdl_free(out.data)
+    fail "the sound " + file + " is empty"
+  out.seconds = number(out.size // each) / number(get_int32(out.how, 8))
+  return out
+
+# A sound from numbers between -1 and 1, 44,100 for each second.
+fn make_sound(waves: [number]) -> Sound
+  if length(waves) == 0
+    return Sound()
+  let how = bytes(12)
+  put_int32(how, 0, 33056)
+  put_int32(how, 4, 1)
+  put_int32(how, 8, 44100)
+  let what = bytes(length(waves) * 4)
+  for i, wave in waves
+    put_number(what, i * 4, clamp(wave, -1.0, 1.0))
+  return Sound(data=keep(what), size=length(what), how=how, seconds=number(length(waves)) / 44100.0)
+
+# Stops it where it plays, too.
+fn free_sound(speaker: Speaker, sound: Sound)
+  let all: [int] = []
+  for playing, voice in speaker.voices
+    if voice.data == sound.data
+      push(all, playing)
+  for playing in all
+    end_voice(speaker, playing)
+  sdl_free(sound.data)
+  sound.data = 0
+
+# Plays it once, together with everything that plays already. 1 is as loud as in the file. Gives back a number for the
+# functions below, which a program can forget when it needs none of them.
+fn play_sound(speaker: Speaker, sound: Sound, volume: number) -> int
+  return start_voice(speaker, sound, volume, 1)
+
+# Plays it again and again without a gap, for music. It ends by itself after 10 hours.
+fn repeat_sound(speaker: Speaker, sound: Sound, volume: number) -> int
+  return start_voice(speaker, sound, volume, clamp(int(36000.0 / max(sound.seconds, 0.001)), 1, 200000))
+
+fn stop_sound(speaker: Speaker, playing: int)
+  if contains(speaker.voices, playing)
+    end_voice(speaker, playing)
+
+# False after its end, and while it pauses it is still true.
+fn is_playing(speaker: Speaker, playing: int) -> bool
+  forget_ended(speaker)
+  return contains(speaker.voices, playing)
+
+fn pause_sound(speaker: Speaker, playing: int, paused: bool)
+  if not contains(speaker.voices, playing) or speaker.voices[playing].held == paused
+    return
+  let voice = speaker.voices[playing]
+  voice.held = paused
+  if paused
+    sdl_unbind_audio_stream(voice.stream)
+  else
+    sdl_bind_audio_stream(speaker.device, voice.stream)
+
+# 0 is silent and 1 as loud as in the file.
+fn set_volume(speaker: Speaker, playing: int, volume: number)
+  let stream = stream_of(speaker, playing)
+  if stream != 0
+    sdl_set_audio_stream_gain(stream, max(volume, 0.0))
+
+# 2 plays it twice as fast and higher, and 0.5 half as fast and lower.
+fn set_pitch(speaker: Speaker, playing: int, pitch: number)
+  let stream = stream_of(speaker, playing)
+  if stream != 0
+    sdl_set_audio_stream_frequency_ratio(stream, clamp(pitch, 0.01, 100.0))
+
+# How loud everything is together.
+fn set_loudness(speaker: Speaker, volume: number)
+  if speaker.device != 0
+    sdl_set_audio_device_gain(speaker.device, max(volume, 0.0))
 
 # Shaders: small programs in HLSL that run on the graphics card for each dot of the window. They need a window from
 # `open_shader_window`. The buttons and the text of a `Ui` can be drawn over them.
@@ -1737,15 +2172,8 @@ fn start_shaders(window: Window, view: View)
     put_address(color, 0, window.fine)
     put_int32(color, 36, 2)
     put_address(color, 40, picture)
-  let depth = bytes(32)
-  put_address(depth, 0, window.depth)
-  put_number(depth, 8, 1.0)
-  put_int32(depth, 12, 1)
-  put_int32(depth, 16, 1)
-  put_int32(depth, 20, 2)
-  put_int32(depth, 24, 1)
   window.known = values(window, view)
-  window.pass = sdl_begin_gpu_render_pass(window.commands, color, 1, depth)
+  window.pass = sdl_begin_gpu_render_pass(window.commands, color, 1, empty_depth(window.depth))
   worked(window, window.pass != 0)
 
 # A solid shader draws `mesh` at `spot`. Others fill the window and don't look at the mesh, so they come first. A shader
@@ -1780,7 +2208,8 @@ fn draw_with(window: Window, shader: Shader, mesh: Mesh, places: int, count: int
     sdl_draw_gpu_primitives(window.pass, mesh.count, count, 0, 0)
 
 fn finish_shaders(window: Window)
-  if window.pass == 0
+  # A canvas has no place where the program doesn't draw.
+  if window.pass == 0 or length(window.before) > 0
     return
   # From here on, only where the program draws, as in windows without shaders.
   let area = area_of(window)
@@ -1795,6 +2224,11 @@ fn finish_shaders(window: Window)
 # Hands in the frame of a `kept` window early and puts it where SDL3's own drawing can read it, for tests.
 fn look(window: Window)
   if window.pass == 0
+    # Only canvases, which SDL3 reads.
+    if window.commands != 0
+      let canvases = window.commands
+      window.commands = 0
+      done(window, canvases)
     return
   sdl_end_gpu_render_pass(window.pass)
   let commands = window.commands

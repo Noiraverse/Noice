@@ -70,10 +70,15 @@ jobs:
       - run: build/noira.exe test tests.na
       - run: build/noira.exe build window_test.na --out build/window.exe
       - run: build/window.exe clipboard
+      - run: build/noira.exe build sound_test.na --out build/sound_test.exe
+      - run: build/sound_test.exe
+        env:
+          SDL_AUDIO_DRIVER: dummy
       - run: build/noira.exe build shader_test.na --out build/shader_test.exe
       - run: build/shader_test.exe
       - run: build/noira.exe test shaders.na
       - run: build/noira.exe build shaders.na --window --out build/shaders.exe
       - run: build/noira.exe build main.na --window --out build/menu.exe
       - run: build/noira.exe build widgets.na --window --out build/widgets.exe
+      - run: build/noira.exe build files.na --window --out build/files.exe
       - run: build/noira.exe build drawing.na --window --out build/drawing.exe

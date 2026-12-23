@@ -1,0 +1,85 @@
+# The parts of a larger program: menus at the top and on a right click, a list that folds open, a table and sounds.
+#
+#   noira build files.na --window --out build/files.exe
+use noice
+
+record Page shelf=0 books=true papers=false said="Right click on the table" sound=true quits=false
+
+fn main()
+  let window = noice.open_window("Noice files", 480, 300, 32)
+  let font = noice.pixel_letters("")
+  let speaker = noice.open_speaker()
+  let tick = noice.make_sound(beep())
+  let ui = noice.Ui()
+  let input = noice.Input(x=-1.0, y=-1.0)
+  let page = Page()
+  let table = noice.Table()
+  while noice.next_input(window, input, 200) and not page.quits
+    noice.fill_window(window, 480, 300)
+    let said = page.said
+    # Twice, because a click changes what the next frame shows.
+    draw(window, font, ui, input, page, table)
+    noice.forget_input(input)
+    draw(window, font, ui, input, page, table)
+    noice.set_pointer(window, ui.pointer)
+    if page.said != said and page.sound
+      noice.play_sound(speaker, tick, 0.3)
+  noice.close_speaker(speaker)
+  noice.close_window()
+
+# A twentieth of a second that gets quieter.
+fn beep() -> [number]
+  let out: [number] = []
+  for i in 0..2205
+    push(out, sin(number(i) * 0.12) * (1.0 - number(i) / 2205.0))
+  return out
+
+fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Input, page: Page, table: noice.Table)
+  let rows = [["Dune", "Herbert", "1965", "412"], ["Emma", "Austen", "1815", "474"], ["Momo", "Ende", "1973", "304"], ["Ubik", "Dick", "1969", "202"], ["Solaris", "Lem", "1961", "204"], ["Dracula", "Stoker", "1897", "418"], ["Ulysses", "Joyce", "1922", "730"], ["Beloved", "Morrison", "1987", "324"], ["Neuromancer", "Gibson", "1984", "271"], ["Frankenstein", "Shelley", "1818", "280"], ["Kindred", "Butler", "1979", "264"], ["Persuasion", "Austen", "1817", "249"]]
+  noice.begin(ui, input)
+  noice.box(ui, 0.0, 0.0, 480.0, 26.0, noice.panel())
+  let chosen = noice.pixel_menu(ui, font, "File", ["Open\tEnter", "Save\tCtrl+S", "-", "Quit\tCtrl+Q"], 0.0, 0.0)
+  if chosen == 0
+    opened(page, table, rows)
+  if chosen == 1 or input.ctrl and input.key == "S"
+    page.said = "Saved"
+  if chosen == 3 or input.ctrl and input.key == "Q"
+    page.quits = true
+  chosen = noice.pixel_menu(ui, font, "View", ["Sort by name", "Sort by year", "Don't sort"], 48.0, 0.0)
+  if chosen >= 0
+    table.sort = [0, 2, -1][chosen]
+    table.down = false
+  page.sound = noice.pixel_check(ui, font, "Sound", page.sound, 392.0, 4.0)
+
+  let y = 36.0
+  page.books = noice.pixel_fold(ui, font, "Books", page.books, 10.0, y, 120.0)
+  y += 22.0
+  if page.books
+    for i, name in ["All", "New", "Lent"]
+      if noice.pixel_item(ui, font, name, page.shelf == i, 26.0, y, 104.0)
+        page.shelf = i
+        page.said = "Books: " + name
+      y += 22.0
+  page.papers = noice.pixel_fold(ui, font, "Papers", page.papers, 10.0, y, 120.0)
+  if page.papers
+    noice.pixel_item(ui, font, "None yet", false, 26.0, y + 22.0, 104.0)
+
+  if noice.pixel_table(ui, font, table, ["Name", "By", "Year", "Pages"], rows, 140.0, 36.0, 330.0, 230.0)
+    opened(page, table, rows)
+  chosen = noice.pixel_context(ui, font, ["Open", "Copy the name", "-", "Forget"], 140.0, 62.0, 330.0, 204.0)
+  if chosen == 0
+    opened(page, table, rows)
+  if chosen == 1 and table.chosen >= 0
+    noice.copy_text(rows[table.chosen][0])
+    page.said = "Copied"
+  if chosen == 3
+    table.chosen = -1
+  noice.write(ui, font, page.said, 10.0, 276.0, 1.0, noice.slate())
+  noice.finish(ui)
+  noice.clear(window, noice.night())
+  noice.draw_boxes(window, ui)
+  noice.show(window)
+
+fn opened(page: Page, table: noice.Table, rows: [[text]])
+  if table.chosen >= 0
+    page.said = "Opened " + rows[table.chosen][0]

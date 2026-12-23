@@ -1,0 +1,58 @@
+# What sound needs of SDL3. Each sound that plays is a stream of its own, and SDL3 mixes them.
+use noice
+
+library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
+  fn sdl_open_audio_device(which: int32, how: int) -> int32 = "SDL_OpenAudioDevice"
+  fn sdl_close_audio_device(device: int32) = "SDL_CloseAudioDevice"
+  fn sdl_set_audio_device_gain(device: int32, much: number) -> bool = "SDL_SetAudioDeviceGain"
+  fn sdl_load_wav(file: text, how: bytes, sound: bytes, size: bytes) -> bool = "SDL_LoadWAV"
+  fn sdl_create_audio_stream(from: bytes, to: int) -> int = "SDL_CreateAudioStream"
+  fn sdl_destroy_audio_stream(stream: int) = "SDL_DestroyAudioStream"
+  fn sdl_bind_audio_stream(device: int32, stream: int) -> bool = "SDL_BindAudioStream"
+  fn sdl_unbind_audio_stream(stream: int) = "SDL_UnbindAudioStream"
+  fn sdl_put_audio_stream_data_no_copy(stream: int, what: int, size: int32, call: int, with: int) -> bool = "SDL_PutAudioStreamDataNoCopy"
+  fn sdl_flush_audio_stream(stream: int) -> bool = "SDL_FlushAudioStream"
+  fn sdl_get_audio_stream_available(stream: int) -> int32 = "SDL_GetAudioStreamAvailable"
+  fn sdl_set_audio_stream_gain(stream: int, much: number) -> bool = "SDL_SetAudioStreamGain"
+  fn sdl_set_audio_stream_frequency_ratio(stream: int, much: number) -> bool = "SDL_SetAudioStreamFrequencyRatio"
+
+# A sound that plays now. `data` is where its sound is in memory, and `held` is true while it pauses.
+record Voice stream=0 data=0 held=false
+
+# Where a playing sound is in the list, or 0 when it has ended.
+fn stream_of(speaker: Speaker, playing: int) -> int
+  if not contains(speaker.voices, playing)
+    return 0
+  return speaker.voices[playing].stream
+
+fn end_voice(speaker: Speaker, playing: int)
+  let voice = remove(speaker.voices, playing)
+  sdl_destroy_audio_stream(voice.stream)
+
+# Frees those that have ended.
+fn forget_ended(speaker: Speaker)
+  let ended: [int] = []
+  for playing, voice in speaker.voices
+    if sdl_get_audio_stream_available(voice.stream) <= 0
+      push(ended, playing)
+  for playing in ended
+    end_voice(speaker, playing)
+
+fn start_voice(speaker: Speaker, sound: Sound, volume: number, times: int) -> int
+  forget_ended(speaker)
+  if speaker.device == 0 or sound.data == 0
+    return 0
+  let stream = sdl_create_audio_stream(sound.how, 0)
+  if stream == 0
+    return 0
+  sdl_set_audio_stream_gain(stream, max(volume, 0.0))
+  # SDL3 needs to know how the sound comes out, and gets that from the device.
+  if not sdl_bind_audio_stream(speaker.device, stream)
+    sdl_destroy_audio_stream(stream)
+    return 0
+  for i in 0..times
+    sdl_put_audio_stream_data_no_copy(stream, sound.data, sound.size, 0, 0)
+  sdl_flush_audio_stream(stream)
+  speaker.last += 1
+  speaker.voices[speaker.last] = Voice(stream=stream, data=sound.data)
+  return speaker.last
