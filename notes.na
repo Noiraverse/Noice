@@ -5,9 +5,10 @@
 use noice
 
 # `key` is the text of the note without accents and capital letters, for the search.
-record Note file="" value="" key=""
+# `unsaved` stays true until its file is written.
+record Note file="" value="" key="" unsaved=false
 
-record App folder="notes" notes:[Note] chosen=0 search="" offset=0.0 asks=false unsaved=false said="" quits=false added=false
+record App folder="notes" notes:[Note] chosen=0 search="" offset=0.0 asks=false said="" failed=false quits=false leaves=false added=false
 
 fn main()
   let app = App()
@@ -22,14 +23,15 @@ fn main()
     app.said = problem.message
   let ui = noice.Ui()
   let input = noice.Input(x=-1.0, y=-1.0)
-  while not app.quits and noice.next_input(window, input, 500)
+  while not app.quits
+    if not noice.next_input(window, input, 500)
+      leave(app)
     noice.fit_window(window, 720, 440)
-    # What was typed is saved once the person stops for half a second.
-    if app.unsaved and not window.busy
+    # What was typed is saved once the person stops for half a second. When that fails, it tries again.
+    if not window.busy
       save(app)
     draw(window, font, ui, input, app)
     noice.set_pointer(window, ui.pointer)
-  save(app)
   noice.close_window(window)
 
 fn load(app: App) or mistake
@@ -43,26 +45,51 @@ fn load(app: App) or mistake
 fn key_of(what: text) -> text
   return lower(without_accents(what))
 
-fn save(app: App)
-  if not app.unsaved or app.chosen >= length(app.notes)
-    return
-  let note = app.notes[app.chosen]
-  app.unsaved = false
-  app.said = "Saved"
-  write_file(app.folder + "/" + note.file, note.value) else problem
-    app.said = problem.message
+# Saves all notes that changed. Gives back whether that worked.
+fn save(app: App) -> bool
+  let count = 0
+  app.failed = false
+  for note in app.notes
+    if note.unsaved
+      note.unsaved = false
+      write_note(app.folder + "/" + note.file, note.value) else problem
+        note.unsaved = true
+        app.failed = true
+        app.said = "Not saved: " + problem.message
+      if not note.unsaved
+        count += 1
+  if count > 0 and not app.failed
+    app.said = "Saved"
+  return not app.failed
+
+# Through another file, so that a full disk doesn't take the old text away too.
+fn write_note(path: text, value: text) or mistake
+  try write_file(path + ".new", value)
+  try rename_file(path + ".new", path)
+
+# Closes the app, or asks first when something can't be saved.
+fn leave(app: App)
+  if save(app)
+    app.quits = true
+  else
+    app.leaves = true
 
 fn add(app: App)
-  save(app)
   let n = length(app.notes) + 1
-  while exists(app.folder + f"/note{n}.txt")
+  while is_taken(app, f"note{n}.txt")
     n += 1
-  insert(app.notes, 0, Note(file=f"note{n}.txt"))
+  insert(app.notes, 0, Note(file=f"note{n}.txt", unsaved=true))
   app.chosen = 0
   app.search = ""
   app.offset = 0.0
-  app.unsaved = true
   app.added = true
+
+# A new note has no file until it is saved.
+fn is_taken(app: App, file: text) -> bool
+  for note in app.notes
+    if note.file == file
+      return true
+  return exists(app.folder + "/" + file)
 
 fn title_of(what: text) -> text
   let first = trim(split(what, "\n")[0])
@@ -84,7 +111,7 @@ fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Inp
   if chosen == 3 and there
     app.asks = true
   if chosen == 5 or input.ctrl and input.key == "Q"
-    app.quits = true
+    leave(app)
 
   app.search = noice.pixel_edit(ui, font, app.search, 10.0, 32.0, 200.0)
   if app.search == ""
@@ -100,7 +127,6 @@ fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Inp
   app.offset = noice.start_scroll(ui, app.offset, 10.0, top, 200.0, high, number(length(shown)) * 22.0)
   for row, i in shown
     if noice.pixel_item(ui, font, title_of(app.notes[i].value), i == app.chosen, 10.0, top - app.offset + number(row) * 22.0, 190.0)
-      save(app)
       app.chosen = i
   noice.end_scroll(ui)
   if app.chosen < length(app.notes)
@@ -112,9 +138,13 @@ fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Inp
     if value != note.value
       note.value = value
       note.key = key_of(value)
-      app.unsaved = true
-      app.said = "..."
-  noice.write(ui, font, app.said, 10.0, h - 22.0, 1.0, noice.slate())
+      note.unsaved = true
+      if not app.failed
+        app.said = "..."
+  let color = noice.slate()
+  if app.failed
+    color = noice.rgb(230, 90, 90)
+  noice.write(ui, font, noice.start_of(font, app.said, w - 120.0), 10.0, h - 22.0, 1.0, color)
   let count = f"{length(shown)} of {length(app.notes)}"
   noice.write(ui, font, count, w - 10.0 - noice.width_of(font, count), h - 22.0, 1.0, noice.slate())
 
@@ -126,7 +156,14 @@ fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Inp
       delete_file(app.folder + "/" + app.notes[app.chosen].file)
       remove(app.notes, app.chosen)
       app.chosen = 0
-      app.unsaved = false
+  else if app.leaves
+    let answer = noice.pixel_ask(ui, font, "Close without saving?", app.said, ["Try again", "Close", "Cancel"])
+    if answer >= 0
+      app.leaves = false
+    if answer == 0
+      leave(app)
+    if answer == 1
+      app.quits = true
   noice.finish(ui)
   noice.clear(window, noice.night())
   noice.draw_boxes(window, ui)
