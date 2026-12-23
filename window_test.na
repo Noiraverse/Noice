@@ -311,6 +311,9 @@ fn sizes(window: noice.Window, t: Test)
   let own = noice.load_picture(window, file, 4, 4) else 0
   let half = noice.load_picture(window, file, 2, 2) else 0
   let large = noice.load_picture(window, file, 8, 8) else 0
+  for size in [[0, 0], [0, 4], [4, -1]]
+    let empty = noice.load_picture(window, file, size[0], size[1]) else -1
+    same(t, "a picture without a size", text(empty), "-1")
   delete_file(file)
   let ui = noice.Ui()
   noice.begin(ui, noice.Input())

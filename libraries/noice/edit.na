@@ -269,7 +269,7 @@ fn break_lines(font: Shapes, what: text, room: number, out: [int], from: int, to
   return -1
 
 # The lines of a text area from the last frame, and how far it is scrolled.
-record Broken id=0 value="" room=0.0 size=0.0 frame=0 offset=0.0 starts:[int]
+record Broken id=0 value="" room=0.0 size=0.0 font=0 frame=0 offset=0.0 starts:[int]
 
 # The lines of a text area. Breaking a long text takes a while, so only the part that changed is broken again.
 fn lines_of(ui: Ui, font: Shapes, id: int, what: text, room: number) -> Broken
@@ -286,9 +286,10 @@ fn lines_of(ui: Ui, font: Shapes, id: int, what: text, room: number) -> Broken
     at = -1
   if at < 0 and what != ""
     for i, each in ui.broken
-      if each.frame < ui.frame and each.value == what
+      # Not that of an area that is still there and shows the same text.
+      if (each.id < 0 or each.frame < ui.frame - 1) and each.value == what
         at = i
-  if at < 0 and length(ui.broken) >= 30
+  if at < 0 and length(ui.broken) >= 30 and ui.broken[oldest].frame < ui.frame - 1
     remove(ui.broken, oldest)
   if at < 0
     push(ui.broken, Broken(size=-1.0))
@@ -296,7 +297,7 @@ fn lines_of(ui: Ui, font: Shapes, id: int, what: text, room: number) -> Broken
   let out = ui.broken[at]
   out.id = id
   out.frame = ui.frame
-  let same = out.room == room and out.size == font.size
+  let same = out.room == room and out.size == font.size and out.font == font.made
   if same and out.value == what
     return out
   if same
@@ -306,6 +307,7 @@ fn lines_of(ui: Ui, font: Shapes, id: int, what: text, room: number) -> Broken
   out.value = what
   out.room = room
   out.size = font.size
+  out.font = font.made
   return out
 
 # Whether two texts have less than a quarter at their start and end in common.

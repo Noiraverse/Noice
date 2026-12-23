@@ -1884,3 +1884,52 @@ fn test_dividers_and_groups()
     noice.act(ui, input, step)
     halves(ui, input, d)
     expect(contains(noice.describe(ui), "\"Some words to read\""))
+
+fn areas(ui: noice.Ui, font: noice.Shapes, input: noice.Input, texts: [text])
+  noice.begin(ui, input)
+  for i in 0..length(texts)
+    noice.pixel_area(ui, font, texts[i], 10.0, 10.0 + number(i) * 70.0, 300.0, 60.0)
+  noice.finish(ui)
+
+fn offset_of(ui: noice.Ui, i: int) -> number
+  for each in ui.broken
+    if each.id == ui.last_ids[i]
+      return each.offset
+  return -1.0
+
+# Each area keeps how far it is scrolled, also when another one shows the same text and when there are very many.
+fn test_many_areas()
+  let ui = noice.Ui(follow=false)
+  let font = noice.pixel_letters("")
+  let long = "0"
+  for i in 1..30
+    long += f"\n{i}"
+  let texts = [long + "a", long + "b"]
+  areas(ui, font, noice.Input(x=100.0, y=100.0), texts)
+  areas(ui, font, noice.Input(x=100.0, y=100.0, wheel=-3.0), texts)
+  expect(offset_of(ui, 0) == 0.0 and offset_of(ui, 1) == 144.0)
+  texts[0] = texts[1]
+  for i in 0..2
+    areas(ui, font, noice.Input(x=100.0, y=100.0), texts)
+    expect(offset_of(ui, 0) == 0.0 and offset_of(ui, 1) == 144.0)
+  let many: [text] = []
+  for i in 0..40
+    push(many, long + f" {i}")
+  let other = noice.Ui(follow=false)
+  areas(other, font, noice.Input(x=100.0, y=380.0), many)
+  for i in 0..3
+    areas(other, font, noice.Input(x=100.0, y=380.0, wheel=-1.0), many)
+  expect(offset_of(other, 5) == 144.0 and length(other.broken) == 40)
+
+# Lines are broken again for another font, also when it has the same size.
+fn test_another_font()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let wide = noice.pixel_letters("")
+  for i in 0..length(wide.widths)
+    wide.widths[i] = wide.widths[i] * 2
+  let words = "some words that need several lines"
+  areas(ui, font, noice.Input(), [copy(words)])
+  let before = length(ui.broken[0].starts)
+  areas(ui, wide, noice.Input(), [copy(words)])
+  expect(length(ui.broken[0].starts) > before)

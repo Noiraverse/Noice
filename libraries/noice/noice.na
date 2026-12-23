@@ -895,8 +895,9 @@ fn outline(ui: Ui, me: int, left: number, top: number, w: number, h: number)
 # The look of NoirMoon's logos: a pixel font, blocky frames, and buttons and text boxes made of them.
 
 # Shapes made of boxes, as tools/pixels.py writes them. `starts` is where the boxes of each number begin in `source`.
-# With a `smooth` font, letters come from there, `size` large, and only the other shapes are made of boxes.
-record Shapes source="" starts:[int] widths:[int] smooth:Font size=0.0
+# With a `smooth` font, letters come from there, `size` large, and only the other shapes are made of boxes. `made` tells one font
+# from another.
+record Shapes source="" starts:[int] widths:[int] smooth:Font size=0.0 made=0
 
 # The colors of all widgets. `set_theme` gives them to a `Ui`, and there they are `ui.back`, `ui.front` and so on.
 #   back             behind everything
@@ -3453,6 +3454,8 @@ fn draw_corners(window: Window, ui: Ui, i: int)
 
 # A PNG, JPEG or BMP on the graphics card, made `w` by `h` large.
 fn load_picture(window: Window, file: text, w: int, h: int) -> int or mistake
+  if w < 1 or h < 1
+    fail f"can't make the picture {file} {w} by {h} dots large"
   let from = try open_surface(file)
   let about = bytes(32)
   sdl_memcpy_from(about, from, 32)
