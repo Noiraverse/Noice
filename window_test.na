@@ -36,6 +36,10 @@ fn main()
     key(window, 25, 64)
     steps(window, t, font, ui, input)
     same(t, "pasting with Ctrl", t.value, "đường")
+    # The right Alt key, which Windows sends together with Ctrl. It types @ on Czech keyboards.
+    key(window, 25, 576)
+    steps(window, t, font, ui, input)
+    same(t, "no pasting with the right Alt key", t.value, "đường")
     key(window, 25, 1024)
     steps(window, t, font, ui, input)
     let expected = "đường"
@@ -48,6 +52,11 @@ fn main()
   key(window, 76, 0)
   steps(window, t, font, ui, input)
   same(t, "Home and Delete", t.value, "en")
+  # Ctrl+A would select it, and the right Alt key types a letter there in Polish.
+  for k in [[4, 576], [76, 0]]
+    key(window, k[0], k[1])
+    steps(window, t, font, ui, input)
+  same(t, "the right Alt key and A", t.value, "n")
 
   # Letters from keys, as in WSL: a, A with Shift, a space, and nothing with Ctrl and B.
   window.by_keys = true

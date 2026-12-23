@@ -215,7 +215,7 @@ fn take_key(input: Input, key: int, held: int) -> bool
     input.typed += from_bytes([127])
     return false
   # Elsewhere, Cmd is the Windows key, which does something else with V.
-  if key == 25 and (bit_and(held, 192) != 0 or bit_and(held, 3072) != 0 and sdl_get_platform() == "macOS")
+  if key == 25 and (input.ctrl or bit_and(held, 3072) != 0 and sdl_get_platform() == "macOS")
     input.typed += clipboard()
     return false
   input.ok = key == 40 or key == 88

@@ -170,6 +170,9 @@ fn main()
     same(t, "again", again.mistakes, "")
     noice.free_shader(window, again)
 
+  let letter = smooth_letter(t, window, halves, spot, view)
+  same(t, "a smooth letter", letter, "0 0 0")
+
   # The graphics card is gone, and comes back. Only Windows has a way to try that.
   if platform() == "windows"
     lose_card()
@@ -193,6 +196,7 @@ fn main()
   draw(window, after, none_yet, spot, [], view)
   same(t, "a picture after it", color_at(window, 20, 90), "0 255 255")
   noice.show(window)
+  same(t, "a smooth letter after it", smooth_letter(t, window, after, spot, view), letter)
   noice.free_shader(window, after)
   noice.close_shader_window(window)
 
@@ -209,6 +213,25 @@ fn main()
   if t.failed > 0
     exit(1)
   print("the shaders work")
+
+# The color in the middle of a black I over the shader, in a font that was loaded just now.
+fn smooth_letter(t: Test, window: noice.Window, shader: noice.Shader, spot: noice.Spot, view: noice.View) -> text
+  let file = noice.system_font()
+  if file == ""
+    return "0 0 0"
+  let letters = noice.smooth_letters(window, file, 40.0, "") else problem
+    same(t, "a font of the system", problem.message, "")
+    return ""
+  let ui = noice.Ui()
+  noice.begin(ui, noice.Input(w=320, h=180, scale=2.0))
+  noice.write(ui, letters, "I", 200.0, 100.0, 1.0, noice.rgb(0, 0, 0))
+  let middle = int(200.0 + noice.width_of(letters, "I") / 2.0)
+  noice.finish(ui)
+  draw(window, shader, noice.Mesh(), spot, [], view)
+  noice.draw_boxes(window, ui)
+  let out = color_at(window, middle, 100)
+  noice.show(window)
+  return out
 
 # How many dots of the slanted edge have a color between those of both sides.
 fn between(window: noice.Window) -> int
