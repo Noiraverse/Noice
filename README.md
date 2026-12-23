@@ -249,6 +249,18 @@ if app.names_it
     app.names_it = false
 ```
 
+A theme has the colors of all `pixel_` widgets. `dark_theme` is what they have by themselves, `light_theme` is the other one, and `set_theme` can be called again at any time. `main` is the color of the main button, ticks and sliders:
+
+```
+let theme = noice.dark_theme()
+if noice.system_is_light()
+  theme = noice.light_theme()
+theme.main = noice.rgb(47, 91, 208)
+noice.set_theme(ui, theme)
+```
+
+Write with these colors too, so that the text fits every theme: `ui.back` is behind everything, `ui.front` is for text and `ui.quiet` for text that matters less. There are also `ui.panel`, `ui.raised`, `ui.edge`, `ui.main` and `ui.on_main`. `noice.night()` and `noice.cream()` in the examples below are `ui.back` and `ui.front` of the dark theme, and never change.
+
 Text and shapes. The numbers of a color go from 0 to 255:
 
 ```

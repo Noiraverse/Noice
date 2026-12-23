@@ -113,6 +113,15 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   pictures:[int]
   fresh:[Dots]
   frame=0
+  # The colors that `set_theme` sets. These are the dark ones.
+  back=723476
+  panel=1315615
+  raised=2237233
+  edge=3817293
+  quiet=9213347
+  front=16052452
+  main=16052452
+  on_main=723476
 
 # What the mouse pointer looks like. `cross` is for aiming, `hand` for links, `wide` and `high` for changing a size.
 enum Pointer arrow text wait cross hand move wide high refused
@@ -552,6 +561,37 @@ fn outline(ui: Ui, me: int, left: number, top: number, w: number, h: number)
 # With a `smooth` font, letters come from there, `size` large, and only the other shapes are made of boxes.
 record Shapes source="" starts:[int] widths:[int] smooth:Font size=0.0
 
+# The colors of all widgets. `set_theme` gives them to a `Ui`, and there they are `ui.back`, `ui.front` and so on.
+#   back             behind everything
+#   panel, raised    behind text boxes and tables, and behind buttons and what is chosen
+#   edge             frames and lines
+#   quiet, front     text that matters less, and other text
+#   main, on_main    the main button, ticks, sliders and the frame of what has the keys, and text on the main button
+record Theme back=723476 panel=1315615 raised=2237233 edge=3817293 quiet=9213347 front=16052452 main=16052452 on_main=723476
+
+# The colors that widgets have without `set_theme`.
+fn dark_theme() -> Theme
+  return Theme()
+
+fn light_theme() -> Theme
+  let ink = rgb(28, 27, 38)
+  return Theme(back=rgb(244, 243, 239), panel=rgb(255, 255, 255), raised=rgb(230, 229, 224), edge=rgb(196, 197, 203), quiet=rgb(92, 97, 110), front=ink, main=ink, on_main=rgb(255, 255, 255))
+
+# Whether the person chose a light look for apps in the settings of the system. It needs an open window.
+fn system_is_light() -> bool
+  return sdl_get_system_theme() == 1
+
+fn set_theme(ui: Ui, theme: Theme)
+  ui.back = theme.back
+  ui.panel = theme.panel
+  ui.raised = theme.raised
+  ui.edge = theme.edge
+  ui.quiet = theme.quiet
+  ui.front = theme.front
+  ui.main = theme.main
+  ui.on_main = theme.on_main
+
+# The colors of the dark theme by their names, for programs that only have that one.
 fn night() -> int
   return rgb(11, 10, 20)
 
@@ -712,20 +752,20 @@ fn pixel_button(ui: Ui, font: Shapes, what: text, look: Look, left: number, top:
   let me = place(ui, left, top, w, 26.0)
   if hidden(ui)
     return not look.off and pressed(ui, me)
-  let line = edge()
-  let inside = raised()
-  let color = cream()
+  let line = ui.edge
+  let inside = ui.raised
+  let color = ui.front
   if look.off
-    inside = panel()
-    color = slate()
+    inside = ui.panel
+    color = ui.quiet
   else if look.main
-    line = cream()
-    inside = cream()
-    color = night()
+    line = ui.main
+    inside = ui.main
+    color = ui.on_main
   if ui.focus == me or ui.over == me and not look.off
-    line = slate()
+    line = ui.quiet
     if ui.focus == me and not look.main
-      line = cream()
+      line = ui.main
   frame(ui, left, top, w, 26.0, line, inside)
   if look.icon == 0
     write(ui, font, what, floor(left + (w - width_of(font, what)) / 2.0), top + 6.0, 1.0, color)
@@ -738,17 +778,17 @@ fn pixel_button(ui: Ui, font: Shapes, what: text, look: Look, left: number, top:
 fn pixel_slider(ui: Ui, font: Shapes, what: text, value: number, low: number, high: number, left: number, top: number, w: number) -> number
   let me = place(ui, left, top, w, 26.0)
   let out = slid(ui, me, value, low, high, left + 4.0, w - 8.0)
-  let line = edge()
+  let line = ui.edge
   if ui.focus == me
-    line = cream()
+    line = ui.main
   else if ui.over == me
-    line = slate()
-  frame(ui, left, top, w, 26.0, line, panel())
+    line = ui.quiet
+  frame(ui, left, top, w, 26.0, line, ui.panel)
   let at = way_along(out, low, high)
-  write(ui, font, start_of(font, what, w - 20.0), left + 10.0, top + 3.0, 1.0, cream())
-  box(ui, left + 4.0, top + 20.0, w - 8.0, 2.0, edge())
-  box(ui, left + 4.0, top + 20.0, at * (w - 8.0), 2.0, cream())
-  box(ui, left + 2.0 + at * (w - 8.0), top + 18.0, 4.0, 6.0, cream())
+  write(ui, font, start_of(font, what, w - 20.0), left + 10.0, top + 3.0, 1.0, ui.front)
+  box(ui, left + 4.0, top + 20.0, w - 8.0, 2.0, ui.edge)
+  box(ui, left + 4.0, top + 20.0, at * (w - 8.0), 2.0, ui.main)
+  box(ui, left + 2.0 + at * (w - 8.0), top + 18.0, 4.0, 6.0, ui.main)
   return out
 
 # A text box, 26 high. Gives the text back, with what was typed. The mouse and Shift with the arrows select, Ctrl+A selects
@@ -756,14 +796,14 @@ fn pixel_slider(ui: Ui, font: Shapes, what: text, value: number, low: number, hi
 fn pixel_edit(ui: Ui, font: Shapes, value: text, left: number, top: number, w: number) -> text
   let me = place(ui, left, top, w, 26.0)
   let out = edit_text(ui, me, value, false)
-  frame(ui, left, top, w, 26.0, line_color(ui, me), panel())
+  frame(ui, left, top, w, 26.0, line_color(ui, me), ui.panel)
   if ui.over == me
     ui.pointer = Pointer.text
   let x = left + 10.0
   let room = w - 24.0
   if ui.focus != me
     # The end of a path says more than its start.
-    write(ui, font, end_of(font, out, room), x, top + 6.0, 1.0, cream())
+    write(ui, font, end_of(font, out, room), x, top + 6.0, 1.0, ui.front)
     return out
   let most = max(0.0, width_of(font, out) - room)
   if ui.aside < 0.0
@@ -779,10 +819,10 @@ fn pixel_edit(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
 # The color of a frame, which shows the focus and the mouse.
 fn line_color(ui: Ui, me: int) -> int
   if ui.focus == me
-    return cream()
+    return ui.main
   if ui.over == me
-    return slate()
-  return edge()
+    return ui.quiet
+  return ui.edge
 
 # One line of the text box with the focus: what is selected, the letters and the cursor. `start` is where the line begins in
 # the whole text.
@@ -792,16 +832,16 @@ fn write_edited(ui: Ui, font: Shapes, line: text, start: int, x: number, y: numb
   let high = min(max(ui.cursor, ui.mark), end)
   if low < high
     let from = width_of(font, slice(line, 0, low - start))
-    box(ui, x + from - 1.0, y - 1.0, width_of(font, slice(line, low - start, high - start)) + 1.0, 16.0, edge())
-  write(ui, font, line, x, y, 1.0, cream())
+    box(ui, x + from - 1.0, y - 1.0, width_of(font, slice(line, low - start, high - start)) + 1.0, 16.0, ui.edge)
+  write(ui, font, line, x, y, 1.0, ui.front)
   if ui.cursor < start or ui.cursor > end
     return
   let at = x + width_of(font, slice(line, 0, ui.cursor - start))
   if ui.cursor == end
-    box(ui, at + 1.0, y, 1.0, 14.0, cream())
+    box(ui, at + 1.0, y, 1.0, 14.0, ui.main)
   else
     # Letters are one dot apart. A darker cursor there doesn't look like a part of them.
-    box(ui, at - 1.0, y, 1.0, 14.0, slate())
+    box(ui, at - 1.0, y, 1.0, 14.0, ui.quiet)
 
 # A text box with several lines, which breaks long ones. Enter starts a new line, and Tab goes on to the next widget.
 # shortcut: up and down don't remember how far to the right the cursor was before a short line.
@@ -818,7 +858,7 @@ fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
   if ui.over == me
     ui.pointer = Pointer.text
     offset -= ui.wheel * 48.0
-  frame(ui, left, top, w, h, line_color(ui, me), panel())
+  frame(ui, left, top, w, h, line_color(ui, me), ui.panel)
   offset = scroll_bar(ui, me, true, left + w - 8.0, y, high, offset, inside)
   if ui.focus == me
     let cursor = ui.cursor
@@ -856,7 +896,7 @@ fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
     if ui.focus == me
       write_edited(ui, font, line_at(out, starts, i), starts[i], x, line_y)
     else
-      write(ui, font, line_at(out, starts, i), x, line_y, 1.0, cream())
+      write(ui, font, line_at(out, starts, i), x, line_y, 1.0, ui.front)
   end_clip(ui)
   return out
 
@@ -874,10 +914,10 @@ fn pixel_check(ui: Ui, font: Shapes, what: text, value: bool, left: number, top:
   let out = value
   if pressed(ui, me)
     out = not value
-  frame(ui, left, top + 1.0, 16.0, 16.0, line_color(ui, me), panel())
+  frame(ui, left, top + 1.0, 16.0, 16.0, line_color(ui, me), ui.panel)
   if out
-    box(ui, left + 5.0, top + 6.0, 6.0, 6.0, cream())
-  write(ui, font, what, left + 24.0, top + 2.0, 1.0, cream())
+    box(ui, left + 5.0, top + 6.0, 6.0, 6.0, ui.main)
+  write(ui, font, what, left + 24.0, top + 2.0, 1.0, ui.front)
   return out
 
 # One of several items, each on a line of 22. Gives back which one, counted from 0. The arrows go through the items first,
@@ -896,18 +936,18 @@ fn pixel_choice(ui: Ui, font: Shapes, items: [text], chosen: int, left: number, 
     ui.step = 0
   for i in 0..count
     let y = top + number(i) * 22.0
-    let line = edge()
+    let line = ui.edge
     if i == out and ui.focus == me
-      line = cream()
+      line = ui.main
     else if i == out or i == under
-      line = slate()
+      line = ui.quiet
     if i == out
-      frame(ui, left, y, w, 22.0, line, raised())
+      frame(ui, left, y, w, 22.0, line, ui.raised)
     else if i == under
-      box(ui, left + 2.0, y + 2.0, w - 4.0, 18.0, panel())
-    let color = slate()
+      box(ui, left + 2.0, y + 2.0, w - 4.0, 18.0, ui.panel)
+    let color = ui.quiet
     if i == out
-      color = cream()
+      color = ui.front
     write(ui, font, start_of(font, items[i], w - 20.0), left + 10.0, y + 4.0, 1.0, color)
   return out
 
@@ -933,31 +973,31 @@ fn pixel_tabs(ui: Ui, font: Shapes, names: [text], chosen: int, left: number, to
     x += w
   if ui.click and under >= 0
     out = under
-  box(ui, left, top + 24.0, wide, 2.0, edge())
+  box(ui, left, top + 24.0, wide, 2.0, ui.edge)
   x = left
   for i, name in names
     let w = width_of(font, name) + 24.0
-    let color = slate()
+    let color = ui.quiet
     if i == out or i == under
-      color = cream()
+      color = ui.front
     write(ui, font, name, x + 12.0, top + 5.0, 1.0, color)
     if i == out
-      let line = slate()
+      let line = ui.quiet
       if ui.focus == me
-        line = cream()
+        line = ui.main
       box(ui, x, top + 24.0, w, 2.0, line)
     x += w
   return out
 
 # How far something is, from 0 to 1, 26 high. It can't be changed, so the keys skip it.
 fn pixel_progress(ui: Ui, font: Shapes, what: text, done: number, left: number, top: number, w: number)
-  frame(ui, left, top, w, 26.0, edge(), panel())
-  box(ui, left + 4.0, top + 20.0, w - 8.0, 2.0, edge())
-  box(ui, left + 4.0, top + 20.0, part(done) * (w - 8.0), 2.0, cream())
+  frame(ui, left, top, w, 26.0, ui.edge, ui.panel)
+  box(ui, left + 4.0, top + 20.0, w - 8.0, 2.0, ui.edge)
+  box(ui, left + 4.0, top + 20.0, part(done) * (w - 8.0), 2.0, ui.main)
   let percent = text(int(part(done) * 100.0)) + "%"
   let right = width_of(font, percent)
-  write(ui, font, start_of(font, what, w - 28.0 - right), left + 10.0, top + 3.0, 1.0, cream())
-  write(ui, font, percent, left + w - 10.0 - right, top + 3.0, 1.0, slate())
+  write(ui, font, start_of(font, what, w - 28.0 - right), left + 10.0, top + 3.0, 1.0, ui.front)
+  write(ui, font, percent, left + w - 10.0 - right, top + 3.0, 1.0, ui.quiet)
 
 # A number that goes up and down by `step`, 26 high, with its name in it. The left and right arrows change it, and so do
 # clicks on - and +.
@@ -981,18 +1021,18 @@ fn pixel_number(ui: Ui, font: Shapes, what: text, value: number, low: number, hi
     if step > 0.0
       out = low + round((value - low) / step + way) * step
     out = clamp(out, low, high)
-  frame(ui, left, top, w, 26.0, line_color(ui, me), panel())
-  write(ui, font, start_of(font, what, w - 96.0), left + 10.0, top + 6.0, 1.0, cream())
-  let less = slate()
-  let more = slate()
+  frame(ui, left, top, w, 26.0, line_color(ui, me), ui.panel)
+  write(ui, font, start_of(font, what, w - 96.0), left + 10.0, top + 6.0, 1.0, ui.front)
+  let less = ui.quiet
+  let more = ui.quiet
   if over_less
-    less = cream()
+    less = ui.front
   if over_more
-    more = cream()
+    more = ui.front
   write(ui, font, "-", left + w - 69.0, top + 6.0, 1.0, less)
   write(ui, font, "+", left + w - 16.0, top + 6.0, 1.0, more)
   let shown = text(round(out * 1000.0) / 1000.0)
-  write(ui, font, shown, floor(left + w - 39.0 - width_of(font, shown) / 2.0), top + 6.0, 1.0, cream())
+  write(ui, font, shown, floor(left + w - 39.0 - width_of(font, shown) / 2.0), top + 6.0, 1.0, ui.front)
   return out
 
 # A button that opens a list of items over everything else, 26 high. Gives back which one is chosen, counted from 0, or -1
@@ -1008,11 +1048,11 @@ fn pixel_dropdown(ui: Ui, font: Shapes, items: [text], chosen: int, left: number
     ui.pick = clamp(chosen, 0, count - 1)
     ui.first = 0
     empty(ui.cover)
-  frame(ui, left, top, w, 26.0, line_color(ui, me), raised())
+  frame(ui, left, top, w, 26.0, line_color(ui, me), ui.raised)
   if out >= 0 and out < count
-    write(ui, font, start_of(font, items[out], w - 38.0), left + 10.0, top + 6.0, 1.0, cream())
+    write(ui, font, start_of(font, items[out], w - 38.0), left + 10.0, top + 6.0, 1.0, ui.front)
   for i in 0..3
-    box(ui, left + w - 19.0 + number(i), top + 11.0 + number(i), 7.0 - number(i) * 2.0, 1.0, slate())
+    box(ui, left + w - 19.0 + number(i), top + 11.0 + number(i), 7.0 - number(i) * 2.0, 1.0, ui.quiet)
   if ui.open != me
     return out
   ui.shown = true
@@ -1038,17 +1078,17 @@ fn pixel_dropdown(ui: Ui, font: Shapes, items: [text], chosen: int, left: number
   for n in [left, y, w, high]
     push(ui.cover, n)
   start_top(ui)
-  frame(ui, left, y, w, high, slate(), night())
+  frame(ui, left, y, w, high, ui.quiet, ui.back)
   for i in ui.first..ui.first + rows
     let line = y + 2.0 + number(i - ui.first) * 22.0
-    let color = slate()
+    let color = ui.quiet
     if i == ui.pick
-      box(ui, left + 2.0, line, w - 4.0, 22.0, raised())
-      color = cream()
+      box(ui, left + 2.0, line, w - 4.0, 22.0, ui.raised)
+      color = ui.front
     write(ui, font, start_of(font, items[i], w - 26.0), left + 10.0, line + 4.0, 1.0, color)
   if rows < count
     let all_of_it = high - 8.0
-    box(ui, left + w - 6.0, y + 4.0 + all_of_it * number(ui.first) / number(count), 2.0, all_of_it * number(rows) / number(count), slate())
+    box(ui, left + w - 6.0, y + 4.0 + all_of_it * number(ui.first) / number(count), 2.0, all_of_it * number(rows) / number(count), ui.quiet)
   end_top(ui)
   return out
 
@@ -1100,11 +1140,11 @@ fn pixel_menu(ui: Ui, font: Shapes, name: text, items: [text], left: number, top
     ui.bar_top = top
   if ui.open == me
     out = menu_items(ui, font, items, left, top + 26.0)
-  let color = slate()
+  let color = ui.quiet
   if ui.open == me or ui.over == me or ui.focus == me
-    color = cream()
+    color = ui.front
   if ui.open == me
-    box(ui, left, top, w, 26.0, raised())
+    box(ui, left, top, w, 26.0, ui.raised)
   write(ui, font, name, left + 10.0, top + 6.0, 1.0, color)
   return out
 
@@ -1130,9 +1170,9 @@ fn pixel_item(ui: Ui, font: Shapes, what: text, chosen: bool, left: number, top:
   if hidden(ui)
     return pressed(ui, me)
   row_back(ui, me, chosen, left, top, w)
-  let color = slate()
+  let color = ui.quiet
   if chosen or ui.over == me
-    color = cream()
+    color = ui.front
   write(ui, font, start_of(font, what, w - 20.0), left + 10.0, top + 4.0, 1.0, color)
   return pressed(ui, me)
 
@@ -1150,19 +1190,19 @@ fn pixel_fold(ui: Ui, font: Shapes, what: text, open: bool, left: number, top: n
   row_back(ui, me, false, left, top, w)
   for i in 0..4
     if out
-      box(ui, left + 6.0 + number(i), top + 9.0 + number(i), 7.0 - number(i) * 2.0, 1.0, slate())
+      box(ui, left + 6.0 + number(i), top + 9.0 + number(i), 7.0 - number(i) * 2.0, 1.0, ui.quiet)
     else
-      box(ui, left + 8.0 + number(i), top + 7.0 + number(i), 1.0, 7.0 - number(i) * 2.0, slate())
-  write(ui, font, start_of(font, what, w - 30.0), left + 20.0, top + 4.0, 1.0, cream())
+      box(ui, left + 8.0 + number(i), top + 7.0 + number(i), 1.0, 7.0 - number(i) * 2.0, ui.quiet)
+  write(ui, font, start_of(font, what, w - 30.0), left + 20.0, top + 4.0, 1.0, ui.front)
   return out
 
 fn row_back(ui: Ui, me: int, chosen: bool, left: number, top: number, w: number)
   if ui.focus == me
-    frame(ui, left, top, w, 22.0, slate(), raised())
+    frame(ui, left, top, w, 22.0, ui.quiet, ui.raised)
   else if chosen
-    box(ui, left, top, w, 22.0, raised())
+    box(ui, left, top, w, 22.0, ui.raised)
   else if ui.over == me
-    box(ui, left, top, w, 22.0, panel())
+    box(ui, left, top, w, 22.0, ui.panel)
 
 # What a table remembers from one frame to the next.
 #   chosen       the row that is marked, as its place in `rows`, or -1
@@ -1206,8 +1246,8 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
       table.aside -= ui.wheel_x * 48.0
       if ui.shift
         table.aside -= ui.wheel * 48.0
-  frame(ui, left, top, w, h, line_color(ui, me), panel())
-  box(ui, left + 2.0, top + 2.0, w - 4.0, 22.0, raised())
+  frame(ui, left, top, w, h, line_color(ui, me), ui.panel)
+  box(ui, left + 2.0, top + 2.0, w - 4.0, 22.0, ui.raised)
   # The names over the columns.
   if not ui.down and not ui.click
     table.drag = -1
@@ -1272,9 +1312,9 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
   start_clip(ui, left + 2.0, top + 2.0, room, h - 4.0)
   x = left + 2.0 - table.aside
   for i, name in names
-    let color = slate()
+    let color = ui.quiet
     if i == named or i == table.sort
-      color = cream()
+      color = ui.front
     let wide = table.widths[i]
     write(ui, font, start_of(font, name, wide - 26.0), x + 8.0, top + 6.0, 1.0, color)
     if i == table.sort
@@ -1282,9 +1322,9 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
         let line = top + 11.0 + number(k)
         if not table.down
           line = top + 14.0 - number(k)
-        box(ui, x + wide - 14.0 + number(k), line, 7.0 - number(k) * 2.0, 1.0, cream())
+        box(ui, x + wide - 14.0 + number(k), line, 7.0 - number(k) * 2.0, 1.0, ui.main)
     if i > 0
-      box(ui, x, top + 6.0, 1.0, 14.0, edge())
+      box(ui, x, top + 6.0, 1.0, 14.0, ui.edge)
     x += wide
   end_clip(ui)
   start_clip(ui, left + 2.0, y, room, high)
@@ -1292,13 +1332,13 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
   for i in first..min(count, first + int(high / 22.0) + 2)
     let line = y + number(i) * 22.0 - table.offset
     let which = table.order[i]
-    let color = slate()
+    let color = ui.quiet
     if which == table.chosen
-      box(ui, left + 2.0, line, w - 12.0, 22.0, edge())
-      color = cream()
+      box(ui, left + 2.0, line, w - 12.0, 22.0, ui.edge)
+      color = ui.front
     else if i == under
-      box(ui, left + 2.0, line, w - 12.0, 22.0, raised())
-      color = cream()
+      box(ui, left + 2.0, line, w - 12.0, 22.0, ui.raised)
+      color = ui.front
     x = left + 2.0 - table.aside
     for k in 0..length(names)
       write(ui, font, start_of(font, cell(rows[which], k), table.widths[k] - 12.0), x + 8.0, line + 4.0, 1.0, color)
@@ -1325,10 +1365,10 @@ fn side_bar(ui: Ui, me: int, free: bool, left: number, top: number, w: number, o
   if ui.bar == bar and w > long
     out = floor(clamp((ui.mouse_x - ui.grip - left) / (w - long) * most, 0.0, most))
     at = left + out / most * (w - long)
-  let color = slate()
+  let color = ui.quiet
   if over or ui.bar == bar
-    color = cream()
-  box(ui, left, top, w, 4.0, raised())
+    color = ui.front
+  box(ui, left, top, w, 4.0, ui.raised)
   box(ui, at, top, long, 4.0, color)
   return out
 
@@ -1356,9 +1396,9 @@ fn tip(ui: Ui, font: Shapes, what: text)
   if ui.h > 0 and y + high > number(ui.h)
     y = max(0.0, floor(ui.mouse_y) - high - 4.0)
   start_top(ui)
-  frame(ui, x, y, wide, high, slate(), night())
+  frame(ui, x, y, wide, high, ui.quiet, ui.back)
   for i, row in rows
-    write(ui, font, row, x + 8.0, y + 6.0 + number(i) * 16.0, 1.0, cream())
+    write(ui, font, row, x + 8.0, y + 6.0 + number(i) * 16.0, 1.0, ui.front)
   end_top(ui)
 
 # Starts a part of the window that scrolls. What is in it goes from `top` minus what this gives back, is `inside` high
@@ -1410,10 +1450,10 @@ fn scroll_bar(ui: Ui, me: int, free: bool, left: number, top: number, h: number,
   if ui.bar == me and h > long
     out = clamp((ui.mouse_y - ui.grip - top) / (h - long) * most, 0.0, most)
     at = top + out / most * (h - long)
-  let color = slate()
+  let color = ui.quiet
   if over or ui.bar == me
-    color = cream()
-  box(ui, left, top, 4.0, h, raised())
+    color = ui.front
+  box(ui, left, top, 4.0, h, ui.raised)
   box(ui, left, at, 4.0, long, color)
   return out
 
@@ -1425,7 +1465,7 @@ fn pixel_ask(ui: Ui, font: Shapes, title: text, what: text, buttons: [text]) -> 
   let at = start_dialog(ui, font, title, 300.0, 74.0 + number(length(rows)) * 16.0)
   let y = at[1]
   for row in rows
-    write(ui, font, row, at[0], y, 1.0, slate())
+    write(ui, font, row, at[0], y, 1.0, ui.quiet)
     y += 16.0
   let x = at[0] + 268.0
   for name in buttons
@@ -1448,7 +1488,8 @@ fn pixel_ask(ui: Ui, font: Shapes, title: text, what: text, buttons: [text]) -> 
   return out
 
 # Starts a dialog of your own, `w` by `h` large, in the middle of the window. All widgets after it are in it, and those
-# before it don't work. Gives back the left and top of the place for them.
+# before it don't work. Gives back the left, top, width and height of the place for
+# them.
 fn start_dialog(ui: Ui, font: Shapes, title: text, w: number, h: number) -> [number]
   ui.dialog = ui.count
   if ui.modal < 0
@@ -1465,10 +1506,10 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, w: number, h: number) -> [num
     ui.next = 0
   let left = max(0.0, floor((number(ui.w) - w) / 2.0))
   let top = max(0.0, floor((number(ui.h) - h) / 2.0))
-  box(ui, left + 4.0, top + 4.0, w, h, night())
-  frame(ui, left, top, w, h, slate(), panel())
-  write(ui, font, start_of(font, title, w - 32.0), left + 16.0, top + 10.0, 1.0, cream())
-  return [left + 16.0, top + 32.0]
+  box(ui, left + 4.0, top + 4.0, w, h, ui.back)
+  frame(ui, left, top, w, h, ui.quiet, ui.panel)
+  write(ui, font, start_of(font, title, w - 32.0), left + 16.0, top + 10.0, 1.0, ui.front)
+  return [left + 16.0, top + 32.0, w - 32.0, h - 48.0]
 
 # A window that draws what a `Ui` wants, and tells it what the mouse, the keys and gamepads did. It draws through SDL3's own
 # 2D drawing. The widgets know nothing of it, so another way to draw can take its place.

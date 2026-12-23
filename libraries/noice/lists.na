@@ -103,25 +103,25 @@ fn menu_items(ui: Ui, font: Shapes, items: [text], left: number, top: number) ->
   for n in [x, y, w, high]
     push(ui.cover, n)
   start_top(ui)
-  frame(ui, x, y, w, high, slate(), night())
+  frame(ui, x, y, w, high, ui.quiet, ui.back)
   start_clip(ui, x + 2.0, y + 2.0, w - 4.0, high - 4.0)
   let line = y + 2.0 - number(ui.first)
   for i, item in items
     if item == "-"
-      box(ui, x + 6.0, line + 4.0, w - 12.0, 1.0, edge())
+      box(ui, x + 6.0, line + 4.0, w - 12.0, 1.0, ui.edge)
     else
       let parts = split(item, "\t")
-      let color = slate()
+      let color = ui.quiet
       if i == ui.pick
-        box(ui, x + 2.0, line, w - 4.0, 22.0, raised())
-        color = cream()
+        box(ui, x + 2.0, line, w - 4.0, 22.0, ui.raised)
+        color = ui.front
       write(ui, font, parts[0], x + 12.0, line + 4.0, 1.0, color)
       if length(parts) > 1
-        write(ui, font, parts[1], x + w - 12.0 - width_of(font, parts[1]), line + 4.0, 1.0, slate())
+        write(ui, font, parts[1], x + w - 12.0 - width_of(font, parts[1]), line + 4.0, 1.0, ui.quiet)
     line += item_height(item)
   if all > high
     let long = (high - 8.0) * high / all
-    box(ui, x + w - 6.0, y + 4.0 + (high - 8.0) * number(ui.first) / all, 2.0, long, slate())
+    box(ui, x + w - 6.0, y + 4.0 + (high - 8.0) * number(ui.first) / all, 2.0, long, ui.quiet)
   end_clip(ui)
   end_top(ui)
   return -1

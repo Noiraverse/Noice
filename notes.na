@@ -8,7 +8,7 @@ use noice
 # `unsaved` stays true until its file is written.
 record Note file="" value="" key="" unsaved=false
 
-record App folder="notes" notes:[Note] chosen=0 search="" offset=0.0 asks=false said="" failed=false quits=false leaves=false added=false
+record App folder="notes" notes:[Note] chosen=0 search="" offset=0.0 light=false asks=false said="" failed=false quits=false leaves=false added=false
 
 fn main()
   let app = App()
@@ -22,6 +22,7 @@ fn main()
   load(app) else problem
     app.said = problem.message
   let ui = noice.Ui()
+  app.light = noice.system_is_light()
   let input = noice.Input(x=-1.0, y=-1.0)
   while not app.quits
     if not noice.next_input(window, input, 500)
@@ -100,6 +101,9 @@ fn title_of(what: text) -> text
 fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Input, app: App)
   let w = number(window.w)
   let h = number(window.h)
+  noice.set_theme(ui, noice.dark_theme())
+  if app.light
+    noice.set_theme(ui, noice.light_theme())
   noice.begin(ui, input)
   let there = app.chosen < length(app.notes)
 
@@ -113,9 +117,13 @@ fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Inp
   if chosen == 5 or input.ctrl and input.key == "Q"
     leave(app)
 
+  chosen = noice.pixel_menu(ui, font, "View", ["Light", "Dark"], 60.0, 0.0)
+  if chosen >= 0
+    app.light = chosen == 0
+
   app.search = noice.pixel_edit(ui, font, app.search, 10.0, 32.0, 200.0)
   if app.search == ""
-    noice.write(ui, font, "Search", 22.0, 38.0, 1.0, noice.slate())
+    noice.write(ui, font, "Search", 22.0, 38.0, 1.0, ui.quiet)
   let shown: [int] = []
   let wanted = key_of(app.search)
   for i, note in app.notes
@@ -141,12 +149,12 @@ fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Inp
       note.unsaved = true
       if not app.failed
         app.said = "..."
-  let color = noice.slate()
+  let color = ui.quiet
   if app.failed
     color = noice.rgb(230, 90, 90)
   noice.write(ui, font, noice.start_of(font, app.said, w - 120.0), 10.0, h - 22.0, 1.0, color)
   let count = f"{length(shown)} of {length(app.notes)}"
-  noice.write(ui, font, count, w - 10.0 - noice.width_of(font, count), h - 22.0, 1.0, noice.slate())
+  noice.write(ui, font, count, w - 10.0 - noice.width_of(font, count), h - 22.0, 1.0, ui.quiet)
 
   if app.asks
     let answer = noice.pixel_ask(ui, font, "Delete the note?", title_of(app.notes[app.chosen].value), ["Delete", "Cancel"])
@@ -165,6 +173,6 @@ fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Inp
     if answer == 1
       app.quits = true
   noice.finish(ui)
-  noice.clear(window, noice.night())
+  noice.clear(window, ui.back)
   noice.draw_boxes(window, ui)
   noice.show(window)
