@@ -13,6 +13,7 @@ use edit
 use files
 use shapes
 use font
+use signs
 use letters
 use lists
 use layout
@@ -974,13 +975,29 @@ fn pixel_letters(more: text) -> Shapes
 # shortcut: letters go one after the other from left to right, so Arabic, Hindi and the like come out wrong.
 fn smooth_letters(window: Window, file: text, size: number, more: text) -> Shapes or mistake
   let data = try read_file(file)
-  let font = read_font(data) else problem
+  let font = read_font(data, 0) else problem
     fail file + ": " + problem.message
   font.texture = empty_picture(window, sheet, sheet)
   let out = pixel_letters(more)
   out.smooth = font
   out.size = size
   return out
+
+# Another font for smooth letters, for what the first one doesn't have. Without it, the fonts of the system are used, such as
+# those for Japanese or emoji. A game with a font of its own can bring the one for Japanese too. In a file with several
+# fonts, `more.ttc#2` is the third one.
+fn add_font(font: Shapes, file: text) or mistake
+  if not font.smooth
+    fail "`noice.add_font` needs smooth letters, from `noice.smooth_letters` or `noice.system_letters`"
+  let smooth = font.smooth
+  if other_font(smooth, file) < 0
+    fail file + ": this isn't a .ttf or .otf file that Noice can read"
+  push(smooth.added, copy(file))
+  # Letters that came from elsewhere until now, or from nowhere.
+  smooth.signs = []
+  smooth.known_signs = {}
+  smooth.quick = filled(128, -1)
+  smooth.letters = {}
 
 # Smooth letters in the font of the system, `size` dots large, or the pixel letters when there is none. The shortest way to
 # smooth letters:
@@ -1047,7 +1064,7 @@ fn width_of(font: Shapes, what: text) -> number
     let wide = 0.0
     let at = 0
     while at < length(what)
-      wide += letter_width(font, letter_at(what, at))
+      wide += letter_width(font, sign_at(font, what, at))
       at += bytes_at(what, at)
     return wide
   let out = 0
@@ -1107,7 +1124,7 @@ fn end_of(font: Shapes, what: text, room: number) -> text
   wide += dots_wide
   let i = 0
   while i < length(what) and wide > room
-    wide -= letter_width(font, letter_at(what, i))
+    wide -= letter_width(font, sign_at(font, what, i))
     i += bytes_at(what, i)
   return "..." + slice(what, i, length(what))
 
@@ -1120,7 +1137,7 @@ fn start_of(font: Shapes, what: text, room: number) -> text
     return dots_in(font, room)
   let end = 0
   while end < length(what)
-    wide += letter_width(font, letter_at(what, end))
+    wide += letter_width(font, sign_at(font, what, end))
     if wide > room
       break
     end += bytes_at(what, end)

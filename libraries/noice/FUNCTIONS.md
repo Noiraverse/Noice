@@ -731,7 +731,16 @@ noice.round_box(ui, 404.0, 90.0, 60.0, 60.0, 10.0, noice.raised())
 
 There are also `line`, `lines_through`, `bend`, `polygon`, `circle_line`, `round_frame` and `blend_box`, which goes from one color to another. `picture` draws a picture, and `picture_part` can turn it, tint it or take only a part of it. `faded` lets what is behind a color show through, and `mixed` gives a color between two others. `save_window` saves what was drawn as a PNG.
 
-`noice.system_letters(window, 13.0)` gives letters in the font of the system, and `noice.smooth_letters(window, "font.ttf", 13.0, "")` those from a .ttf or .otf file. All widgets take them in place of `pixel_letters`. `noice.system_font()` finds a font that comes with the system. Scripts such as Arabic and Hindi, whose letters change with those next to them, come out wrong.
+`noice.system_letters(window, 13.0)` gives letters in the font of the system, and `noice.smooth_letters(window, "font.ttf", 13.0, "")` those from a .ttf or .otf file. All widgets take them in place of `pixel_letters`. `noice.system_font()` finds a font that comes with the system.
+
+What the font doesn't have comes from other fonts of the system: Japanese, Chinese, Korean, Thai and signs, and emoji in their colors, also those of several signs such as families and flags. Windows has no flags in its font, and shows two letters instead. These fonts are only read when such a letter is on the screen for the first time, which takes a few hundredths of a second, and one for Japanese or Chinese takes 20 MB of memory. When a program should look the same everywhere, it brings its fonts along and names them in the order in which they are tried:
+
+```
+noice.add_font(font, "fonts/japanese.otf") else problem
+  print(problem.message)
+```
+
+The pixel letters have no Japanese or emoji. Scripts such as Arabic and Hindi, whose letters change with those next to them, come out wrong.
 
 A window of `open_window` starts with 2 dots of the screen for each of its own, and with more where the person set a larger scale. With `noice.fit_window`, everything has the size that the person chose in the settings of the system, and letters and shapes are sharp there. `noice.set_smallest(window, 400, 240)`, once before the loop, keeps the person from making such a window too small for its widgets. `noice.fill_window` is for pixel art: it makes everything larger by a whole number.
 

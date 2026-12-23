@@ -251,7 +251,7 @@ fn nearest(font: Shapes, what: text, x: number) -> int
   let at = 0.0
   let i = 0
   while i < length(what)
-    let wide = letter_width(font, letter_at(what, i))
+    let wide = letter_width(font, sign_at(font, what, i))
     if at + wide / 2.0 > x
       return i
     at += wide
@@ -283,7 +283,7 @@ fn break_lines(font: Shapes, what: text, room: number, out: [int], from: int, to
       wide = 0.0
     else
       if c >= 128 or next < length(what) and what[next] >= 128
-        c = letter_at(what, i)
+        c = sign_at(font, what, i)
         next = i + bytes_at(what, i)
       wide += letter_width(font, c)
       if c == 32

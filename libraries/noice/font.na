@@ -3,15 +3,25 @@
 use noice
 use tools
 use letters
+use signs
+use gpu
+use window
 use cff
 
 # A font from a file. `em` is how many of the file's units its size is.
 #   data                    the file
 #   outlines, places, ...   where its tables begin, or 0
 #   steps                   the outlines of most .otf files, instead of `outlines` and `places`
+#   colors, palette         the layers and the colors of emoji
+#   strikes, pictures       emoji as pictures
+#   changes, joins          the table with the shapes for several letters, and the parts of it that `joined_shapes` needs
+#   signs                   each letter that was needed so far. `known_signs` and `quick` say which one a letter is
+#   groups                  emoji of several signs, whose numbers are `grouped` and up
+#   others, tried, added    more fonts, for what this one doesn't have: those that are read, the ones that were looked for,
+#                           and the files that the program named
 #   texture                 the picture with the letters, and where the next one goes in there
 #   full                    whether a letter didn't fit any more. The next frame starts over with an empty picture
-record Font data="" em=1000 outlines=0 places=0 names=0 widths=0 width_count=0 glyphs=0 long=false texture=0 x=0 y=0 row=0 full=false frame=0 letters:{int: Letter} known:{int: int} steps:Outlines
+record Font data="" em=1000 outlines=0 places=0 names=0 widths=0 width_count=0 glyphs=0 long=false texture=0 x=0 y=0 row=0 full=false frame=0 letters:{int: Letter} known:{int: int} steps:Outlines colors=0 palette=0 strikes=0 pictures=0 changes=0 has_joins=false joins:[int] signs:[Sign] known_signs:{int: int} quick:[int] groups:[text] group_of:{text: int} others:[Font] tried:{text: int} added:[text] language=""
 
 # A letter in the picture. `left` and `top` are from where the line and the letter start, in dots.
 record Letter x=0 y=0 w=0 h=0 left=0 top=0
@@ -49,19 +59,19 @@ fn part_at(data: text, start: int, name: text) -> int
       return long_at(data, at + 8)
   return 0
 
-fn read_font(data: text) -> Font or mistake
+# `which` is for a file with several fonts, counted from 0.
+fn read_font(data: text, which: int) -> Font or mistake
   let start = 0
-  # Several fonts in one file. This takes the first.
   if starts_with(data, "ttcf")
-    start = long_at(data, 12)
+    start = long_at(data, 12 + clamp(which, 0, max(long_at(data, 8) - 1, 0)) * 4)
   let head = part_at(data, start, "head")
   let across = part_at(data, start, "hhea")
   let most = part_at(data, start, "maxp")
-  let out = Font(data=data, outlines=part_at(data, start, "glyf"), places=part_at(data, start, "loca"), widths=part_at(data, start, "hmtx"))
+  let out = Font(data=data, outlines=part_at(data, start, "glyf"), places=part_at(data, start, "loca"), widths=part_at(data, start, "hmtx"), colors=part_at(data, start, "COLR"), palette=part_at(data, start, "CPAL"), strikes=part_at(data, start, "CBLC"), pictures=part_at(data, start, "CBDT"), changes=part_at(data, start, "GSUB"), quick=filled(128, -1))
   if head == 0 or across == 0 or most == 0 or out.widths == 0
     fail "this isn't a .ttf or .otf file"
   let steps = part_at(data, start, "CFF ")
-  if out.outlines == 0 or out.places == 0
+  if (out.outlines == 0 or out.places == 0) and out.strikes == 0
     if steps == 0
       fail "this font has no outlines that Noice can read"
     out.steps = try read_outlines(data, steps)
@@ -142,8 +152,10 @@ fn look_up(data: text, at: int, letter: int) -> int
 
 # How far the next letter is, when the font is `size` large.
 fn step_of(font: Font, letter: int, size: number) -> number
-  let which = min(outline_of(font, letter), font.width_count - 1)
-  return number(short_at(font.data, font.widths + which * 4)) * size / number(font.em)
+  return font.signs[sign_of(font, letter)].wide * size
+
+fn width_in(font: Font, which: int) -> int
+  return short_at(font.data, font.widths + min(which, font.width_count - 1) * 4)
 
 # Where the outline of a letter is in the file, or 0 for an empty one such as the space.
 fn outline_at(font: Font, which: int) -> int
@@ -382,58 +394,185 @@ fn add_edge(sums: [number], w: int, h: int, a_x: number, a_y: number, b_x: numbe
       sums[at + dot] += share * part
       sums[at + dot + 1] += share * (1.0 - part)
 
-# The letter in the picture of the font, `size` dots large. It is drawn there first when it isn't there yet.
-fn letter_of(ui: Ui, font: Font, letter: int, quarters: int) -> Letter
-  let key = letter * 65536 + quarters
-  if not contains(font.letters, key)
-    let made = draw_letter(ui, font, letter, number(quarters) / 4.0)
-    font.letters[key] = made
-  return font.letters[key]
-
-fn draw_letter(ui: Ui, font: Font, letter: int, size: number) -> Letter
-  let lines: [number] = []
-  let scale = size / number(font.em)
+# Puts a sign into the picture of the font, for a size in quarters of a dot. `from` is the font that has it.
+fn draw_sign(ui: Ui, font: Font, from: Font, sign: Sign, quarters: int)
+  let size = number(quarters) / 4.0
+  let scale = size / number(from.em)
+  let x = 0.0
   # From here on, y goes down.
-  add_outline(font, outline_of(font, letter), [scale, 0.0, 0.0, -scale, 0.0, 0.0], lines, 0)
-  if length(lines) == 0
-    return Letter()
-  let left = lines[0]
-  let right = lines[0]
-  let top = lines[1]
-  let bottom = lines[1]
-  for i in 0..length(lines) // 2
-    left = min(left, lines[i * 2])
-    right = max(right, lines[i * 2])
-    top = min(top, lines[i * 2 + 1])
-    bottom = max(bottom, lines[i * 2 + 1])
+  let lines: [[number]] = []
+  let colors: [int] = []
+  for which in sign.outlines
+    let shape: [int] = []
+    let picture = picture_in(from, which, shape)
+    if picture != ""
+      draw_font_pictures(ui, font, from, sign, size)
+      return
+    let layers = layers_of(from, which)
+    for i in 0..length(layers) // 2
+      let part: [number] = []
+      add_outline(from, layers[i * 2], [scale, 0.0, 0.0, -scale, x, 0.0], part, 0)
+      push(lines, part)
+      push(colors, color_in(from, layers[i * 2 + 1]))
+      sign.colored = true
+    if length(layers) == 0
+      let part: [number] = []
+      add_outline(from, which, [scale, 0.0, 0.0, -scale, x, 0.0], part, 0)
+      push(lines, part)
+      # White, which the color of the text goes on.
+      push(colors, 4294967295)
+    x += number(width_in(from, which)) * scale
+  let area = [1000000.0, 1000000.0, -1000000.0, -1000000.0]
+  for part in lines
+    for i in 0..length(part) // 2
+      area[0] = min(area[0], part[i * 2])
+      area[1] = min(area[1], part[i * 2 + 1])
+      area[2] = max(area[2], part[i * 2])
+      area[3] = max(area[3], part[i * 2 + 1])
+  if area[0] > area[2]
+    return
   # An empty dot on each side, and one more at the right for `add_edge`.
-  let from_x = int(floor(left)) - 1
-  let from_y = int(floor(top)) - 1
-  let w = int(floor(right)) - from_x + 3
-  let h = int(floor(bottom)) - from_y + 2
+  let left = int(floor(area[0])) - 1
+  let top = int(floor(area[1])) - 1
+  let w = int(floor(area[2])) - left + 3
+  let h = int(floor(area[3])) - top + 2
+  if not has_room(font, sign, w, h)
+    return
+  sign.left = left
+  sign.top = top
+  let dots = bytes(w * h * 4)
+  for i in 0..w * h
+    put_int32(dots, i * 4, 16777215)
+  for k, part in lines
+    fill_shape(dots, w, h, part, left, top, colors[k], k == 0)
+  push(ui.fresh, Dots(texture=font.texture, x=sign.x, y=sign.y, w=w, h=h, dots=dots))
+
+# One shape in one color, over those that are there. The first one has nothing under it.
+fn fill_shape(dots: bytes, w: int, h: int, lines: [number], left: int, top: int, color: int, first: bool)
+  let sums = filled(w * h, 0.0)
+  for i in 0..length(lines) // 4
+    add_edge(sums, w, h, lines[i * 4] - number(left), lines[i * 4 + 1] - number(top), lines[i * 4 + 2] - number(left), lines[i * 4 + 3] - number(top))
+  # Blue is the first byte of the font's colors, and the last one of a picture's.
+  let red = color // 65536 % 256
+  let green = color // 256 % 256
+  let blue = color % 256
+  let solid = number(color // 16777216)
+  let plain = red + green * 256 + blue * 65536
+  for row in 0..h
+    let sum = 0.0
+    for dot in 0..w
+      let i = row * w + dot
+      sum += sums[i]
+      let much = min(abs(sum), 1.0) * solid
+      if much < 0.5
+        continue
+      if first
+        put_int32(dots, i * 4, plain + int(much + 0.5) * 16777216)
+        continue
+      let under = bit_and(get_int32(dots, i * 4), 4294967295)
+      let a = much / 255.0
+      let b = number(under // 16777216) / 255.0 * (1.0 - a)
+      let whole = a + b
+      let out = int(whole * 255.0 + 0.5) * 16777216
+      out += int((number(red) * a + number(under % 256) * b) / whole + 0.5)
+      out += int((number(green) * a + number(under // 256 % 256) * b) / whole + 0.5) * 256
+      out += int((number(blue) * a + number(under // 65536 % 256) * b) / whole + 0.5) * 65536
+      put_int32(dots, i * 4, out)
+
+# The pictures that a font has for a sign, in the size of the text and next to each other.
+fn draw_font_pictures(ui: Ui, font: Font, from: Font, sign: Sign, size: number)
+  let all: [Dots] = []
+  let x = 0.0
+  let area = [0, 0, 0, 0]
+  for i, which in sign.outlines
+    let shape: [int] = []
+    let picture = picture_in(from, which, shape)
+    if picture != ""
+      let one = small_picture(picture, size / number(shape[4]))
+      one.x = int(floor(x + number(shape[0]) * size / number(shape[4]) + 0.5))
+      one.y = -int(floor(number(shape[1]) * size / number(shape[4]) + 0.5))
+      if length(all) == 0
+        area = [one.x, one.y, one.x + one.w, one.y + one.h]
+      area = [min(area[0], one.x), min(area[1], one.y), max(area[2], one.x + one.w), max(area[3], one.y + one.h)]
+      push(all, one)
+    x += number(width_in(from, which)) * size / number(from.em)
+  let w = area[2] - area[0]
+  let h = area[3] - area[1]
+  if w <= 0 or h <= 0 or not has_room(font, sign, w, h)
+    return
+  sign.colored = true
+  sign.left = area[0]
+  sign.top = area[1]
+  let dots = bytes(w * h * 4)
+  for one in all
+    for row in 0..one.h
+      for dot in 0..one.w
+        put_int32(dots, ((one.y - area[1] + row) * w + one.x - area[0] + dot) * 4, get_int32(one.dots, (row * one.w + dot) * 4))
+  push(ui.fresh, Dots(texture=font.texture, x=sign.x, y=sign.y, w=w, h=h, dots=dots))
+
+fn small_picture(picture: text, scale: number) -> Dots
+  let surface = surface_in(picture, 4194304) else 0
+  if surface == 0
+    return Dots()
+  let about = bytes(32)
+  sdl_memcpy_from(about, surface, 32)
+  let wide = get_int32(about, 8)
+  let high = get_int32(about, 12)
+  let w = max(int(number(wide) * scale + 0.5), 1)
+  let h = max(int(number(high) * scale + 0.5), 1)
   if w > sheet or h > sheet
-    return Letter()
+    sdl_destroy_surface(surface)
+    return Dots()
+  let small = scaled_to(surface, wide, high, w, h)
+  if small == 0
+    return Dots()
+  let dots = dots_of(small)
+  if length(dots) == 0
+    return Dots()
+  return Dots(w=w, h=h, dots=dots)
+
+# Finds a place in the picture of the font. False when there is none, or when the sign is too large for it.
+fn has_room(font: Font, sign: Sign, w: int, h: int) -> bool
+  if w > sheet or h > sheet
+    return false
   if font.x + w > sheet
     font.x = 0
     font.y += font.row
     font.row = 0
   if font.y + h > sheet
     font.full = true
-    return Letter()
-  let sums = filled(w * h, 0.0)
-  for i in 0..length(lines) // 4
-    add_edge(sums, w, h, lines[i * 4] - number(from_x), lines[i * 4 + 1] - number(from_y), lines[i * 4 + 2] - number(from_x), lines[i * 4 + 3] - number(from_y))
-  let dots = bytes(w * h * 4)
-  for row in 0..h
-    let sum = 0.0
-    for dot in 0..w
-      sum += sums[row * w + dot]
-      put_int32(dots, (row * w + dot) * 4, 16777215 + int(min(abs(sum), 1.0) * 255.0 + 0.5) * 16777216)
-  push(ui.fresh, Dots(texture=font.texture, x=font.x, y=font.y, w=w, h=h, dots=dots))
-  let out = Letter(x=font.x, y=font.y, w=w, h=h, left=from_x, top=from_y)
+    return false
+  sign.x = font.x
+  sign.y = font.y
+  sign.w = w
+  sign.h = h
   font.x += w
   font.row = max(font.row, h)
-  return out
+  return true
+
+# Makes sure that a sign is in the picture for this size. Texts of two sizes in one window take turns, and what was drawn
+# once is kept in `font.letters`.
+fn fit_sign(ui: Ui, font: Font, which: int, quarters: int)
+  let sign = font.signs[which]
+  if sign.quarters >= 0
+    font.letters[which * 65536 + sign.quarters] = Letter(x=sign.x, y=sign.y, w=sign.w, h=sign.h, left=sign.left, top=sign.top)
+  sign.quarters = quarters
+  let key = which * 65536 + quarters
+  if contains(font.letters, key)
+    let kept = font.letters[key]
+    sign.x = kept.x
+    sign.y = kept.y
+    sign.w = kept.w
+    sign.h = kept.h
+    sign.left = kept.left
+    sign.top = kept.top
+    return
+  sign.w = 0
+  sign.h = 0
+  if sign.from < 0
+    draw_sign(ui, font, font, sign, quarters)
+  else
+    draw_sign(ui, font, font.others[sign.from], sign, quarters)
 
 # `y` is where the letters stand. Each letter begins at a whole dot, because everything else looks blurred.
 fn write_font(ui: Ui, font: Font, what: text, left: number, y: number, size: number, color: int)
@@ -441,25 +580,45 @@ fn write_font(ui: Ui, font: Font, what: text, left: number, y: number, size: num
   if font.full and font.frame != ui.frame
     font.full = false
     font.letters = {}
+    for sign in font.signs
+      sign.quarters = -1
     font.x = 0
     font.y = 0
     font.row = 0
   font.frame = ui.frame
   let quarters = clamp(int(size * scale * 4.0 + 0.5), 1, 65535)
-  let from = length(ui.runs)
+  let first = length(ui.runs)
+  let paint = color
   let x = left
   let base = round(y * scale)
+  let part = 1.0 / number(sheet)
   let i = 0
   while i < length(what)
-    let c = letter_at(what, i)
-    let letter = letter_of(ui, font, c, quarters)
-    if letter.w > 0
-      let a = round(x * scale) + number(letter.left)
-      let b = base + number(letter.top)
-      let u = number(letter.x)
-      let v = number(letter.y)
-      let end = number(sheet)
-      add_letter(ui, a / scale, b / scale, (a + number(letter.w)) / scale, (b + number(letter.h)) / scale, u / end, v / end, (u + number(letter.w)) / end, (v + number(letter.h)) / end)
-    x += step_of(font, c, size)
-    i += bytes_at(what, i)
-  end_letters(ui, from, font.texture, color)
+    let c = what[i]
+    let next = i + 1
+    if c >= 128 or next < length(what) and what[next] >= 128
+      c = sign_in(font, what, i)
+      next = i + bytes_at(what, i)
+    let which = sign_of(font, c)
+    let sign = font.signs[which]
+    if sign.quarters != quarters
+      fit_sign(ui, font, which, quarters)
+    if sign.w > 0
+      let now = color
+      if sign.colored
+        # Its own colors, and only what `faded` says of the text's.
+        now = color // 16777216 * 16777216 + 16777215
+      if now != paint
+        end_letters(ui, first, font.texture, paint)
+        first = length(ui.runs)
+        paint = now
+      let a = round(x * scale) + number(sign.left)
+      let b = base + number(sign.top)
+      let w = number(sign.w)
+      let h = number(sign.h)
+      let u = number(sign.x)
+      let v = number(sign.y)
+      add_letter(ui, a / scale, b / scale, (a + w) / scale, (b + h) / scale, u * part, v * part, (u + w) * part, (v + h) * part)
+    x += sign.wide * size
+    i = next
+  end_letters(ui, first, font.texture, paint)

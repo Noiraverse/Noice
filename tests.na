@@ -2123,3 +2123,25 @@ fn test_cut_letters()
   expect(ui.runs[0] == whole[0] + wide / 2.0 and ui.runs[2] == whole[2])
   expect(abs(ui.runs[4] - (whole[4] + whole[6]) / 2.0) < 0.0001 and ui.runs[6] == whole[6])
   expect(slice(ui.runs, 8, 24) == slice(whole, 8, 24))
+
+# What the font of the system doesn't have comes from others, and an emoji of several signs is one letter.
+fn test_letters_from_other_fonts()
+  let window = noice.open_window("fonts", 200, 100, 0)
+  let font = noice.system_letters(window, 20.0)
+  if not font.smooth or not (exists("C:/Windows/Fonts/seguiemj.ttf") or exists("/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"))
+    noice.close_window(window)
+    return
+  let one = noice.width_of(font, "😀")
+  expect(one > 15.0 and one < 40.0)
+  expect(noice.width_of(font, "👨‍👩‍👧") == noice.width_of(font, "👍🏽") and noice.width_of(font, "👍🏽") == noice.width_of(font, "👍"))
+  # Signs that nobody sees take no room.
+  expect(noice.width_of(font, "a​b") == noice.width_of(font, "ab"))
+  let ui = noice.Ui()
+  noice.begin(ui, noice.Input())
+  noice.write(ui, font, "a😀b", 0.0, 0.0, 1.0, noice.rgb(1, 2, 3))
+  noice.finish(ui)
+  # The emoji keeps its own colors.
+  expect(length(ui.runs) == 24 and ui.inks == [noice.rgb(1, 2, 3), 16777215, noice.rgb(1, 2, 3)])
+  noice.add_font(font, "nothing.ttf") else problem
+    expect(contains(problem.message, "nothing.ttf"))
+  noice.close_window(window)
