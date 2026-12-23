@@ -3,11 +3,16 @@ use noice
 use gpu
 use window
 use tools
+use lists
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_get_path_info(path: text, info: bytes) -> bool = "SDL_GetPathInfo"
   fn sdl_time_to_date_time(ticks: int, date: bytes, local: bool) -> bool = "SDL_TimeToDateTime"
   fn sdl_get_user_folder(which: int32) -> text = "SDL_GetUserFolder"
+
+library "kernel32.dll"
+  fn to_wide(page: int32, flags: int32, from: text, size: int32, to: bytes, room: int32) -> int32 = "MultiByteToWideChar"
+  fn file_attributes(path: bytes) -> int32 = "GetFileAttributesW"
 
 # What the dialog is for.
 const to_open = 0
@@ -78,6 +83,31 @@ fn known_places(names: [text], paths: [text])
     push(names, "/")
     push(paths, "/")
 
+# Whether the system hides it: with a point in front, or as Windows does it. `wide` is for its name there.
+fn is_hidden(path: text, name: text, wide: bytes) -> bool
+  if starts_with(name, ".")
+    return true
+  if platform() == "windows"
+    # Text in UTF-8, and -1 for all of it.
+    if to_wide(65001, 0, path, -1, wide, length(wide) // 2) > 0
+      let about = file_attributes(wide)
+      return about != -1 and bit_and(about, 2) != 0
+  return false
+
+# Whether a name has an end such as .txt: up to 4 letters and digits, and not only digits, as in "Version 1.2".
+fn has_any_end(name: text) -> bool
+  let at = length(name) - 1
+  let letters = false
+  while at > 0 and name[at] != 46
+    # A letter, large or small.
+    let c = bit_or(name[at], 32)
+    if c >= 97 and c <= 122
+      letters = true
+    else if not is_digit(name, at)
+      return false
+    at -= 1
+  return at > 0 and letters and length(name) - at <= 5
+
 fn has_end(name: text, ends: [text]) -> bool
   if length(ends) == 0
     return true
@@ -99,10 +129,10 @@ fn list_it(files: Files, ends: [text], goal: int, folder: text, from: text)
   let others: [[text]] = []
   let info = bytes(40)
   let date = bytes(40)
+  let wide = bytes(65536)
   for name in found
-    if starts_with(name, ".") or name == "$RECYCLE.BIN" or name == "System Volume Information"
-      continue
-    if not sdl_get_path_info(in_folder(folder, name), info)
+    let path = in_folder(folder, name)
+    if is_hidden(path, name, wide) or not sdl_get_path_info(path, info)
       continue
     let kind = get_int32(info, 0)
     let day = date_of(address_in(info, 24), date)
@@ -214,7 +244,7 @@ fn choose_files(files: Files, ends: [text], goal: int) -> int
   if wrong != ""
     files.said = wrong
     return -1
-  if not has_end(name, ends)
+  if not has_end(name, ends) and not has_any_end(name)
     name += ends[0]
   files.name = name
   let path = in_folder(files.folder, name)
@@ -223,6 +253,7 @@ fn choose_files(files: Files, ends: [text], goal: int) -> int
     return -1
   if exists(path)
     files.replaces = true
+    files.asked = true
     return -1
   return finish_files(files, [path])
 
@@ -245,6 +276,7 @@ fn make_folder(files: Files, ends: [text], goal: int)
 
 fn file_dialog(ui: Ui, files: Files, title: text, ends: [text], goal: int) -> int
   if not files.shown
+    ui.answered = true
     files.shown = true
     files.fresh = true
     files.replaces = false
@@ -258,8 +290,16 @@ fn file_dialog(ui: Ui, files: Files, title: text, ends: [text], goal: int) -> in
     if folder == "" or not is_folder(folder)
       folder = home()
     list_it(files, ends, goal, folder, "")
+  if ui.answered
+    # Another dialog was in front of it.
+    files.fresh = true
   if files.replaces
+    let first = ui.count
     let answer = ask(ui, "Replace the file?", files.name + " is there already. What is in it now would be lost.", ["Replace", "Cancel"])
+    if files.asked
+      # Enter once too often must not lose a file, so the keys begin on Cancel.
+      files.asked = false
+      ui.focus = first + 1
     if answer >= 0
       files.replaces = false
       files.fresh = true
@@ -356,6 +396,8 @@ fn file_dialog(ui: Ui, files: Files, title: text, ends: [text], goal: int) -> in
     out = 1
   end_row(ui)
   end_layout(ui)
+  if out >= 0
+    ui.answered = true
   return out
 
 # One line, which is cut when it is too long.

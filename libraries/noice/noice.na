@@ -126,6 +126,9 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   main=16052452
   on_main=723476
   themed=false
+  # The title of the dialog in the last frame, and whether somebody just answered it.
+  titled=""
+  answered=false
   # The hue, strength and brightness of each color picker, because gray has no hue, and the text in its text box.
   tints:{int: [number]}
   hex=""
@@ -1779,9 +1782,10 @@ record Files folder="" name="" file="" several=false files:[text]
   rows:[[text]]
   table:Table
   said=""
-  # Whether it asks about a file that is there already, whether it makes a folder, and whether the keys go to the first
-  # widget in this frame.
+  # Whether it asks about a file that is there already, and only begins to. Whether it makes a folder, and whether the keys
+  # go to the first widget in this frame.
   replaces=false
+  asked=false
   makes=false
   new_name=""
   fresh=false
@@ -1792,8 +1796,8 @@ record Files folder="" name="" file="" several=false files:[text]
 fn ask_open(ui: Ui, files: Files, title: text, ends: [text]) -> int
   return file_dialog(ui, files, title, ends, to_open)
 
-# It asks before it gives back a file that is there already. A name without one of `ends` gets the first of them. The
-# program writes the file itself.
+# It asks before it gives back a file that is there already. A name without an end gets the first of `ends`, and one that
+# the person typed stays, such as .txt. The program writes the file itself.
 fn ask_save(ui: Ui, files: Files, title: text, ends: [text]) -> int
   return file_dialog(ui, files, title, ends, to_save)
 
@@ -1960,7 +1964,18 @@ fn pixel_ask(ui: Ui, font: Shapes, title: text, what: text, buttons: [text]) -> 
   if ui.escape
     out = length(buttons) - 1
     ui.escape = false
+  ui.answered = out >= 0
   return out
+
+# A title such as "Loading 5%" stays the same one when only its numbers change.
+fn without_digits(what: text) -> text
+  let out = ""
+  let from = 0
+  for i in 0..length(what)
+    if is_digit(what, i)
+      out += slice(what, from, i)
+      from = i + 1
+  return out + slice(what, from, length(what))
 
 # Starts a dialog of your own, `wide` by `high` large or as large as the window, in the middle of the window. All widgets after it are in it, and those
 # before it don't work. Gives back the left, top, width and height of the place for
@@ -1975,7 +1990,11 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
   ui.dialog = ui.count
   if ui.modal < 0
     ui.focus_before = ui.focus
-  if ui.modal != ui.count
+  # Another dialog than in the last frame, also when it begins at the same widget.
+  let titled = without_digits(title)
+  if ui.modal != ui.count or ui.answered or ui.titled != titled
+    ui.titled = titled
+    ui.answered = false
     ui.focus = ui.count
     # What opened it doesn't press something in it.
     ui.click = false

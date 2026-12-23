@@ -1080,6 +1080,19 @@ fn test_file_dialogs()
   ask_for(ui, saved, 1, noice.Input())
   expect(ask_for(ui, saved, 1, noice.Input(ok=true)) == -1 and saved.replaces)
   ask_for(ui, saved, 1, noice.Input())
+  expect(ui.focus == 1)
+  # Pressing Enter again doesn't replace it, and the keys are in the name again.
+  expect(ask_for(ui, saved, 1, noice.Input(ok=true)) == -1 and not saved.replaces)
+  ask_for(ui, saved, 1, noice.Input())
+  expect(ui.focus == 4)
+  # An end that the person typed stays.
+  for pair in [["list.txt", "list.txt"], ["list", "list.txt"], ["Version 1.2", "Version 1.2.txt"], ["list.md", "list.md"], ["Dr. No", "Dr. No.txt"], ["C.TXT", "C.TXT"]]
+    let named = noice.Files(folder=base, name=pair[0])
+    ask_for(ui, named, 1, noice.Input())
+    expect(ask_for(ui, named, 1, noice.Input(ok=true)) == 0 and named.name == pair[1])
+  ask_for(ui, saved, 1, noice.Input())
+  ask_for(ui, saved, 1, noice.Input(ok=true))
+  ask_for(ui, saved, 1, noice.Input())
   expect(ask_for(ui, saved, 1, noice.Input(escape=true)) == -1 and not saved.replaces)
   ask_for(ui, saved, 1, noice.Input())
   ask_for(ui, saved, 1, noice.Input(key="A", ctrl=true))
@@ -1129,3 +1142,26 @@ fn test_going_up_shows_the_folder()
     expect(files.rows[grid.chosen][0] == "f15/")
     # It is the sixth row, 22 high.
     expect(grid.offset <= 110.0 and grid.offset + 200.0 >= 132.0)
+
+fn asks(ui: noice.Ui, font: noice.Shapes, title: text, input: noice.Input) -> int
+  noice.begin(ui, input)
+  let out = noice.pixel_ask(ui, font, title, "A", ["Yes", "No"])
+  noice.finish(ui)
+  return out
+
+# One question after another begins at its first button, and what answered the one before doesn't answer it.
+fn test_two_questions()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  asks(ui, font, "Replace a?", noice.Input())
+  asks(ui, font, "Replace a?", noice.Input(right=true))
+  expect(ui.focus == 1)
+  expect(asks(ui, font, "Replace a?", noice.Input(ok=true)) == 1)
+  # The same title again, because the program asks about the next file.
+  expect(asks(ui, font, "Replace a?", noice.Input(ok=true)) == -1 and ui.focus == 0)
+  asks(ui, font, "Replace a?", noice.Input(right=true))
+  expect(asks(ui, font, "Really?", noice.Input(ok=true)) == -1 and ui.focus == 0)
+  # Numbers that change don't make it another question.
+  asks(ui, font, "Loading 5%", noice.Input())
+  asks(ui, font, "Loading 9%", noice.Input(right=true))
+  expect(asks(ui, font, "Loading 10%", noice.Input(ok=true)) == 1)
