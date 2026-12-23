@@ -13,6 +13,7 @@ use font
 use lists
 use layout
 use chart
+use folders
 use sound
 use gpu
 
@@ -1251,7 +1252,10 @@ fn row_back(ui: Ui, me: int, chosen: bool, left: number, top: number, w: number)
 #   widths       how wide each column is. Empty means that it works them out. When they don't fit, the table scrolls sideways
 #   offset       how far it is scrolled, and `aside` how far to the side
 #   order        the places in `rows` in the order in which they are shown
-record Table chosen=-1 sort=-1 down=false offset=0.0 aside=0.0 widths:[number] order:[int]
+#   several      set it to let the person mark several rows: with Ctrl or Shift and a click or the arrows, or Ctrl+A for all
+#   marked       the marked rows, as their places in `rows`, the smallest first. Empty it when the program removes rows
+#   top          so many of the first rows stay above the others, however the table is sorted, such as folders above files
+record Table chosen=-1 sort=-1 down=false offset=0.0 aside=0.0 widths:[number] order:[int] several=false marked:[int] top=0
   # For sorting only when something changed, the line between two columns that the mouse drags, and whether the person made
   # the columns wider than the table.
   sorted_by=-1
@@ -1259,9 +1263,13 @@ record Table chosen=-1 sort=-1 down=false offset=0.0 aside=0.0 widths:[number] o
   cells:[text]
   drag=-1
   wider=false
+  # Where Shift began, and the row that `marked` was worked out for.
+  start=-1
+  last=-1
+  sorted_top=0
 
 # A table with a name over each column. A click on a name sorts by that column, and one more the other way around. Numbers
-# are sorted as numbers. The lines between the names can be moved, and the arrows, Page Up and Down, Home and End go through
+# are sorted as numbers, also inside of a text, and so are sizes such as 3 KB and 2 MB. The lines between the names can be moved, and the arrows, Page Up and Down, Home and End go through
 # the rows. True when a row was opened with a double click or Enter, which is then `table.chosen`.
 #
 #   if noice.pixel_table(ui, font, table, ["Name", "Size"], [["cat.png", "812"], ["dog.png", "96"]], 10.0, 10.0, 300.0, 200.0)
@@ -1275,6 +1283,7 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
     table.sort = -1
   if table.chosen >= count
     table.chosen = -1
+  keep_marks(table, count)
   let out = false
   let all = 0.0
   for wide in table.widths
@@ -1327,8 +1336,11 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
       under = -1
   # The right button marks it too, so that a `pixel_context` after the table knows the row.
   if (ui.click or ui.right_click) and under >= 0
-    table.chosen = table.order[under]
-    out = ui.click and ui.clicks == 2
+    let row = table.order[under]
+    if not ui.right_click or not contains(table.marked, row)
+      mark_row(table, row, ui.shift and ui.click, ui.ctrl and ui.click)
+    table.chosen = row
+    out = ui.click and ui.clicks == 2 and not ui.ctrl and not ui.shift
   if ui.focus == me and count > 0
     let at = find(table.order, table.chosen)
     let to = at
@@ -1345,8 +1357,13 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
       ui.step = 0
     if to != at
       to = clamp(to, 0, count - 1)
+      mark_row(table, table.order[to], ui.shift, false)
       table.chosen = table.order[to]
       table.offset = clamp(table.offset, number(to + 1) * 22.0 - high, number(to) * 22.0)
+    if table.several and ui.ctrl and ui.key == "A"
+      table.marked = []
+      for i in 0..count
+        push(table.marked, i)
     if ui.ok and table.chosen >= 0
       out = true
   table.offset = clamp(table.offset, 0.0, max(0.0, inside_h - high))
@@ -1374,7 +1391,7 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
     let line = y + number(i) * 22.0 - table.offset
     let which = table.order[i]
     let color = ui.quiet
-    if which == table.chosen
+    if which == table.chosen and not table.several or contains(table.marked, which)
       box(ui, left + 2.0, line, w - 12.0, 22.0, ui.edge)
       color = ui.front
     else if i == under
@@ -1744,6 +1761,39 @@ fn item(ui: Ui, what: text, chosen: bool) -> bool
 fn fold(ui: Ui, what: text, open: bool) -> bool
   let at = find_place(ui, 120.0, 22.0, 0.0)
   return pixel_fold(ui, font_of(ui), what, open, at[0], at[1], at[2])
+
+# What a dialog for files remembers. Make one before the loop, for each thing that the program opens or saves.
+#   folder    where it begins, and where the person went. Empty means the person's own folder
+#   name      the name in the box of `ask_save`. Set it before, such as to the name that the file has now
+#   file      what was chosen, with its whole path
+#   several   set it to let the person open several files at once, which are then in `files`
+record Files folder="" name="" file="" several=false files:[text]
+  # Whether it is open, the text in the box for the folder, the table, and what stands under it.
+  shown=false
+  path=""
+  rows:[[text]]
+  table:Table
+  said=""
+  # Whether it asks about a file that is there already, whether it makes a folder, and whether the keys go to the first
+  # widget in this frame.
+  replaces=false
+  makes=false
+  new_name=""
+  fresh=false
+
+# Dialogs to open a file, to save one and to choose a folder. Call them in each frame for as long as they are shown, after
+# all other widgets. Each gives back 0 when something was chosen, which is then in `files.file`, 1 for Cancel, and -1 for
+# nothing so far. They need `ui.font`. `ends` are the ends of names that it shows, such as [".png", ".jpg"], or [] for all.
+fn ask_open(ui: Ui, files: Files, title: text, ends: [text]) -> int
+  return file_dialog(ui, files, title, ends, to_open)
+
+# It asks before it gives back a file that is there already. A name without one of `ends` gets the first of them. The
+# program writes the file itself.
+fn ask_save(ui: Ui, files: Files, title: text, ends: [text]) -> int
+  return file_dialog(ui, files, title, ends, to_save)
+
+fn ask_folder(ui: Ui, files: Files, title: text) -> int
+  return file_dialog(ui, files, title, [], to_choose)
 
 # These two work with `ui.font` too, and need no layout: `pixel_ask`, and `tip` for the last widget.
 fn ask(ui: Ui, title: text, what: text, buttons: [text]) -> int

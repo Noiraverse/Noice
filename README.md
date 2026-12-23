@@ -29,7 +29,7 @@ noice.finish(ui)
 
 <p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/widgets.png" alt="Four windows with widgets: an open dropdown, a question with two buttons, a text box with a selected word, and a list that scrolls" width="640"></p>
 
-These have the look of the project manager, with a pixel font that has Vietnamese letters. [widgets.na](https://github.com/Noiraverse/Noice/blob/main/widgets.na) shows the first of them in one window, and [files.na](https://github.com/Noiraverse/Noice/blob/main/files.na) has the menus, a table, a list that folds open and sounds. [notes.na](https://github.com/Noiraverse/Noice/blob/main/notes.na) is a whole small app: it finds, writes and saves notes. Each works with the mouse and with the keys, except charts, which only show their values under the mouse.
+These have the look of the project manager, with a pixel font that has Vietnamese letters. [widgets.na](https://github.com/Noiraverse/Noice/blob/main/widgets.na) shows the first of them in one window, and [files.na](https://github.com/Noiraverse/Noice/blob/main/files.na) has the menus, a table, a list that folds open, sounds, and dialogs that open and save a file. [notes.na](https://github.com/Noiraverse/Noice/blob/main/notes.na) is a whole small app: it finds, writes and saves notes. Each works with the mouse and with the keys, except charts, which only show their values under the mouse.
 
 | Name | What it is |
 |---|---|
@@ -44,7 +44,8 @@ These have the look of the project manager, with a pixel font that has Vietnames
 | `tip` | A hint for the last widget, when the mouse stays on it |
 | `start_scroll`, `end_scroll` | A part of the window that scrolls |
 | `pixel_menu`, `pixel_context` | A menu at the top of the window, or one for a right click |
-| `pixel_table` | Rows and columns that sort and scroll |
+| `pixel_table` | Rows and columns that sort and scroll, with one row chosen or several |
+| `ask_open`, `ask_save`, `ask_folder` | Dialogs to open a file, to save one and to choose a folder |
 | `pixel_color` | A color, from a square, a bar of hues or a text such as FF8800 |
 | `pixel_line_chart`, `pixel_bar_chart` | Numbers as lines or as bars, with the values under the mouse |
 | `pixel_fold`, `pixel_item` | A row that folds open, and one that can be chosen, for lists and trees |
@@ -284,6 +285,17 @@ if noice.pixel_table(ui, font, table, ["Name", "Size"], rows, 20.0, 220.0, 300.0
   open_file(rows[table.chosen][0])
 ```
 
+Numbers are sorted as numbers, so "cell 2" comes before "cell 10", and 900 KB before 2 MB. With `noice.Table(several=true)`, Ctrl, Shift and Ctrl+A mark several rows, and `table.marked` has their places in `rows`, the smallest first. Remove rows from the last one up, and empty the list then:
+
+```
+if input.key == "Delete"
+  reverse(table.marked)
+  for i in table.marked
+    remove(rows, i)
+  table.marked = []
+  table.chosen = -1
+```
+
 A color picker gives back the color, which is the same kind of number that `noice.rgb` makes. The four numbers are left, top, width and height:
 
 ```
@@ -330,6 +342,26 @@ if app.names_it
   if noice.pixel_button(ui, font, "Done", noice.Look(main=true), at[0], at[1] + 36.0, 80.0) or ui.escape
     app.names_it = false
 ```
+
+Dialogs for files need `ui.font = font`, once before the loop, and a `noice.Files()` that the program makes there too. Each gives back 0 when something was chosen, 1 for Cancel and -1 for nothing so far. What was chosen is in `files.file`, with its whole path. The list at the end says which files it shows, and `[]` shows all:
+
+```
+if app.opens
+  let answer = noice.ask_open(ui, files, "Open a picture", [".png", ".jpg"])
+  if answer >= 0
+    app.opens = false
+  if answer == 0
+    open_file(files.file)
+if app.saves
+  let answer = noice.ask_save(ui, files, "Save the text", [".txt"])
+  if answer >= 0
+    app.saves = false
+  if answer == 0
+    write_file(files.file, app.notes) else problem
+      app.said = problem.message
+```
+
+`ask_save` asks before it gives back a file that is there already, and adds the end when the name has none. Set `files.name` before to suggest a name. `noice.ask_folder(ui, files, "Where to?")` chooses a folder. With `noice.Files(several=true)`, the person can open several files, and `files.files` has all of them. `files.folder` is where the dialog begins and where the person went.
 
 A theme has the colors of all widgets. `dark_theme` is what they have by themselves, `light_theme` is the other one, and `set_theme` can be called again at any time. `main` is the color of the main button, ticks and sliders:
 

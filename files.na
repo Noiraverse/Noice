@@ -1,9 +1,10 @@
-# The parts of a larger program: menus at the top and on a right click, a list that folds open, a table and sounds.
+# The parts of a larger program: menus at the top and on a right click, a list that folds open, a table, sounds, and
+# dialogs that open and save the table as a file.
 #
 #   noira build files.na --window --out build/files.exe
 use noice
 
-record Page shelf=0 books=true papers=false said="Right click on the table" sound=true quits=false
+record Page shelf=0 books=true papers=false said="Right click on the table" sound=true quits=false asks=-1
 
 fn main()
   let window = noice.open_window("Noice files", 480, 300, 32)
@@ -11,13 +12,22 @@ fn main()
   let speaker = noice.open_speaker()
   let tick = noice.make_sound(beep())
   let ui = noice.Ui()
+  ui.font = font
   let input = noice.Input(x=-1.0, y=-1.0)
   let page = Page()
-  let table = noice.Table()
+  let table = noice.Table(several=true)
+  let files = noice.Files(name="books.csv")
+  let rows = [["Dune", "Herbert", "1965", "412"], ["Emma", "Austen", "1815", "474"], ["Momo", "Ende", "1973", "304"], ["Ubik", "Dick", "1969", "202"], ["Solaris", "Lem", "1961", "204"], ["Dracula", "Stoker", "1897", "418"], ["Ulysses", "Joyce", "1922", "730"], ["Beloved", "Morrison", "1987", "324"], ["Neuromancer", "Gibson", "1984", "271"], ["Frankenstein", "Shelley", "1818", "280"], ["Kindred", "Butler", "1979", "264"], ["Persuasion", "Austen", "1817", "249"]]
   while noice.next_input(window, input, 200) and not page.quits
     noice.fill_window(window, 480, 300)
     let said = page.said
-    draw(window, font, ui, input, page, table)
+    draw(window, font, ui, input, page, table, rows)
+    if page.asks >= 0
+      ask_file(ui, page, files, rows)
+    noice.finish(ui)
+    noice.clear(window, noice.night())
+    noice.draw_boxes(window, ui)
+    noice.show(window)
     noice.set_pointer(window, ui.pointer)
     if page.said != said and page.sound
       noice.play_sound(speaker, tick, 0.3)
@@ -31,15 +41,14 @@ fn beep() -> [number]
     push(out, sin(number(i) * 0.12) * (1.0 - number(i) / 2205.0))
   return out
 
-fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Input, page: Page, table: noice.Table)
-  let rows = [["Dune", "Herbert", "1965", "412"], ["Emma", "Austen", "1815", "474"], ["Momo", "Ende", "1973", "304"], ["Ubik", "Dick", "1969", "202"], ["Solaris", "Lem", "1961", "204"], ["Dracula", "Stoker", "1897", "418"], ["Ulysses", "Joyce", "1922", "730"], ["Beloved", "Morrison", "1987", "324"], ["Neuromancer", "Gibson", "1984", "271"], ["Frankenstein", "Shelley", "1818", "280"], ["Kindred", "Butler", "1979", "264"], ["Persuasion", "Austen", "1817", "249"]]
+fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Input, page: Page, table: noice.Table, rows: [[text]])
   noice.begin(ui, input)
   noice.box(ui, 0.0, 0.0, 480.0, 26.0, noice.panel())
-  let chosen = noice.pixel_menu(ui, font, "File", ["Open\tEnter", "Save\tCtrl+S", "-", "Quit\tCtrl+Q"], 0.0, 0.0)
-  if chosen == 0
-    opened(page, table, rows)
+  let chosen = noice.pixel_menu(ui, font, "File", ["Open...\tCtrl+O", "Save as...\tCtrl+S", "-", "Quit\tCtrl+Q"], 0.0, 0.0)
+  if chosen == 0 or input.ctrl and input.key == "O"
+    page.asks = 0
   if chosen == 1 or input.ctrl and input.key == "S"
-    page.said = "Saved"
+    page.asks = 1
   if chosen == 3 or input.ctrl and input.key == "Q"
     page.quits = true
   chosen = noice.pixel_menu(ui, font, "View", ["Sort by name", "Sort by year", "Don't sort"], 48.0, 0.0)
@@ -63,20 +72,51 @@ fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Inp
 
   if noice.pixel_table(ui, font, table, ["Name", "By", "Year", "Pages"], rows, 140.0, 36.0, 330.0, 230.0)
     opened(page, table, rows)
-  chosen = noice.pixel_context(ui, font, ["Open", "Copy the name", "-", "Forget"], 140.0, 62.0, 330.0, 204.0)
+  chosen = noice.pixel_context(ui, font, ["Open", "Copy the names", "-", "Forget"], 140.0, 62.0, 330.0, 204.0)
   if chosen == 0
     opened(page, table, rows)
-  if chosen == 1 and table.chosen >= 0
-    noice.copy_text(rows[table.chosen][0])
-    page.said = "Copied"
+  if chosen == 1
+    let names: [text] = []
+    for i in table.marked
+      push(names, rows[i][0])
+    noice.copy_text(join(names, "\n"))
+    page.said = f"Copied {length(names)}"
   if chosen == 3
     table.chosen = -1
+    table.marked = []
   noice.write(ui, font, page.said, 10.0, 276.0, 1.0, noice.slate())
-  noice.finish(ui)
-  noice.clear(window, noice.night())
-  noice.draw_boxes(window, ui)
-  noice.show(window)
 
 fn opened(page: Page, table: noice.Table, rows: [[text]])
   if table.chosen >= 0
     page.said = "Opened " + rows[table.chosen][0]
+
+# The dialog that is open: 0 reads a file into the table, and 1 writes one.
+fn ask_file(ui: noice.Ui, page: Page, files: noice.Files, rows: [[text]])
+  let answer = -1
+  if page.asks == 0
+    answer = noice.ask_open(ui, files, "Open a table", [".csv"])
+  else
+    answer = noice.ask_save(ui, files, "Save the table", [".csv"])
+  if answer < 0
+    return
+  let reads = page.asks == 0
+  page.asks = -1
+  if answer != 0
+    return
+  if reads
+    let what = read_file(files.file) else problem
+      page.said = problem.message
+      return
+    clear(rows)
+    for line in lines(what)
+      if trim(line) != ""
+        push(rows, split(line, ","))
+    page.said = f"Read {length(rows)} books"
+    return
+  let out: [text] = []
+  for row in rows
+    push(out, join(row, ","))
+  write_file(files.file, join(out, "\n") + "\n") else problem
+    page.said = problem.message
+    return
+  page.said = "Saved " + files.name
