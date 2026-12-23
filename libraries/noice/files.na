@@ -17,6 +17,8 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
 library "kernel32.dll"
   fn replace_file(old: bytes, new: bytes, kept: int, how: int32, first: int, second: int) -> bool = "ReplaceFileW"
   fn last_error() -> int32 = "GetLastError"
+  fn create_file(path: bytes, how: int32, share: int32, rights: int, when: int32, kind: int32, like: int) -> int = "CreateFileW"
+  fn close_handle(which: int) -> bool = "CloseHandle"
 
 library "libc.so.6"
   fn real_path(path: text, out: bytes) -> int = "realpath"
@@ -215,7 +217,13 @@ fn new_beside(file: text) -> text or mistake
     return try private_beside(file, folder)
   for i in 1..1000
     let new = f"{folder}.saving{i}"
-    if not sdl_path_info(new, bytes(40))
+    if platform() == "windows"
+      # To write, and only when it isn't there, so that two programs never get the same one.
+      let opened = create_file(wide_path(new), 1073741824, 0, 0, 1, 128, 0)
+      if opened != -1
+        close_handle(opened)
+        return new
+    else if not sdl_path_info(new, bytes(40))
       return new
   fail "no new file can be made next to it"
 
@@ -242,8 +250,6 @@ fn private_beside(file: text, folder: text) -> text or mistake
       if opened >= 0
         c_close(opened)
         return new
-      if not rights_of(new)
-        break
     if c_access(where, 2) != 0
       fail "a new file is made first, and this program may not make one in the folder"
   fail "no new file can be made next to it. The disk may be full"
