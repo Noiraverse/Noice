@@ -1,4 +1,3 @@
-noira 2
 # Opens a real window, works a button and a text box in it with events that go through SDL3, and looks at the colors that
 # came out. It needs a screen, so `tests.na` has everything that works without one. With `clipboard` after its name, it also
 # pastes, which replaces what you copied last.

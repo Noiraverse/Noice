@@ -1,8 +1,5 @@
-noira 0.1.53
-  windows 29deab403f94fe881771144a2eb1b1686ee761fcd2b9acad34d3929ab09bc6f0
-  linux e7d99ec82350d120b99c055af194583254b2c0273c4a84b88e72b4d7a7521de5
-  linux-arm d29f5819891a42f5a794feb374a1340bf16229855beb1e8a52d7475331f9c279
-  mac 304f4af540b88e73594de16e2ff7a9f47981d90c18304d3a94834568acab4205
+noira 0.2.5
+  windows bf19b601a7bb7340e6989b0b4a05d53e1e674fa1c3d3e2fbdaac6e2fa9cf72fd
 kind lib
 files libraries/noice: noice.na pixel.na window.na tools.na letters.txt letters-license.txt
 library SDL3 3.4.22

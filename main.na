@@ -1,4 +1,3 @@
-noira 2
 # A menu in a window, worked by the mouse, the arrows or a gamepad.
 use noice
 
