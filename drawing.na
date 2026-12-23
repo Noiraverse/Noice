@@ -47,7 +47,7 @@ fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Inp
   noice.circle(ui, 72.0, 136.0, 28.0, noice.faded(green, 0.7))
   # A ring that fills with the slider.
   noice.circle_line(ui, 168.0, 122.0, 34.0, 8.0, noice.edge())
-  noice.arc(ui, 168.0, 122.0, 34.0, -1.5708, -1.5708 + 6.2831855 * page.value, 8.0, blue)
+  noice.arc(ui, 168.0, 122.0, 34.0, -90.0, -90.0 + 360.0 * page.value, 8.0, blue)
   let percent = text(int(page.value * 100.0 + 0.5)) + "%"
   noice.write(ui, font, percent, 168.0 - noice.width_of(font, percent) / 2.0, 113.0, 1.0, noice.cream())
   # Lines, a bend and a shape with many corners.
@@ -64,7 +64,7 @@ fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Inp
     noice.round_box(ui, 404.0 - more, 90.0 - more + 4.0, 60.0 + more * 2.0, 60.0 + more * 2.0, 10.0 + more, noice.faded(0, 0.09))
   noice.round_box(ui, 404.0, 90.0, 60.0, 60.0, 10.0, noice.raised())
   noice.round_frame(ui, 404.0, 90.0, 60.0, 60.0, 10.0, 1.0, noice.slate())
-  noice.picture_part(ui, cat, [0.0, 0.0, 1.0, 1.0], 414.0, 100.0, 40.0, 40.0, (page.value - 0.65) * 6.0, noice.rgb(255, 255, 255))
+  noice.picture_part(ui, cat, [0.0, 0.0, 1.0, 1.0], 414.0, 100.0, 40.0, 40.0, (page.value - 0.65) * 344.0, noice.rgb(255, 255, 255))
 
   page.value = noice.pixel_slider(ui, font, "Amount", page.value, 0.0, 1.0, 20.0, 186.0, 210.0)
   page.name = noice.pixel_edit(ui, font, page.name, 20.0, 220.0, 210.0)

@@ -5,6 +5,9 @@
 use noice
 use tools
 
+# Everything turns in degrees, and `cos` and `sin` take another measure.
+const one_degree = 0.01745329251994330
+
 const drawn = 1099511627776
 
 # A color from here on is a whole picture in the place of a box. What comes on top says which of `ui.pictures` it is.

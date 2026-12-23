@@ -465,7 +465,7 @@ noice.bend(ui, [130.0, 80.0, 150.0, 40.0, 160.0, 120.0, 180.0, 80.0], 2.0, red)
 noice.polygon(ui, [200.0, 60.0, 220.0, 20.0, 240.0, 60.0], noice.mixed(red, noice.cream(), 0.5))
 noice.circle(ui, 270.0, 40.0, 20.0, red)
 noice.circle_line(ui, 320.0, 40.0, 20.0, 3.0, red)
-noice.arc(ui, 370.0, 40.0, 20.0, 0.0, 3.14, 3.0, red)
+noice.arc(ui, 370.0, 40.0, 20.0, 0.0, 180.0, 3.0, red)
 noice.start_clip(ui, 400.0, 20.0, 40.0, 40.0)
 noice.circle(ui, 400.0, 20.0, 40.0, red)
 noice.end_clip(ui)
@@ -484,7 +484,7 @@ let cat = noice.load_picture(window, "cat.png", 64, 64) else 0
 
 ```
 noice.picture(ui, cat, 20.0, 20.0, 64.0, 64.0)
-noice.picture_part(ui, cat, [0.0, 0.0, 0.5, 0.5], 100.0, 20.0, 64.0, 64.0, 1.57, noice.faded(noice.cream(), 0.5))
+noice.picture_part(ui, cat, [0.0, 0.0, 0.5, 0.5], 100.0, 20.0, 64.0, 64.0, 90.0, noice.faded(noice.cream(), 0.5))
 ```
 
 `noice.draw_picture(window, cat, 20.0, 20.0, 64.0, 64.0)` draws it right away, over what `draw_boxes` drew before. Shapes of your own in `pixel_letters` have numbers from 1 to 31, and `noice.shape(ui, font, 1, 20.0, 20.0, 2.0, noice.cream())` draws one.
@@ -777,11 +777,11 @@ Text boxes take what an input method such as Telex writes, and show its letters 
 
 ```
 noice.circle(ui, 88.0, 112.0, 28.0, noice.faded(rose, 0.7))
-noice.arc(ui, 168.0, 122.0, 34.0, 0.0, 3.14, 8.0, blue)
+noice.arc(ui, 168.0, 122.0, 34.0, 0.0, 180.0, 8.0, blue)
 noice.round_box(ui, 404.0, 90.0, 60.0, 60.0, 10.0, noice.raised())
 ```
 
-There are also `line`, `lines_through`, `bend`, `polygon`, `circle_line`, `round_frame` and `blend_box`, which goes from one color to another. `picture` draws a picture, and `picture_part` can turn it, tint it or take only a part of it. `faded` lets what is behind a color show through, and `mixed` gives a color between two others. `save_window` saves what was drawn as a PNG.
+There are also `line`, `lines_through`, `bend`, `polygon`, `circle_line`, `round_frame` and `blend_box`, which goes from one color to another. `picture` draws a picture, and `picture_part` can turn it, in degrees as everything here, tint it or take only a part of it. `faded` lets what is behind a color show through, and `mixed` gives a color between two others. `save_window` saves what was drawn as a PNG.
 
 `noice.system_letters(window, 13.0)` gives letters in the font of the system, and `noice.smooth_letters(window, "font.ttf", 13.0, "")` those from a .ttf or .otf file. All widgets take them in place of `pixel_letters`. `noice.system_font()` finds a font that comes with the system.
 
@@ -792,7 +792,9 @@ noice.add_font(font, "fonts/japanese.otf") else problem
   print(problem.message)
 ```
 
-The pixel letters have no Japanese or emoji.
+The pixel letters have the letters of most European languages and Vietnamese, modern Greek, Russian, Ukrainian and Bulgarian, and more than 300 signs such as ✓ ✗ → ★ ▶ ≤ ∞ € ⚠ ♥ and ①. They have no Japanese or emoji, and lack some letters of Serbian, Macedonian and Kazakh. An empty box stands for what is missing. `show` in a script says so in a line `letters without a shape`.
+
+A new line or a tab is a space in a button, a menu and a table. `label` gives each line of a text its own, and `words` also breaks long ones.
 
 Hebrew and Arabic go from right to left, and Latin words and numbers in them from left to right. The letters of Arabic, Persian and Urdu join, and those of Hindi, Bengali, Tamil and the other languages of India form syllables. In Thai and Lao, vowels and tones stand over and under their letters. `width_of` and `wrapped` know this, and so do text boxes: a click, the arrows and marking go by what is on the screen. The first letter of a line says which way the line goes, but it always begins at the left of its box, and the widgets stay where they are.
 

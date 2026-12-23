@@ -35,8 +35,10 @@ fn shapes(source: text) -> Shapes
   place_letters(out)
   return out
 
-# Shape 0 stands for all that are missing.
+# Shape 0 stands for all that are missing. What has only one line shows a new line or a tab as a space.
 fn known(from: Shapes, which: int) -> int
+  if which >= 9 and which <= 13 and (which >= length(from.starts) or from.starts[which] < 0)
+    return known(from, 32)
   if which < 0 or which >= length(from.starts) or from.starts[which] < 0
     return 0
   return which

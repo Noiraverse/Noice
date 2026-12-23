@@ -244,7 +244,7 @@ fn add_to_plan(plan: Plan, row: text, line: int) or mistake
     let numbers = [0.0, 0.0, 0.0, 1.0, 0.0]
     for i in 1..length(words)
       numbers[i - 1] = try number(words[i])
-    push(plan.spots, noice.Spot(x=numbers[0], y=numbers[1], z=numbers[2], size=numbers[3], turn=numbers[4] * 0.017453293, which=length(plan.meshes)))
+    push(plan.spots, noice.Spot(x=numbers[0], y=numbers[1], z=numbers[2], size=numbers[3], turn=numbers[4], which=length(plan.meshes)))
     push(plan.meshes, words[0])
   else if starts_with(row, "// slider:")
     let words = split(slice(row, 10, length(row)))
@@ -281,9 +281,9 @@ fn look_around(desk: Desk, solid: bool, view: noice.View, input: noice.Input, bo
   if not input.down
     desk.turning = false
   if desk.turning and solid
-    view.turn -= (input.x - view.x) * 0.01
+    view.turn -= (input.x - view.x) * 0.6
     # Straight from above, there is no up any more.
-    view.tilt = clamp(view.tilt + (input.y - view.y) * 0.01, -1.5, 1.5)
+    view.tilt = clamp(view.tilt + (input.y - view.y) * 0.6, -86.0, 86.0)
   view.away = clamp(view.away - input.wheel * 0.3, 1.5, 20.0)
   view.x = input.x
   view.y = input.y
@@ -370,12 +370,12 @@ fn test_look_around()
   input.x = 150.0
   input.y = 1000.0
   look_around(desk, true, view, input, 326.0)
-  expect(view.turn == -0.5)
-  expect(view.tilt == 1.5)
+  expect(abs(view.turn + 30.0) < 0.001)
+  expect(abs(view.tilt - 86.0) < 0.001)
   input.down = false
   input.x = 0.0
   look_around(desk, true, view, input, 326.0)
-  expect(view.turn == -0.5)
+  expect(abs(view.turn + 30.0) < 0.001)
 
 fn test_plan_of()
   let plan = try plan_of("// A mesh with\n  // mesh: ring\n// mesh: a.obj 1 -2 3.5 0.5 180\n// picture: my cat.png\nfloat4 ps()")
@@ -384,7 +384,7 @@ fn test_plan_of()
   expect(plan.spots[0].size == 1.0)
   expect(plan.spots[1].y == -2.0)
   expect(plan.spots[1].z == 3.5)
-  expect(abs(plan.spots[1].turn - 3.1415927) < 0.0001)
+  expect(plan.spots[1].turn == 180.0)
   expect(plan.spots[1].which == 1)
 
 fn test_dials()

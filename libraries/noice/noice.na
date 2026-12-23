@@ -253,6 +253,7 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   awake:Awake
   # What is on the screen, for `describe` and `act`. Only while `tells` is true, because it takes time.
   tells=false
+  missing:[int]
   said:[Said]
   wrong=-1
   # How far the mouse moved the dialog, and where it holds it.
@@ -317,10 +318,10 @@ fn circle_line(ui: Ui, x: number, y: number, radius: number, thick: number, colo
   add_arc(ui, points, x, y, radius, 0.0, 6.2831855)
   stroke(ui, points, true, thick, color)
 
-# A part of that line. A whole turn is 6.28. 0 is at the right, and it goes on over the bottom.
+# A part of that line, in degrees. 0 is at the right, 90 at the bottom, and 360 is a whole turn.
 fn arc(ui: Ui, x: number, y: number, radius: number, from: number, to: number, thick: number, color: int)
   let points: [number] = []
-  add_arc(ui, points, x, y, radius, from, to)
+  add_arc(ui, points, x, y, radius, from * one_degree, to * one_degree)
   stroke(ui, points, false, thick, color)
 
 fn round_box(ui: Ui, left: number, top: number, w: number, h: number, radius: number, color: int)
@@ -362,8 +363,8 @@ fn picture(ui: Ui, which: int, left: number, top: number, w: number, h: number)
   push(ui.boxes, h)
   push(ui.colors, pictured + at)
 
-# A part of a picture: its left, top, right and bottom, each from 0 to 1. It is turned around its middle, a quarter to the
-# right with 1.57. White leaves its colors as they are, others tint it, and `faded` lets what is behind show through.
+# A part of a picture: its left, top, right and bottom, each from 0 to 1. It is turned around its middle, in
+# degrees and to the right. White leaves its colors as they are, others tint it, and `faded` lets what is behind show through.
 fn picture_part(ui: Ui, which: int, area: [number], left: number, top: number, w: number, h: number, turn: number, color: int)
   if which <= 0
     return
@@ -375,8 +376,8 @@ fn picture_part(ui: Ui, which: int, area: [number], left: number, top: number, w
   let c = 1.0
   let s = 0.0
   if turn != 0.0
-    c = cos(turn)
-    s = sin(turn)
+    c = cos(turn * one_degree)
+    s = sin(turn * one_degree)
   let red = shade(color, 65536)
   let green = shade(color, 256)
   let blue = shade(color, 1)
@@ -435,6 +436,7 @@ fn begin(ui: Ui, input: Input)
   ui.tells = ui.tells or input.tells
   if length(ui.said) > 0
     ui.said = []
+    ui.missing = []
   empty(ui.corners)
   empty(ui.runs)
   if length(ui.sheets) > 8
@@ -779,10 +781,20 @@ fn choice(ui: Ui, items: [text], chosen: int) -> int
   outline(ui, me, left, top, w, h * number(count))
   return out
 
-# A line of text that the keys skip.
+# A line of text that the keys skip. With new lines in it, it gets more of them, and `words` breaks long ones by itself.
 fn label(ui: Ui, what: text, size: number)
   if length(ui.levels) > 0
     let font = font_of(ui)
+    if contains(what, "\n")
+      let rows = lines(what)
+      let wide = 0.0
+      for row in rows
+        wide = max(wide, width_of(font, row) * size)
+      let high = line_high(font) * size
+      let at = find_place(ui, wide, high * number(length(rows)), ui.gap)
+      for i, row in rows
+        put_text(ui, font, start_of(font, row, at[2] / size), at[0], at[1] + 1.0 + high * number(i), size, ui.front)
+      return
     let at = find_place(ui, width_of(font, what) * size, line_high(font) * size, ui.gap)
     put_line(ui, start_of(font, what, at[2] / size), at[0], at, size, ui.front)
     return
@@ -1128,6 +1140,7 @@ fn put_text(ui: Ui, font: Shapes, what: text, left: number, top: number, size: n
     if top - max(font.size - 13.0, 0.0) * size > ui.clip[at + 3] or top + (20.0 + feet_down(font) + font.size / 3.0) * size < ui.clip[at + 1]
       return
   if ui.tells
+    note_missing(ui, font, what)
     say_text(ui, what, left, top, width_of(font, what) * size, line_high(font) * size)
   if font.smooth
     # Where the pixel letters stand too.
@@ -2855,6 +2868,7 @@ fn put_line(ui: Ui, what: text, left: number, at: [number], size: number, color:
   if ui.tells
     # Before the widget that it may be the name of.
     told = length(ui.said)
+    note_missing(ui, font_of(ui), what)
     say_text(ui, what, left, at[1] + 1.0, width_of(font_of(ui), what) * size, line_high(font_of(ui)) * size)
     if length(ui.said) == told
       told = -1
@@ -4390,11 +4404,11 @@ record Picture texture=0
 # What a shader gets to know, and where the camera is. The camera looks at the middle of the space, from `away`.
 #   time         in seconds
 #   x, y, down   the mouse, as `Input` has it
-#   turn, tilt   how far the camera went around the middle, and up. A half turn is 3.14
+#   turn, tilt   how many degrees the camera went around the middle, and up
 #   numbers      up to 8 numbers of your own. The shader has the first as `numbers[0].x`, and the fifth as `numbers[1].x`
-record View time=0.0 x=0.0 y=0.0 down=false turn=0.6 tilt=0.4 away=4.0 numbers:[number]
+record View time=0.0 x=0.0 y=0.0 down=false turn=35.0 tilt=23.0 away=4.0 numbers:[number]
 
-# Where a mesh is, how large, and how far it is turned around itself. The shader gets the color as `p.color`, and the number
+# Where a mesh is, how large, and how many degrees it is turned around itself. The shader gets the color as `p.color`, and the number
 # `which` too. Copies don't have a `which`: the shader counts them with `p.copy`.
 record Spot x=0.0 y=0.0 z=0.0 size=1.0 turn=0.0 which=0 color=16777215
 
@@ -4413,6 +4427,7 @@ fn open_shader_window(title: text, w: int, h: int, flags: int) -> Window
 # again with the same window. Free all shaders, meshes and pictures before it, or the program has to stop, because Windows
 # gives out no new card while anything of the old one is left. Load them again after it, and those of `load_picture` too.
 fn restart_card(window: Window)
+  needs_card(window, "restart_card")
   leave_card(window)
   use_card(window)
 
@@ -4432,6 +4447,8 @@ fn load_shader(window: Window, source: text) -> Shader
   # A text for C ends at a 0.
   if contains(source, from_bytes([0]))
     return Shader(mistakes="This file isn't a text.")
+  if window.device == 0
+    return Shader(mistakes="This window can't draw shaders. A window of `noice.open_shader_window` can.")
   if not is_there(window)
     return Shader(mistakes="The graphics card was reset.")
   let before = embed("shader.hlsl")
@@ -4462,6 +4479,7 @@ fn free_shader(window: Window, shader: Shader)
 # Eight numbers for each corner: its place, the direction that its side looks in, and its place on a picture, which goes
 # from 0 to 1. Three corners make a triangle. The mesh is empty when the graphics card was reset.
 fn load_mesh(window: Window, corners: [number]) -> Mesh
+  needs_card(window, "load_mesh")
   let size = length(corners) * 4
   if size == 0 or not is_there(window)
     return Mesh()
@@ -4488,6 +4506,7 @@ fn free_mesh(window: Window, mesh: Mesh)
 # Places for `draw_copies`. One draw for all of them is much faster than `draw_shader` for each. It is empty when the
 # graphics card was reset.
 fn load_copies(window: Window, spots: [Spot]) -> Copies
+  needs_card(window, "load_copies")
   let out = Copies()
   move_copies(window, out, spots)
   return out
@@ -4512,7 +4531,7 @@ fn move_copies(window: Window, copies: Copies, spots: [Spot])
     put_number(what, at + 4, spots[i].y)
     put_number(what, at + 8, spots[i].z)
     put_number(what, at + 12, spots[i].size)
-    put_number(what, at + 16, spots[i].turn)
+    put_number(what, at + 16, spots[i].turn * one_degree)
     put_int32(what, at + 20, spots[i].color)
   let place = sdl_map_gpu_transfer_buffer(window.device, copies.through, true)
   if not worked(window, place != 0)
@@ -4552,6 +4571,7 @@ fn load_part_picture(window: Window, part: ModelPart) -> Picture or mistake
   return Picture()
 
 fn picture_on_shaders(window: Window, surface: int, file: text) -> Picture or mistake
+  needs_card(window, "load_shader_picture")
   let about = bytes(32)
   sdl_memcpy_from(about, surface, 32)
   # The largest that Direct3D 12 takes.
@@ -4649,6 +4669,7 @@ fn keep_room(window: Window)
 # Between these two, `draw_shader` draws into the same space, and what is nearer hides what is behind it. They cover what
 # was drawn before. Boxes and pictures go on top after `finish_shaders`, and `show` puts all of it on the screen.
 fn start_shaders(window: Window, view: View)
+  needs_card(window, "start_shaders")
   if window.pass != 0
     return
   if window.behind

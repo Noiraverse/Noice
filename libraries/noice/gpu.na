@@ -439,6 +439,11 @@ fn is_there(window: Window) -> bool
     return false
   return worked(window, window.fence == 0 or sdl_query_gpu_fence(window.device, window.fence))
 
+# Meshes and shaders on a window without them would only fail much later, and with a message of SDL3.
+fn needs_card(window: Window, name: text)
+  if window.device == 0
+    stop(f"noice.{name} needs a window of noice.open_shader_window")
+
 # Starts to use the graphics card for the window.
 fn use_card(window: Window)
   window.lost = false
@@ -781,9 +786,11 @@ fn values(window: Window, view: View) -> bytes
 fn values_in(window: Window, view: View, area: [number]) -> bytes
   let out = bytes(224)
   # The camera looks at the middle. Its right, its up and the way it looks are at right angles to each other.
-  let right = [cos(view.turn), 0.0, -sin(view.turn)]
-  let up = [-sin(view.tilt) * sin(view.turn), cos(view.tilt), -sin(view.tilt) * cos(view.turn)]
-  let ahead = [-cos(view.tilt) * sin(view.turn), -sin(view.tilt), -cos(view.tilt) * cos(view.turn)]
+  let turn = view.turn * one_degree
+  let tilt = view.tilt * one_degree
+  let right = [cos(turn), 0.0, -sin(turn)]
+  let up = [-sin(tilt) * sin(turn), cos(tilt), -sin(tilt) * cos(turn)]
+  let ahead = [-cos(tilt) * sin(turn), -sin(tilt), -cos(tilt) * cos(turn)]
   # How large things get, and the nearest and farthest that it sees.
   let zoom = 1.8
   let near = 0.05
@@ -833,8 +840,8 @@ fn only_in(window: Window, area: [number])
   sdl_set_gpu_scissor(window.pass, inside)
 
 fn put_spot(known: bytes, spot: Spot)
-  let c = cos(spot.turn) * spot.size
-  let s = sin(spot.turn) * spot.size
+  let c = cos(spot.turn * one_degree) * spot.size
+  let s = sin(spot.turn * one_degree) * spot.size
   let matrix = [c, 0.0, s, spot.x, 0.0, spot.size, 0.0, spot.y, -s, 0.0, c, spot.z, 0.0, 0.0, 0.0, 1.0]
   for i in 0..16
     put_number(known, 64 + i * 4, matrix[i])

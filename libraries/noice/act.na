@@ -11,7 +11,7 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
 record Said kind=0 name="" value="" left=0.0 top=0.0 w=0.0 h=0.0 widget=0 off=false keys=false behind=false inner=false front=false
 
 # In the order of their numbers in who.na.
-const kind_names = "area,button,slider,choice,check,text box,text area,tabs,number box,dropdown,menu,item,fold,table,color picker,divider,chart,reader"
+const kind_names = "area,button,slider,choice,check,text box,text area,tabs,number box,dropdown,menu,item,fold,table,color picker,divider,chart,reader,letters without a shape"
 
 fn say_widget(ui: Ui, kind: int, name: text, left: number, top: number, w: number, h: number)
   let off = false
@@ -55,6 +55,19 @@ fn say_name(ui: Ui, name: text)
 fn say_off(ui: Ui)
   if ui.tells and length(ui.said) > 0
     ui.said[length(ui.said) - 1].off = true
+
+# Letters that the font doesn't have. People see an empty box in their place, and a script can't.
+fn note_missing(ui: Ui, font: Shapes, what: text)
+  for letter in codes_of(what)
+    if letter > 32 and is_missing(font, letter) and not contains(ui.missing, letter)
+      push(ui.missing, letter)
+
+fn is_missing(font: Shapes, letter: int) -> bool
+  if font.smooth
+    let smooth = font.smooth
+    let sign = smooth.signs[sign_of(smooth, letter)]
+    return sign.from < 0 and length(sign.outlines) == 1 and sign.outlines[0] == 0
+  return known(font, letter) == 0
 
 fn say_text(ui: Ui, what: text, left: number, top: number, w: number, h: number)
   if trim(what) == ""
@@ -117,7 +130,15 @@ fn say_chart(ui: Ui, series: [Series], left: number, top: number, w: number, h: 
 
 # At the end of a frame, when it's known which widget has the keys and where a dialog begins.
 fn end_said(ui: Ui)
+  if length(ui.missing) > 0
+    let all = ""
+    for code in ui.missing
+      all += letter(code)
+    push(ui.said, Said(kind=missing_letters, value=all, widget=-1, front=true))
   for each in ui.said
+    if contains(each.name, "\n")
+      # As people see it.
+      each.name = replace(replace(each.name, "\r", ""), "\n", " ")
     each.keys = each.kind >= 0 and each.widget == ui.focus and not (ui.idle and ui.focus == ui.sleeper)
     each.behind = ui.modal >= 0 and not each.front
 

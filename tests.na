@@ -2746,6 +2746,30 @@ fn test_a_key_counts_once()
   expect(keys_left(fresh, font, noice.Input(ok=true, key="Return"), true, presses, "") == "")
   expect(length(presses) == 2)
 
+fn test_signs_in_every_app()
+  let font = noice.pixel_letters("")
+  # What programs show most, and all of it has a shape.
+  for what in ["✓✔✗✘✕✖", "←→↑↓↔⇒↩↵⏎", "▶◀■□▲▼●○★☆♥❤", "≤≥≠≈∞√∑πΣΩµ∂∫−×÷", "€™№℃½⅓²³", "█▓▒░▁▂▃▄▅▆▇", "─│┌┐└┘═║", "⚠⚡⚙☰⋮⋯⌘⌫⌥⌃", "♔♕♖♗♘♙♚♛♜♝♞♟", "⚀⚁⚂⚃⚄⚅", "♠♣♥♦♪♫", "Привет, мир", "Καλημέρα", "①②③"]
+    let ui = noice.Ui(tells=true)
+    noice.begin(ui, noice.Input())
+    noice.write(ui, font, what, 0.0, 0.0, 1.0, 0)
+    noice.finish(ui)
+    expect(noice.describe(ui) == f"text \"{what}\" at 0,0 {int(noice.width_of(font, what))}x16")
+  # A new line and a tab are a space where there is only one line.
+  expect(noice.width_of(font, "a\nb\tc d") == noice.width_of(font, "a b c d"))
+  let ui = noice.Ui(tells=true)
+  noice.begin(ui, noice.Input())
+  ui.font = noice.pixel_letters("")
+  noice.start_layout(ui, [0.0, 0.0, 300.0, 200.0], [])
+  if noice.button(ui, "漢字 and 漢")
+    return
+  noice.label(ui, "Two\nlines", 1.0)
+  noice.end_layout(ui)
+  noice.finish(ui)
+  let shown = noice.describe(ui)
+  expect(contains(shown, "letters without a shape = \"漢字\""))
+  expect(contains(shown, "text \"Two\"") and contains(shown, "text \"lines\""))
+
 library "libc.so.6"
   fn c_chmod(path: text, rights: int32) -> int32 = "chmod"
   fn c_statx(folder: int32, path: text, flags: int32, mask: int32, out: bytes) -> int32 = "statx"
