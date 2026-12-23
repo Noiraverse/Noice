@@ -467,7 +467,7 @@ if noice.dot_at(art, 0, 0) == noice.cream()
     print(problem.message)
 ```
 
-`noice.free_painting(window, art)` frees it. Pictures can have up to 268 million dots, such as 16384 by 16384, and larger ones are a mistake before they take any memory. `save_painting` and `save_window` write a new file first, so the old one stays whole when something goes wrong. For lines and circles, a canvas is easier.
+`noice.free_painting(window, art)` frees it. Pictures can have up to 67 million dots, such as 8192 by 8192, and larger ones are a mistake before they take any memory. For more, set `window.most_dots` before loading them. `save_painting` and `save_window` write a new file first, so the old one stays whole when something goes wrong. For lines and circles, a canvas is easier.
 
 Things about the window. `save_window` comes after `draw_boxes` and before `show`:
 

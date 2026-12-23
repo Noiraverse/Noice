@@ -400,7 +400,8 @@ fn paintings(window: noice.Window, t: Test)
   noice.free_painting(window, again)
 
 # The shaders of Noice itself come compiled for Linux. Those that don't are made here, and have to go into
-# libraries/noice as boxes-vs.spv, boxes-ps.spv, shapes-vs.spv and shapes-ps.spv, with their new names in gpu.na.
+# libraries/noice as boxes-vs.spv, boxes-ps.spv, shapes-vs.spv and shapes-ps.spv, with their new names in gpu.na
+# and without their last 4 bytes, which only say whether a kept file is whole.
 fn own_shaders(t: Test, window: noice.Window)
   if platform() != "linux"
     return
@@ -426,8 +427,9 @@ fn own_shaders(t: Test, window: noice.Window)
     if i == 2
       let files = list_folder(folder) else []
       for name in files
-        write_file(folder + "/" + name, "no shader at all") else problem
-          print(problem.message)
+        if not contains(made, name)
+          write_file(folder + "/" + name, "no shader at all") else problem
+            print(problem.message)
     let blue = works(t, window, source)
     draw(window, blue, noice.Mesh(), noice.Spot(), [], noice.View())
     same(t, "a kept shader", color_at(window, 20, 90), "0 0 255")

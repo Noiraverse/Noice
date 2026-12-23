@@ -4,6 +4,7 @@ use noice
 use tools
 use shapes
 use font
+use letters
 use files
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
@@ -167,9 +168,9 @@ fn shader_name(source: text, start: text, form: text) -> text
 # The shaders of Noice itself are in the library, so what only draws shapes over shaders needs no compiler. After a change to
 # shapes.hlsl or boxes.hlsl, shader_test.na says that these don't fit any more, and how to make them again.
 fn own_code(name: text) -> text
-  if name == "vs-223975934468540-196504119720768.spv"
+  if name == "vs-111744286257028-120820912988182.spv"
     return embed("boxes-vs.spv")
-  if name == "ps-261642563342706-220372179880714.spv"
+  if name == "ps-117863455938362-267501792438240.spv"
     return embed("boxes-ps.spv")
   if name == "vs-183943046579259-133272557935815.spv"
     return embed("shapes-vs.spv")
@@ -215,7 +216,7 @@ fn sum_of(part: Part) -> int
   sdl_memcpy_from(code, part.code, part.size)
   let out = 5381
   for i in 0..part.size // 4
-    out = bit_and(out * 33 + bit_and(get_int32(code, i * 4), 4294967295), 1152921504606846)
+    out = bit_and(out * 33 + bit_and(get_int32(code, i * 4), 4294967295), 72057594037927935)
   return out % 2147483647
 
 fn end_of_part(part: Part) -> int
@@ -493,6 +494,7 @@ fn leave_card(window: Window)
   for each in window.shared
     sdl_release_gpu_texture(window.device, each)
   window.shared = []
+  window.sheets = {}
   sdl_release_gpu_texture(window.device, window.white)
   sdl_release_gpu_buffer(window.device, window.no_copies)
   sdl_release_gpu_sampler(window.device, window.sampler)
@@ -868,12 +870,19 @@ fn bind_pictures(window: Window, pictures: [Picture])
   sdl_bind_gpu_fragment_samplers(window.pass, 0, seen, 4)
 
 # Boxes and pictures over shaders. As much as boxes.hlsl takes in one draw: 200 boxes.
-const boxes_size = 4016
+const boxes_size = 7216
 
 fn put_box(what: bytes, i: int, boxes: [number], from: int, color: int)
   for k in 0..4
     put_number(what, 16 + i * 16 + k * 4, boxes[from + k])
   put_int32(what, 3216 + i * 4, color)
+
+# The whole of its picture is on the box.
+fn put_whole(what: bytes, i: int)
+  put_number(what, 4016 + i * 16, 0.0)
+  put_number(what, 4020 + i * 16, 0.0)
+  put_number(what, 4024 + i * 16, 1.0)
+  put_number(what, 4028 + i * 16, 1.0)
 
 fn boxes_over(window: Window, ui: Ui)
   hand_letters(window, ui)
@@ -886,12 +895,30 @@ fn boxes_over(window: Window, ui: Ui)
     let needs = window.white
     if color >= pictured
       needs = texture_of(ui.pictures[color - pictured])
+    if color == lettered
+      needs = texture_of(picture_for(window, ui.pictures[int(ui.boxes[i * 4 + 2])]))
     if count > 0 and (color == drawn or needs != texture)
       draw_over(window, what, count, texture)
       count = 0
     texture = needs
     if color == drawn
       corners_over(window, ui, i)
+      continue
+    if color == lettered
+      let paint = ui.inks[int(ui.boxes[i * 4 + 3])]
+      let first = int(ui.boxes[i * 4])
+      for n in first..first + int(ui.boxes[i * 4 + 1])
+        put_number(what, 16 + count * 16, ui.runs[n * 8])
+        put_number(what, 20 + count * 16, ui.runs[n * 8 + 1])
+        put_number(what, 24 + count * 16, ui.runs[n * 8 + 2] - ui.runs[n * 8])
+        put_number(what, 28 + count * 16, ui.runs[n * 8 + 3] - ui.runs[n * 8 + 1])
+        put_int32(what, 3216 + count * 4, paint)
+        for k in 0..4
+          put_number(what, 4016 + count * 16 + k * 4, ui.runs[n * 8 + 4 + k])
+        count += 1
+        if count == 200
+          draw_over(window, what, count, texture)
+          count = 0
       continue
     if color >= pictured
       if contains(window.canvases, ui.pictures[color - pictured])
@@ -901,6 +928,7 @@ fn boxes_over(window: Window, ui: Ui)
         continue
       color = 16777215
     put_box(what, count, ui.boxes, i * 4, color)
+    put_whole(what, count)
     count += 1
     if count == 200
       draw_over(window, what, count, texture)
@@ -1010,13 +1038,13 @@ fn hand_painting(window: Window, painting: Painting)
     sdl_release_gpu_transfer_buffer(window.device, through)
 
 # A picture file as a surface of SDL3, which the caller ends.
-fn open_surface(file: text) -> int or mistake
+fn open_surface(file: text, most: int) -> int or mistake
   let data = try read_file(file)
   if is_jpeg(data)
-    let jpeg = jpeg_surface(data) else problem
+    let jpeg = jpeg_surface(data, most) else problem
       fail "can't read the picture " + file + ": " + problem.message
     return jpeg
-  check_picture(data) else problem
+  check_picture(data, most) else problem
     fail "can't read the picture " + file + ": " + problem.message
   let out = sdl_load_surface(file)
   if out == 0
@@ -1024,10 +1052,10 @@ fn open_surface(file: text) -> int or mistake
   return out
 
 # The same for a picture that is in the memory already.
-fn surface_in(data: text) -> int or mistake
+fn surface_in(data: text, most: int) -> int or mistake
   if is_jpeg(data)
-    return try jpeg_surface(data)
-  try check_picture(data)
+    return try jpeg_surface(data, most)
+  try check_picture(data, most)
   # Bytes, because a text with zeros in it can't go to a library.
   let all = bytes(length(data))
   for i in 0..length(data)
@@ -1040,8 +1068,8 @@ fn surface_in(data: text) -> int or mistake
 fn is_jpeg(data: text) -> bool
   return length(data) > 2 and data[0] == 255 and data[1] == 216
 
-fn jpeg_surface(data: text) -> int or mistake
-  let jpeg = try read_jpeg(data)
+fn jpeg_surface(data: text, most: int) -> int or mistake
+  let jpeg = try read_jpeg(data, most)
   let dots = colors_of(jpeg)
   let w = jpeg.w
   let h = jpeg.h
@@ -1120,6 +1148,7 @@ fn dots_of(surface: int) -> bytes
 
 # Copies letters that are new in this frame into the pictures of their fonts.
 fn hand_letters(window: Window, ui: Ui)
+  make_sheets(window, ui)
   if length(ui.fresh) == 0
     return
   let commands = 0

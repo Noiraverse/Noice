@@ -8,9 +8,11 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_rename_path(from: text, to: text) -> bool = "SDL_RenamePath"
   fn sdl_remove_path(path: text) -> bool = "SDL_RemovePath"
 
-# As many bytes as a file of a model may have, and as many dots as a picture: those of the largest one that fits a card.
+library "libc.so.6"
+  fn real_path(path: text, out: bytes) -> int = "realpath"
+
+# As many bytes as a file of a model may have.
 const largest_file = 1073741824
-const most_dots = 268435456
 
 # Reads a file that a model names. Something without an end, such as /dev/zero, is no file here.
 fn read_part(file: text) -> text or mistake
@@ -68,6 +70,9 @@ fn file_in(folder: text, where: text, up: int) -> text or mistake
         fail f"this model names the file {where}, which is outside of its folder. `noice.read_model_in` allows a wider one"
     else if step != "" and step != "."
       deep += 1
+      # Windows leaves these out, so ".. " could be the folder above.
+      if ends_with(step, " ") or ends_with(step, ".")
+        fail f"this model names {where}, and no name may end with a space or a full stop"
       if is_device(step)
         fail f"this model names {where}, which is a device on Windows and no file"
   return folder + plain
@@ -80,7 +85,7 @@ fn is_device(name: text) -> bool
   return length(start) == 4 and (starts_with(start, "com") or starts_with(start, "lpt")) and start[3] >= 48 and start[3] <= 57
 
 # Reads the size of a PNG or BMP from its first bytes, and refuses one that would fill the memory. Reading a .jpg checks that by itself.
-fn check_picture(data: text) or mistake
+fn check_picture(data: text, most: int) or mistake
   let w = 0
   let h = 0
   if length(data) >= 24 and data[0] == 137 and slice(data, 1, 4) == "PNG"
@@ -99,16 +104,24 @@ fn check_picture(data: text) or mistake
         h = 4294967296 - h
   else
     fail "Noice reads .png, .jpg and .bmp pictures, and this is none of them"
-  try check_size(w, h)
+  try check_size(w, h, most)
 
-fn check_size(w: int, h: int) or mistake
+# `most` is `window.most_dots`.
+fn check_size(w: int, h: int, most: int) or mistake
   if w < 1 or h < 1
     fail "it has no dots"
-  if w > most_dots or h > most_dots or w * h > most_dots
-    fail f"it has {w} by {h} dots, and Noice reads up to 268 million of them"
+  if w > most or h > most or w * h > most
+    fail f"it has {w} by {h} dots, and that is more than the {format_int(most)} of `window.most_dots`"
 
 # Saves a surface of SDL3 as a PNG. It goes into a new file first, so that the old one stays whole when something goes wrong in between.
-fn save_surface(surface: int, file: text) or mistake
+# A link in the file system stays one, and the file that it leads to is the new one.
+fn save_surface(surface: int, name: text) or mistake
+  let file = name
+  if platform() == "linux"
+    let real = bytes(4096)
+    let found = real_path(name, real)
+    if found != 0
+      file = text_at(found)
   let new = file + ".saving"
   if not sdl_save_png(surface, new)
     let why = sdl_get_error()

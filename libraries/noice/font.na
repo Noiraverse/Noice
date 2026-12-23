@@ -2,7 +2,7 @@
 # The letters go into one large picture, each only once for each size.
 use noice
 use tools
-use shapes
+use letters
 use cff
 
 # A font from a file. `em` is how many of the file's units its size is.
@@ -446,8 +446,7 @@ fn write_font(ui: Ui, font: Font, what: text, left: number, y: number, size: num
     font.row = 0
   font.frame = ui.frame
   let quarters = clamp(int(size * scale * 4.0 + 0.5), 1, 65535)
-  let paint = ink(color)
-  let from = length(ui.corners)
+  let from = length(ui.runs)
   let x = left
   let base = round(y * scale)
   let i = 0
@@ -459,10 +458,8 @@ fn write_font(ui: Ui, font: Font, what: text, left: number, y: number, size: num
       let b = base + number(letter.top)
       let u = number(letter.x)
       let v = number(letter.y)
-      for k in [0, 1, 2, 2, 1, 3]
-        let right = number(k % 2 * letter.w)
-        let down = number(k // 2 * letter.h)
-        add_corner(ui, (a + right) / scale, (b + down) / scale, paint, 1.0, (u + right) / number(sheet), (v + down) / number(sheet))
+      let end = number(sheet)
+      add_letter(ui, a / scale, b / scale, (a + number(letter.w)) / scale, (b + number(letter.h)) / scale, u / end, v / end, (u + number(letter.w)) / end, (v + number(letter.h)) / end)
     x += step_of(font, c, size)
     i += bytes_at(what, i)
-  end_shape(ui, from, font.texture)
+  end_letters(ui, from, font.texture, color)

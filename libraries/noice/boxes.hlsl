@@ -6,6 +6,8 @@ cbuffer Boxes : register(VALUES)
   // Left, top, width and height of each, and its color.
   float4 boxes[200];
   uint4 colors[50];
+  // The part of the picture that is on each: left, top, right and bottom, from 0 to 1.
+  float4 parts[200];
 };
 
 Texture2D picture0 : register(t0, space2);
@@ -21,8 +23,9 @@ struct Dot
 Dot vs(uint i : SV_VertexID, uint n : SV_InstanceID)
 {
   Dot d;
-  d.at = float2(i == 1 || i == 3 || i == 4, i == 2 || i == 4 || i == 5);
-  d.position = float4((boxes[n].xy + d.at * boxes[n].zw) * area.xy + area.zw, 0, 1);
+  float2 way = float2(i == 1 || i == 3 || i == 4, i == 2 || i == 4 || i == 5);
+  d.at = lerp(parts[n].xy, parts[n].zw, way);
+  d.position = float4((boxes[n].xy + way * boxes[n].zw) * area.xy + area.zw, 0, 1);
   uint color = colors[n / 4][n % 4];
   // The first byte says how much of it is missing.
   d.color = float4((color >> uint3(16, 8, 0) & 255) / 255.0, 1 - (color >> 24) / 255.0);

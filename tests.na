@@ -159,11 +159,14 @@ fn keys(ui: noice.Ui, font: noice.Shapes, value: text, input: noice.Input) -> te
   noice.finish(ui)
   return out
 
+# What `ui.colors` says where letters come. The boxes are something else there.
+const letters = 1099511627777
+
 fn drawn(font: noice.Shapes, what: text) -> text
   let ui = noice.Ui()
   noice.write(ui, font, what, 0.0, 0.0, 1.0, 0)
   let out = ""
-  for x in ui.boxes
+  for x in ui.runs
     out += text(x) + " "
   return out
 
@@ -442,7 +445,11 @@ fn test_scrolling()
   let d = Desk()
   rolled(ui, font, d, noice.Input())
   for i in 0..length(ui.colors)
-    expect(ui.boxes[i * 4 + 1] >= 50.0 and ui.boxes[i * 4 + 1] + ui.boxes[i * 4 + 3] <= 150.0)
+    if ui.colors[i] != letters
+      expect(ui.boxes[i * 4 + 1] >= 50.0 and ui.boxes[i * 4 + 1] + ui.boxes[i * 4 + 3] <= 150.0)
+  expect(length(ui.runs) > 0)
+  for i in 0..length(ui.runs) // 8
+    expect(ui.runs[i * 8 + 1] >= 50.0 and ui.runs[i * 8 + 3] <= 150.0)
   rolled(ui, font, d, noice.Input(x=10.0, y=10.0, wheel=-1.0))
   expect(d.offset == 0.0)
   rolled(ui, font, d, noice.Input(x=10.0, y=60.0, wheel=-1.0))
@@ -1400,7 +1407,10 @@ fn test_small_labels()
     noice.button(ui, what)
     noice.finish(ui)
     for i in 0..length(ui.colors)
-      expect(ui.boxes[i * 4] >= 69.0 and ui.boxes[i * 4] + ui.boxes[i * 4 + 2] <= 131.0)
+      if ui.colors[i] != letters
+        expect(ui.boxes[i * 4] >= 69.0 and ui.boxes[i * 4] + ui.boxes[i * 4 + 2] <= 131.0)
+    for i in 0..length(ui.runs) // 8
+      expect(ui.runs[i * 8] >= 69.0 and ui.runs[i * 8 + 2] <= 131.0)
 
 # What an input method such as Telex works on is shown in the text box and isn't in its text yet.
 fn test_composing()
@@ -1417,8 +1427,7 @@ fn test_composing()
   noice.finish(ui)
   expect(ui.cursor == 4 and ui.mark == 4)
   # The same letters as the whole text, with a line under some of them and the cursor in another place.
-  let whole = drawn(font, "Xin chào bạn")
-  expect(length(split(whole)) + 4 * 8 >= length(ui.boxes) and length(split(whole)) < length(ui.boxes))
+  expect(length(ui.runs) == length(split(drawn(font, "Xin chào bạn"))))
   let under = 10.0 + noice.width_of(font, "Xin ")
   expect(ui.line[4] == under and ui.line[0] == 0.0 and ui.line[2] == 200.0)
   noice.begin(ui, noice.Input(typed="chào "))
@@ -1625,7 +1634,7 @@ fn test_changing_a_long_text()
     only_area(ui, font, value)
     only_area(fresh, font, value)
     expect(ui.broken[0].starts == fresh.broken[0].starts)
-    expect(ui.boxes == fresh.boxes)
+    expect(ui.boxes == fresh.boxes and ui.runs == fresh.runs)
 
 fn only_area(ui: noice.Ui, font: noice.Shapes, value: text)
   ui.focus = -1
@@ -1989,7 +1998,7 @@ fn test_steps_by_line()
 fn test_files_of_a_model()
   create_folder("build/models")
   create_folder("build/models/textures")
-  for where in ["../two.obj", "/etc/passwd", "C:/x.bin", "\\\\pc\\x", "%2e%2e/two.obj", "a/../../two.obj", "..\\two.obj", "nul", "a/COM1.bin"]
+  for where in ["../two.obj", "/etc/passwd", "C:/x.bin", "\\\\pc\\x", "%2e%2e/two.obj", "a/../../two.obj", "..\\two.obj", "nul", "a/COM1.bin", ".. /two.obj", "a./two.obj", "... /x"]
     let named = replace(where, "\\", "\\\\")
     try write_file("build/models/bad.gltf", "{\"buffers\": [{\"uri\": \"" + named + "\"}]}")
     let said = ""
@@ -2029,8 +2038,8 @@ fn test_colors_by_key()
     noice.finish(ui)
     let lowest = 0.0
     for i, color in ui.colors
-      if color == 255
-        lowest = max(lowest, ui.boxes[i * 4 + 1])
+      if color == letters and ui.inks[int(ui.boxes[i * 4 + 3])] == 255
+        lowest = max(lowest, ui.runs[int(ui.boxes[i * 4]) * 8 + 1])
     # The second row begins at 48.
     expect((lowest > 48.0) == (rows[1][0] == "b"))
 
@@ -2062,6 +2071,11 @@ fn test_words_and_columns()
   expect(typed_into(ui, input, font, "one two", ["key Ctrl+Home", "key Ctrl+Delete"]) == "two")
   expect(typed_into(ui, input, font, "abcdef\na\nabcdef", ["key Ctrl+End", "key Up", "key Up", "type X"]) == "abcdefX\na\nabcdef")
   expect(typed_into(ui, input, font, "abcdef\na\nabcdef", ["key Ctrl+End", "key Up", "key Left", "key Up", "type X"]) == "Xabcdef\na\nabcdef")
+  expect(typed_into(ui, input, font, "one\ntwo", ["key Ctrl+End", "key Ctrl+Backspace"]) == "one\n")
+  expect(typed_into(ui, input, font, "one\n", ["key Ctrl+End", "key Ctrl+Backspace"]) == "one")
+  expect(typed_into(ui, input, font, "one\n  x", ["key Ctrl+End", "key Left", "key Ctrl+Backspace"]) == "one\nx")
+  expect(typed_into(ui, input, font, "one\ntwo", ["key Ctrl+Home", "key Ctrl+Delete"]) == "\ntwo")
+  expect(typed_into(ui, input, font, "\ntwo", ["key Ctrl+Home", "key Ctrl+Delete"]) == "two")
   ui.copied = ""
   expect(typed_into(ui, input, font, "abc", ["key Ctrl+A", "key Shift+Delete"]) == "")
 
@@ -2091,3 +2105,21 @@ fn test_emoji_of_several_signs()
       for i in 0..count
         push(steps, "key Backspace")
       expect(typed_into(ui, input, font, what, steps) == "")
+
+# A letter that is cut keeps the part of its picture that can still be seen.
+fn test_cut_letters()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  noice.begin(ui, noice.Input())
+  noice.write(ui, font, "HHH", 0.0, 0.0, 2.0, 1)
+  let whole = copy(ui.runs)
+  let wide = whole[2] - whole[0]
+  noice.begin(ui, noice.Input())
+  noice.start_clip(ui, whole[0] + wide / 2.0, 0.0, 100.0, 100.0)
+  noice.write(ui, font, "HHH", 0.0, 0.0, 2.0, 1)
+  noice.end_clip(ui)
+  noice.finish(ui)
+  expect(length(ui.runs) == 24)
+  expect(ui.runs[0] == whole[0] + wide / 2.0 and ui.runs[2] == whole[2])
+  expect(abs(ui.runs[4] - (whole[4] + whole[6]) / 2.0) < 0.0001 and ui.runs[6] == whole[6])
+  expect(slice(ui.runs, 8, 24) == slice(whole, 8, 24))

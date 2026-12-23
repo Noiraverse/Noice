@@ -104,14 +104,14 @@ fn with_typed(ui: Ui, value: text, typed: text, many: bool) -> text
         changed = true
       else if c == 8 and before != ""
         if ui.ctrl and ui.key == "Backspace"
-          before = slice(before, 0, word_before(before, length(before)))
+          before = slice(before, 0, word_from(before))
         else
           # An accent goes alone, and an emoji of several signs as a whole.
           before = slice(before, 0, joined_start(before, last_letter(before)))
         changed = true
       else if c == 127 and after != ""
         if ui.ctrl and ui.key == "Delete"
-          after = slice(after, word_after(after, 0), length(after))
+          after = slice(after, word_to(after), length(after))
         else
           after = slice(after, bytes_at(after, 0), length(after))
         changed = true
@@ -144,6 +144,27 @@ fn with_typed(ui: Ui, value: text, typed: text, many: bool) -> text
   if one
     ui.run = ui.cursor
   return before + after
+
+# Where the word begins that Ctrl+Backspace takes away. It stops at the start of a line, and there takes what ended the last one.
+fn word_from(before: text) -> int
+  let to = length(before)
+  if before[to - 1] == 10
+    return to - 1
+  let i = word_before(before, to)
+  for k in i..to
+    if before[k] == 10
+      i = k + 1
+  return i
+
+# The same for Ctrl+Delete and the end of a line.
+fn word_to(after: text) -> int
+  if after[0] == 10
+    return 1
+  let to = word_after(after, 0)
+  for k in 0..to
+    if after[k] == 10
+      return k
+  return to
 
 # The arrows, Home and End. With Shift, they select, and with Ctrl, they go over a word or the whole text.
 fn move_cursor(ui: Ui, value: text, many: bool)

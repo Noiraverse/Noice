@@ -1,5 +1,6 @@
 # The two fonts.
 use noice
+use letters
 
 fn letters(what: text) -> int
   let out = 0
@@ -31,6 +32,7 @@ fn shapes(source: text) -> Shapes
     while source[i] != 10
       i += 1
     i += 1
+  place_letters(out)
   return out
 
 # Shape 0 stands for all that are missing.

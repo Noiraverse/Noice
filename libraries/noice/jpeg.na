@@ -11,15 +11,15 @@ record Plane name=0 across=1 down=1 table=0 dc=0 ac=0 wide=0 high=0 used_w=0 use
 
 # `at` is the next byte. `held` has `bits` bits that are read already. Codes are looked up with their next 16 bits: the
 # length of the code times 256, and what it stands for. Tables 0 to 3 are for the first number of a block, 4 to 7 for others.
-record Jpeg at=2 held=0 bits=0 w=0 h=0 progressive=false most_across=1 most_down=1 planes:[Plane] scales:[[number]] codes:[[int]] every=0 run=0 adobe=-1 way=1 from=0 to=63 high=0 low=0 done=false
+record Jpeg at=2 held=0 bits=0 w=0 h=0 progressive=false most_across=1 most_down=1 planes:[Plane] scales:[[number]] codes:[[int]] every=0 run=0 adobe=-1 way=1 from=0 to=63 high=0 low=0 done=false most=0
 
 fn two_at(s: text, at: int) -> int
   if at + 1 >= length(s)
     return 0
   return s[at] * 256 + s[at + 1]
 
-fn read_jpeg(s: text) -> Jpeg or mistake
-  let out = Jpeg()
+fn read_jpeg(s: text, most: int) -> Jpeg or mistake
+  let out = Jpeg(most=most)
   for i in 0..4
     push(out.scales, [])
   for i in 0..8
@@ -83,7 +83,7 @@ fn begin_planes(out: Jpeg, s: text, from: int, end: int) or mistake
     out.most_across = max(out.most_across, plane.across)
     out.most_down = max(out.most_down, plane.down)
     push(out.planes, plane)
-  try check_size(out.w, out.h)
+  try check_size(out.w, out.h, out.most)
   let units_w = (out.w + 8 * out.most_across - 1) // (8 * out.most_across)
   let units_h = (out.h + 8 * out.most_down - 1) // (8 * out.most_down)
   for plane in out.planes

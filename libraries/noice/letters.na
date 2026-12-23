@@ -1,0 +1,222 @@
+# Letters as parts of one picture, which a card draws much faster than the boxes that they are made of. They wait in
+# `ui.runs`, with 8 numbers for each: left, top, right and bottom in the window, and the same on the picture, from 0 to 1.
+# Between the boxes of a `Ui`, a color of `lettered` stands for some of them. The first of its four numbers is which letter
+# they begin with, the second how many there are, the third which of `ui.pictures` they are on, and the fourth which of
+# `ui.inks` is their color. A picture below 0 is that of the pixel letters whose `made` it is, because they know no window.
+use noice
+use shapes
+
+const lettered = 1099511627777
+
+# How wide the picture of the pixel letters is.
+const sheet_wide = 256
+
+# The pixel letters of one font as dots, for the windows that don't have them yet.
+record Sheet h=0 dots:bytes
+
+# Finds a place on the picture for each letter, with an empty dot between two of them. `places` has 6 numbers for each: left
+# and top on the picture, width and height, and where the letter begins from its own left and top.
+fn place_letters(font: Shapes)
+  let x = 0
+  let y = 0
+  let row = 0
+  let s = font.source
+  font.places = filled(length(font.starts) * 6, 0)
+  for which, start in font.starts
+    if start < 0 or s[start] == 10
+      continue
+    let left = s[start] - 35
+    let top = s[start + 1] - 35
+    let right = left
+    let bottom = top
+    let i = start
+    while s[i] != 10
+      left = min(left, s[i] - 35)
+      top = min(top, s[i + 1] - 35)
+      right = max(right, s[i] + s[i + 2] - 70)
+      bottom = max(bottom, s[i + 1] + s[i + 3] - 70)
+      i += 4
+    if x + right - left > sheet_wide
+      x = 0
+      y += row + 1
+      row = 0
+    for k, n in [x, y, right - left, bottom - top, left, top]
+      font.places[which * 6 + k] = n
+    x += right - left + 1
+    row = max(row, bottom - top)
+  font.sheet_h = y + row + 1
+
+fn sheet_of(font: Shapes) -> Sheet
+  let out = Sheet(h=font.sheet_h, dots=bytes(sheet_wide * font.sheet_h * 4))
+  # White that can't be seen, so that nothing dark gets into the edges.
+  for i in 0..sheet_wide * font.sheet_h
+    put_int32(out.dots, i * 4, 16777215)
+  let s = font.source
+  for which, start in font.starts
+    if start < 0
+      continue
+    let i = start
+    while s[i] != 10
+      let left = font.places[which * 6] - font.places[which * 6 + 4] + s[i] - 35
+      let top = font.places[which * 6 + 1] - font.places[which * 6 + 5] + s[i + 1] - 35
+      for y in top..top + s[i + 3] - 35
+        for x in left..left + s[i + 2] - 35
+          put_int32(out.dots, (y * sheet_wide + x) * 4, -1)
+      i += 4
+  return out
+
+fn add_letter(ui: Ui, left: number, top: number, right: number, bottom: number, u: number, v: number, u_end: number, v_end: number)
+  push(ui.runs, left)
+  push(ui.runs, top)
+  push(ui.runs, right)
+  push(ui.runs, bottom)
+  push(ui.runs, u)
+  push(ui.runs, v)
+  push(ui.runs, u_end)
+  push(ui.runs, v_end)
+
+# Notes the letters that were added since `ui.runs` had `from` numbers.
+fn end_letters(ui: Ui, from: int, picture: int, color: int)
+  if length(ui.clip) > 0
+    cut_letters(ui, from)
+  let count = (length(ui.runs) - from) // 8
+  if count == 0
+    return
+  let which = find(ui.pictures, picture)
+  if which < 0
+    push(ui.pictures, picture)
+    which = length(ui.pictures) - 1
+  # Together with those before, if they look the same.
+  let last = length(ui.colors) - 1
+  if last >= 0 and ui.colors[last] == lettered and int(ui.boxes[last * 4 + 2]) == which and ui.inks[int(ui.boxes[last * 4 + 3])] == color
+    if int(ui.boxes[last * 4]) + int(ui.boxes[last * 4 + 1]) == from // 8
+      ui.boxes[last * 4 + 1] += number(count)
+      return
+  if length(ui.inks) == 0 or ui.inks[length(ui.inks) - 1] != color
+    push(ui.inks, color)
+  push(ui.boxes, number(from // 8))
+  push(ui.boxes, number(count))
+  push(ui.boxes, number(which))
+  push(ui.boxes, number(length(ui.inks) - 1))
+  push(ui.colors, lettered)
+
+# Cuts off what is outside of the last clip.
+fn cut_letters(ui: Ui, from: int)
+  let at = length(ui.clip) - 4
+  let to = from
+  for i in from // 8..length(ui.runs) // 8
+    let n = i * 8
+    let gone = false
+    for k in 0..2
+      let low = ui.clip[at + k]
+      let high = ui.clip[at + 2 + k]
+      let a = ui.runs[n + k]
+      let b = ui.runs[n + 2 + k]
+      if b <= low or a >= high or high <= low
+        gone = true
+        break
+      let much = (ui.runs[n + 6 + k] - ui.runs[n + 4 + k]) / (b - a)
+      if a < low
+        ui.runs[n + k] = low
+        ui.runs[n + 4 + k] += (low - a) * much
+      if b > high
+        ui.runs[n + 2 + k] = high
+        ui.runs[n + 6 + k] -= (b - high) * much
+    if gone
+      continue
+    if to < n
+      for k in 0..8
+        ui.runs[to + k] = ui.runs[n + k]
+    to += 8
+  while length(ui.runs) > to
+    pop(ui.runs)
+
+# The pixel letters. `from` and `end` are what can be seen of the line.
+fn write_pixels(ui: Ui, font: Shapes, what: text, left: number, top: number, size: number, color: int, from: number, end: number)
+  let first = length(ui.runs)
+  let across = 1.0 / number(sheet_wide)
+  let down = 1.0 / number(font.sheet_h)
+  let x = left
+  let i = 0
+  while i < length(what) and x <= end
+    let c = what[i]
+    let next = i + 1
+    if c >= 128 or next < length(what) and what[next] >= 128
+      c = letter_at(what, i)
+      next = i + bytes_at(what, i)
+    c = known(font, c)
+    let at = c * 6
+    if x >= from and font.places[at + 2] > 0
+      let w = font.places[at + 2]
+      let h = font.places[at + 3]
+      let a = x + number(font.places[at + 4]) * size
+      let b = top + number(font.places[at + 5]) * size
+      let u = number(font.places[at]) * across
+      let v = number(font.places[at + 1]) * down
+      add_letter(ui, a, b, a + number(w) * size, b + number(h) * size, u, v, u + number(w) * across, v + number(h) * down)
+    x += number(font.widths[c]) * size
+    i = next
+  if length(ui.runs) > first
+    if not contains(ui.sheets, font.made)
+      ui.sheets[font.made] = sheet_of(font)
+    end_letters(ui, first, -font.made, color)
+
+# The window's own picture for one of `ui.pictures`.
+fn picture_for(window: Window, which: int) -> int
+  if which < 0
+    return get(window.sheets, -which, 0)
+  return which
+
+# Makes the pictures of pixel letters that this window doesn't have yet.
+fn make_sheets(window: Window, ui: Ui)
+  for which in ui.pictures
+    if which < 0 and not contains(window.sheets, -which) and contains(ui.sheets, -which)
+      if length(window.sheets) >= 8
+        # A program that makes a new font for each frame would fill the card.
+        forget_sheets(window)
+      let from = ui.sheets[-which]
+      let texture = empty_picture(window, sheet_wide, from.h)
+      # One dot of a letter is a square, also when it's larger.
+      must(sdl_set_texture_scale_mode(texture, 0))
+      window.sheets[-which] = texture
+      push(ui.fresh, Dots(texture=texture, w=sheet_wide, h=from.h, dots=copy(from.dots)))
+
+fn forget_sheets(window: Window)
+  let all: [int] = []
+  for made, texture in window.sheets
+    push(all, texture)
+  window.sheets = {}
+  for texture in all
+    forget_picture(window, texture)
+
+# Entry `i` of the boxes and all after it that look the same. Gives back the first one that doesn't.
+fn draw_letters(window: Window, ui: Ui, i: int) -> int
+  if length(window.many) == 0
+    fill_known(window)
+  let which = ui.boxes[i * 4 + 2]
+  let color = ui.inks[int(ui.boxes[i * 4 + 3])]
+  let picture = picture_for(window, ui.pictures[int(which)])
+  for k, much in ink(color)
+    put_number(window.text_ink, k * 4, much)
+  let places = window.many
+  let parts = window.text_parts
+  let count = 0
+  let n = i
+  while n < length(ui.colors) and ui.colors[n] == lettered and ui.boxes[n * 4 + 2] == which and ui.inks[int(ui.boxes[n * 4 + 3])] == color
+    let at = int(ui.boxes[n * 4]) * 8
+    let end = at + int(ui.boxes[n * 4 + 1]) * 8
+    while at < end
+      put_corners(places, count * 32, ui.runs[at], ui.runs[at + 1], ui.runs[at + 2], ui.runs[at + 3])
+      put_corners(parts, count * 32, ui.runs[at + 4], ui.runs[at + 5], ui.runs[at + 6], ui.runs[at + 7])
+      at += 8
+      count += 1
+      if count == many_at_once
+        hand_letter_corners(window, picture, count)
+        count = 0
+    n += 1
+  if count > 0
+    hand_letter_corners(window, picture, count)
+  return n
+
+fn hand_letter_corners(window: Window, picture: int, count: int)
+  worked(window, sdl_render_many(window.renderer, picture, window.many, 8, window.text_ink, 0, window.text_parts, 8, count * 4, window.many_order, count * 6, 4))
