@@ -92,6 +92,17 @@ fn with_accent(letter: int, accent: int) -> int
       high = middle - 1
   return letter
 
+# A letter with accents as the letter and each accent, or only itself.
+fn accents_of(letter: int) -> [int]
+  let pairs = accents()
+  for i in 0..length(pairs) // 7
+    if digits_of(pairs, i * 7 + 4, 3) == letter
+      let both = digits_of(pairs, i * 7, 4)
+      let out = accents_of(both // 128)
+      push(out, both % 128 + 768)
+      return out
+  return [letter]
+
 # Each digit has 6 bits. `~` stands in for the backslash.
 fn digits_of(pairs: text, from: int, count: int) -> int
   let out = 0

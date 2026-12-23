@@ -4,6 +4,7 @@ use noice
 use tools
 use letters
 use signs
+use kern
 use gpu
 use window
 use cff
@@ -14,6 +15,8 @@ use cff
 #   steps                   the outlines of most .otf files, instead of `outlines` and `places`
 #   colors, palette         the layers and the colors of emoji
 #   strikes, pictures       emoji as pictures
+#   old_pairs, kerns        the table that older fonts have for how close two letters come. `pair_parts` has where the newer one
+#                           says it, and `close` and `pairs` keep what `closer` found
 #   changes, shifts         the tables with the shapes for several letters, and with how far they move
 #   signs                   each letter that was needed so far. `known_signs` and `quick` say which one a letter is
 #   groups                  emoji of several signs, whose numbers are `grouped` and up
@@ -21,7 +24,7 @@ use cff
 #                           and the files that the program named
 #   texture                 the picture with the letters, and where the next one goes in there
 #   full                    whether a letter didn't fit any more. The next frame starts over with an empty picture
-record Font data="" em=1000 outlines=0 places=0 names=0 widths=0 width_count=0 glyphs=0 long=false texture=0 x=0 y=0 row=0 full=false frame=0 letters:{int: Letter} known:{int: int} steps:Outlines colors=0 palette=0 strikes=0 pictures=0 changes=0 shifts=0 signs:[Sign] known_signs:{int: int} quick:[int] groups:[text] group_of:{text: int} others:[Font] tried:{text: int} added:[text] language=""
+record Font data="" em=1000 outlines=0 places=0 names=0 widths=0 width_count=0 glyphs=0 long=false texture=0 x=0 y=0 row=0 full=false frame=0 letters:{int: Letter} known:{int: int} steps:Outlines colors=0 palette=0 strikes=0 pictures=0 changes=0 shifts=0 signs:[Sign] known_signs:{int: int} quick:[int] groups:[text] group_of:{text: int} others:[Font] tried:{text: int} added:[text] language="" old_pairs=0 kerns=0 pair_parts:[int] close:[number] pairs:{int: number}
 
 # A letter in the picture. `left` and `top` are from where the line and the letter start, in dots.
 record Letter x=0 y=0 w=0 h=0 left=0 top=0
@@ -67,7 +70,7 @@ fn read_font(data: text, which: int) -> Font or mistake
   let head = part_at(data, start, "head")
   let across = part_at(data, start, "hhea")
   let most = part_at(data, start, "maxp")
-  let out = Font(data=data, outlines=part_at(data, start, "glyf"), places=part_at(data, start, "loca"), widths=part_at(data, start, "hmtx"), colors=part_at(data, start, "COLR"), palette=part_at(data, start, "CPAL"), strikes=part_at(data, start, "CBLC"), pictures=part_at(data, start, "CBDT"), changes=part_at(data, start, "GSUB"), shifts=part_at(data, start, "GPOS"), quick=filled(128, -1))
+  let out = Font(data=data, outlines=part_at(data, start, "glyf"), places=part_at(data, start, "loca"), widths=part_at(data, start, "hmtx"), colors=part_at(data, start, "COLR"), palette=part_at(data, start, "CPAL"), strikes=part_at(data, start, "CBLC"), pictures=part_at(data, start, "CBDT"), changes=part_at(data, start, "GSUB"), shifts=part_at(data, start, "GPOS"), old_pairs=part_at(data, start, "kern"), close=filled(16384, 1000.0), quick=filled(128, -1))
   if head == 0 or across == 0 or most == 0 or out.widths == 0
     fail "this isn't a .ttf or .otf file"
   let steps = part_at(data, start, "CFF ")
@@ -594,6 +597,7 @@ fn write_font(ui: Ui, font: Font, what: text, left: number, y: number, size: num
   let x = left
   let base = round(y * scale)
   let part = 1.0 / number(sheet)
+  let before = -1
   let i = 0
   while i < length(what)
     let c = what[i]
@@ -601,6 +605,8 @@ fn write_font(ui: Ui, font: Font, what: text, left: number, y: number, size: num
     if c >= 128 or next < length(what) and what[next] >= 128
       c = sign_in(font, what, i)
       next = i + bytes_at(what, i)
+    x += closer(font, before, c) * size
+    before = c
     let which = sign_of(font, c)
     let sign = font.signs[which]
     if sign.quarters != quarters

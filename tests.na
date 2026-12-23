@@ -2315,3 +2315,15 @@ fn test_line_ends_of_windows()
     line = noice.pixel_edit(one, font, line, 0.0, 0.0, 200.0)
     noice.finish(one)
   expect(line == "a b")
+
+# Letters come as close as the font says, and the cursor stands between them.
+fn test_close_letters()
+  let window = noice.open_window("Letters", 60, 60, 8)
+  let font = noice.system_letters(window, 100.0)
+  let apart = noice.width_of(font, "A") + noice.width_of(font, "V")
+  if font.smooth
+    expect(noice.width_of(font, "AV") < apart and noice.width_of(font, "AV") > apart * 0.7)
+    expect(abs(noice.width_of(font, "HH") - noice.width_of(font, "H") * 2.0) < 0.01)
+    # x with two accents isn't one letter in Unicode. It's as wide as an x, because the accents are on it.
+    expect(abs(noice.width_of(font, "x̣́") - noice.width_of(font, "x")) < 0.01)
+  noice.close_window(window)
