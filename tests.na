@@ -2148,3 +2148,41 @@ fn test_letters_from_other_fonts()
   noice.add_font(font, "nothing.ttf") else problem
     expect(contains(problem.message, "nothing.ttf"))
   noice.close_window(window)
+
+# A label is on one line with the text box beside it.
+fn test_label_in_a_row()
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  noice.begin(ui, noice.Input(w=400, h=300))
+  noice.start_layout(ui, [0.0, 0.0, 400.0, 300.0], [26.0, 200.0])
+  noice.start_row(ui, [100.0, 0.0])
+  noice.label(ui, "H", 1.0)
+  noice.edit(ui, "H", "")
+  noice.end_row(ui)
+  noice.start_row(ui, [100.0, 0.0])
+  noice.label(ui, "H", 1.0)
+  noice.area(ui, "H")
+  noice.end_row(ui)
+  noice.end_layout(ui)
+  noice.finish(ui)
+  expect(length(ui.runs) == 32 and ui.runs[1] == ui.runs[9])
+  expect(ui.runs[17] - 32.0 < 10.0)
+
+# At one and a half dots of the screen for a dot of a letter, all strokes are equally thick, and letters begin at whole dots.
+fn test_letters_between_sizes()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  noice.begin(ui, noice.Input(w=400, h=300, scale=1.5))
+  noice.write(ui, font, "Hi", 10.3, 20.3, 1.0, noice.cream())
+  noice.finish(ui)
+  expect(length(ui.runs) == 16)
+  for i in 0..4
+    let dots = ui.runs[i] * 1.5
+    expect(abs(dots - round(dots)) < 0.01)
+  expect(length(ui.sheets) == 1)
+  # A size with whole dots has its own picture, and each size is made once.
+  noice.begin(ui, noice.Input(w=400, h=300, scale=1.5))
+  noice.write(ui, font, "Hi", 10.3, 20.3, 1.0, noice.cream())
+  noice.write(ui, font, "Hi", 10.3, 20.3, 2.0, noice.cream())
+  noice.finish(ui)
+  expect(length(ui.sheets) == 2)

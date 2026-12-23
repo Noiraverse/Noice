@@ -7,8 +7,14 @@
 # docs_0.na has the pieces of "Every function" one after the other, and docs_1.na and so on are the whole programs. The
 # pieces count on names such as `app` and `window`, which this file gives them.
 
+#
+# It also names the functions that programs can call and FUNCTIONS.md doesn't mention. Noira has no way to hide one, so those
+# that are only for Noice itself stand in `inner`.
+const inner = "picture_corner small_color small_front edited slid way_along cut_box swap_top write_small small_line is_plain write_centered put_widget hidden outline letter_width put_text bytes_at letter_at dots_in line_color write_edited on_or_off say_item work_dropdown row_back pixel_rows open_table row_at place_in put_row strong_by table_name still_width column_left column_at show_column keys_in_cells edit_cell side_bar pick tint_box lines_in get_label bars_in laid_button down_in write_rows scroll_bar without_digits new_window first_size ready set_size scale_of size_of must stop forget_input to_renderer draw_pictures draw_corners put_corners hand_many fill_known open_address count_windows load_ogg picture_on_shaders keep_smallest draw_with corner_of model_from"
+
 fn main()
   let docs = replace(read("libraries/noice/FUNCTIONS.md"), "\r", "")
+  find_missing(docs)
   let count = 1
   for source in [docs, replace(read("README.md"), "\r", "")]
     for piece in pieces(source)
@@ -34,6 +40,38 @@ fn main()
     if not contains(what, "noice.show")
       rest += "    noice.finish(ui)\n"
   put("docs_0.na", before() + once + rest)
+
+fn find_missing(docs: text)
+  let known = split(inner, " ")
+  let missing: [text] = []
+  for line in lines(read("libraries/noice/noice.na"))
+    if starts_with(line, "fn ")
+      let name = slice(line, 3, find(line, "("))
+      if find(known, name) < 0 and not says(docs, name)
+        push(missing, name)
+  if length(missing) > 0
+    print_error("FUNCTIONS.md says nothing about " + join(missing, ", "))
+    exit(1)
+
+# Whether a name is in the text, and not only as a part of another one.
+fn says(docs: text, name: text) -> bool
+  let from = 0
+  while true
+    let at = find(slice(docs, from, length(docs)), name)
+    if at < 0
+      return false
+    let start = from + at
+    let end = start + length(name)
+    if not is_letter(docs, start - 1) and not is_letter(docs, end)
+      return true
+    from = end
+  return false
+
+fn is_letter(docs: text, i: int) -> bool
+  if i < 0 or i >= length(docs)
+    return false
+  let c = docs[i]
+  return c == 95 or c >= 97 and c <= 122 or c >= 65 and c <= 90 or c >= 48 and c <= 57
 
 fn is_made_once(piece: text) -> bool
   for name in ["cat", "canvas", "speaker", "colors", "art", "parts", "tools"]

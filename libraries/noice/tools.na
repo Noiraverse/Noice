@@ -39,3 +39,6 @@ fn larger(a: int, b: int) -> int
   if a > b
     return a
   return b
+
+fn round_up(x: number) -> number
+  return -floor(-x)

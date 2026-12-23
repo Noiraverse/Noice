@@ -411,6 +411,8 @@ fn begin(ui: Ui, input: Input)
     ui.said = []
   empty(ui.corners)
   empty(ui.runs)
+  if length(ui.sheets) > 8
+    ui.sheets = {}
   while length(ui.inks) > 0
     pop(ui.inks)
   while length(ui.pictures) > 0
@@ -720,7 +722,7 @@ fn label(ui: Ui, what: text, size: number)
   if length(ui.levels) > 0
     let font = font_of(ui)
     let at = find_place(ui, width_of(font, what) * size, 16.0 * size, ui.gap)
-    put_text(ui, font, start_of(font, what, at[2] / size), at[0], at[1] + 1.0, size, ui.front)
+    put_text(ui, font, start_of(font, what, at[2] / size), at[0], at[1] + 1.0 + down_in(at[3], 16.0 * size), size, ui.front)
     return
   write_small(ui, what, ui.x, ui.y + 3.5 * size, size, -1.0, small_front(ui, rgb(255, 255, 255)))
   ui.y += 7.0 * size + ui.gap
@@ -1276,7 +1278,6 @@ fn write_edited(ui: Ui, font: Shapes, line: text, start: int, x: number, y: numb
     box(ui, at - 1.0, y, 1.0, 14.0, ui.quiet)
 
 # A text box with several lines, which breaks long ones. Enter starts a new line, and Tab goes on to the next widget.
-# shortcut: up and down don't remember how far to the right the cursor was before a short line.
 fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: number, h: number) -> text
   let me = put_widget(ui, an_area, "", left, top, w, h)
   let real = edit_text(ui, me, value, true)
@@ -2703,6 +2704,13 @@ fn end_group(ui: Ui)
     outer.at += high
   frame(ui, inner.left - 10.0, inner.top - inner.head, inner.w + 20.0, high, ui.edge, -1)
 
+# How far down a line of text begins, to be on one line with the text of a button or a text box beside it. Next to something
+# high, it stays at the top.
+fn down_in(high: number, line: number) -> number
+  if high > line * 2.5
+    return 0.0
+  return max(floor((high - line) / 2.0), 0.0)
+
 fn write_rows(ui: Ui, font: Shapes, rows: [text], at: [number], color: int)
   let most = max(int((at[3] + 2.0) / 16.0), 1)
   for i in 0..min(length(rows), most)
@@ -2710,9 +2718,8 @@ fn write_rows(ui: Ui, font: Shapes, rows: [text], at: [number], color: int)
     if i == most - 1 and i < length(rows) - 1
       row = start_of(font, row + " " + rows[i + 1], at[2])
     let down = 1.0
-    if length(rows) == 1 and at[3] <= 40.0
-      # In the middle, on one line with the text of a button beside it.
-      down += max(floor((at[3] - 16.0) / 2.0), 0.0)
+    if length(rows) == 1
+      down += down_in(at[3], 16.0)
     put_text(ui, font, row, at[0], at[1] + down + number(i) * 16.0, 1.0, color)
 
 # A text box. `hint` is shown while it is empty.
@@ -2819,7 +2826,7 @@ fn words_right(ui: Ui, what: text, color: int)
   let font = font_of(ui)
   let at = find_place(ui, 0.0, 16.0, ui.gap)
   let shown = start_of(font, what, at[2])
-  put_text(ui, font, shown, floor(at[0] + at[2] - width_of(font, shown)), at[1] + 1.0, 1.0, color)
+  put_text(ui, font, shown, floor(at[0] + at[2] - width_of(font, shown)), at[1] + 1.0 + down_in(at[3], 16.0), 1.0, color)
 
 fn hint(ui: Ui, what: text)
   tip(ui, font_of(ui), what)

@@ -224,6 +224,17 @@ if app.search == ""
   noice.write(ui, font, "Search", 32.0, 66.0, 1.0, noice.slate())
 ```
 
+`entered` is true when Enter was pressed in the widget right before it. So a person can add one thing after another without the mouse. The text box keeps the keys:
+
+```
+app.name = noice.pixel_edit(ui, font, app.name, 20.0, 60.0, 200.0)
+if noice.entered(ui) and app.name != ""
+  push(rows, [copy(app.name), "0"])
+  app.name = ""
+```
+
+`noice.focus_on(ui, 0)` gives the keys to a widget by its number, counted from 0 in the order in which they are called. A menu that opens starts at its first item that way.
+
 Widgets can come and go from one frame to the next. Noice recognizes each by its kind and its text, so the focus and a click stay with the right one. When it isn't sure, nothing is pressed. Widgets without a text of their own, such as text boxes, or rows that all have a button "Delete", need a name when rows can come and go. It counts for all widgets up to the next name:
 
 ```
@@ -403,6 +414,8 @@ noice.set_theme(ui, theme)
 
 Write with these colors too, so that the text fits every theme: `ui.back` is behind everything, `ui.front` is for text and `ui.quiet` for text that matters less. There are also `ui.panel`, `ui.raised`, `ui.edge`, `ui.rim` for the frame of what can be changed, `ui.main` and `ui.on_main`. `noice.night()` and `noice.cream()` in the examples below are `ui.back` and `ui.front` of the dark theme, and never change.
 
+`noice.end_of` is like `start_of` below, but keeps the end of a text that is too long, which says more for a path. `noice.pixel_reader(ui, font, app.notes, 20.0, 60.0, 200.0, 100.0)` is `reader` at a place of your own.
+
 Text and shapes. The numbers of a color go from 0 to 255. The number after a text's left is the top of its line:
 
 ```
@@ -445,6 +458,8 @@ let cat = noice.load_picture(window, "cat.png", 64, 64) else 0
 noice.picture(ui, cat, 20.0, 20.0, 64.0, 64.0)
 noice.picture_part(ui, cat, [0.0, 0.0, 0.5, 0.5], 100.0, 20.0, 64.0, 64.0, 1.57, noice.faded(noice.cream(), 0.5))
 ```
+
+`noice.draw_picture(window, cat, 20.0, 20.0, 64.0, 64.0)` draws it right away, over what `draw_boxes` drew before. Shapes of your own in `pixel_letters` have numbers from 1 to 31, and `noice.shape(ui, font, 1, 20.0, 20.0, 2.0, noice.cream())` draws one.
 
 A program that shows one picture after another frees each with `noice.forget_picture(window, cat)`.
 
