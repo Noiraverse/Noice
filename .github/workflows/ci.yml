@@ -1,4 +1,4 @@
-# Runs the tests on Windows, also in a real window, and builds the menu in main.na.
+# Runs the tests on Windows and Linux, also in a real window, and builds the menu in main.na.
 name: CI
 
 on:
@@ -13,7 +13,7 @@ permissions:
 env:
   # Otherwise a mistake waits for somebody to click it away.
   NOICE_QUIET: 1
-  NOIRA: https://github.com/Noiraverse/Noira/releases/download/compiler-v0.2.5
+  NOIRA: https://github.com/Noiraverse/Noira/releases/download/compiler-v0.2.22
   SDL3: https://github.com/libsdl-org/SDL/releases/download/release-3.4.22
 
 jobs:
@@ -24,18 +24,21 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      SDL_VIDEO_DRIVER: ${{ matrix.video }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: windows, os: windows-latest, noira: noira.exe, sha: bf19b601a7bb7340e6989b0b4a05d53e1e674fa1c3d3e2fbdaac6e2fa9cf72fd }
-          # Everything but Windows is off for now. The steps below still work for the others, with a Noira for them. These are of 0.1.53.
-          # - { name: linux, os: ubuntu-26.04, noira: noira, sha: e7d99ec82350d120b99c055af194583254b2c0273c4a84b88e72b4d7a7521de5, screen: xvfb-run -a }
-          # - { name: linux-arm, os: ubuntu-26.04-arm, noira: noira-linux-arm, sha: d29f5819891a42f5a794feb374a1340bf16229855beb1e8a52d7475331f9c279, screen: xvfb-run -a }
+          - { name: windows, os: windows-latest, noira: noira.exe, sha: 4ae02e4a94d7b5a033d420936bab2a3a8301a224f5b398f0dabb663b62bb28de }
+          # Without a screen or a graphics card, SDL draws into memory and the processor runs the shaders.
+          - { name: linux, os: ubuntu-26.04, noira: noira, sha: ab520caa59dc52901b3106b76a845fdcb9e1989fa17b864beff6d080d17d0ee0, video: offscreen }
+          # The others are off for now. The steps below still work for them, with a Noira for them. These are of 0.1.53.
+          # - { name: linux-arm, os: ubuntu-26.04-arm, noira: noira-linux-arm, sha: d29f5819891a42f5a794feb374a1340bf16229855beb1e8a52d7475331f9c279, video: offscreen }
           # - { name: mac, os: macos-latest, noira: noira-mac, sha: 304f4af540b88e73594de16e2ff7a9f47981d90c18304d3a94834568acab4205 }
     steps:
       - uses: actions/checkout@v7
-      - name: Get Noira 0.2.5
+      - name: Get Noira 0.2.22
         run: |
           mkdir -p build
           curl -fsSL -o build/noira.exe "$NOIRA/${{ matrix.noira }}"
@@ -51,9 +54,9 @@ jobs:
           echo "274a51d063f1e66dc4a529af80e52e5f9de382be3f045b84f0560d76b277f417  build/sdl.zip" | sha256sum -c -
           "$SYSTEMROOT/System32/tar.exe" -xf build/sdl.zip -C build SDL3.dll
       # SDL has no ready file for Linux, so this is the one of Ubuntu.
-      - name: Get SDL3 for Linux, and a virtual screen
+      - name: Get SDL3 and what shaders need for Linux
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libsdl3-0 xvfb
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libsdl3-0 glslc mesa-vulkan-drivers
       - name: Get SDL 3.4.22 for Macs
         if: runner.os == 'macOS'
         run: |
@@ -66,7 +69,7 @@ jobs:
       - run: build/tests.exe
       - run: build/noira.exe test tests.na
       - run: build/noira.exe build window_test.na --out build/window.exe
-      - run: ${{ matrix.screen }} build/window.exe clipboard
+      - run: build/window.exe clipboard
       - run: build/noira.exe build shader_test.na --out build/shader_test.exe
       - run: build/shader_test.exe
       - run: build/noira.exe test shaders.na
