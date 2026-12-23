@@ -106,14 +106,13 @@ fn text_at(address: int) -> text
   put_int32(place, 4, address / 4294967296)
   return get_text(place, 0)
 
-fn corner(window: Window, n: int, x: number, y: number, color: int)
-  let c = window.corners
+fn corner(c: bytes, n: int, x: number, y: number, red: number, green: number, blue: number)
   let at = n * 32
   put_number(c, at, x)
   put_number(c, at + 4, y)
-  put_number(c, at + 8, shade(color, 65536))
-  put_number(c, at + 12, shade(color, 256))
-  put_number(c, at + 16, shade(color, 1))
+  put_number(c, at + 8, red)
+  put_number(c, at + 12, green)
+  put_number(c, at + 16, blue)
   put_number(c, at + 20, 1.0)
 
 fn shade(color: int, place: int) -> number
