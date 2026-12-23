@@ -3671,17 +3671,16 @@ fn open_file(file: text) -> bool
   let all = file
   if not is_absolute(file)
     all = sdl_current_folder() + file
+  if platform() == "windows"
+    # As an address, Windows would read the bytes of a letter such as "ư" as other letters.
+    return open_address(all)
   let out = "file://"
-  # On Windows, a path starts with its drive, and the third slash is missing.
-  if not starts_with(replace(all, "\\", "/"), "/")
-    out += "/"
-  let plain = replace(all, "\\", "/")
-  for i in 0..length(plain)
-    let c = plain[i]
+  for i in 0..length(all)
+    let c = all[i]
     if c <= 32 or c >= 127 or contains("%#?\"<>^`{|}", from_bytes([c]))
       out += "%" + slice("0123456789ABCDEF", c // 16, c // 16 + 1) + slice("0123456789ABCDEF", c % 16, c % 16 + 1)
     else
-      out += slice(plain, i, i + 1)
+      out += slice(all, i, i + 1)
   return open_address(out)
 
 fn open_address(address: text) -> bool

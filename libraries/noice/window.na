@@ -171,6 +171,10 @@ fn take(window: Window, input: Input, kind: int, said: text) -> bool
     input.again = get_byte(e, 37) == 1
     if input.key != ""
       input.keys[which] = input.key
+    if which >= 89 and which <= 99 and bit_and(held, 4096) == 0 and platform() != "mac"
+      # Without Num Lock, the number block moves the cursor. SDL leaves that to the program.
+      which = [77, 81, 78, 80, 93, 79, 74, 82, 75, 73, 76][which - 89]
+      input.key = sdl_get_key_name(sdl_get_key_from_scancode(which, held, true))
     # Not with Ctrl, the left Alt or Cmd.
     if window.by_keys and bit_and(held, 3520) == 0
       input.typed += letter(sdl_get_key_from_scancode(get_int32(e, 24), held, false))
@@ -366,10 +370,11 @@ fn letter(n: int) -> text
 fn take_key(input: Input, key: int, held: int) -> bool
   if key == 42
     input.typed += from_bytes([8])
-    return false
+    return input.ctrl
   if key == 76
     input.typed += from_bytes([127])
-    return false
+    # Before the next event says that Ctrl or Shift isn't held any more.
+    return input.ctrl or input.shift
   # The letter counts and not the place, because V is elsewhere on some keyboards. Outside of Macs, Cmd is the Windows key,
   # which does something else with V.
   if input.key == "V" and (input.ctrl or bit_and(held, 3072) != 0 and sdl_get_platform() == "macOS")
