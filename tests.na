@@ -2580,6 +2580,116 @@ fn test_form_fits()
   form_of(ui, 120, 0.0, 7, noice.Input())
   expect(ui.focus >= 1 and placed_at(ui, ui.focus)[1] >= 30.0)
 
+fn table_frame(ui: noice.Ui, table: noice.Table, rows: [[text]], input: noice.Input)
+  input.w = 300
+  input.h = 200
+  noice.begin(ui, input)
+  noice.pixel_table(ui, noice.pixel_letters(""), table, ["N", "Name"], rows, 10.0, 10.0, 280.0, 180.0)
+  noice.finish(ui)
+
+# A sorted table sees each change of a row, although it looks only at some of very many rows in each frame.
+fn test_sorted_rows_that_change()
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  let table = noice.Table(sort=0)
+  let rows: [[text]] = []
+  for i in 0..50000
+    push(rows, [text(i), f"Row {i}"])
+  table_frame(ui, table, rows, noice.Input())
+  expect(table.order[0] == 0 and table.order[49999] == 49999 and ui.soon == 0)
+  # Far below what can be seen.
+  rows[45000][0] = "-1"
+  let frames = 0
+  for i in 0..6
+    table_frame(ui, table, rows, noice.Input())
+    frames += 1
+    if ui.soon == 0
+      break
+  expect(table.order[0] == 45000 and frames < 5 and ui.soon == 0)
+  # What can be seen changes at once.
+  rows[2][0] = "99999"
+  table_frame(ui, table, rows, noice.Input())
+  expect(table.order[49999] == 2)
+  table.sort = 1
+  table_frame(ui, table, rows, noice.Input())
+  remove(rows, 0)
+  table_frame(ui, table, rows, noice.Input())
+  expect(length(table.order) == 49999)
+
+# Places in very long tables are exact, and many marked rows are found.
+fn test_even_rows()
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  let table = noice.Table(several=true)
+  let font = noice.pixel_letters("")
+  for turn in 0..3
+    noice.begin(ui, noice.Input(w=300, h=200))
+    if turn == 1
+      table.offset = 3000000000.0
+    if turn == 2
+      table.offset -= 10240.0
+    let rows = noice.pixel_rows(ui, font, table, ["N"], 100000000, 10.0, 10.0, 280.0, 180.0)
+    for i in rows
+      noice.table_row(ui, table, [text(i)], false, -1)
+    noice.end_rows(ui, table)
+    noice.finish(ui)
+    if turn == 1
+      expect(rows[length(rows) - 1] == 99999999)
+      expect(table.at == 100000000 * 22 - 152)
+    if turn == 2
+      expect(rows[0] < 99999999 - 400)
+  for i in 0..200
+    push(table.marked, i * 3)
+  let few = noice.Table(several=true, marked=copy(table.marked))
+  let rows: [[text]] = []
+  for i in 0..700
+    push(rows, [text(i), ""])
+  few.offset = 580.0 * 22.0
+  for turn in 0..2
+    table_frame(ui, few, rows, noice.Input(tells=true))
+  let chosen: [text] = []
+  for each in ui.said
+    if each.value == "chosen"
+      push(chosen, each.name)
+  expect(chosen == ["582", "585"])
+
+# A number that is cut off makes its column wider.
+fn test_numbers_get_room()
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  let table = noice.Table()
+  let rows: [[text]] = []
+  for i in 0..60
+    push(rows, ["1", "A name that takes all of the room that it can get"])
+  push(rows, ["12345678901234567890", ""])
+  table_frame(ui, table, rows, noice.Input())
+  let before = table.widths[0]
+  table.offset = 100000.0
+  for i in 0..3
+    table_frame(ui, table, rows, noice.Input())
+  expect(table.widths[0] > before and ui.soon == 0)
+
+fn test_read_from()
+  let file = "test_grown.txt"
+  try write_file(file, "one\ntw")
+  let part = try noice.read_from(file, 0)
+  expect(part.text == "one\ntw" and part.place == 6 and not part.again)
+  part = try noice.read_from(file, part.place)
+  expect(part.text == "" and part.place == 6)
+  # The first byte of a letter waits for the second one.
+  try write_file(file, "one\ntwo " + slice("é", 0, 1))
+  part = try noice.read_from(file, part.place)
+  expect(part.text == "o " and part.place == 8)
+  try write_file(file, "one\ntwo é!")
+  part = try noice.read_from(file, part.place)
+  expect(part.text == "é!" and part.place == 11)
+  try write_file(file, "new")
+  part = try noice.read_from(file, part.place)
+  expect(part.text == "new" and part.place == 3 and part.again)
+  delete_file(file)
+  let gone = noice.read_from(file, 3) else noice.Grown(place=-1)
+  expect(gone.place == -1)
+
 # A page until it comes to rest.
 fn rest_of(ui: noice.Ui, w: int, h: int, which: int, input: noice.Input)
   for turn in 0..8

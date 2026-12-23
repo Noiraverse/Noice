@@ -132,18 +132,65 @@ fn cell(row: [text], column: int) -> text
     return row[column]
   return ""
 
+# Whether a row has another text than when they were sorted. Of very many rows, each frame looks at those that can be seen and at
+# some of the others. After a frame in which something happened, more frames come until all of them had their turn.
+fn has_changed(table: Table, rows: [[text]]) -> bool
+  let sort = table.sort
+  let count = length(rows)
+  for i in max(table.first_row, 0)..min(table.end_row, count)
+    let at = table.order[i]
+    if is_other(table, rows, at, sort)
+      return true
+  let end = min(table.checked + 20000, count)
+  if not table.asks
+    # This frame came for another reason, and that may have changed any row.
+    table.clean = 0
+  for i in table.checked..end
+    if is_other(table, rows, i, sort)
+      return true
+  table.clean += end - table.checked
+  table.checked = end
+  if end >= count
+    table.checked = 0
+  return false
+
+fn is_other(table: Table, rows: [[text]], i: int, sort: int) -> bool
+  if sort < length(rows[i])
+    return rows[i][sort] != table.cells[i]
+  return table.cells[i] != ""
+
+# Whether a row is marked. The marked ones go from the smallest to the largest, so with many of them, half of what is left
+# falls away in each step.
+fn is_marked(table: Table, row: int) -> bool
+  let count = length(table.marked)
+  if count < 50
+    return contains(table.marked, row)
+  let from = 0
+  let to = count
+  while from < to
+    let middle = (from + to) // 2
+    if table.marked[middle] < row
+      from = middle + 1
+    else
+      to = middle
+  return from < count and table.marked[from] == row
+
+# How far down the table is scrolled, in whole dots. A `number` can't tell places from 16,777,216 on from their neighbors, and
+# a table with a million rows is higher than that. `table.offset` is the same for the program, which can set it too.
+fn scroll_table(table: Table, to: int, most: int)
+  table.at = clamp(to, 0, max(most, 0))
+  table.offset = number(table.at)
+  table.offset_was = table.offset
+
 # Puts the rows in order again when they or the column changed. Looking at them costs little, and sorting costs more.
 fn sort_table(table: Table, rows: [[text]])
   let same = table.sorted_top == table.top and table.sorted_by == table.sort and table.sorted_down == table.down and length(table.order) == length(rows)
   if same and table.sort < 0
     return
-  if same
-    for i, row in rows
-      if cell(row, table.sort) != table.cells[i]
-        same = false
-        break
-  if same
+  if same and not has_changed(table, rows)
     return
+  table.checked = 0
+  table.clean = length(rows)
   table.sorted_top = table.top
   table.sorted_by = table.sort
   table.sorted_down = table.down
@@ -341,6 +388,20 @@ fn keep_key(table: Table, rows: [[text]])
   table.marked_keys = []
   for row in table.marked
     push(table.marked_keys, cell(rows[row], table.key))
+
+# The widths come from the first rows. A number further down that is cut off says something wrong, so its column grows then,
+# such as one with the numbers of the rows.
+fn grow_columns(font: Shapes, table: Table, cells: [text])
+  if table.moved or length(table.parts) > 0
+    return
+  for i, wide in table.widths
+    let what = cell(cells, i)
+    # No digit is wider than this, so a short text needs no measuring.
+    if number(length(what)) * max(font.size, 8.0) > wide - 12.0 and width_of(font, what) > wide - 12.0 and is_number(plain_number(trim(what)))
+      let need = min(width_of(font, what) + 20.0, 300.0)
+      if need > table.needs[i]
+        table.needs[i] = need
+        table.measured = false
 
 # A column gets no narrower than this by itself.
 const narrow = 60.0

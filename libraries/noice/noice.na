@@ -1890,6 +1890,14 @@ record Table chosen=-1 sort=-1 down=false offset=0.0 aside=0.0 widths:[number] o
   sorted_by=-1
   sorted_down=false
   cells:[text]
+  # Up to which row a frame has looked for changes, and how many in a row had none.
+  checked=0
+  clean=0
+  asks=false
+  # Where it is scrolled to, and what `offset` was then.
+  at=0
+  offset_was=0.0
+  turned=0.0
   drag=-1
   wider=false
   # Where Shift began, and the row that `marked` was worked out for.
@@ -1956,11 +1964,14 @@ fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]]
       let name = cell(rows[which], table.key)
       strong = get(table.strong_of, name, strong)
       color = get(table.colors_of, name, color)
+    grow_columns(font, table, rows[which])
     put_row(ui, font, table, i, rows[which], strong, color)
+  if not table.measured
+    ui.soon = 1
   if table.editing and not table.begins and table.chosen >= 0
     let still = still_width(table)
     start_clip(ui, left + 2.0 + still, table.rows_top, w - 12.0 - still, table.high)
-    let done = edit_cell(ui, font, table, table.me, left + 2.0 + column_left(table, table.column), table.rows_top + number(find(table.order, table.chosen)) * row_high(font) - table.offset - 2.0, length(rows))
+    let done = edit_cell(ui, font, table, table.me, left + 2.0 + column_left(table, table.column), row_top(table, font, find(table.order, table.chosen)) - 2.0, length(rows))
     end_clip(ui)
     keep_key(table, rows)
     return done
@@ -1999,6 +2010,8 @@ fn table_row(ui: Ui, table: Table, cells: [text], strong: bool, color: int)
     # Rows further down can need more.
     for i, need in table.needs
       table.needs[i] = max(need, min(width_of(font, cell(cells, i)) + 20.0, 300.0))
+  else if not table.moved
+    grow_columns(font, table, cells)
   put_row(ui, font, table, table.first_row, cells, strong, color)
   table.first_row += 1
 
@@ -2080,20 +2093,35 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
     table.order = []
   else
     sort_table(table, rows)
+    table.asks = table.sort >= 0 and table.clean < count
+    if table.asks
+      ui.soon = 1
   # The rows.
   let y = top + 4.0 + each_high
   let high = h - 6.0 - each_high - foot
   let inside_h = number(count) * each_high
+  let step = int(each_high)
+  let most = count * step - int(high)
+  let scrolled = table.at
+  if table.offset != table.offset_was
+    scrolled = int(clamp(table.offset, 0.0, inside_h))
   if table.finds
     table.finds = false
-    table.offset = number(place_in(table, table.chosen)) * each_high - high / 2.0
+    scrolled = place_in(table, table.chosen) * step - int(high / 2.0)
   if ui.over == me and not (ui.shift and foot > 0.0)
-    table.offset -= ui.wheel * 66.0
+    # What is less than a dot waits for more.
+    let turned = table.turned - ui.wheel * 66.0
+    let whole = round(turned)
+    table.turned = turned - whole
+    scrolled += int(whole)
     ui.turns = ui.turns or inside_h > high
-  table.offset = scroll_bar(ui, me, ui.count > ui.modal, left + w - 8.0, y + 2.0, high - 4.0, table.offset, inside_h + 4.0)
+  scroll_table(table, scrolled, most)
+  let dragged = scroll_bar(ui, me, ui.count > ui.modal, left + w - 8.0, y + 2.0, high - 4.0, table.offset, inside_h + 4.0)
+  if ui.bar == me
+    scroll_table(table, int(dragged), most)
   let under = -1
   if ui.over == me and ui.mouse_y >= y and ui.mouse_y < y + high and ui.mouse_x < left + w - 10.0
-    under = int(floor((ui.mouse_y - y + table.offset) / each_high))
+    under = (table.at + int(floor(ui.mouse_y - y))) // step
     if under >= count
       under = -1
   # The right button marks it too, so that a `pixel_context` after the table knows the row.
@@ -2109,7 +2137,7 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
       table.column = max(column, table.still)
   else if (ui.click or ui.right_click) and under >= 0
     let row = row_at(table, under)
-    if not ui.right_click or not contains(table.marked, row)
+    if not ui.right_click or not is_marked(table, row)
       mark_row(table, row, ui.shift and ui.click, ui.ctrl and ui.click)
     table.chosen = row
     out = ui.click and ui.clicks == 2 and not ui.ctrl and not ui.shift
@@ -2131,7 +2159,7 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
       to = clamp(to, 0, count - 1)
       mark_row(table, row_at(table, to), ui.shift, false)
       table.chosen = row_at(table, to)
-      table.offset = clamp(table.offset, number(to + 1) * each_high - high, number(to) * each_high)
+      scroll_table(table, clamp(table.at, (to + 1) * step - int(high), to * step), most)
     if table.several and ui.ctrl and ui.key == "A"
       table.marked = []
       for i in 0..count
@@ -2141,7 +2169,6 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
       show_column(table, room)
     else if ui.ok and table.chosen >= 0
       out = true
-  table.offset = clamp(table.offset, 0.0, max(0.0, inside_h - high))
   if table.begins
     table.editing = true
     table.fresh = true
@@ -2168,15 +2195,15 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
       x += table.widths[i]
     end_clip(ui)
   start_clip(ui, left + 2.0, y, room, high)
-  let first = int(table.offset / each_high)
+  let first = table.at // step
   let end = min(count, first + int(high / each_high) + 2)
   for i in first..end
-    let line = y + number(i) * each_high - table.offset
+    let line = y + number(i * step - table.at)
     let which = row_at(table, i)
     if table.edits
       if which == table.chosen
         frame(ui, left + 2.0 + column_left(table, table.column), line, table.widths[table.column], each_high, line_color(ui, me), ui.raised)
-    else if which == table.chosen and not table.several or contains(table.marked, which)
+    else if which == table.chosen and not table.several or is_marked(table, which)
       box(ui, left + 2.0, line, w - 12.0, each_high, ui.edge)
     else if i == under
       box(ui, left + 2.0, line, w - 12.0, each_high, ui.raised)
@@ -2195,6 +2222,10 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
   if ui.tells
     say_table(ui, table, names, count)
 
+# Where the row that is the `i`th from above begins.
+fn row_top(table: Table, font: Shapes, i: int) -> number
+  return table.rows_top + number(i * int(row_high(font)) - table.at)
+
 fn row_at(table: Table, i: int) -> int
   if table.lazy
     return i
@@ -2208,7 +2239,7 @@ fn place_in(table: Table, row: int) -> int
 # The texts of the row that is the `i`th from above. `color` is -1 for the usual one.
 fn put_row(ui: Ui, font: Shapes, table: Table, i: int, cells: [text], strong: bool, color: int)
   let which = row_at(table, i)
-  let top = table.rows_top + number(i) * row_high(font) - table.offset + 4.0
+  let top = row_top(table, font, i) + 4.0
   let still = still_width(table)
   # Those that scroll sideways first, and then the ones that stay.
   for part in 0..2
@@ -2226,7 +2257,7 @@ fn put_row(ui: Ui, font: Shapes, table: Table, i: int, cells: [text], strong: bo
     let paint = color
     if color < 0
       paint = ui.quiet
-      if which == table.chosen and not table.several or contains(table.marked, which) or i == table.under or strong or table.edits and part == 0
+      if which == table.chosen and not table.several or is_marked(table, which) or i == table.under or strong or table.edits and part == 0
         paint = ui.front
     start_clip(ui, x, table.rows_top, wide, table.high)
     if part == 0
@@ -2247,7 +2278,7 @@ fn put_row(ui: Ui, font: Shapes, table: Table, i: int, cells: [text], strong: bo
             put_text(ui, font, shown, x + 8.0 + strong_by(font), top, 1.0, paint)
             ui.tells = tells
       x += table.widths[k]
-    if first < length(ui.said) and (which == table.chosen and not table.several or contains(table.marked, which))
+    if first < length(ui.said) and (which == table.chosen and not table.several or is_marked(table, which))
       ui.said[first].value = "chosen"
     end_clip(ui)
 
@@ -3672,6 +3703,15 @@ fn moment_of(when: int) -> Moment
 # into a new file first, which then takes the place of the old one.
 fn save_text(file: text, what: text) or mistake
   try save_whole(file, what)
+
+# What is new in a file: `text`, the `place` to go on from the next time, and `again`, which is true when the file has become
+# shorter than it was, so that `text` is all of it.
+record Grown text="" place=0 again=false
+
+# What came to a file since the last time, such as new lines of a log, without reading all of it again. Begin with 0, and give
+# it the `place` that it gave back after that.
+fn read_from(file: text, place: int) -> Grown or mistake
+  return try part_from(file, place)
 
 # How large a file is, for a person: "812 B", "1.5 KB" or "23 MB". A table sorts these by size.
 fn format_size(count: int) -> text

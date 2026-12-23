@@ -9,6 +9,7 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_rename_path(from: text, to: text) -> bool = "SDL_RenamePath"
   fn sdl_io_from_file(path: text, how: text) -> int = "SDL_IOFromFile"
   fn sdl_seek_io(io: int, at: int, from: int32) -> int = "SDL_SeekIO"
+  fn sdl_get_io_size(io: int) -> int = "SDL_GetIOSize"
   fn sdl_read_io(io: int, to: bytes, size: int) -> int = "SDL_ReadIO"
   fn sdl_remove_path(path: text) -> bool = "SDL_RemovePath"
   fn sdl_time_now(ticks: bytes) -> bool = "SDL_GetCurrentTime"
@@ -78,6 +79,63 @@ fn bytes_in_open(io: int, at: int, count: int) -> text
       part = []
   push(parts, from_bytes(part))
   return join(parts, "")
+
+# What a file has from the byte `place` on, and the place for the next time. It is made for files that grow, such as logs: only
+# what is new gets read. A letter of which only a part is there yet waits for the next time. When the file is shorter than
+# `place`, somebody began it again, so all of it comes, and `again` is true.
+fn part_from(file: text, place: int) -> Grown or mistake
+  if place <= 0
+    return try whole_file(file, false)
+  let io = sdl_io_from_file(file, "rb")
+  if io == 0
+    fail "can't open " + file + ": " + sdl_get_error()
+  let size = sdl_get_io_size(io)
+  if size < 0
+    let why = sdl_get_error()
+    sdl_close_io(io)
+    fail "can't tell how large " + file + " is: " + why
+  if size < place
+    sdl_close_io(io)
+    return try whole_file(file, true)
+  let parts: [text] = []
+  let at = place
+  while at < size
+    let count = min(size - at, 4194304)
+    let part = bytes_in_open(io, at, count)
+    if part == ""
+      sdl_close_io(io)
+      fail "can't read " + file + ": " + sdl_get_error()
+    push(parts, part)
+    at += count
+  sdl_close_io(io)
+  let what = join(parts, "")
+  let end = whole_letters(what)
+  return Grown(text=slice(what, 0, end), place=place + end)
+
+fn whole_file(file: text, again: bool) -> Grown or mistake
+  let what = try read_file(file)
+  let end = whole_letters(what)
+  if end < length(what)
+    return Grown(text=slice(what, 0, end), place=end, again=again)
+  return Grown(text=what, place=end, again=again)
+
+# How many bytes of a text there are without a letter at its end that isn't complete.
+fn whole_letters(what: text) -> int
+  let all = length(what)
+  for back in 1..min(all, 3) + 1
+    let byte = what[all - back]
+    if byte >= 192
+      let needs = 2
+      if byte >= 240
+        needs = 4
+      else if byte >= 224
+        needs = 3
+      if needs > back
+        return all - back
+      return all
+    if byte < 128
+      return all
+  return all
 
 # The parts of a path, without "." and with ".." taken together with the folder before it.
 fn steps_in(path: text) -> [text]

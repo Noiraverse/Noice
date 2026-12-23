@@ -430,6 +430,16 @@ if window.woke and noice.file_time(app.file) != app.time
 
 `window.woke` is true when the person comes back to the window. Set `app.time = noice.file_time(app.file)` each time the app reads or saves the file.
 
+A file that grows, such as a log, needn't be read again each time. `read_from` gives what came after a place, and the place for the next time. It never gives half a letter, but the last line can be there only in part. When the file became shorter, `again` is true, and `text` is all of it:
+
+```
+let new = noice.read_from("app.log", app.place) else noice.Grown(place=app.place)
+if new.again
+  app.log = ""
+app.log += new.text
+app.place = new.place
+```
+
 `noice.now()` is the date and the time of day, and `noice.moment_of(noice.file_time(file))` those of a file:
 
 ```
