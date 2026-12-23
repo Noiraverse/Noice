@@ -1,0 +1,152 @@
+# What a window does after the graphics card was reset, for example by a new driver. Everything on the card is gone then, but
+# programs still hold the numbers of their pictures. So each number stays the same, and `window.renewed` has the picture that
+# it stands for now. Windows for shaders have `restart_card` instead.
+use noice
+use font
+use gpu
+use tools
+use window
+
+library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
+  fn sdl_get_ticks() -> int = "SDL_GetTicks"
+
+# How to make a picture again: from a file, from the letters that were put into it, or empty. `canvas` is for one that the
+# program draws into.
+record Source file="" w=0 h=0 canvas=false letters:[Dots]
+
+# Gives a new picture its number for the program, which is its own address if no other picture has that number.
+fn numbered(window: Window, picture: int, take source: Source) -> int
+  let number = picture
+  if picture == 0 or contains(window.sources, picture)
+    window.last_number += 1
+    number = window.last_number
+    window.renewed[number] = picture
+  window.sources[number] = source
+  return number
+
+# The picture that a number stands for now, or 0 when it couldn't be made again.
+fn real(window: Window, number: int) -> int
+  if length(window.renewed) == 0
+    return number
+  return get(window.renewed, number, number)
+
+# What was drawn fails between the reset and the event for it, which comes a frame later. Any other mistake that lasts for
+# five seconds ends the program, because nobody could see anything.
+fn failed(window: Window)
+  let why = sdl_get_error()
+  let now = sdl_get_ticks()
+  if window.failing == 0
+    window.failing = now
+  window.fails = true
+  if contains(why, "is invalid") or now - window.failing > 5000
+    stop("SDL3: " + why)
+
+# Letters come back from here, so nobody has to draw them again.
+fn keep_letters(window: Window, take dots: Dots)
+  if not contains(window.sources, dots.texture)
+    return
+  # The first place in the picture is taken again when the font started anew.
+  if dots.x == 0 and dots.y == 0
+    window.sources[dots.texture].letters = []
+  push(window.sources[dots.texture].letters, dots)
+
+fn put_letters(window: Window, picture: int, dots: Dots)
+  if picture == 0
+    return
+  let area = bytes(16)
+  put_int32(area, 0, dots.x)
+  put_int32(area, 4, dots.y)
+  put_int32(area, 8, dots.w)
+  put_int32(area, 12, dots.h)
+  if not sdl_update_texture(picture, area, dots.dots, dots.w * 4)
+    failed(window)
+
+fn plain_picture(window: Window, w: int, h: int, canvas: bool) -> int
+  let how = 0
+  if canvas
+    how = 2
+  # Red, green, blue and alpha with a byte each. Without a frame in between, nothing of it may be left over from before.
+  let out = sdl_create_texture(window.renderer, 376840196, how, w, h)
+  if out == 0
+    failed(window)
+    return 0
+  let mix = 1
+  if canvas
+    # Its colors have their alpha in them already.
+    mix = 16
+  must(sdl_set_texture_blend_mode(out, mix))
+  # Each dot of a letter is one dot of the screen.
+  must(sdl_set_texture_scale_mode(out, 0))
+  return out
+
+# A picture file as a surface of SDL3 with this size, which the caller ends.
+fn surface_of_size(window: Window, file: text, w: int, h: int) -> int or mistake
+  let from = try open_surface(file, window.most_dots)
+  let about = bytes(32)
+  sdl_memcpy_from(about, from, 32)
+  if get_int32(about, 8) != w or get_int32(about, 12) != h
+    from = scaled_to(from, get_int32(about, 8), get_int32(about, 12), w, h)
+    if from == 0
+      fail "can't make the picture " + file + " fit: " + sdl_get_error()
+  return from
+
+fn picture_in_file(window: Window, file: text, w: int, h: int) -> int or mistake
+  let surface = try surface_of_size(window, file, w, h)
+  let out = sdl_create_texture_from_surface(window.renderer, surface)
+  sdl_destroy_surface(surface)
+  if out == 0
+    fail "can't put the picture " + file + " on the graphics card: " + sdl_get_error()
+  must(sdl_set_texture_scale_mode(out, 0))
+  return out
+
+fn made_again(window: Window, source: Source) -> int
+  if source.file != ""
+    # The file may be gone by now.
+    return picture_in_file(window, source.file, source.w, source.h) else plain_picture(window, source.w, source.h, false)
+  let out = plain_picture(window, source.w, source.h, source.canvas)
+  if source.canvas and out != 0
+    sdl_set_render_target(window.renderer, out)
+    sdl_set_render_draw_color_float(window.renderer, 0.0, 0.0, 0.0, 0.0)
+    sdl_render_clear(window.renderer)
+    sdl_set_render_target(window.renderer, 0)
+  for dots in source.letters
+    put_letters(window, out, dots)
+  return out
+
+# With `no_card`, SDL3 couldn't get the card back, so it needs a new way to draw. That can be the processor.
+fn renew(window: Window, no_card: bool)
+  window.failing = 0
+  if no_card
+    # This frees all pictures too.
+    sdl_destroy_renderer(window.renderer)
+    window.renderer = sdl_create_renderer(window.handle, 0)
+    must(window.renderer != 0)
+    set_size(window)
+    sdl_set_render_vsync(window.renderer, clamp(2 - count_windows(), 0, 1))
+  # The next frame makes these again.
+  for key, picture in window.sheets
+    if not no_card
+      sdl_destroy_texture(real(window, picture))
+    remove(window.sources, picture)
+    if contains(window.renewed, picture)
+      remove(window.renewed, picture)
+  window.sheets = {}
+  let old: {int: int} = {}
+  for number, source in window.sources
+    old[number] = real(window, number)
+  for number, before in old
+    let picture = made_again(window, window.sources[number])
+    # A picture that still has its first address keeps it, or a new one could get the same number.
+    if not no_card and before != number and before != 0
+      sdl_destroy_texture(before)
+    window.renewed[number] = picture
+
+# Frees a picture of a window without shaders.
+fn end_picture(window: Window, number: int)
+  let picture = real(window, number)
+  if picture != 0
+    sdl_destroy_texture(picture)
+  if contains(window.renewed, number)
+    remove(window.renewed, number)
+  if contains(window.sources, number)
+    remove(window.sources, number)

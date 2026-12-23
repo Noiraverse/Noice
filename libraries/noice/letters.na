@@ -7,6 +7,7 @@
 use noice
 use shapes
 use tools
+use reset
 
 const lettered = 1099511627777
 
@@ -240,8 +241,8 @@ fn write_smooth_pixels(ui: Ui, font: Shapes, what: text, left: number, top: numb
 # The window's own picture for one of `ui.pictures`.
 fn picture_for(window: Window, which: int) -> int
   if which < 0
-    return get(window.sheets, -which, 0)
-  return which
+    return real(window, get(window.sheets, -which, 0))
+  return real(window, which)
 
 # Makes the pictures of pixel letters that this window doesn't have yet.
 fn make_sheets(window: Window, ui: Ui)
@@ -251,8 +252,6 @@ fn make_sheets(window: Window, ui: Ui)
         forget_sheets(window, ui)
       let from = ui.sheets[-which]
       let texture = empty_picture(window, from.w, from.h)
-      # One dot of a letter is a square, also when it's larger.
-      must(sdl_set_texture_scale_mode(texture, 0))
       window.sheets[-which] = texture
       push(ui.fresh, Dots(texture=texture, w=from.w, h=from.h, dots=copy(from.dots)))
 
@@ -307,4 +306,6 @@ fn draw_letters(window: Window, ui: Ui, i: int) -> int
   return n
 
 fn hand_letter_corners(window: Window, picture: int, count: int)
+  if picture == 0
+    return
   worked(window, sdl_render_many(window.renderer, picture, window.many, 8, window.text_ink, 0, window.text_parts, 8, count * 4, window.many_order, count * 6, 4))

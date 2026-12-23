@@ -6,6 +6,7 @@ use shapes
 use font
 use letters
 use files
+use reset
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_malloc(size: int) -> int = "SDL_malloc"
@@ -391,8 +392,8 @@ fn readable(said: text) -> text
 # After a reset of the graphics card, everything on it fails until `restart_card`. Other windows have no such way out.
 fn worked(window: Window, yes: bool) -> bool
   if not yes and window.device == 0
-    must(false)
-  if not yes
+    failed(window)
+  else if not yes
     window.lost = true
   return yes
 
@@ -1003,18 +1004,13 @@ fn put_area(window: Window, what: bytes)
 
 # An empty picture for the letters of a font.
 fn empty_picture(window: Window, w: int, h: int) -> int
-  let out = 0
   if window.device == 0
-    # Red, green, blue and alpha with a byte each. Without a frame in between, nothing of it may be left over from before.
-    out = sdl_create_texture(window.renderer, 376840196, 0, w, h)
-    must(out != 0)
-    must(sdl_set_texture_blend_mode(out, 1))
-  else
-    let surface = sdl_create_surface(w, h, 376840196)
-    must(surface != 0)
-    out = shared_picture(window, surface)
-    if not worked(window, out != 0)
-      return 0
+    return numbered(window, plain_picture(window, w, h, false), Source(w=w, h=h))
+  let surface = sdl_create_surface(w, h, 376840196)
+  must(surface != 0)
+  let out = shared_picture(window, surface)
+  if not worked(window, out != 0)
+    return 0
   # Each dot of a letter is one dot of the screen.
   must(sdl_set_texture_scale_mode(out, 0))
   return out
@@ -1022,10 +1018,12 @@ fn empty_picture(window: Window, w: int, h: int) -> int
 # Puts all the dots of a painting into its picture.
 fn hand_painting(window: Window, painting: Painting)
   if window.device == 0
+    let picture = real(window, painting.picture)
     let area = bytes(16)
     put_int32(area, 8, painting.w)
     put_int32(area, 12, painting.h)
-    must(sdl_update_texture(painting.picture, area, painting.dots, painting.w * 4))
+    if picture != 0
+      worked(window, sdl_update_texture(picture, area, painting.dots, painting.w * 4))
     return
   let commands = sdl_acquire_gpu_command_buffer(window.device)
   if not worked(window, commands != 0)
@@ -1148,21 +1146,22 @@ fn dots_of(surface: int) -> bytes
 
 # Copies letters that are new in this frame into the pictures of their fonts.
 fn hand_letters(window: Window, ui: Ui)
+  if length(ui.full) > 0 or length(ui.small) > 0 or length(ui.smaller) > 0
+    grow_letters(window, ui)
   make_sheets(window, ui)
   if length(ui.fresh) == 0
+    return
+  if window.device == 0
+    let fresh = take ui.fresh
+    while length(fresh) > 0
+      let dots = remove(fresh, 0)
+      put_letters(window, real(window, dots.texture), dots)
+      keep_letters(window, dots)
     return
   let commands = 0
   let used: [int] = []
   for dots in ui.fresh
     if dots.texture == 0
-      continue
-    if window.device == 0
-      let area = bytes(16)
-      put_int32(area, 0, dots.x)
-      put_int32(area, 4, dots.y)
-      put_int32(area, 8, dots.w)
-      put_int32(area, 12, dots.h)
-      must(sdl_update_texture(dots.texture, area, dots.dots, dots.w * 4))
       continue
     if commands == 0
       commands = sdl_acquire_gpu_command_buffer(window.device)

@@ -91,7 +91,7 @@ fn says_letters(how: text) -> bool
 
 # The number of the window that an event is for. 0 is for those that aren't for one, such as from gamepads.
 fn window_of(e: bytes, kind: int) -> int
-  if kind >= 512 and kind < 768 or kind >= 768 and kind <= 771 or kind >= 1024 and kind <= 1027 or kind >= 4096 and kind <= 4100
+  if kind >= 512 and kind < 768 or kind >= 768 and kind <= 771 or kind >= 1024 and kind <= 1027 or kind >= 4096 and kind <= 4100 or kind >= 8192 and kind <= 8194
     return get_int32(e, 16)
   return 0
 
@@ -235,6 +235,11 @@ fn take(window: Window, input: Input, kind: int, said: text) -> bool
     sdl_open_gamepad(get_int32(e, 16))
   else if kind == 4096
     window.dropped = said
+    return true
+  else if kind >= 8192 and kind <= 8194 and window.device == 0
+    # The first only empties what the program drew into. After the last one, there is no card any more.
+    renew(window, kind == 8194)
+    window.was_reset = true
     return true
   else if kind == 525
     input.outside = true

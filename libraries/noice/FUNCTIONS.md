@@ -578,6 +578,15 @@ noice.save_canvas(window, canvas, "painting.png") else problem
 
 A canvas has to be filled before `draw_boxes` puts it on the window. `noice.free_canvas(window, canvas)` frees it.
 
+A new driver, for example, resets the graphics card while a program runs, and everything on it is gone. Letters and the pictures of `load_picture` come back by themselves. Canvases are empty after that, so a program that fills one only once has to do it again. `window.was_reset` is true for the one frame after it:
+
+```
+if window.was_reset
+  noice.start_canvas(window, canvas, noice.View(), noice.night())
+  noice.finish_canvas(window)
+  noice.update_painting(window, art)
+```
+
 Sounds are .wav files, .ogg files with Vorbis in them, or numbers from -1 to 1 with 44,100 of them for each second. Many can play at once. Without a speaker, nothing is heard and nothing goes wrong. An .ogg file is unpacked when it is loaded, and 3 minutes of music take about half a second, so load it before the loop:
 
 ```

@@ -78,6 +78,10 @@ fn menus(window: noice.Window, ui: noice.Ui, input: noice.Input, app: App)
 
 # The picture in the middle of its part, smaller when it doesn't fit.
 fn picture(window: noice.Window, ui: noice.Ui, input: noice.Input, app: App)
+  if window.was_reset and app.canvas
+    if app.start
+      noice.update_painting(window, app.start)
+    put_together(window, app)
   if app.canvas
     let canvas = app.canvas
     let area = noice.next_place(ui, 0.0, 0.0)
@@ -112,6 +116,7 @@ fn add_to_canvas(window: noice.Window, app: App, line: Line, from: int)
   let ui = noice.Ui()
   noice.begin(ui, noice.Input())
   draw_line(ui, line, from)
+  app.changed = true
   into_canvas(window, app, ui, -1)
 
 fn draw_line(ui: noice.Ui, line: Line, from: int)
@@ -122,6 +127,10 @@ fn draw_line(ui: noice.Ui, line: Line, from: int)
     noice.circle(ui, points[length(points) - 2], points[length(points) - 1], line.size / 2.0, line.color)
 
 fn draw_again(window: noice.Window, app: App)
+  app.changed = true
+  put_together(window, app)
+
+fn put_together(window: noice.Window, app: App)
   let ui = noice.Ui()
   noice.begin(ui, noice.Input())
   if app.start
@@ -131,7 +140,6 @@ fn draw_again(window: noice.Window, app: App)
   into_canvas(window, app, ui, noice.rgb(255, 255, 255))
 
 fn into_canvas(window: noice.Window, app: App, ui: noice.Ui, back: int)
-  app.changed = true
   noice.finish(ui)
   if app.canvas
     noice.start_canvas(window, app.canvas, noice.View(), back)

@@ -30,6 +30,7 @@ use jpeg
 use sound
 use vorbis
 use gpu
+use reset
 
 # Buttons, sliders and lists. A program calls them between `begin` and `finish` in every frame, in the same order. They
 # say what happened, and add what to draw to `ui.boxes` and `ui.colors`. They behave and look like NoirEngine's.
@@ -1037,7 +1038,8 @@ fn pixel_letters(more: text) -> Shapes
   return shapes(embed("letters.txt") + more)
 
 # Smooth letters from a .ttf or .otf file, for everything that takes `pixel_letters`. `size` is the size of the font, and 13 is
-# the usual one for widgets. From 17 on, everything with a line of text in it gets higher. `more` is the same as there. Load it again after `restart_card`.
+# the usual one for widgets. From 17 on, everything with a line of text in it gets higher. `more` is the same as there. Load
+# it again after `restart_card`.
 fn smooth_letters(window: Window, file: text, size: number, more: text) -> Shapes or mistake
   let font = font_in(file, 0) else problem
     if contains(problem.message, file)
@@ -3215,6 +3217,8 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
 #   woke      whether the window got the keyboard back since the last call
 #   by_keys          whether Noice works out the typed letters from the keys, because the system doesn't send any
 #   lost             whether the graphics card was reset. `restart_card` helps then. Only windows for shaders have it
+#   was_reset        true for one frame after the card was reset, in a window without shaders. Letters and the pictures of
+#                    `load_picture` are back by then. Canvases are empty, and `update_painting` brings back a painting
 #   kept             keeps each frame, so that `look` can put it where SDL3 can read it. That is slower
 #   scale            how many dots of the screen one of the program's is, after `fit_window`. 0 stands for the whole number
 #                    that fits
@@ -3229,7 +3233,7 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
 #   asks, closes     set `asks` to true while something isn't saved. The window then stays when the person closes it, and
 #                    `closes` is true for one frame, so that the program can ask first
 #   the others       the graphics card, what shaders draw into and what they get. Only for shaders
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes text_parts:bytes text_ink:bytes sheets:{int: int} most_dots=67108864 input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false soon=0 script:Script shaders="" timers:{int: int} fired:{int: int} turn=0 settling=false unseen=0
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes text_parts:bytes text_ink:bytes sheets:{int: int} most_dots=67108864 input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false soon=0 script:Script shaders="" timers:{int: int} fired:{int: int} turn=0 settling=false unseen=0 was_reset=false sources:{int: Source} renewed:{int: int} last_number=0 failing=0 fails=false
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   let handle = new_window(title, w, h, flags)
@@ -3380,6 +3384,7 @@ fn next_input(window: Window, input: Input, longest: int) -> bool
   input.scale = scale_of(window)
   window.dropped = ""
   window.woke = false
+  window.was_reset = false
   window.typed_in = window.types
   window.types = false
   if window.settling
@@ -3433,6 +3438,7 @@ fn other_input(first: Window, window: Window, input: Input) -> bool
   input.scale = scale_of(window)
   window.dropped = ""
   window.woke = false
+  window.was_reset = false
   window.typed_in = window.types
   window.types = false
   window.busy = false
@@ -3669,8 +3675,6 @@ fn draw_boxes(window: Window, ui: Ui)
   if ui.types
     window.types = true
     tell_line(window, ui)
-  if length(ui.full) > 0 or length(ui.small) > 0 or length(ui.smaller) > 0
-    grow_letters(window, ui)
   if window.pass != 0
     boxes_over(window, ui)
     return
@@ -3750,6 +3754,9 @@ fn draw_corners(window: Window, ui: Ui, i: int)
   if ui.boxes[i * 4 + 2] >= 0.0
     picture = ui.pictures[int(ui.boxes[i * 4 + 2])]
   let canvas = picture != 0 and contains(window.canvases, picture)
+  let there = real(window, picture)
+  if picture != 0 and there == 0
+    return
   let first = int(ui.boxes[i * 4])
   let end = first + int(ui.boxes[i * 4 + 1])
   while first < end
@@ -3761,27 +3768,18 @@ fn draw_corners(window: Window, ui: Ui, i: int)
       for n in 0..count
         for k in 2..5
           put_number(window.corners, n * 32 + k * 4, ui.corners[(first + n) * 8 + k] * ui.corners[(first + n) * 8 + 5])
-    worked(window, sdl_render_geometry(window.renderer, picture, window.corners, count, 0, 0))
+    worked(window, sdl_render_geometry(window.renderer, there, window.corners, count, 0, 0))
     first += count
 
 # A PNG, JPEG or BMP on the graphics card, made `w` by `h` large.
 fn load_picture(window: Window, file: text, w: int, h: int) -> int or mistake
   if w < 1 or h < 1
     fail f"can't make the picture {file} {w} by {h} dots large"
-  let from = try open_surface(file, window.most_dots)
-  let about = bytes(32)
-  sdl_memcpy_from(about, from, 32)
-  if get_int32(about, 8) != w or get_int32(about, 12) != h
-    from = scaled_to(from, get_int32(about, 8), get_int32(about, 12), w, h)
-    if from == 0
-      fail "can't make the picture " + file + " fit: " + sdl_get_error()
-  let out = 0
   if window.device == 0
-    out = sdl_create_texture_from_surface(window.renderer, from)
-    sdl_destroy_surface(from)
-  else
-    # SDL3's own way waits for its next `show`, which windows for shaders rarely use.
-    out = shared_picture(window, from)
+    return numbered(window, try picture_in_file(window, file, w, h), Source(file=file, w=w, h=h))
+  let from = try surface_of_size(window, file, w, h)
+  # SDL3's own way waits for its next `show`, which windows for shaders rarely use.
+  let out = shared_picture(window, from)
   if out == 0
     fail "can't put the picture " + file + " on the graphics card: " + sdl_get_error()
   must(sdl_set_texture_scale_mode(out, 0))
@@ -3807,7 +3805,9 @@ fn draw_picture(window: Window, picture: int, left: number, top: number, w: numb
   put_number(to, 4, top)
   put_number(to, 8, w)
   put_number(to, 12, h)
-  worked(window, sdl_render_texture(window.renderer, picture, 0, to))
+  let there = real(window, picture)
+  if there != 0
+    worked(window, sdl_render_texture(window.renderer, there, 0, to))
 
 # As many whole pictures as SDL3 gets in one call.
 const many_at_once = 5000
@@ -3824,7 +3824,10 @@ fn put_corners(to: bytes, at: int, left: number, top: number, right: number, bot
 
 # The first `count` pictures in `window.many`. Their corners are the only thing that changes. All have the same color, so
 # it's there once.
-fn hand_many(window: Window, picture: int, count: int)
+fn hand_many(window: Window, number: int, count: int)
+  let picture = real(window, number)
+  if picture == 0
+    return
   worked(window, sdl_render_many(window.renderer, picture, window.many, 8, window.many_white, 0, window.many_parts, 8, count * 4, window.many_order, count * 6, 4))
 
 # What stays the same for all whole pictures: the color, the places on the picture for each corner, and which corners make the
@@ -3974,6 +3977,9 @@ fn show(window: Window)
       return
   to_renderer(window)
   worked(window, sdl_render_present(window.renderer))
+  if not window.fails
+    window.failing = 0
+  window.fails = false
   window.behind = false
 
 # Saves what was drawn in this frame as a PNG. Call it before `show`. A window for shaders needs `window.kept = true`.
@@ -4004,12 +4010,12 @@ fn new_canvas(window: Window, w: int, h: int) -> Canvas
   let out = Canvas(w=w, h=h)
   if window.device != 0
     canvas_on_card(window, out)
+    if out.picture != 0
+      must(sdl_set_texture_blend_mode(out.picture, 16))
+      must(sdl_set_texture_scale_mode(out.picture, 0))
   else
-    out.picture = sdl_create_texture(window.renderer, 376840196, 2, w, h)
-    must(out.picture != 0)
+    out.picture = numbered(window, plain_picture(window, w, h, true), Source(w=w, h=h, canvas=true))
   if out.picture != 0
-    must(sdl_set_texture_blend_mode(out.picture, 16))
-    must(sdl_set_texture_scale_mode(out.picture, 0))
     push(window.canvases, out.picture)
   return out
 
@@ -4029,7 +4035,7 @@ fn start_canvas(window: Window, canvas: Canvas, view: View, back: int)
     return
   to_renderer(window)
   window.before = [window.w, window.h]
-  worked(window, sdl_set_render_target(window.renderer, canvas.picture))
+  worked(window, sdl_set_render_target(window.renderer, real(window, canvas.picture)))
   if color >= 0
     let much = alpha_of(color)
     worked(window, sdl_set_render_draw_color_float(window.renderer, shade(color, 65536) * much, shade(color, 256) * much, shade(color, 1) * much, much))
@@ -4062,22 +4068,27 @@ fn save_canvas(window: Window, canvas: Canvas, file: text) or mistake
   look(window)
   if window.lost or canvas.picture == 0
     fail "the graphics card was reset"
-  worked(window, sdl_set_render_target(window.renderer, canvas.picture))
+  worked(window, sdl_set_render_target(window.renderer, real(window, canvas.picture)))
   let dots = sdl_render_read_pixels(window.renderer, 0)
   worked(window, sdl_set_render_target(window.renderer, 0))
   if dots == 0
     fail "can't read the canvas: " + sdl_get_error()
   let plain = without_alpha_in_colors(dots)
-  let saved = plain != 0 and sdl_save_png(plain, file)
+  if plain == 0
+    fail "can't read the canvas: " + sdl_get_error()
+  save_surface(plain, file) else problem
+    sdl_destroy_surface(plain)
+    fail problem.message
   sdl_destroy_surface(plain)
-  if not saved
-    fail "can't write " + file + ": " + sdl_get_error()
 
 fn free_canvas(window: Window, canvas: Canvas)
   if canvas.picture == 0
     return
   remove(window.canvases, find(window.canvases, canvas.picture))
-  sdl_destroy_texture(canvas.picture)
+  if window.device == 0
+    end_picture(window, canvas.picture)
+  else
+    sdl_destroy_texture(canvas.picture)
   for texture in [canvas.texture, canvas.fine, canvas.depth]
     if texture != 0
       sdl_release_gpu_texture(window.device, texture)
@@ -4097,8 +4108,6 @@ fn new_painting(window: Window, w: int, h: int) -> Painting
   if window.lost
     return out
   out.picture = empty_picture(window, out.w, out.h)
-  if out.picture != 0
-    must(sdl_set_texture_scale_mode(out.picture, 0))
   return out
 
 # A place outside of it changes nothing. The color can be a `faded` one, and takes the place of the one before.
@@ -4150,9 +4159,10 @@ fn save_painting(painting: Painting, file: text) or mistake
 fn forget_picture(window: Window, picture: int)
   if picture == 0
     return
-  let texture = 0
-  if window.device != 0
-    texture = texture_of(picture)
+  if window.device == 0
+    end_picture(window, picture)
+    return
+  let texture = texture_of(picture)
   sdl_destroy_texture(picture)
   let at = find(window.shared, texture)
   if at >= 0
@@ -4173,6 +4183,9 @@ fn close_window(window: Window)
     leave_card(window)
   else
     sdl_destroy_renderer(window.renderer)
+    window.sources = {}
+    window.renewed = {}
+    window.sheets = {}
   sdl_destroy_window(window.handle)
   window.handle = 0
   window.renderer = 0
