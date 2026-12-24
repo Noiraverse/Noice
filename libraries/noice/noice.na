@@ -1905,14 +1905,14 @@ record Window
   paper=-1
   # Whether the processor draws the window, what the last frame of `next_frame` drew, and when it was shown.
   by_processor=false
+  last:Drawn
+  shown_at=0
   # The smaller copies of pictures, by their numbers.
   smaller:{int: Smaller}
   # What `picked` found for each of `ui.pictures` in this frame, and for which size.
   picks:[int]
   pick_w:[number]
   pick_h:[number]
-  last:Drawn
-  shown_at=0
 
 # For the last value of `open_window`: the person can change the size of the window.
 const resizable = 32

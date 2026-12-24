@@ -1,0 +1,300 @@
+# Widgets
+
+<p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/widgets.png" alt="Four windows with widgets: an open dropdown, a question with two buttons, a text box with a selected word, and a list that scrolls" width="640"></p>
+
+- [Layouts](#layouts), [text boxes and states](#text-boxes-and-states), [dates and times](#dates-and-times), [Markdown](#markdown), [dialogs](#dialogs)
+- [Which widget is which](#which-widget-is-which), [another order](#another-order), [keys](#keys), [themes](#themes), [menus of games](#menus-of-games)
+
+[files.na](https://github.com/Noiraverse/Noice/blob/main/files.na) and [notes.na](https://github.com/Noiraverse/Noice/blob/main/notes.na) are small apps with most of this.
+
+## Layouts
+
+Widgets go one under the other, and the program works out no places. This is a page with settings. `next_frame` opens and closes the layout by itself, so leave out the first and the last line there:
+
+```
+noice.start_layout(ui, noice.page(ui, 10.0), [])
+noice.label(ui, "Settings", 2.0)
+noice.words(ui, "A longer text, which breaks into lines by itself.", ui.quiet)
+app.name = noice.edit(ui, app.name, "Your name")
+app.sound = noice.check(ui, "Sound", app.sound)
+noice.hint(ui, "Turns all sounds on or off")
+app.size = noice.choice(ui, ["Small", "Large"], app.size)
+app.volume = noice.slider(ui, "Volume", app.volume, 0.0, 1.0)
+app.lives = noice.number_box(ui, "Lives", app.lives, 0.0, 9.0, 1.0)
+app.color = noice.dropdown(ui, ["Red", "Green", "Blue"], app.color)
+noice.progress(ui, "Loading", 0.4)
+noice.start_row(ui, [100.0, 100.0])
+if noice.button(ui, "Cancel")
+  app.page = 0
+if noice.main_button(ui, "Save")
+  save(app)
+noice.end_row(ui)
+noice.end_layout(ui)
+```
+
+With `[]`, tables, lists, text areas and charts share what is left after that, also when buttons come below them. In a row without sizes, a text box takes the room that the others leave, and what doesn't fit goes into the next line. When rows begin with a label and a box to fill in, the boxes stand under each other and get at most 320 wide. A page that is still too small for its window scrolls. This is a window with menus, a list at the left, a text box that fills the rest, and a line at the bottom:
+
+```
+noice.start_layout(ui, noice.page(ui, 10.0), [26.0, 0.0, 16.0])
+noice.start_row(ui, [])
+if noice.menu(ui, "File", ["Save", "Quit"]) == 0
+  save(app)
+if noice.menu(ui, "Help", ["Website"]) == 0
+  noice.open_link("https://github.com/Noiraverse/Noice")
+noice.end_row(ui)
+noice.start_row(ui, [160.0, 0.0])
+noice.start_list(ui)
+app.open = noice.fold(ui, "Notes", app.open)
+if app.open
+  for i in 0..50
+    if noice.item(ui, f"Note {i}", app.folder == i)
+      app.folder = i
+noice.end_list(ui)
+if noice.context(ui, ["Delete"]) == 0
+  app.asks = true
+app.notes = noice.area(ui, app.notes)
+noice.end_row(ui)
+noice.start_row(ui, [0.0, 80.0])
+noice.words(ui, "Saved", ui.quiet)
+noice.words_right(ui, "50 notes", ui.quiet)
+noice.end_row(ui)
+noice.end_layout(ui)
+if app.asks
+  let answer = noice.ask(ui, "Delete it?", "It can't be brought back.", ["Delete", "Cancel"])
+  if answer >= 0
+    app.asks = false
+```
+
+A `start_column` goes into a row in the same way, and `start_list` shows a bar when what is in it doesn't fit. `noice.next_place(ui, 0.0, 0.0)` takes the next part and gives back left, top, width and height, so your own drawings can stand in a layout too. `app.paint = noice.color_box(ui, app.paint)` picks a color, which is the same kind of number that `noice.rgb` makes.
+
+`words` breaks a text into lines, and ends with "..." when its part has a fixed height that is too small. For a long text, such as a mail, `reader` scrolls, and the person can mark and copy the text but not change it. `start_group` puts a box with a name around widgets, and its list has heights, as in a column. `divider` is a line between two parts that the person can drag. Its own part is 6 wide, or 6 high in a column:
+
+```
+noice.start_layout(ui, noice.page(ui, 10.0), [])
+noice.start_row(ui, [app.wide, 6.0, 0.0])
+noice.start_group(ui, "Folders", [])
+noice.words(ui, "Inbox", ui.front)
+noice.end_group(ui)
+app.wide = noice.divider(ui, app.wide, 80.0, 300.0)
+noice.start_group(ui, "Mail", [0.0, 26.0])
+noice.reader(ui, app.notes)
+noice.button(ui, "Answer")
+noice.end_group(ui)
+noice.end_row(ui)
+noice.end_layout(ui)
+```
+
+`draw_text` puts text at a place of your own, in the font of `ui`. This is a tile with a large number:
+
+```
+noice.start_layout(ui, noice.page(ui, 10.0), [60.0])
+let tile = noice.next_place(ui, 0.0, 0.0)
+noice.round_box(ui, tile[0], tile[1], tile[2], tile[3], 6.0, ui.panel)
+noice.draw_text(ui, "Visitors", tile[0] + 10.0, tile[1] + 8.0, 1.0, ui.quiet)
+noice.draw_text(ui, noice.format_int(1234567), tile[0] + 10.0, tile[1] + 26.0, 2.0, ui.front)
+noice.end_layout(ui)
+```
+
+`noice.text_width(ui, "Visitors", 1.0)` says how wide that is. `format_int(1234567)` is "1,234,567", `format_number(1234.5, 2)` is "1,234.50", and `format_size(1536)` is "1.5 KB".
+
+A new line or a tab is a space in a button, a menu and a table. `label` gives each line of a text its own, and `words` also breaks long ones.
+
+In a menu, a line with `-` counts too when the program looks at which item was chosen.
+
+## Text boxes and states
+
+A box for a password shows a dot for each letter. Nobody can copy the text out of it, Ctrl+Z doesn't keep it, and `describe` and scripts only say "hidden". With `eye_next` right before it, it has an eye that shows the letters until the keys go elsewhere:
+
+```
+noice.start_layout(ui, noice.page(ui, 10.0), [])
+app.name = noice.edit(ui, app.name, "Name")
+noice.eye_next(ui)
+app.secret = noice.password(ui, app.secret, "Password")
+let enter = noice.entered(ui)
+if noice.main_button(ui, "Log in") or enter
+  log_in(app)
+noice.end_layout(ui)
+```
+A box for a date gives the program a text such as "2026-12-24", or "" for no date, whatever the person sees. A `noice.Dates` says how they see it: the order of day, month and year, the sign between them, whether weeks begin on Sunday, and the first and last date that can be chosen. A box for a time gives "14:30":
+
+The program has the text itself, so don't print it, and don't save it as it is.
+
+`start_off` turns all widgets up to `end_off` off while its condition is true: they are gray, and nothing works in them. `wrong_next` marks the next text box in red:
+
+```
+noice.start_layout(ui, noice.page(ui, 10.0), [])
+noice.wrong_next(ui, contains(app.name, "/"))
+app.name = noice.edit(ui, app.name, "Name of the file")
+noice.start_off(ui, app.name == "" or contains(app.name, "/"))
+if noice.main_button(ui, "Save")
+  save(app)
+noice.end_off(ui)
+noice.end_layout(ui)
+```
+
+An arrow moves a slider by a tenth of its way, and by a hundredth with Shift. For whole numbers, call `noice.step_next` right before the slider. The mouse stops at these steps too:
+
+```
+noice.step_next(ui, 1.0)
+app.red = noice.slider(ui, f"Red: {app.red}", app.red, 0.0, 255.0)
+```
+
+Longer texts, undo and "Find" are in [TEXT.md](TEXT.md).
+
+A `hint` comes when the mouse stays for `ui.patience` seconds, which is half a second.
+
+## Dates and times
+
+```
+noice.start_layout(ui, noice.page(ui, 10.0), [])
+noice.words(ui, "Born on", ui.front)
+app.born = noice.date(ui, app.born, noice.Dates(order="dmy", sign="/", last=noice.today()))
+noice.words(ui, "Starts at", ui.front)
+app.starts = noice.time(ui, app.starts, noice.Times(first="08:00", last="17:30", step=15))
+noice.end_layout(ui)
+```
+
+People type the date or open a calendar: with the arrow at the right, Alt+Down, F4, or the button of a gamepad. In the calendar the arrows go through the days, PageUp and PageDown through the months, with Shift through the years, and Home and End to the ends of the month. Enter or a click chooses, and Escape leaves the date as it was. The small box of a time has a part for the hours and one for the minutes: left and right go from one to the other, up and down change it, and Escape brings back the old time.
+
+What is typed counts only when it is a whole date in the order that the program asked for, with a year of four digits. "03/04" and "3/4/26" are never taken for a date: the box turns red, the value stays as it was, and `describe` says `not a date: 3/4/26`. An empty box says how a date is written, such as DD/MM/YYYY, so nobody has to guess whether 03/04 is in March or in April. `noice.Times(seconds=true)` takes seconds too. With `noice.Times(half=true)` a time is written as "2:30 PM", and "2:30" alone is no time.
+
+The names in the calendar are English unless the program gives its own, twelve months and seven short days from Monday to Sunday:
+
+```
+let months: [text] = []
+for i in 1..13
+  push(months, f"Tháng {i}")
+let viet = noice.Dates(order="dmy", sign="/", months=months, days=["T2", "T3", "T4", "T5", "T6", "T7", "CN"], hint="Ngày sinh")
+app.born = noice.date(ui, app.born, viet)
+app.starts = noice.time(ui, app.starts, noice.Times(half=true, am="SA", pm="CH"))
+```
+
+A program can count with these texts too. `noice.today()` is today, `add_days("2026-12-24", 10)` is "2027-01-03", and `add_months("2026-01-31", 1)` is "2026-02-28", because February has no 31st. `days_between(from, to)` counts the days, and `weekday_of` is 1 for Monday up to 7 for Sunday. `written_date(app.born, viet)` is the date as the person reads it, "24/12/2026", and `read_date("24/12/2026", viet)` is the way back, which gives "" for anything that isn't a whole date. `written_time` and `read_time` do the same for times. Dates sort right as texts, and can be saved as they are.
+
+In a script and in `describe`, the open calendar has a button for each arrow, "Month before", "Next month", "Year before" and "Next year", and an item for each day by its date, so `click 24/12/2026` chooses it. The box of a time has "Hours up", "Hours down", "Minutes up" and "Minutes down". `type 24/12/2026` into the box works as well.
+
+## Markdown
+
+`rich` shows a text written as Markdown, such as the answer of an AI or a page of help: headings, **bold**, *slanted* and ~~crossed out~~ words, `code`, links, lists, ticks, quotes, tables and programs with their colors. It's as high as it needs, so put it into a list. With `stay_next`, the list stays at its end when more comes, unless the person scrolled up:
+
+```
+noice.start_layout(ui, noice.page(ui, 10.0), [])
+noice.stay_next(ui)
+noice.start_list(ui)
+for message in app.chat
+  let address = noice.rich(ui, message)
+  if address != ""
+    noice.open_link(address)
+noice.end_list(ui)
+app.name = noice.edit(ui, app.name, "Ask something")
+noice.end_layout(ui)
+```
+
+- `rich` gives back the address of a link in the frame in which the person clicks it, and nothing opens by itself. The text can come from a stranger, so open links with `open_link`, which only takes http, https and mailto. The address is shown next to the mouse.
+- A picture is a link with its name. HTML is shown as it is written, apart from `<br>`.
+- The person can mark text with the mouse, also over several texts in the same list, and copy it with Ctrl+C. `rich_marked` gives back what is marked, for a menu of your own. Programs have a button that copies them. `ui.copy_name = "Kopieren"` changes its name, and `""` leaves it out.
+- A new line in a paragraph is only a space, as Markdown has it. An empty line begins a paragraph, and two spaces or a `\` at the end of a line begin a new line.
+- A text that grows can be given to it in each frame. Only its last part is read again. For letters of programs that are all equally wide, set `ui.code_font`.
+- In Hebrew and Arabic, a paragraph shows its links, but not what is bold or slanted.
+
+## Dialogs
+
+A dialog of your own has a layout in it too. The two numbers are how large it is. With 0 as the second one, it's as high as what is in it. It gets higher when more is in it, and scrolls when the window is too small. A row at its end, such as the buttons, stays in sight then. The person can move it by its title:
+
+```
+if app.names_it
+  noice.start_form(ui, "A new name", 240.0, 0.0)
+  app.name = noice.edit(ui, app.name, "Name")
+  if noice.main_button(ui, "Done") or ui.escape
+    app.names_it = false
+  noice.end_form(ui)
+```
+
+Dialogs for files are in [FILES.md](FILES.md).
+
+## Which widget is which
+
+Widgets can come and go from one frame to the next. Noice recognizes each by its kind and its text, so the focus and a click stay with the right one. When it isn't sure, nothing is pressed. Widgets without a text of their own, such as text boxes, or rows that all have a button "Delete", need a name when rows can come and go. `set_name` gives them one, as in [the form of an app](FUNCTIONS.md#the-form-of-an-app). It counts for all widgets up to the next name.
+
+`noice.focus_on(ui, 0)` gives the keys to a widget by its number, counted from 0 in the order in which they are called. A menu that opens starts at its first item that way.
+
+## Another order
+
+A person can bring things into another order with the mouse, or with Alt and the arrows while they have the keys. Say `movable` after each thing, with a name for all that can change places, the number of its list and its place there. `moved` tells what went where, and the program moves it:
+
+```
+noice.start_layout(ui, noice.page(ui, 10.0), [])
+noice.start_list(ui)
+for i, task in app.chat
+  noice.set_name(ui, task)
+  if noice.item(ui, task, i == app.folder)
+    app.folder = i
+  noice.movable(ui, "tasks", 0, i)
+noice.set_name(ui, "")
+noice.end_list(ui)
+let move = noice.moved(ui, "tasks")
+if move.from >= 0
+  let task = remove(app.chat, move.from)
+  insert(app.chat, move.to, task)
+  app.folder = noice.after_move(move, 0, app.folder)
+noice.end_layout(ui)
+```
+
+- The program can add, remove and sort things while the person holds one, for example when a download ends. The move is for the thing in the hand then, wherever it is by now, and there is none when it's gone. `set_name` before each thing says which one it is, such as the number of a task. Without it, Noice goes by the text of its first widget. The drag ends when that text changes, or when several have the same and their count changes.
+- After `end_group`, `end_column` or `end_row`, `movable` is for everything in there, such as a card with buttons in it. The buttons still work.
+- For several lists, give each a number. The card goes from list `move.from_list` to `move.to_list`. Say `noice.move_into(ui, "cards", 1)` after `end_list` or `end_column`, so that something can fall into the list while it's empty.
+- For tabs and tables, `noice.moves_next(ui, "tabs")` right before them is enough. The rows of a table can only be moved while it isn't sorted by a column.
+- `after_move` says where something is after the move, for what the program has chosen. A table does this for `chosen` and `marked` by itself.
+- Escape stops it, and so does letting go far away from every list. A list goes on when the mouse stays at its upper or lower edge.
+
+## Keys
+
+All widgets work with the mouse and with the keys, except charts, which only show their values under the mouse.
+
+Tab and Shift+Tab go from one widget to the next, and so do the up and down arrows where a widget has no use for them. The widget that has the keys takes these, as programs on Windows do:
+
+| Widget | Keys |
+|---|---|
+| Menu | Enter, Space or the down arrow opens it. Alt with the first letter of its name opens it from anywhere, and F10 gives the keys to the first menu. In an open menu, Home, End and the first letter of an item go there, and the left and right arrows go to the menu beside it |
+| Menu for a right click | Shift+F10 or the menu key opens it for the widget that has the keys |
+| Tabs | The left and right arrows, Home and End. Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PageDown and Ctrl+PageUp turn the page from any widget after the tabs, and go around at the ends |
+| Slider | The left and right arrows, Home and End for the ends, and PageUp and PageDown for a fifth of the way |
+| Choice | The up and down arrows, Home, End, and the first letters of an item |
+| Dropdown | Enter, Space, F4 or Alt with the down arrow opens it. Home, End, PageUp, PageDown and the first letters of an item choose, also while it is closed |
+| Table | The arrows, PageUp, PageDown, Home, End, and the first letters of a row's first cell, unless it has `edits` or comes from `start_rows`. The up arrow in the first row goes to the names over the columns: there, the left and right arrows choose a name, Enter or Space sorts by it, and the down arrow goes back to the rows |
+| Dialog | Enter in a text box, a choice or a slider presses the main button, unless the program asked for it with `entered`. Escape is in `ui.escape` |
+
+Letters that are typed within a second make one word, so "da" finds "Date" and not "Apple". The same letter again goes to the next item that begins with it. A widget that used a key empties `ui.key`, and `input.key` still has it.
+
+One thing differs from Windows, for games: a gamepad has no Tab, so the up and down arrows always lead out of a widget. They don't change a slider or a closed dropdown, and at the first and last item of a choice or a table they go on to the next widget.
+
+The names of the keys, the mouse and gamepads are in [WINDOWS.md](WINDOWS.md#what-the-person-did).
+
+## Themes
+
+A theme has the colors of all widgets. `dark_theme` is what they have by themselves, `light_theme` is the other one, and `set_theme` can be called again at any time. `main` is the color of the main button, ticks and sliders:
+
+```
+let theme = noice.dark_theme()
+if noice.system_is_light()
+  theme = noice.light_theme()
+theme.main = noice.rgb(47, 91, 208)
+noice.set_theme(ui, theme)
+```
+
+Write with these colors too, so that the text fits every theme: `ui.back` is behind everything, `ui.front` is for text and `ui.quiet` for text that matters less. There are also `ui.panel`, `ui.raised`, `ui.edge`, `ui.rim` for the frame of what can be changed, `ui.main` and `ui.on_main`. `noice.night()` and `noice.cream()` in the examples below are `ui.back` and `ui.front` of the dark theme, and never change.
+
+## Menus of games
+
+Without a layout and `ui.font`, `button`, `slider`, `choice` and `label` are small and stand under each other in the middle of `ui.x`. NoirEngine uses them:
+
+```
+noice.begin(ui, input)
+ui.x = 160.0
+ui.y = 20.0
+if noice.button(ui, "PLAY")
+  app.page = 1
+app.volume = noice.slider(ui, "VOLUME", app.volume, 0.0, 1.0)
+app.size = noice.choice(ui, ["EASY", "NORMAL", "HARD"], app.size)
+noice.finish(ui)
+```

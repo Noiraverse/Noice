@@ -1,0 +1,129 @@
+# Tables, trees and charts
+
+[Tables](#tables) · [very long tables](#very-long-tables) · [cells that can be changed](#cells-that-can-be-changed) · [trees](#trees) · [charts](#charts)
+
+## Tables
+
+A table needs a `noice.Table()` that the program makes once, before its loop. It sorts by itself when somebody clicks on a name, and `table.chosen` is still the place in `rows`. When the columns don't fit, it scrolls sideways:
+
+```
+let rows = [["cat.png", "812"], ["dog.png", "96"]]
+if noice.table(ui, table, ["Name", "Size"], rows)
+  open_file(rows[table.chosen][0])
+```
+
+Numbers are sorted as numbers, so "cell 2" comes before "cell 10", 900 KB before 2 MB, and "950" before "1,000". Empty cells are always last. With `noice.Table(several=true)`, Ctrl, Shift and Ctrl+A mark several rows, and `table.marked` has their places in `rows`, the smallest first. Remove rows from the last one up, and empty the list then:
+
+```
+if ui.key == "Delete"
+  reverse(table.marked)
+  for i in table.marked
+    remove(rows, i)
+  table.marked = []
+  table.chosen = -1
+```
+
+`parts` says how wide the columns are: a number, 0 to share what is left, or -1 for as wide as what is in it. `key` is the column that says which row is which. The chosen row stays the same one then when the program changes `rows`. Rows can have thicker letters and other colors, by their places in `rows`. With a `key`, use `strong_of` and `colors_of` instead, which go by the text in that column and stay right when rows come and go, as in `people.strong_of["An"] = true`:
+
+```
+let people = noice.Table(parts=[0.0, 80.0], key=0)
+people.strong = {1: true}
+people.colors = {0: noice.rgb(220, 60, 60)}
+noice.table(ui, people, ["Name", "Age"], [["Mai", "31"], ["An", "28"]])
+```
+
+## Very long tables
+
+A table of 100,000 rows needs a text for each cell, and most of them are never seen. `start_rows` asks only for the rows on the screen, and they come from wherever the program has them. It doesn't sort by itself. When `mails.sorts` is true, somebody clicked on a name, and the program puts its rows in order by `mails.sort` and `mails.down`:
+
+```
+let mails = noice.Table(parts=[120.0, 0.0])
+for i in noice.start_rows(ui, mails, ["From", "Subject"], 1000000)
+  noice.table_row(ui, mails, ["Mai", f"Mail {i}"], i % 3 == 0, -1)
+if noice.end_rows(ui, mails)
+  app.said = f"Mail {mails.chosen} was opened"
+```
+
+The two values after the cells are whether the letters are thicker, and another color or -1. A column with -1 in `parts` is as wide here as the widest text that was on the screen so far, so it can grow while the person scrolls.
+
+## Cells that can be changed
+
+With `noice.Table(edits=true)`, the person can change the cells, as in a spreadsheet: with a double click, Enter, or just by typing. The table is true when a cell was changed. `table.begins` is true when the person begins, and the program can put another text into `table.text` then, such as the formula behind a number. `still=1` keeps the first column in place when the others scroll sideways:
+
+```
+if noice.table(ui, prices, ["What", "Price"], rows)
+  rows[prices.chosen][prices.column] = prices.text
+```
+
+## Trees
+
+A few `fold` rows with `item` rows in them are fine for a few hundred entries.
+
+A `noice.Tree` takes 100,000 and more, because only those on the screen take time. Make it once, before the loop, and put the entries in once. In the loop, there is only the tree itself:
+
+```
+let pets = noice.Tree()
+let cats = noice.add_folder(pets, -1, "Cats")
+noice.add_entry(pets, cats, "Tom")
+noice.add_entry(pets, -1, "Notes")
+```
+
+```
+if noice.tree(ui, pets)
+  app.said = noice.entry_path(pets, pets.chosen)
+```
+
+It is true when an entry that is no folder was opened, with a double click or Enter. The arrows, Page Up and Down, Home and End go through it, the right and left arrows open and close folders, and letters go to the next name that begins with them. When something opens, closes or changes above, what is on the screen stays where it is.
+
+`add_entry` and `add_folder` give back a number, counted from 0. `pets.chosen` is such a number, or -1, so a program can keep what belongs to an entry in lists of its own, in the same order. `pets.names[i]` is the text and `pets.above[i]` the folder around it, or -1, and the program can change the text. `pets.colors[i]` and `pets.strong[i] = true` give an entry another color or thicker letters.
+
+A folder can stay empty until somebody opens it. `asks` then has its number for one frame, and the program puts its content in:
+
+```
+let disk = noice.Tree()
+noice.add_folder(disk, -1, "samples")
+noice.tree(ui, disk)
+for folder in disk.asks
+  let path = noice.entry_path(disk, folder)
+  let entries = noice.read_folder(path) else []
+  for each in entries
+    if each.folder
+      noice.add_folder(disk, folder, each.name)
+    else
+      noice.add_entry(disk, folder, each.name)
+  noice.sort_entries(disk, folder)
+```
+
+`empty_folder` throws away what is in a folder and asks again if it is open. `sort_entries` puts a folder in order, or the top with -1: folders first, and "Part 2" before "Part 10". `open_folder(disk, folder, true)` opens one, `open_all(disk, false)` closes all, and `show_entry` chooses an entry, opens what is around it and scrolls there. `remove_entry` removes one with everything in it. The numbers of the others stay the same, and a number never comes again. When everything changes, make a new `noice.Tree()`. A tree that reads the same folders again and again for hours grows with each of them. `noice.Tree(reuses=true)` doesn't, because a new entry gets the number of a removed one. What the program keeps by number has to be put at that number then, and not at the end of a list.
+
+With `noice.Tree(several=true)`, Ctrl, Shift and Ctrl+A mark several, and `marked` has their numbers. Entries in a closed folder are never marked, so nothing happens to one that nobody sees:
+
+```
+if ui.key == "Delete"
+  for i in copy(pets.marked)
+    noice.remove_entry(pets, i)
+```
+
+## Charts
+
+A chart from plain lists of numbers. Make the `noice.Chart` once, before the loop, and add the values in every frame, because the chart forgets them when it is drawn. `low` and `high` fix the ends of the side, and without them it finds round numbers. With `across=60`, the line comes from the right and shows the last 60 values. `bars=true` makes bars, and `labels` are the names along the bottom:
+
+```
+let warmth = noice.Chart(low=0.0, high=40.0, across=60)
+noice.add_values(warmth, "Inside", app.heat)
+noice.add_values(warmth, "Outside", [17.0, 18.5, 22.0])
+noice.chart(ui, warmth)
+```
+
+`zero=true` begins at 0 when `low` and `high` aren't fixed.
+
+`line_chart` and `bar_chart` take a list of series instead, each with a name and its values, and the names along the bottom, or `[]` for none. It finds round numbers for the side by itself, and a bar chart always starts at 0. Where a value is missing, `0.0 / 0.0` leaves a gap. Make the series once and keep them, instead of making them again in every frame:
+
+```
+let days = ["Mon", "Tue", "Wed"]
+let weather = [noice.Series(name="Hanoi", values=[17.0, 18.5, 22.0]), noice.Series(name="Da Lat", values=[15.0, 14.5, 16.0])]
+noice.line_chart(ui, weather, days)
+noice.bar_chart(ui, weather, days)
+```
+
+The colors of the series come from `noice.chart_color(ui, 0)` to `noice.chart_color(ui, 7)`. People with color blindness can tell neighbors apart, in the dark and in the light theme. From the ninth on, series are gray, so add small ones up before.

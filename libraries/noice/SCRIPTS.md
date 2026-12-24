@@ -1,0 +1,52 @@
+# Trying a program
+
+A script does what a person would do. The environment variable `NOICE_SCRIPT` names it, and any program with `next_frame` or `next_input` follows it, without a change and without showing its window. Each step has its own line, and lines with `#` are for notes:
+
+| Step | What it does |
+|---|---|
+| `show` | Prints what is on the screen: each widget with its name, what is in it, its place and its size, and each text |
+| `save after.png` | Saves the window as a picture |
+| `click Add` | Clicks the widget or the text with this name. A part of the name is enough when nothing else has it |
+| `click Delete #2` | The second one of several with the same name |
+| `click button "Save"` | The beginning of a line as `show` prints it, when a name alone fits something else too |
+| `click text area` | The only widget of a kind, when it has no name |
+| `click 120,40` | A place in the window |
+| `double`, `right`, `move` | The same with a double click, with the right button, and without a click |
+| `press`, `move`, `release` | Holds the left button down in between. `drag 10,20 to 200,20` is all three |
+| `type Buy milk` | Types into the text box that has the keys |
+| `key Enter`, `key Ctrl+S` | Presses a key. An app's first button only takes Enter or Space after `key Tab`, unless it is the main one |
+| `down W`, `up W` | Holds a key, for games |
+| `scroll -3` | Turns the wheel where the mouse is, below 0 to go down |
+| `wait 500` | Lets milliseconds go by, for something that loads or moves, or for a program that saves by itself |
+| `skip 60000` | Moves the clock of `noice.every` and `noice.frame_seconds` ahead by so many milliseconds, without waiting. `clock()` stays as it is |
+| `size 800 600` | Makes the window another size, in the dots that the program counts with. In a loop of your own, `window.w` and `ui.w` follow it only after `noice.fit_window`, as when a person does it |
+| `expect Saved`, `missing Error` | Ends the program with the exit code 1 when this text isn't on the screen, or when it is. `expect check "Sound" = "on"` compares with the beginning of a line of `show`, and `expect An \| 28` with the cells of a row |
+| `close` | Closes the window as a person would. The end of the script does it too |
+
+A widget without a name, such as a `pixel_edit`, has the name of the text right before it. In a dialog, only what is in the dialog can be clicked. An app for others can call `noice.ignore_scripts()` before it opens its window, and then `NOICE_SCRIPT` does nothing.
+
+Tests do the same without a window. `noice.act` puts one step into an `Input`, and `noice.describe` gives the text that `show` prints. Both need `tells=true`, and one frame before the first step:
+
+```
+use noice
+
+fn page(ui: noice.Ui, input: noice.Input, font: noice.Shapes, name: text) -> text
+  noice.begin(ui, input)
+  let out = noice.pixel_edit(ui, font, name, 20.0, 20.0, 160.0)
+  if noice.pixel_button(ui, font, "Clear", noice.Look(), 190.0, 20.0, 60.0)
+    out = ""
+  noice.finish(ui)
+  return out
+
+fn test_clear()
+  let ui = noice.Ui(tells=true)
+  let input = noice.Input()
+  let font = noice.pixel_letters("")
+  let name = page(ui, input, font, "Mai")
+  noice.act(ui, input, "click Clear")
+  name = page(ui, input, font, name)
+  expect(name == "")
+  print(noice.describe(ui))
+```
+
+`noira test main.na` runs all functions that begin with `test_`.

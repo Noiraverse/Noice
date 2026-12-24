@@ -1,0 +1,161 @@
+# Windows and frames
+
+[The usual loop](#the-usual-loop) · [what the person did](#what-the-person-did) · [things that move](#things-that-move) · [a loop of your own](#a-loop-of-your-own) · [the window](#the-window) · [sizes](#sizes) · [several windows](#several-windows)
+
+## The usual loop
+
+`next_frame` waits up to `window.wait` milliseconds, which is 500 unless the program sets it. A frame that looks like the one before isn't drawn again, so a program that waits hardly uses the processor. For letters of your own, set `ui.font` before the loop. `window.input` can be empty before the first frame, so Noira wants a check:
+
+```
+let did = window.input
+if did
+  if noice.is_held(did, "Left")
+    app.x -= 2.0
+```
+
+Colors, pictures, shapes and models can be drawn in this loop too.
+
+When the window is too small for everything in it, the page scrolls. When someone sets another scale in the settings of the system, the window grows with it as far as the screen allows.
+
+A small program, such as a list of tasks or a form, can use `noice.open_quick` instead of `noice.open_app`. The processor draws it then, and it starts several times faster and takes about a tenth of the memory, because the graphics card isn't started. Boxes, letters and most widgets look the same. Keep `open_app` for charts, photos and anything that moves, and for large windows: circles and lines have rough edges in the other one. On macOS and Wayland, both are the same.
+
+## What the person did
+
+`ui` has the most common of these, and `window.input` or the `noice.Input` of your own loop has all of them. Most are only true for one frame:
+
+| In `ui` | In an `Input` | What it is |
+|---|---|---|
+| `mouse_x`, `mouse_y` | `x`, `y`, `outside` | Where the mouse is, and whether it left the window |
+| `click`, `down` | `click`, `down`, `let_go` | The left button was pressed, is down, and came up |
+| `right_click` | `right_click`, `right_down`, `middle_click`, `middle_down` | The other buttons |
+| `clicks` | `clicks` | 2 for a double click |
+| `wheel`, `wheel_x` | `wheel`, `wheel_x` | How far the wheel turned, above 0 when away from the person, and to the right |
+| `key`, `ctrl`, `shift`, `alt` | `key`, `again`, `ctrl`, `shift`, `alt` | The key that was pressed, such as `"S"`, `"F5"`, `"Return"`, `"Delete"` or `"Pad X"`, and whether holding it did that |
+| `escape` | `escape` | Escape was pressed |
+| `typed` | `typed` | The letters that were typed |
+| `w`, `h`, `scale` | `w`, `h`, `scale` | The size that the window draws in, and how many dots of the screen one of its dots is |
+| | `stick_x`, `stick_y`, `look_x`, `look_y` | The left and the right stick of a gamepad, from -1 to 1. Below 0 is left and up |
+| | `pull_left`, `pull_right` | Its triggers, from 0 to 1 |
+
+`noice.is_held` takes the same names as `key`, and `"Up"`, `"Space"`, `"Left Shift"`, `"Left Ctrl"`, `"Pad A"`, `"Pad Start"` and `"Pad Up"`, among others.
+
+## Things that move
+
+`every` is true in the first frame and then once in so many seconds, and the window waits for just that long. A program that measures something once a second needs almost no processor time this way:
+
+```
+if noice.every(window, 1.0)
+  push(app.heat, 21.5)
+```
+
+For what moves by itself, `noice.frame_seconds(window)` gives the seconds since the last frame. This ball flies as fast on every computer. `ui.soon = 1` asks for the next frame right away:
+
+```
+use noice
+
+fn main()
+  let window = noice.open_app("Ball", 400, 200)
+  let ui = noice.Ui()
+  let x = 0.0
+  while noice.next_frame(window, ui, [])
+    x += 120.0 * noice.frame_seconds(window)
+    if x > 400.0
+      x = -20.0
+    noice.circle(ui, x, 100.0, 10.0, ui.front)
+    ui.soon = 1
+```
+
+It is 0 in the first frame and never more than 0.1, so nothing jumps when the program had to wait. To measure how long something took, use `clock()`.
+
+## A loop of your own
+
+`open_app` and `next_frame` are enough for most programs. A loop of your own is for several windows, and for games that decide themselves when to draw:
+
+```
+use noice
+
+fn main()
+  let window = noice.open_window("My app", 640, 400, noice.resizable)
+  let font = noice.system_letters(window, 13.0)
+  let ui = noice.Ui()
+  ui.font = font
+  let input = noice.Input(x=-1.0, y=-1.0)
+  let clicks = 0
+  while noice.next_input(window, input, 200)
+    noice.fit_window(window, 640, 400)
+    noice.begin(ui, input)
+    if noice.pixel_button(ui, font, f"Clicked {clicks} times", noice.Look(main=true), 20.0, 20.0, 200.0)
+      clicks += 1
+    noice.finish(ui)
+    noice.clear(window, noice.night())
+    noice.draw_boxes(window, ui)
+    noice.show(window)
+  noice.close_window(window)
+```
+
+Each frame that is drawn needs `noice.show`, or the memory of the program grows. `noice.resizable` lets the person change the size of the window, and 0 keeps it fixed.
+
+`next_input` waits up to 200 milliseconds for something to happen, so the program does nothing while nobody uses it. After a click or a key, the next call doesn't wait, because the frame after it often looks different. `window.busy` is false once nothing happened for that long, which is a good moment to save. A game that always moves passes 0.
+
+In a loop of your own, a layout can need a second try, because it only knows at its end how much room everything needs. It needs `ui.font`, `start_layout(ui, noice.page(ui, 10.0), [])` and `end_layout(ui)`. `is_settled` says whether to show this one:
+
+```
+noice.finish(ui)
+if noice.is_settled(window, ui)
+  noice.clear(window, ui.back)
+  noice.draw_boxes(window, ui)
+  noice.show(window)
+```
+
+## The window
+
+`save_window` comes after `draw_boxes` and before `show`:
+
+```
+noice.set_title(window, "My app: " + app.name)
+noice.set_icon(window, "cat.png") else problem
+  print(problem.message)
+noice.set_smallest(window, 400, 240)
+noice.set_full(window, app.full)
+noice.set_pointer(window, ui.pointer)
+app.notes = noice.copied_text()
+if window.dropped != ""
+  open_file(window.dropped)
+noice.save_window(window, "picture.png") else problem
+  print(problem.message)
+```
+
+## Sizes
+
+A window of `open_window` starts with 2 dots of the screen for each of its own, and with more where the person set a larger scale. With `noice.fit_window`, everything has the size that the person chose in the settings of the system, and letters and shapes are sharp there. `noice.set_smallest(window, 400, 240)`, once before the loop, keeps the person from making such a window too small for its widgets. `noice.fill_window` is for pixel art: it makes everything larger by a whole number.
+
+## Several windows
+
+A program can have several windows. Each needs a `Ui`, letters and an `Input` of its own, and pictures belong to the window that they were loaded for. Before the loop:
+
+```
+let tools = noice.Window()
+let tools_ui = noice.Ui()
+tools_ui.font = noice.pixel_letters("")
+let tools_input = noice.Input()
+```
+
+In each frame, `noice.next_input` for the first window waits for all of them, and `noice.other_input` says what happened in another one. It is false when that one isn't open or when the person closed it. A new window goes beside the first one. When the person closes the first one, `next_input` is false, as always:
+
+```
+if noice.button(ui, "Tools") and not noice.is_open(tools)
+  tools = noice.open_window("Tools", 200, 160, noice.resizable)
+if noice.other_input(window, tools, tools_input)
+  noice.fit_window(tools, 200, 160)
+  noice.begin(tools_ui, tools_input)
+  noice.start_layout(tools_ui, noice.page(tools_ui, 16.0), [])
+  if noice.button(tools_ui, "Add one")
+    app.size += 1
+  noice.end_layout(tools_ui)
+  noice.finish(tools_ui)
+  noice.clear(tools, tools_ui.back)
+  noice.draw_boxes(tools, tools_ui)
+  noice.show(tools)
+else if noice.is_open(tools)
+  noice.close_window(tools)
+```

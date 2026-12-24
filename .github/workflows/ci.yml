@@ -86,12 +86,10 @@ jobs:
       # Every example in the docs has to build.
       - run: build/noira.exe build docs_test.na --out build/docs_test.exe
       - run: build/docs_test.exe
-      - run: build/noira.exe check docs_0.na
-      - run: build/noira.exe check docs_1.na
-      - run: build/noira.exe check docs_2.na
-      - run: build/noira.exe check docs_3.na
-      - run: build/noira.exe test docs_4.na
-      - run: build/noira.exe check docs_5.na
+      - shell: bash
+        run: |
+          for file in docs_[0-9]*.na; do build/noira.exe check "$file"; done
+          for file in $(grep -l "^fn test_" docs_[0-9]*.na); do build/noira.exe test "$file"; done
       - run: build/noira.exe build editor.na --window --out build/editor.exe
       - run: build/noira.exe build viewer.na --window --out build/viewer.exe
       - run: build/noira.exe build paint.na --window --out build/paint.exe

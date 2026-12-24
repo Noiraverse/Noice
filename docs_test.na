@@ -1,71 +1,88 @@
-# Makes programs of all examples in README.md and FUNCTIONS.md, so that a build finds the ones that don't work any more:
+# Makes programs of all examples in README.md and in the docs next to the library, so that a build finds the ones that don't work
+# any more:
 #
 #   noira build docs_test.na --out build/docs_test.exe
 #   build/docs_test.exe
 #   noira check docs_0.na
 #
-# docs_0.na has the pieces of "Every function" one after the other, and docs_1.na and so on are the whole programs. The
-# pieces count on names such as `app` and `window`, which this file gives them.
-
+# There is one for each whole program in the docs, and one with all other pieces of each file. The pieces count on names such as
+# `app` and `window`, which this file gives them.
 #
-# It also names the functions that programs can call and FUNCTIONS.md doesn't mention. Those that
-# only Noice's own tests need stand in `inner`. Everything else that is only for Noice itself belongs into another file.
+# It also compares the list in FUNCTIONS.md with the functions in noice.na, and looks for names in the docs that Noice doesn't
+# have. The functions that only Noice's own tests need stand in `inner`. Everything else that is only for Noice itself belongs
+# into another file.
 const inner = "write_centered bytes_at letter_at pixel_rows start_page end_page scale_of must forget_input text_area reader_of"
 
+const files = "FUNCTIONS WIDGETS TEXT TABLES FILES DRAWING WINDOWS 3D SOUND SCRIPTS"
+
 fn main()
-  let docs = replace(read("libraries/noice/FUNCTIONS.md"), "\r", "")
-  find_missing(docs)
-  let count = 1
-  for source in [docs, replace(read("README.md"), "\r", "")]
+  let sources: [text] = []
+  for name in split(files, " ")
+    push(sources, replace(read(f"libraries/noice/{name}.md"), "\r", ""))
+  let library = read("libraries/noice/noice.na")
+  compare_list(sources[0], library)
+  push(sources, replace(read("README.md"), "\r", ""))
+  let count = 0
+  for source in sources
+    find_unknown(source, library)
+    # Those that are made once come before the others, which use them.
+    let once = ""
+    let rest = ""
     for piece in pieces(source)
       if starts_with(piece, "use noice")
         put(f"docs_{count}.na", piece)
         count += 1
-  # Those that are made once come before the others, which use them.
-  let from = find(docs, "## Every function")
-  let every = slice(docs, from, find(docs, "\n## Trying a program\n"))
-  let once = ""
-  let rest = ""
-  for piece in pieces(every)
-    if starts_with(piece, "use noice")
-      continue
-    # `rows` is there already.
-    let what = piece
-    if starts_with(what, "let rows")
-      what = slice(what, 4, length(what))
-    if is_made_once(what)
-      once += indented(what, "  ")
-      continue
-    rest += "  if app.page < 5\n    noice.begin(ui, input)\n" + indented(what, "    ")
-    if not contains(what, "noice.show")
-      rest += "    noice.finish(ui)\n"
-  put("docs_0.na", before() + once + rest)
+        continue
+      # `rows` is there already.
+      let what = piece
+      if starts_with(what, "let rows")
+        what = slice(what, 4, length(what))
+      if is_made_once(what)
+        once += indented(what, "  ")
+        continue
+      rest += "  if app.page < 5\n    noice.begin(ui, input)\n" + indented(what, "    ")
+      if not contains(what, "noice.show")
+        rest += "    noice.finish(ui)\n"
+    if once + rest != ""
+      put(f"docs_{count}.na", before() + once + rest)
+      count += 1
 
-fn find_missing(docs: text)
+# FUNCTIONS.md has each function with its values, as noice.na has it, without the types that it explains at the top.
+fn compare_list(docs: text, library: text)
   let known = split(inner, " ")
-  let missing: [text] = []
-  for line in lines(read("libraries/noice/noice.na"))
-    if starts_with(line, "fn ")
-      let name = slice(line, 3, find(line, "("))
-      if find(known, name) < 0 and not says(docs, name)
-        push(missing, name)
-  if length(missing) > 0
-    print_error("FUNCTIONS.md says nothing about " + join(missing, ", "))
+  let wrong: [text] = []
+  for line in lines(library)
+    if starts_with(line, "fn ") and find(known, slice(line, 3, find(line, "("))) < 0
+      let short = slice(line, 3, length(line))
+      for each in [["ui: Ui", "ui"], ["window: Window", "window"], ["font: Shapes", "font"], [": number", ""]]
+        short = replace(short, each[0], each[1])
+      if not contains(docs, "`" + short + "`")
+        push(wrong, short)
+  if length(wrong) > 0
+    print_error("FUNCTIONS.md needs:\n" + join(wrong, "\n"))
     exit(1)
 
-# Whether a name is in the text, and not only as a part of another one.
-fn says(docs: text, name: text) -> bool
+fn find_unknown(docs: text, library: text)
   let from = 0
   while true
-    let at = find(slice(docs, from, length(docs)), name)
+    let at = find(slice(docs, from, length(docs)), "noice.")
     if at < 0
-      return false
-    let start = from + at
-    let end = start + length(name)
-    if not is_letter(docs, start - 1) and not is_letter(docs, end)
-      return true
+      return
+    let start = from + at + 6
+    let end = start
+    while is_letter(docs, end)
+      end += 1
     from = end
-  return false
+    let name = slice(docs, start, end)
+    # Links, and names of files.
+    if start > 6 and (docs[start - 7] == 47 or is_letter(docs, start - 7)) or name == "" or name == "na"
+      continue
+    let there = false
+    for kind in ["fn ", "record ", "enum ", "const "]
+      there = there or contains(library, "\n" + kind + name + "(") or contains(library, "\n" + kind + name + " ") or contains(library, "\n" + kind + name + "\n")
+    if not there
+      print_error("the docs have noice." + name + ", and Noice doesn't")
+      exit(1)
 
 fn is_letter(docs: text, i: int) -> bool
   if i < 0 or i >= length(docs)
@@ -84,10 +101,14 @@ fn pieces(source: text) -> [text]
   let out: [text] = []
   let inside = false
   let piece = ""
+  # Those with a language after the ``` are shaders, scripts and commands.
+  let ours = false
   for line in lines(source)
     if starts_with(line, "```")
-      if inside
+      if inside and ours
         push(out, piece)
+      if not inside
+        ours = trim(line) == "```"
       inside = not inside
       piece = ""
     else if inside
@@ -118,6 +139,8 @@ fn before() -> text
   let out: [text] = []
   push(out, "use noice")
   push(out, "")
+  push(out, "record Tab file=\"\" text=\"\"")
+  push(out, "")
   push(out, "record App drags=false at=0.0 red=0.0 adds=false search=\"\" name=\"\" secret=\"\" chat:[text] notes=\"Some\" sound=true page=0 size=0 color=0 volume=0.5 lives=3.0 open=true folder=0 offset=0.0 asks=false names_it=false full=false paint=16711680 x=0.0 file=\"\" time=0 opens=true saves=false said=\"\" wide=100.0 log=\"\" place=0 born=\"\" starts=\"\" heat:[number]")
   push(out, "")
   push(out, "fn save(app: App)")
@@ -138,6 +161,7 @@ fn before() -> text
   push(out, "  let input = noice.Input(w=640, h=400)")
   push(out, "  let table = noice.Table()")
   push(out, "  let files = noice.Files()")
+  push(out, "  let tab = Tab()")
   push(out, "  let photos = [\"a.jpg\", \"b.jpg\"]")
   push(out, "  let prices = noice.Table(edits=true)")
   push(out, "  let rows = [[\"a\", \"b\"]]")
