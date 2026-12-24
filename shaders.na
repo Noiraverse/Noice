@@ -34,7 +34,7 @@ fn main()
   let scene = Scene()
   # 32 lets the person change the size of the window.
   let window = noice.open_shader_window("Noice shaders", 640, 360, noice.resizable)
-  let font = noice.pixel_letters("")
+  let font = noice.system_letters(window, 13.0)
   let ui = noice.Ui(follow=false)
   let input = noice.Input(x=-1.0, y=-1.0)
   let view = noice.View()
@@ -296,15 +296,15 @@ fn draw(desk: Desk, window: noice.Window, scene: Scene, ui: noice.Ui, font: noic
   noice.begin(ui, input)
   noice.box(ui, 0.0, top, wide, bar, noice.night())
   let step = 0
-  if noice.pixel_button(ui, font, "Back", noice.Look(icon=32), 6.0, top + 4.0, 70.0)
+  if noice.pixel_button(ui, font, "Back", noice.Look(), 6.0, top + 4.0, 70.0)
     step = -1
-  if noice.pixel_button(ui, font, "Next", noice.Look(icon=32), 82.0, top + 4.0, 70.0)
+  if noice.pixel_button(ui, font, "Next", noice.Look(), 82.0, top + 4.0, 70.0)
     step = 1
   let room = wide - 172.0
   # A shader that names its meshes doesn't need this one.
   if scene.solid and not desk.named
     room = wide - 256.0
-    if noice.pixel_button(ui, font, ["Cube", "Ball", "Ring"][desk.shape], noice.Look(icon=32), wide - 80.0, top + 4.0, 74.0)
+    if noice.pixel_button(ui, font, ["Cube", "Ball", "Ring"][desk.shape], noice.Look(), wide - 80.0, top + 4.0, 74.0)
       desk.shape = (desk.shape + 1) % 3
       desk.seen = ""
   let first = ui.count
@@ -313,7 +313,7 @@ fn draw(desk: Desk, window: noice.Window, scene: Scene, ui: noice.Ui, font: noic
     let y = 6.0 + number(i) * 30.0
     if not dial.button
       dial.value = noice.pixel_slider(ui, font, dial.name + "  " + short(dial.value), dial.value, dial.low, dial.high, 6.0, y, 160.0)
-    else if noice.pixel_button(ui, font, dial.name, noice.Look(icon=32, main=dial.value > 0.5), 6.0, y, 160.0)
+    else if noice.pixel_button(ui, font, dial.name, noice.Look(main=dial.value > 0.5), 6.0, y, 160.0)
       dial.value = 1.0 - round(dial.value)
   # The arrows move a slider while it has the keyboard, and go through the files otherwise.
   let at = ui.focus - first

@@ -7,7 +7,7 @@ record Page tab=0 name="" notes="Several lines go in here.\n\nThe mouse, Shift a
 
 fn main()
   let window = noice.open_window("Noice widgets", 480, 300, noice.resizable)
-  let font = noice.pixel_letters("")
+  let font = noice.system_letters(window, 13.0)
   let ui = noice.Ui()
   let input = noice.Input(x=-1.0, y=-1.0)
   let page = Page()

@@ -17,10 +17,7 @@ fn main()
     app.folder = args()[0]
   let window = noice.open_window("Notes", 720, 440, noice.resizable)
   noice.set_smallest(window, 400, 240)
-  let font = noice.pixel_letters("")
-  let file = noice.system_font()
-  if file != ""
-    font = noice.smooth_letters(window, file, 13.0, "") else noice.pixel_letters("")
+  let font = noice.system_letters(window, 13.0)
   load(app) else problem
     app.said = problem.message
   let ui = noice.Ui()

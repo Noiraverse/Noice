@@ -8,7 +8,7 @@ record Page shelf=0 books=true papers=false said="Right click on the table" soun
 
 fn main()
   let window = noice.open_window("Noice files", 480, 300, noice.resizable)
-  let font = noice.pixel_letters("")
+  let font = noice.system_letters(window, 13.0)
   let speaker = noice.open_speaker()
   let tick = noice.make_sound(beep())
   let ui = noice.Ui()

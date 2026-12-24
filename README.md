@@ -43,9 +43,11 @@ noira build counter.na --window --out counter.exe
 
 ## Examples
 
+<p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/editor.png" alt="An editor with two tabs and a Python program in colors, with line numbers" width="640"></p>
+
 <p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/files.png" alt="A window with an open File menu, a list that folds open, and a table of books" width="640"></p>
 
-<p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/paint.png" alt="A paint program with a color picker, a brush, and three circles and a line on white" width="640"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/diagram.png" alt="A diagram of five boxes with arrows between them" width="640"></p>
 
 - [notes.na](https://github.com/Noiraverse/Noice/blob/main/notes.na) finds, writes and saves notes.
 - [editor.na](https://github.com/Noiraverse/Noice/blob/main/editor.na) edits texts and programs in tabs, with colors, find and replace.
