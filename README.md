@@ -98,7 +98,7 @@ noira build tasks.na --window --out tasks.exe
 | Widgets in a layout | `button`, `main_button`, `label`, `words`, `words_right`, `edit`, `area`, `reader` for a long text that stays as it is, `check`, `choice`, `dropdown`, `slider`, `number_box`, `progress`, `tabs`, `item`, `fold`, `tree` for folders in folders, `table`, `start_rows` for a table with very many rows, `color_box`, `chart`, `line_chart`, `bar_chart`, `menu`, `context`, `hint` |
 | Dialogs | `ask`, `start_form`, `start_dialog`, `ask_open`, `ask_save`, `ask_folder` |
 | Widgets at places of your own | `pixel_button`, `pixel_edit` and so on, `start_scroll`, and `place` for a widget that you draw yourself |
-| Keys, names and states | `focus_next`, `entered`, `set_name`, `step_next`, `start_off` to turn widgets off, `wrong_next` to mark a text box in red, `is_held` |
+| Keys, names and states | `focus_next`, `entered`, `mark_next` for "Find", `history_next` for undo in each text, `type_tabs`, `set_name`, `step_next`, `start_off` to turn widgets off, `wrong_next` to mark a text box in red, `is_held` |
 | Text and shapes | `draw_text`, `text_width`, `format_number`, `format_int`, `format_size`, `write`, `wrapped`, `width_of`, `box`, `round_box`, `line`, `lines_through`, `bend`, `polygon`, `circle`, `arc`, `start_clip`, `smooth_letters`, `add_font` |
 | Files and time | `save_text`, `file_time`, `now`, `moment_of` |
 | Pictures | `load_picture` for PNG, JPEG and BMP files, `picture`, `preview` for folders of photos, `picture_size`, `new_canvas` to draw into, `new_painting` to set dots |
@@ -143,6 +143,7 @@ The app ends after the last step, or with the exit code 1 when something isn't t
 <p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/paint.png" alt="A paint program with a color picker, a brush, and three circles and a line on white" width="640"></p>
 
 - [notes.na](https://github.com/Noiraverse/Noice/blob/main/notes.na) finds, writes and saves notes.
+- [editor.na](https://github.com/Noiraverse/Noice/blob/main/editor.na) edits texts in tabs, with find and replace.
 - [paint.na](https://github.com/Noiraverse/Noice/blob/main/paint.na) is a paint program with colors, undo and files.
 - [cells.na](https://github.com/Noiraverse/Noice/blob/main/cells.na) is a small spreadsheet, the last of the [7GUIs](https://7guis.github.io/7guis/tasks). The others are [counter.na](https://github.com/Noiraverse/Noice/blob/main/counter.na), [temperature.na](https://github.com/Noiraverse/Noice/blob/main/temperature.na), [flights.na](https://github.com/Noiraverse/Noice/blob/main/flights.na), [timer.na](https://github.com/Noiraverse/Noice/blob/main/timer.na), [names.na](https://github.com/Noiraverse/Noice/blob/main/names.na) and [circles.na](https://github.com/Noiraverse/Noice/blob/main/circles.na). They have 11 to 127 lines of code.
 - [files.na](https://github.com/Noiraverse/Noice/blob/main/files.na) has menus, a table, a list that folds open, sounds and file dialogs.

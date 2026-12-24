@@ -109,6 +109,13 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   # Whether a text box has the focus in this frame, and its line: left, top, width, height, and where the letters come.
   types=false
   line:[number]
+  # What `mark_next` marks, from byte to byte, and in which text box. The one that `type_tabs` is for. The lasting number
+  # and the number of the text area that had the keys last.
+  found:[int]
+  found_for=-1
+  tabs_for=-1
+  lines_id=-1
+  lines_for=-1
   letters:Shapes
   wrote=""
   # The histories of the text boxes by the names from `history_next`, with "" for a text box without one. `given` is the name
@@ -535,6 +542,8 @@ fn finish(ui: Ui)
   ui.wrong = -1
   ui.given_for = -1
   ui.given = ""
+  ui.found_for = -1
+  ui.tabs_for = -1
   if length(ui.levels) > 0
     stop("noice.end_layout is missing before noice.finish")
   if ui.unsettled
@@ -682,6 +691,44 @@ record History limit=8000000 steps:[Step] undone:[Step] bytes=0 cursor=0 mark=0 
 fn history_next(ui: Ui, name: text)
   ui.given = name
   ui.given_for = ui.count
+
+# Tells the history with this name that the program changed the text itself, such as with "Replace all", so that Ctrl+Z takes
+# it back in one step. "" is the text box that has the keys and no name:
+#   let new = replace(tab.text, "colour", "color")
+#   noice.add_change(ui, tab.file, tab.text, new)
+#   tab.text = new
+fn add_change(ui: Ui, name: text, before: text, after: text)
+  if before != after
+    note_change(ui, name, before, after)
+
+# Marks a part of the next text area or text box, from one byte to another, and scrolls to it. That is for "Find": call it
+# once, when the program found something, right before the text area. The keys can stay where they are, such as in the box for
+# what to find, and with `focus_next` they go to the text:
+#   if at >= 0
+#     noice.mark_next(ui, at, at + length(app.find))
+#   app.text = noice.area(ui, app.text)
+fn mark_next(ui: Ui, from: int, to: int)
+  ui.found = [from, to]
+  ui.found_for = ui.count
+
+# Lets the person type Tab into the next text area. Without it, Tab goes to the next widget. With it, only Shift+Tab and the
+# mouse lead out of the text area, so use it where tabs belong into the text, as in an editor for programs. Call it right
+# before the text area, in every frame.
+fn type_tabs(ui: Ui)
+  ui.tabs_for = ui.count
+
+# Where the cursor is in the text with this name, in bytes, also while something else has the keys. "Find" looks from there on.
+fn cursor_of(ui: Ui, name: text) -> int
+  if name == ui.history and ui.typing >= 0
+    return ui.cursor
+  if contains(ui.kept, name)
+    return ui.kept[name].cursor
+  return 0
+
+# The line and the column of the cursor in the text area that has the keys, both from 1, for the line at the bottom of an
+# editor. [0, 0] while no text area has them. Call it after the text area.
+fn cursor_place(ui: Ui) -> [int]
+  return line_and_column(ui)
 
 # Frees the history with this name, for a tab that was closed.
 fn forget_history(ui: Ui, name: text)
@@ -1470,22 +1517,17 @@ fn line_color(ui: Ui, me: int) -> int
 # the whole text.
 fn write_edited(ui: Ui, font: Shapes, line: text, start: int, x: number, y: number, left: number, w: number)
   let end = start + length(line)
-  let low = max(min(ui.cursor, ui.mark), start)
-  let high = min(max(ui.cursor, ui.mark), end)
-  if low < high
-    let marked = marked_in(font, line, low - start, high - start)
-    for i in 0..length(marked) // 2
-      box(ui, x + marked[i * 2] - 1.0, y - 1.0, marked[i * 2 + 1] + 1.0, line_high(font), ui.edge)
-  put_text(ui, font, line, x, y, 1.0, ui.front)
+  mark_line(ui, font, line, start, min(ui.cursor, ui.mark), max(ui.cursor, ui.mark), x, y, ui.edge)
+  put_tabbed(ui, font, line, x, y, ui.front)
   if ui.cursor < start or ui.cursor > end
     return
-  let at = x + cursor_in(font, line, ui.cursor - start)
+  let at = x + cursor_on(font, line, ui.cursor - start)
   ui.line = [left, y - 1.0, w, 2.0 + line_high(font), at]
   if length(ui.parked) > 0
     # A line under the letters that aren't done yet. An input method shows its own window below them.
     let from = clamp(ui.composing_from - start, 0, length(line))
     let to = clamp(ui.composing_from - start + length(ui.composing), 0, length(line))
-    let under = marked_in(font, line, from, to)
+    let under = marked_on(font, line, from, to)
     for i in 0..length(under) // 2
       box(ui, x + under[i * 2], y + line_high(font) - 1.0, under[i * 2 + 1], 1.0, ui.front)
       ui.line[4] = x + under[0]
@@ -1498,6 +1540,13 @@ fn write_edited(ui: Ui, font: Shapes, line: text, start: int, x: number, y: numb
 # A text box with several lines, which breaks long ones. Enter starts a new line, and Tab goes on to the next widget.
 fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: number, h: number) -> text
   let me = put_widget(ui, an_area, "", left, top, w, h)
+  find_marks(ui, me)
+  let named = ""
+  if ui.given_for == me
+    named = copy(ui.given)
+  if ui.focus == me and ui.tabs_for == me and ui.next == 1 and not ui.ctrl and not ui.alt
+    ui.typed += "\t"
+    ui.next = 0
   let real = edit_text(ui, me, value, true)
   if ui.tells
     say_value(ui, real)
@@ -1515,12 +1564,29 @@ fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
     ui.pointer = Pointer.text
     offset -= ui.wheel * 48.0
     ui.turns = ui.turns or inside > high
+  if ui.focus == me
+    kept.marks = []
+    ui.lines_id = ui.ids[me]
+    ui.lines_for = me
+  if ui.found_for == me
+    # To the middle, unless it can be seen already.
+    ui.found_for = -1
+    let to = clamp(ui.found[1], 0, length(out))
+    if ui.focus != me
+      kept.marks = [clamp(ui.found[0], 0, to), to]
+      if named != "" and not contains(ui.kept, named)
+        ui.kept[named] = History()
+      if named != ""
+        ui.kept[named].cursor = to
+    let at = number(line_of(starts, to)) * each_high
+    if at < offset or at + each_high > offset + high
+      offset = floor(at - high / 2.0)
   frame(ui, left, top, w, h, line_color(ui, me), ui.panel)
   offset = scroll_bar(ui, me, true, left + w - 8.0, y, high, offset, inside)
   if ui.focus == me
     let cursor = ui.cursor
     let row = line_of(starts, cursor)
-    let across = cursor_in(font, line_at(out, starts, row), cursor - starts[row])
+    let across = cursor_on(font, line_at(out, starts, row), cursor - starts[row])
     let step = ui.step
     ui.step = 0
     if ui.key == "PageDown"
@@ -1535,7 +1601,7 @@ fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
       ui.column = across
       if to == row
         across = number(sign(step)) * 1000000.0
-      cursor_to(ui, starts[to] + nearest(font, line_at(out, starts, to), across))
+      cursor_to(ui, starts[to] + nearest_on(font, line_at(out, starts, to), across))
       ui.column_at = ui.cursor
     else if ui.key != "" or ui.typed != ""
       ui.column_at = -1
@@ -1546,7 +1612,7 @@ fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
       cursor_to(ui, to)
     if ui.bar != me
       let under = clamp(int(floor((ui.mouse_y - y + offset) / each_high)), 0, length(starts) - 1)
-      point_at(ui, me, out, starts[under] + nearest(font, line_at(out, starts, under), ui.mouse_x - x))
+      point_at(ui, me, out, starts[under] + nearest_on(font, line_at(out, starts, under), ui.mouse_x - x))
     # Keys, typing and selecting past an edge bring the cursor into view. The wheel can go away from it.
     if ui.typed != "" or ui.key != "" or ui.composing != "" or ui.held == me
       let at = number(line_of(starts, ui.cursor)) * each_high
@@ -1560,7 +1626,10 @@ fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
     if ui.focus == me
       write_edited(ui, font, line_at(out, starts, i), starts[i], x, line_y, left, w)
     else
-      put_text(ui, font, line_at(out, starts, i), x, line_y, 1.0, ui.front)
+      let line = line_at(out, starts, i)
+      if length(kept.marks) > 0
+        mark_line(ui, font, line, starts[i], kept.marks[0], kept.marks[1], x, line_y, faded(ui.main, 0.35))
+      put_tabbed(ui, font, line, x, line_y, ui.front)
   end_clip(ui)
   end_composing(ui)
   if ui.focus == me

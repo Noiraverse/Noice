@@ -92,6 +92,7 @@ jobs:
       - run: build/noira.exe check docs_3.na
       - run: build/noira.exe test docs_4.na
       - run: build/noira.exe check docs_5.na
+      - run: build/noira.exe build editor.na --window --out build/editor.exe
       - run: build/noira.exe build viewer.na --window --out build/viewer.exe
       - run: build/noira.exe build paint.na --window --out build/paint.exe
       - run: build/noira.exe build counter.na --window --out build/counter.exe

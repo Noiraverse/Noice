@@ -844,6 +844,7 @@ A script does what a person would do. The environment variable `NOICE_SCRIPT` na
 | `click Add` | Clicks the widget or the text with this name. A part of the name is enough when nothing else has it |
 | `click Delete #2` | The second one of several with the same name |
 | `click button "Save"` | The beginning of a line as `show` prints it, when a name alone fits something else too |
+| `click text area` | The only widget of a kind, when it has no name |
 | `click 120,40` | A place in the window |
 | `double`, `right`, `move` | The same with a double click, with the right button, and without a click |
 | `press`, `move`, `release` | Holds the left button down in between. `drag 10,20 to 200,20` is all three |
@@ -923,6 +924,32 @@ tab.text = noice.area(ui, tab.text)
 ```
 
 When the program changes such a text itself, its history begins again. `noice.can_undo(ui, tab.file)` and `noice.can_redo(ui, tab.file)` say whether Ctrl+Z and Ctrl+Y would do something, for a menu. `noice.forget_history(ui, tab.file)` frees the history of a tab that was closed, and `noice.set_history_limit(ui, tab.file, 1000000)` sets another limit in bytes.
+
+"Find" marks what it found with `noice.mark_next`, right before the text area. The text area scrolls to it, and the keys can stay in the box for what to find. `noice.cursor_of(ui, tab.file)` is where to look from, in bytes, and `noice.cursor_place(ui)` has the line and the column of the cursor, both from 1:
+
+```
+app.search = noice.edit(ui, app.search, "Find")
+if noice.entered(ui) and app.search != ""
+  let from = noice.cursor_of(ui, tab.file)
+  let at = find(slice(tab.text, from, length(tab.text)), app.search)
+  if at >= 0
+    noice.mark_next(ui, from + at, from + at + length(app.search))
+noice.history_next(ui, tab.file)
+noice.type_tabs(ui)
+tab.text = noice.area(ui, tab.text)
+let place = noice.cursor_place(ui)
+noice.words(ui, f"Line {place[0]}, column {place[1]}", ui.quiet)
+```
+
+When the program changes the text itself, as "Replace all" does, `noice.add_change` makes that one step for Ctrl+Z. Without it, the history begins again:
+
+```
+let changed = replace(tab.text, "colour", "color")
+noice.add_change(ui, tab.file, tab.text, changed)
+tab.text = changed
+```
+
+A text area shows tabs, 4 digits apart, and keeps those in a text that is pasted. The key Tab goes to the next widget, unless `noice.type_tabs(ui)` comes right before the text area. Then it types a tab, and Shift+Tab or the mouse lead out. [editor.na](https://github.com/Noiraverse/Noice/blob/main/editor.na) is a whole editor with all of this.
 
 Tab and Shift+Tab go from one widget to the next, and so do the up and down arrows where a widget has no use for them. The widget that has the keys takes these, as programs on Windows do:
 

@@ -73,7 +73,8 @@ fn say_text(ui: Ui, what: text, left: number, top: number, w: number, h: number)
   if trim(what) == ""
     return
   let cut = length(ui.clip) - 4
-  if cut >= 0 and (left >= ui.clip[cut + 2] or left + w <= ui.clip[cut])
+  let middle = top + h / 2.0
+  if cut >= 0 and (left >= ui.clip[cut + 2] or left + w <= ui.clip[cut] or middle < ui.clip[cut + 1] or middle > ui.clip[cut + 3])
     return
   let inner = false
   let i = length(ui.said) - 1
@@ -275,6 +276,9 @@ fn is_said(said: [Said], what: text) -> bool
 
 # Whether `what` is the beginning of this line as `show` writes it, or some of the cells of a row.
 fn in_line(each: Said, what: text) -> bool
+  if each.kind >= 0 and what == split(kind_names, ",")[each.kind]
+    # The only text area has no name to go by.
+    return true
   return contains(what, "\"") and starts_with(said_line(each), what) or contains(what, " | ") and contains(each.name, what)
 
 fn give_up(what: text, said: [Said])

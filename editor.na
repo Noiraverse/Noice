@@ -1,0 +1,172 @@
+# A text editor: files in tabs, find and replace, undo for each file, and a question before changes are lost.
+#
+#   editor one.txt two.txt
+use noice
+
+record Page name="" file="" value="" saved=""
+
+record App pages:[Page] at=0 find="" with="" finds=false said="" opens=false saves=false asks=false leaves=false made=0
+
+fn main()
+  let window = noice.open_app("Editor", 760, 520)
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  let files = noice.Files()
+  let app = App()
+  for file in args()
+    open_page(app, file)
+  if length(app.pages) == 0
+    new_page(app)
+  while noice.next_frame(window, ui, [])
+    let page = app.pages[app.at]
+    let input = window.input
+    let key = ""
+    if input and ui.modal < 0 and input.ctrl
+      key = input.key
+    noice.start_row(ui, [])
+    let chosen = noice.menu(ui, "File", ["New\tCtrl+N", "Open\tCtrl+O", "Save\tCtrl+S", "Close\tCtrl+W", "-", "Quit"])
+    let edits = noice.menu(ui, "Edit", ["Find\tCtrl+F", "Find next\tF3"])
+    noice.end_row(ui)
+    if chosen == 0 or key == "N"
+      new_page(app)
+    if chosen == 1 or key == "O"
+      app.opens = true
+    if chosen == 2 or key == "S"
+      if page.file == ""
+        app.saves = true
+      else
+        save_page(app, page)
+    if chosen == 3 or key == "W"
+      if page.value != page.saved
+        app.asks = true
+      else
+        close_page(ui, app)
+    if window.closes or chosen == 5
+      if changed_pages(app) == 0
+        window.quits = true
+      else
+        app.leaves = true
+    let names: [text] = []
+    for each in app.pages
+      if each.value != each.saved
+        push(names, name_of(each) + " *")
+      else
+        push(names, name_of(each))
+    app.at = noice.tabs(ui, names, app.at)
+    page = app.pages[app.at]
+    let next = edits == 1 or ui.key == "F3"
+    if edits == 0 or key == "F"
+      app.finds = true
+      noice.focus_next(ui)
+    if app.finds
+      noice.start_row(ui, [])
+      app.find = noice.edit(ui, app.find, "Find")
+      next = noice.entered(ui) or next
+      app.with = noice.edit(ui, app.with, "Replace with")
+      next = noice.button(ui, "Next") or next
+      if noice.button(ui, "Replace all") and app.find != ""
+        let new = replace(page.value, app.find, app.with)
+        app.said = f"{length(split(page.value, app.find)) - 1} replaced"
+        noice.add_change(ui, page.name, page.value, new)
+        page.value = new
+      app.finds = not (noice.button(ui, "Close") or ui.escape)
+      noice.end_row(ui)
+    if next and app.find != ""
+      find_next(ui, app, page)
+    noice.history_next(ui, page.name)
+    noice.type_tabs(ui)
+    page.value = noice.area(ui, page.value)
+    let place = noice.cursor_place(ui)
+    noice.start_row(ui, [0.0, 200.0])
+    noice.words(ui, app.said, ui.quiet)
+    if place[0] > 0
+      noice.words_right(ui, f"Line {noice.format_int(place[0])}, column {place[1]}", ui.quiet)
+    else
+      noice.skip(ui)
+    noice.end_row(ui)
+    window.asks = changed_pages(app) > 0
+    ask(window, ui, files, app)
+
+# The dialogs, one at a time.
+fn ask(window: noice.Window, ui: noice.Ui, files: noice.Files, app: App)
+  let page = app.pages[app.at]
+  if app.opens
+    let answer = noice.ask_open(ui, files, "Open a text", [])
+    app.opens = answer < 0
+    if answer == 0
+      open_page(app, files.file)
+  else if app.saves
+    let answer = noice.ask_save(ui, files, "Save the text", [".txt"])
+    app.saves = answer < 0
+    if answer == 0
+      page.file = files.file
+      save_page(app, page)
+  else if app.asks
+    let answer = noice.ask(ui, "Close without saving?", "The changes are lost then.", ["Close", "Stay"])
+    app.asks = answer < 0
+    if answer == 0
+      close_page(ui, app)
+  else if app.leaves
+    let answer = noice.ask(ui, "Leave without saving?", f"{changed_pages(app)} texts have changes that are lost then.", ["Leave", "Stay"])
+    app.leaves = answer < 0
+    window.quits = answer == 0
+
+# From the cursor on, and from the start again after the last one.
+fn find_next(ui: noice.Ui, app: App, page: Page)
+  let from = noice.cursor_of(ui, page.name)
+  let at = find(slice(page.value, from, length(page.value)), app.find)
+  if at < 0
+    from = 0
+    at = find(page.value, app.find)
+  if at < 0
+    app.said = f"\"{app.find}\" isn't in this text"
+    return
+  app.said = ""
+  noice.mark_next(ui, from + at, from + at + length(app.find))
+
+fn changed_pages(app: App) -> int
+  let out = 0
+  for each in app.pages
+    if each.value != each.saved
+      out += 1
+  return out
+
+fn name_of(page: Page) -> text
+  if page.file == ""
+    return page.name
+  let parts = split(replace(page.file, "\\", "/"), "/")
+  return parts[length(parts) - 1]
+
+# The name stays when it's saved, so its undo does too.
+fn page_named(app: App) -> Page
+  app.made += 1
+  return Page(name=f"Text {app.made}")
+
+fn new_page(app: App)
+  push(app.pages, page_named(app))
+  app.at = length(app.pages) - 1
+
+fn open_page(app: App, file: text)
+  let value = read_file(file) else problem
+    app.said = problem.message
+    return
+  let page = page_named(app)
+  page.file = file
+  page.value = value
+  page.saved = value
+  push(app.pages, page)
+  app.at = length(app.pages) - 1
+
+fn save_page(app: App, page: Page)
+  noice.save_text(page.file, page.value) else problem
+    app.said = problem.message
+    return
+  page.saved = page.value
+  app.said = "Saved"
+
+fn close_page(ui: noice.Ui, app: App)
+  noice.forget_history(ui, app.pages[app.at].name)
+  remove(app.pages, app.at)
+  if length(app.pages) == 0
+    new_page(app)
+  app.at = min(app.at, length(app.pages) - 1)
