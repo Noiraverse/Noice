@@ -2458,6 +2458,7 @@ record Window
   # Whether it stays on the usual renderer, how many of its last frames had many shapes, and since when they count. `first_drawn`
   # is when it drew for the first time, and `quiet` says that nothing happened for a moment.
   stays=false
+  very_full=false
   full_frames=0
   full_since=0
   first_drawn=0

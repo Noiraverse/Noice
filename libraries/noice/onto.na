@@ -27,11 +27,14 @@ record Held commands=0 batch:Batch start=0 area:[number] back=0
 # So much work in one frame, and so many frames like that within ten seconds, are enough for a window to move here: `some_frames`
 # when nothing happens for a moment, and `many_frames` when something always does. A small program never moves, because this way
 # starts slower and takes about 70 MB more.
+# In the first second of a window, `first_frames` are enough, or two with a very full one, because nobody notices the move there.
 #
 # The work is what the new way saves, measured on a fast card in units of 10 nanoseconds: 1 for a picture, 2 for a letter or one of the
-# nine pieces of a round box, 3 for a box or a triangle, and 10 for a line. Each frame costs about 200 microseconds more there, so
-# this is where a window gets faster and not slower.
-const much_work = 30000
+# nine pieces of a round box, 3 for a box or a triangle, 10 for a line, and 2 for each entry
+# of `ui.colors`. From here on, nearly all windows get faster, and none gets slower.
+const much_work = 7000
+const very_full = 30000
+const first_frames = 20
 const some_frames = 30
 const many_frames = 240
 
@@ -45,8 +48,11 @@ fn note_shapes(window: Window, ui: Ui)
   let now = clock()
   if window.first_drawn == 0
     window.first_drawn = now
-  if work_for_card(ui) < much_work
+  let work = work_for_card(ui)
+  if work < much_work
     return
+  if work >= very_full
+    window.very_full = true
   if window.full_frames == 0 or now - window.full_since > 10000000
     window.full_since = now
     window.full_frames = 0
@@ -54,9 +60,11 @@ fn note_shapes(window: Window, ui: Ui)
 
 fn work_for_card(ui: Ui) -> int
   let some = length(ui.runs) // 8 * 2 + length(ui.corners) // 24 * 3 + length(ui.strips) // 8 * 10
-  if some + length(ui.colors) * 3 < much_work
+  if some + length(ui.colors) * 5 < much_work
     return some
   for color in ui.colors
+    # Each thing that isn't like the one before costs something by itself, however small it is.
+    some += 2
     if color < drawn
       some += 3
     else if color >= pictured
@@ -72,7 +80,7 @@ fn wants_quiet(window: Window) -> bool
 fn move_when_full(window: Window)
   if window.full_frames < 2 or window.stays or window.by_sdl
     return
-  let new = clock() - window.first_drawn < 1000000
+  let new = clock() - window.first_drawn < 1000000 and (window.very_full or window.full_frames >= first_frames)
   if not new and not (window.quiet and window.full_frames >= some_frames) and window.full_frames < many_frames
     return
   if window.behind or window.beside != 0 or window.on_trial or window.trial != 0 or window.script or length(window.before) > 0 or window.lost or window.failing != 0
