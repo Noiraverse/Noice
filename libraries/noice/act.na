@@ -11,7 +11,7 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
 record Said kind=0 name="" value="" left=0.0 top=0.0 w=0.0 h=0.0 widget=0 off=false keys=false behind=false inner=false front=false
 
 # In the order of their numbers in who.na.
-const kind_names = "area,button,slider,choice,check,text box,text area,tabs,number box,dropdown,menu,item,fold,table,color picker,divider,chart,reader,letters without a shape,tree"
+const kind_names = "area,button,slider,choice,check,text box,text area,tabs,number box,dropdown,menu,item,fold,table,color picker,divider,chart,reader,letters without a shape,tree,password box"
 
 fn say_widget(ui: Ui, kind: int, name: text, left: number, top: number, w: number, h: number)
   let off = false
@@ -52,6 +52,14 @@ fn say_name(ui: Ui, name: text)
   if ui.tells and i >= 0 and name != ""
     ui.said[i].name = copy(name)
 
+# The same for the last widget of this kind, when something else was said after it.
+fn name_last(ui: Ui, kind: int, name: text)
+  let i = length(ui.said) - 1
+  while i >= 0 and ui.said[i].kind != kind
+    i -= 1
+  if ui.tells and i >= 0 and name != ""
+    ui.said[i].name = copy(name)
+
 fn say_off(ui: Ui)
   if ui.tells and length(ui.said) > 0
     ui.said[length(ui.said) - 1].off = true
@@ -86,7 +94,7 @@ fn say_text(ui: Ui, what: text, left: number, top: number, w: number, h: number)
     let x = left + w / 2.0
     let y = top + h / 2.0
     inner = x >= last.left and x <= last.left + last.w and y >= last.top and y <= last.top + last.h
-    let whole = last.kind == a_button or last.kind == a_slider or last.kind == a_check or last.kind == an_edit or last.kind == an_area or last.kind == a_number or last.kind == a_dropdown or last.kind == a_menu or last.kind == an_item or last.kind == a_fold
+    let whole = last.kind == a_button or last.kind == a_slider or last.kind == a_check or last.kind == an_edit or last.kind == a_password or last.kind == an_area or last.kind == a_number or last.kind == a_dropdown or last.kind == a_menu or last.kind == an_item or last.kind == a_fold
     if whole and inner
       return
   push(ui.said, Said(kind=-1, name=copy(what), left=left, top=top, w=w, h=h, widget=ui.count, inner=inner, front=ui.dialog >= 0))
@@ -415,6 +423,19 @@ fn read_script(window: Window)
 # `acted` is when the last step did something.
 record Script steps:[text] next=0 rest=0 until=0 skips=0 skipped=0 acted=0 saves="" closed=false frames=0 said:[Said]
 
+# A step as it is printed. What goes into a box for a password stays out of it.
+fn step_said(said: [Said], step: text) -> text
+  let line = trim(step)
+  for each in said
+    if each.keys and each.kind == a_password
+      if starts_with(line, "type")
+        return "type (hidden)"
+      if starts_with(line, "key ") or starts_with(line, "down ") or starts_with(line, "up ")
+        let key = slice(line, find(line, " ") + 1, length(line))
+        if length(key) == 1 or key == "Space" or starts_with(lower(key), "shift+") and length(key) == 7
+          return slice(line, 0, find(line, " ")) + " (hidden)"
+  return copy(step)
+
 # In place of what the person does. False when the script closes the window. `longest` is how many milliseconds without a
 # step make the window not busy, as they do without a person.
 fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
@@ -446,7 +467,7 @@ fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
       return false
     let step = script.steps[script.next]
     script.next += 1
-    print("> " + step)
+    print("> " + step_said(script.said, step))
     let line = trim(step)
     let what = line
     let rest = ""

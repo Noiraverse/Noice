@@ -4,6 +4,7 @@
 #
 # A program calls the widgets between `begin` and `finish` in every frame, in the same order. They say what happened, and
 # add what to draw to `ui.boxes` and `ui.colors`. They behave and look like NoirEngine's.
+use secret
 use pixel
 use window
 use tools
@@ -120,6 +121,11 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   tabs_for=-1
   lines_id=-1
   lines_for=-1
+  # Whether the text box at work is for a password, the one that `eye_next` is for, and the lasting number of the one that
+  # shows its letters.
+  secret=false
+  eye_for=-1
+  eye_open=-1
   # The lasting number of the last text area that can be changed.
   area_id=-1
   letters:Shapes
@@ -560,6 +566,7 @@ fn finish(ui: Ui)
   else
     ui.found_for = -1
   ui.tabs_for = -1
+  ui.eye_for = -1
   if length(ui.levels) > 0
     stop("noice.end_layout is missing before noice.finish")
   if ui.unsettled
@@ -3603,6 +3610,28 @@ fn edit(ui: Ui, value: text, hint: text) -> text
     put_text(ui, font, there, at[0] + 12.0 + aside_of(font, hint, width_of(font, there), at[2] - 24.0), at[1] + 6.0, 1.0, ui.quiet)
   return out
 
+# A text box for a password, which shows a dot for each letter. The text can't be copied out of it, Ctrl+Z doesn't keep it, and
+# `describe` and scripts only say "hidden". The system hears that it is a password where SDL tells it, so that an input method
+# doesn't learn it. What happens to the text after that is up to the program, so don't print it or save it.
+fn password(ui: Ui, value: text, hint: text) -> text
+  after_label(ui)
+  let font = font_of(ui)
+  let at = find_place(ui, 160.0, box_high(font), ui.gap)
+  let out = secret_box(ui, font, value, at[0], at[1], at[2])
+  name_last(ui, a_password, hint)
+  if out == ""
+    put_text(ui, font, start_of(font, hint, at[2] - 24.0), at[0] + 12.0, at[1] + 6.0, 1.0, ui.quiet)
+  return out
+
+# The same at a place of your own, 26 high.
+fn pixel_password(ui: Ui, font: Shapes, value: text, left: number, top: number, w: number) -> text
+  return secret_box(ui, font, value, left, top, w)
+
+# Puts an eye into the next box for a password, right before it. A click on it, or Alt+F8, shows the letters until the next
+# one, and at the latest until the keys go elsewhere.
+fn eye_next(ui: Ui)
+  ui.eye_for = ui.count
+
 # A text box with several lines, as large as its part.
 fn area(ui: Ui, value: text) -> text
   after_label(ui)
@@ -3975,7 +4004,7 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
 #   asks, closes     set `asks` to true while something isn't saved. The window then stays when the person closes it, and
 #                    `closes` is true for one frame, so that the program can ask first
 #   the others       the graphics card, what shaders draw into and what they get. Only for shaders
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes text_parts:bytes text_ink:bytes sheets:{int: int} most_dots=67108864 input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false soon=0 script:Script shaders="" timers:{int: int} fired:{int: int} turn=0 settling=false unseen=0 was_reset=false gone:[Gone] pipeline=0 last_at=0 passed=0.0 sources:{int: Source} renewed:{int: int} last_number=0 failing=0 fails=false remade=false previews:Previews
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false secret=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes text_parts:bytes text_ink:bytes sheets:{int: int} most_dots=67108864 input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false soon=0 script:Script shaders="" timers:{int: int} fired:{int: int} turn=0 settling=false unseen=0 was_reset=false gone:[Gone] pipeline=0 last_at=0 passed=0.0 sources:{int: Source} renewed:{int: int} last_number=0 failing=0 fails=false remade=false previews:Previews
   # The pipelines and the shaders of model.hlsl, and the light for models: its direction, and how strong it is.
   models:{int: int}
   model_shaders:[int]
@@ -4543,6 +4572,7 @@ fn before_drawing(window: Window, ui: Ui)
   if ui.types
     window.types = true
     tell_line(window, ui)
+  tell_secret(window, ui)
 
 fn draw_boxes(window: Window, ui: Ui)
   before_drawing(window, ui)

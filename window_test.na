@@ -4,6 +4,7 @@
 use noice
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
+  fn sdl_text_input_active(window: int) -> bool = "SDL_TextInputActive"
   fn sdl_set_window_size(window: int, w: int32, h: int32) -> bool = "SDL_SetWindowSize"
   fn sdl_sync_window(window: int) -> bool = "SDL_SyncWindow"
   fn sdl_get_platform() -> text = "SDL_GetPlatform"
@@ -149,6 +150,7 @@ fn main()
   reset(t)
   quick(t)
   freed_early(t)
+  secret(t)
   # Sound goes on without a window, and in the next one.
   let speaker = noice.open_speaker()
   let beep = noice.make_sound([0.0, 0.1, 0.0, -0.1])
@@ -531,6 +533,25 @@ fn quick(t: Test)
   noice.next_frame(window, ui, [])
   if window.last
     same(t, "a program that hardly waits draws each time", "no", "yes")
+
+# The system hears that the keys are in a box for a password, and typing goes on before and after that.
+fn secret(t: Test)
+  let window = noice.open_window("Secret", 320, 180, 0)
+  let ui = noice.Ui(tells=true)
+  let font = noice.pixel_letters("")
+  let input = noice.Input()
+  for step in ["", "click 50,20", "", "click 50,60", "key Left", "click 50,20"]
+    noice.act(ui, input, step)
+    noice.begin(ui, input)
+    noice.pixel_edit(ui, font, "", 10.0, 10.0, 200.0)
+    noice.pixel_password(ui, font, "", 10.0, 50.0, 200.0)
+    noice.finish(ui)
+    noice.clear(window, 0)
+    noice.draw_boxes(window, ui)
+    noice.show(window)
+    same(t, "a box for a password, " + step, text(window.secret), text(step == "click 50,60" or step == "key Left"))
+    if not window.by_keys
+      same(t, "typing goes on, " + step, text(sdl_text_input_active(window.handle)), "true")
   noice.close_window(window)
 
 fn red_dot(window: noice.Window) -> noice.Painting

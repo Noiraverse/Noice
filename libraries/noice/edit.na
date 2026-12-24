@@ -26,7 +26,9 @@ fn edit_text(ui: Ui, me: int, value: text, many: bool) -> text
   ui.mark = letter_start(value, ui.mark)
   let out = value
   let typed = ui.typed
-  let picked = slice(value, min(ui.cursor, ui.mark), max(ui.cursor, ui.mark))
+  let picked = ""
+  if not ui.secret
+    picked = slice(value, min(ui.cursor, ui.mark), max(ui.cursor, ui.mark))
   # The keys from before Ctrl+C and Ctrl+X, which many people still use. Shift+Delete takes it away like Delete.
   if picked != "" and (ui.ctrl and ui.key == "Insert" or ui.shift and ui.key == "Delete")
     ui.copied = picked

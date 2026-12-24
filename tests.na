@@ -4055,6 +4055,69 @@ fn test_a_history_gets_a_new_name()
     replacer(ui, input, d, "a.txt")
   expect(d.value == "one")
 
+# A box for a name and one for a password.
+fn login(ui: noice.Ui, input: noice.Input, step: text, d: Pad, eye: bool)
+  let font = noice.pixel_letters("")
+  noice.act(ui, input, step)
+  noice.begin(ui, input)
+  d.find = noice.pixel_edit(ui, font, d.find, 0.0, 0.0, 200.0)
+  if eye
+    noice.eye_next(ui)
+  # A name for its history doesn't make it keep one.
+  noice.history_next(ui, "password")
+  d.value = noice.pixel_password(ui, font, d.value, 0.0, 40.0, 200.0)
+  noice.finish(ui)
+
+fn test_a_password_stays_secret()
+  let ui = noice.Ui(tells=true)
+  let input = noice.Input(w=400, h=300)
+  let d = Pad()
+  for step in ["", "click 50,50", "type geheim", "type  đ", "key x"]
+    login(ui, input, step, d, false)
+    let shown = noice.describe(ui)
+    expect(not contains(shown, "gehe") and not contains(shown, "•") and not contains(shown, "đ"))
+  expect(d.value == "geheim đx")
+  expect(contains(noice.describe(ui), "password box = \"hidden\""))
+  # The cursor goes by letters, not by bytes or dots.
+  for step in ["key Left", "key Left", "type ?"]
+    login(ui, input, step, d, false)
+  expect(d.value == "geheim ?đx")
+  # No copying, no cutting and no history.
+  for key in ["key Ctrl+A", "key Ctrl+C", "key Ctrl+X", "key Ctrl+Insert"]
+    login(ui, input, key, d, false)
+    expect(ui.copied == "" and d.value == "geheim ?đx")
+  login(ui, input, "key Ctrl+Z", d, false)
+  expect(d.value == "geheim ?đx" and not noice.can_undo(ui, "") and not noice.can_undo(ui, "password"))
+  expect(ui.wrote == "")
+  for name, history in ui.kept
+    expect(length(history.steps) == 0 and length(history.undone) == 0)
+  # Where a word ends stays secret too.
+  login(ui, input, "key Ctrl+Left", d, false)
+  expect(ui.cursor == 0)
+  login(ui, input, "key Ctrl+Delete", d, false)
+  expect(d.value == "")
+
+fn test_the_eye_of_a_password()
+  let ui = noice.Ui(tells=true)
+  let input = noice.Input(w=400, h=300)
+  let d = Pad(value="geheim")
+  login(ui, input, "", d, false)
+  expect(not contains(noice.describe(ui), "Show password"))
+  login(ui, input, "", d, true)
+  login(ui, input, "click Show password", d, true)
+  expect(ui.eye_open >= 0 and contains(noice.describe(ui), "Hide password") and not contains(noice.describe(ui), "geheim"))
+  login(ui, input, "click Hide password", d, true)
+  expect(ui.eye_open < 0)
+  login(ui, input, "key Alt+F8", d, true)
+  expect(ui.eye_open >= 0)
+  # It closes when the keys go elsewhere, and when the program doesn't ask for it any more.
+  login(ui, input, "click 50,10", d, true)
+  expect(ui.eye_open < 0)
+  login(ui, input, "click 50,50", d, true)
+  login(ui, input, "key Alt+F8", d, true)
+  login(ui, input, "", d, false)
+  expect(ui.eye_open < 0)
+
 # How far a text for reading is scrolled after a frame.
 fn read_at(ui: noice.Ui, input: noice.Input, step: text, what: text, language: text) -> number
   let font = noice.pixel_letters("")

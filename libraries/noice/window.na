@@ -16,6 +16,7 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_create_window(title: text, w: int32, h: int32, flags: int) -> int = "SDL_CreateWindow"
   fn sdl_set_window_minimum_size(window: int, w: int32, h: int32) -> bool = "SDL_SetWindowMinimumSize"
   fn sdl_stop_text_input(window: int) -> bool = "SDL_StopTextInput"
+  fn sdl_start_text_input_with_properties(window: int, how: int32) -> bool = "SDL_StartTextInputWithProperties"
   fn sdl_start_text_input(window: int) -> bool = "SDL_StartTextInput"
   fn sdl_get_key_from_scancode(key: int32, held: int32, as_event: bool) -> int32 = "SDL_GetKeyFromScancode"
   fn sdl_get_key_name(key: int32) -> text = "SDL_GetKeyName"
@@ -128,6 +129,7 @@ fn look_at(window: Window, input: Input, said: text) -> Next
     # The input method itself only forgets them when typing begins anew.
     sdl_stop_text_input(window.handle)
     sdl_start_text_input(window.handle)
+    window.secret = false
     return Next.once_more
   if get_int32(e, 0) == 1025 and input.typed != ""
     # What was typed goes into its text box before a click takes the keys away from it.
@@ -277,6 +279,22 @@ fn tell_line(window: Window, ui: Ui)
     put_int32(area, i * 4, line[i])
   sdl_set_text_input_area(window.handle, area, line[4])
   window.lines = line
+
+# Tells the system when the keys come to a box for a password and when they leave it. Not every system asks SDL3 for that.
+fn tell_secret(window: Window, ui: Ui)
+  let secret = ui.types and ui.focus >= 0 and ui.focus < length(ui.last_kinds) and ui.last_kinds[ui.focus] % 32 == a_password
+  if secret == window.secret
+    return
+  window.secret = secret
+  sdl_stop_text_input(window.handle)
+  if not secret
+    sdl_start_text_input(window.handle)
+    return
+  let how = sdl_create_properties()
+  sdl_set_number_property(how, "SDL.textinput.type", 4)
+  sdl_set_boolean_property(how, "SDL.textinput.autocorrect", false)
+  sdl_start_text_input_with_properties(window.handle, how)
+  sdl_destroy_properties(how)
 
 fn note_place(input: Input)
   let at = length(input.trail)

@@ -118,9 +118,12 @@ fn before() -> text
   let out: [text] = []
   push(out, "use noice")
   push(out, "")
-  push(out, "record App drags=false at=0.0 red=0.0 adds=false search=\"\" name=\"\" notes=\"Some\" sound=true page=0 size=0 color=0 volume=0.5 lives=3.0 open=true folder=0 offset=0.0 asks=false names_it=false full=false paint=16711680 x=0.0 file=\"\" time=0 opens=true saves=false said=\"\" wide=100.0 log=\"\" place=0 heat:[number]")
+  push(out, "record App drags=false at=0.0 red=0.0 adds=false search=\"\" name=\"\" secret=\"\" notes=\"Some\" sound=true page=0 size=0 color=0 volume=0.5 lives=3.0 open=true folder=0 offset=0.0 asks=false names_it=false full=false paint=16711680 x=0.0 file=\"\" time=0 opens=true saves=false said=\"\" wide=100.0 log=\"\" place=0 heat:[number]")
   push(out, "")
   push(out, "fn save(app: App)")
+  push(out, "  app.page = 0")
+  push(out, "")
+  push(out, "fn log_in(app: App)")
   push(out, "  app.page = 0")
   push(out, "")
   push(out, "fn open_file(file: text)")

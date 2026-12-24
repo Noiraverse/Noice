@@ -208,6 +208,21 @@ fn main()
 
 It is 0 in the first frame and never more than 0.1, so nothing jumps when the program had to wait. To measure how long something took, use `clock()`.
 
+A box for a password shows a dot for each letter. Nobody can copy the text out of it, Ctrl+Z doesn't keep it, and `describe` and scripts only say "hidden". With `eye_next` right before it, it has an eye that shows the letters until the keys go elsewhere:
+
+```
+noice.start_layout(ui, noice.page(ui, 10.0), [])
+app.name = noice.edit(ui, app.name, "Name")
+noice.eye_next(ui)
+app.secret = noice.password(ui, app.secret, "Password")
+let enter = noice.entered(ui)
+if noice.main_button(ui, "Log in") or enter
+  log_in(app)
+noice.end_layout(ui)
+```
+
+The program has the text itself, so don't print it, and don't save it as it is.
+
 A dialog of your own has a layout in it too. The two numbers are how large it is. With 0 as the second one, it's as high as what is in it. It gets higher when more is in it, and scrolls when the window is too small. A row at its end, such as the buttons, stays in sight then. The person can move it by its title:
 
 ```
@@ -952,6 +967,7 @@ These have the look of the project manager, with a pixel font that has Vietnames
 | `pixel_tabs` | A row of pages |
 | `pixel_slider`, `pixel_number` | A number, on a line or with - and +. In a `pixel_number`, the person can also type it |
 | `pixel_edit`, `pixel_area` | A text box with one line, or with several |
+| `pixel_password` | A text box for a password, which shows dots |
 | `pixel_progress` | How far something is |
 | `pixel_ask` | A question over everything else. `start_dialog` makes a dialog with widgets of your own |
 | `tip` | A hint for the last widget, when the mouse stays on it |
