@@ -437,7 +437,10 @@ fn do_free_canvas(window: Window, canvas: Canvas)
   canvas.depth = 0
 
 fn do_load_painting(window: Window, file: text) -> Painting or mistake
-  let from = try open_surface(file, window.most_dots, 0, 0)
+  return try painting_from(window, try open_surface(file, window.most_dots, 0, 0), file)
+
+# The surface ends here. `file` is for messages.
+fn painting_from(window: Window, from: int, file: text) -> Painting or mistake
   let dots = dots_of(from)
   let end = length(dots) - 8
   if end <= 0

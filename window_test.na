@@ -177,6 +177,7 @@ fn main()
     noice.copy_text("đi")
     same(t, "copying", noice.copied_text(), "đi")
     quick_paste(t)
+    pictures_between_programs(window, t)
   words_in_cells(t)
   settings_stay(t)
   word_between_windows(t)
@@ -918,6 +919,38 @@ fn left_button(window: noice.Window, kind: int, x: number, y: number)
   noice.must(sdl_push_event(e))
 
 # A window beside the first one leaves out what it shows already. When more is drawn on top after all, nothing is missing.
+fn seen_there(window: noice.Window, art: noice.Painting) -> text
+  let back = noice.copied_painting(window) else problem
+    return ""
+  let out = f"{back.w} {back.h} {back.dots == art.dots}"
+  noice.free_painting(window, back)
+  return out
+
+# Linux may have no program for it, and then it says so.
+fn pictures_between_programs(window: noice.Window, t: Test)
+  noice.copy_text("a text")
+  let none_there = false
+  let nothing = noice.copied_painting(window) else problem
+    none_there = contains(problem.message, "there is no picture on the clipboard")
+    same(t, "a text is no picture", text(none_there), "true")
+    let art = noice.new_painting(window, 3, 2)
+    noice.fill_painting(art, noice.rgb(10, 20, 30))
+    noice.set_dot(art, 2, 1, noice.faded(noice.rgb(200, 0, 0), 0.5))
+    if noice.copy_painting(window, art)
+      # SDL3 hears a moment later that another program has something there.
+      let seen = ""
+      for turn in 0..50
+        if seen == ""
+          noice.next_input(window, noice.Input(), 20)
+          seen = seen_there(window, art)
+      same(t, "a picture through the clipboard", seen, "3 2 true")
+    else if platform() == "windows"
+      same(t, "copying a picture", "false", "true")
+    noice.free_painting(window, art)
+    return
+  noice.free_painting(window, nothing)
+  same(t, "a text is no picture", "false", "true")
+
 fn left_out(t: Test)
   let first = noice.open_quick("First", 200, 100)
   let other = noice.open_quick("Other", 200, 100)

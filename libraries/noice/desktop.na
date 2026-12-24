@@ -1,0 +1,216 @@
+# Pictures on the clipboard, and messages that the system shows. SDL3 has no call for either that Noira can use, so Windows is
+# asked itself, and on Linux the small programs that are made for this.
+use draw
+use files
+use gpu
+use noice
+use tools
+use window
+
+library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
+  fn sdl_get_clipboard_data(kind: text, size: bytes) -> int = "SDL_GetClipboardData"
+  fn sdl_io_from_memory(data: int, size: int) -> int = "SDL_IOFromConstMem"
+  fn sdl_load_surface_from(io: int, close: bool) -> int = "SDL_LoadSurface_IO"
+  fn sdl_free_at(which: int) = "SDL_free"
+  fn sdl_copy_out(to: bytes, from: int, size: int) -> int = "SDL_memcpy"
+  fn sdl_copy_in(to: int, from: bytes, size: int) -> int = "SDL_memcpy"
+
+library "user32.dll"
+  fn open_clipboard(window: int) -> bool = "OpenClipboard"
+  fn empty_clipboard() -> bool = "EmptyClipboard"
+  fn close_clipboard() -> bool = "CloseClipboard"
+  fn set_clipboard_data(kind: int32, memory: int) -> int = "SetClipboardData"
+  fn clipboard_kind(name: text) -> int32 = "RegisterClipboardFormatA"
+  fn window_message(window: int, what: int32, first: int, second: int) -> int = "SendMessageW"
+  fn known_icon(program: int, which: int) -> int = "LoadIconW"
+
+library "kernel32.dll"
+  fn global_alloc(how: int32, size: int) -> int = "GlobalAlloc"
+  fn global_lock(memory: int) -> int = "GlobalLock"
+  fn global_unlock(memory: int) -> bool = "GlobalUnlock"
+  fn global_free(memory: int) -> int = "GlobalFree"
+
+library "shell32.dll"
+  fn tell_shell(what: int32, about: bytes) -> bool = "Shell_NotifyIconW"
+
+# The kinds that SDL3 can read by itself, and that every program puts there.
+const picture_kinds = "image/png image/bmp"
+
+fn do_copied_painting(window: Window) -> Painting or mistake
+  if window.script and length(window.copied) > 0
+    let out = new_painting(window, window.copied[0].w, window.copied[0].h)
+    out.dots = copy(window.copied[0].dots)
+    update_painting(window, out)
+    return out
+  for kind in split(picture_kinds, " ")
+    let count = bytes(8)
+    let data = sdl_get_clipboard_data(kind, count)
+    let size = get_int32(count, 0)
+    if data == 0
+      continue
+    if size < 30 or get_int32(count, 4) != 0
+      sdl_free_at(data)
+      continue
+    let start = bytes(30)
+    sdl_copy_out(start, data, 30)
+    let head: [int] = []
+    for i in 0..30
+      push(head, get_byte(start, i))
+    check_picture(from_bytes(head), window.most_dots) else problem
+      sdl_free_at(data)
+      fail "can't take the picture from the clipboard: " + problem.message
+    let surface = sdl_load_surface_from(sdl_io_from_memory(data, size), true)
+    sdl_free_at(data)
+    if surface != 0
+      return try painting_from(window, surface, "from the clipboard")
+  fail "there is no picture on the clipboard"
+
+fn do_copy_painting(window: Window, painting: Painting) -> bool
+  if window.handle == 0 or painting.w < 1 or painting.h < 1
+    return false
+  if window.script
+    window.copied = [Painting(w=painting.w, h=painting.h, dots=copy(painting.dots))]
+    return true
+  if platform() == "windows"
+    return copy_for_windows(window, painting)
+  let folder = environment("XDG_RUNTIME_DIR")
+  if folder == ""
+    folder = "/tmp"
+  let file = new_beside(folder + "/noice.png") else ""
+  if file == ""
+    return false
+  save_painting(painting, file) else problem
+    sdl_remove_path(file)
+    return false
+  # Both read all of it at once, and go on by themselves to hand it to other programs.
+  let done = run("sh", ["-c", "if [ -n \"$WAYLAND_DISPLAY\" ] && command -v wl-copy; then wl-copy -t image/png < \"$1\"; else xclip -selection clipboard -t image/png -i \"$1\"; fi > /dev/null 2>&1", "sh", file]) else 1
+  sdl_remove_path(file)
+  return done == 0
+
+# As dots in the way that Windows programs read them, with how much can be seen of each one.
+fn copy_for_windows(window: Window, painting: Painting) -> bool
+  let own = sdl_get_pointer_property(sdl_get_window_properties(window.handle), "SDL.window.win32.hwnd", 0)
+  if own == 0
+    return false
+  let line = painting.w * 4
+  let count = line * painting.h
+  let all = bytes(124 + count)
+  put_int32(all, 0, 124)
+  put_int32(all, 4, painting.w)
+  put_int32(all, 8, painting.h)
+  put_byte(all, 12, 1)
+  put_byte(all, 14, 32)
+  # The places of the colors in each dot: 3 is BI_BITFIELDS, and the end says sRGB.
+  put_int32(all, 16, 3)
+  put_int32(all, 20, count)
+  put_byte(all, 42, 255)
+  put_byte(all, 45, 255)
+  put_byte(all, 48, 255)
+  put_byte(all, 55, 255)
+  put_int32(all, 56, 1934772034)
+  put_int32(all, 108, 4)
+  # The lowest line comes first, and blue is where red is here.
+  for y in 0..painting.h
+    let from = (painting.h - 1 - y) * line
+    let to = 124 + y * line
+    for x in 0..painting.w
+      let at = from + x * 4
+      let there = to + x * 4
+      put_byte(all, there, get_byte(painting.dots, at + 2))
+      put_byte(all, there + 1, get_byte(painting.dots, at + 1))
+      put_byte(all, there + 2, get_byte(painting.dots, at))
+      put_byte(all, there + 3, get_byte(painting.dots, at + 3))
+  let memory = shared_memory(all, 124 + count)
+  if memory == 0
+    return false
+  if not open_clipboard(own)
+    global_free(memory)
+    return false
+  empty_clipboard()
+  # 17 is CF_DIBV5. The memory belongs to Windows after that.
+  let out = set_clipboard_data(17, memory) != 0
+  if not out
+    global_free(memory)
+  close_clipboard()
+  return out
+
+fn shared_memory(all: bytes, size: int) -> int
+  let out = global_alloc(2, size)
+  if out == 0
+    return 0
+  let there = global_lock(out)
+  if there == 0
+    global_free(out)
+    return 0
+  sdl_copy_in(there, all, size)
+  global_unlock(out)
+  return out
+
+fn do_tell_person(window: Window, title: text, what: text) -> bool
+  if window.handle == 0 or window.script
+    return window.script != none
+  if platform() == "windows"
+    return tell_on_windows(window, title, what)
+  # Some systems read tags such as <b> in the text.
+  let plain = replace(replace(replace(what, "&", "&amp;"), "<", "&lt;"), ">", "&gt;")
+  let done = run("sh", ["-c", "command -v notify-send > /dev/null || exit 1; notify-send \"$@\" > /dev/null 2>&1 &", "sh", "--", replace(title, from_bytes([0]), ""), replace(plain, from_bytes([0]), "")]) else 1
+  return done == 0
+
+# Windows takes messages from icons next to the clock, so there is one for as long as the message can be seen.
+fn tell_on_windows(window: Window, title: text, what: text) -> bool
+  let own = sdl_get_pointer_property(sdl_get_window_properties(window.handle), "SDL.window.win32.hwnd", 0)
+  if own == 0
+    return false
+  let about = about_message(own)
+  # NIF_ICON, NIF_TIP and NIF_INFO.
+  put_int32(about, 20, 2 + 4 + 16)
+  let icon = window_message(own, 127, 1, 0)
+  if icon == 0
+    icon = known_icon(0, 32512)
+  put_int32(about, 32, icon % 4294967296)
+  put_int32(about, 36, icon // 4294967296)
+  put_wide(about, 40, 128, title)
+  put_wide(about, 304, 256, what)
+  put_wide(about, 820, 64, title)
+  # The icon of the program is beside the text.
+  put_int32(about, 948, 4)
+  let how = 0
+  if window.told_at > 0
+    how = 1
+  let out = tell_shell(how, about)
+  if out
+    window.told_at = clock()
+  return out
+
+fn about_message(own: int) -> bytes
+  let out = bytes(976)
+  put_int32(out, 0, 976)
+  put_int32(out, 8, own % 4294967296)
+  put_int32(out, 12, own // 4294967296)
+  put_int32(out, 16, 7001)
+  return out
+
+# A text in the letters of Windows, cut to fit with the 0 at its end.
+fn put_wide(to: bytes, at: int, most: int, what: text)
+  let from = wide_path(what)
+  let i = 0
+  while i < most - 1 and (get_byte(from, i * 2) != 0 or get_byte(from, i * 2 + 1) != 0)
+    i += 1
+  # Not half of a letter that takes two places.
+  if i == most - 1 and get_byte(from, i * 2 - 1) >= 216 and get_byte(from, i * 2 - 1) < 220
+    i -= 1
+  for k in 0..i * 2
+    put_byte(to, at + k, get_byte(from, k))
+
+# Takes the icon of the message away again, after `longest` microseconds.
+fn end_message(window: Window, longest: int)
+  if window.told_at == 0 or clock() - window.told_at < longest
+    return
+  window.told_at = 0
+  if platform() == "windows"
+    end_message_icon(window)
+
+fn end_message_icon(window: Window)
+  let own = sdl_get_pointer_property(sdl_get_window_properties(window.handle), "SDL.window.win32.hwnd", 0)
+  if own != 0
+    tell_shell(2, about_message(own))

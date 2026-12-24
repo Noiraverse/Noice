@@ -713,7 +713,7 @@ fn trash_into(trash: text, path: text, was: text) or mistake
     let about = bytes(256)
     if kind_at(from_here, folder, about) != 4 or get_int32(about, 20) != c_getuid()
       fail "there is no trash for this person on this disk"
-  let now = moment_at(time_now())
+  let now = date_and_time(time_now())
   let what = f"[Trash Info]\nPath={as_address(was)}\nDeletionDate={now.year}-{two(now.month)}-{two(now.day)}T{two(now.hour)}:{two(now.minute)}:{two(now.second)}\n"
   let name = last_name(path)
   # The name with ".trashinfo" can't have more than 255 bytes.

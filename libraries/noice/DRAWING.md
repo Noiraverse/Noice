@@ -142,7 +142,26 @@ if app.drags
 noice.box(ui, 420.0 + clamp(app.at, 0.0, 196.0), 240.0, 4.0, 100.0, ui.main)
 ```
 
-`noice.pressed(ui, me)` is true for a click on it, and for Enter while it has the keys, which is when `ui.focus == me`.
+`noice.pressed(ui, me)` is true for a click on it, and for Enter while it has the keys, which is when `ui.focus == me`. It is true when the button goes down. For something that opens with a click and moves when it is dragged, wait until the button comes up, and see whether the mouse moved:
+
+```
+let card = noice.place(ui, 20.0 + app.at, 20.0, 80.0, 40.0)
+noice.box(ui, 20.0 + app.at, 20.0, 80.0, 40.0, ui.main)
+if ui.click and ui.over == card
+  app.drags = true
+  app.from = ui.mouse_x - app.at
+  app.moved = false
+if app.drags
+  if abs(ui.mouse_x - app.from - app.at) > 3.0
+    app.moved = true
+  if app.moved
+    app.at = ui.mouse_x - app.from
+  app.drags = ui.down
+  if not app.drags and not app.moved
+    app.said = "Open"
+```
+
+`ui.pointer` is what the mouse looks like in this frame: `arrow`, `text`, `wait`, `cross`, `hand`, `move`, `refused`, or `wide` and `high` for an edge that moves from left to right and from top to bottom. While you drag something in a list or a `start_scroll`, call `noice.pull_next(ui)` right before that, so that it goes on by itself when the mouse is at its upper or lower edge.
 
 ## Pictures
 

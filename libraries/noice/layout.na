@@ -71,6 +71,8 @@ record Level
   foot_high=0.0
   foot_end=0.0
   stays=false
+  # Where a list that is new opens, or -1.
+  opens=-1.0
   # Of a grid: the widths that the program asked for, and how wide what is in each column is by itself.
   grid=false
   asked:[number]

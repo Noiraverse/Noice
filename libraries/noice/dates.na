@@ -199,6 +199,14 @@ fn days_from_to(from: text, to: text) -> int
     return 0
   return b - a
 
+fn moment_from(date: text, time: text) -> int
+  let day = day_of(date)
+  let seconds = seconds_of(time)
+  # A moment of SDL3 has 64 bits for billionths of a second, which are enough for the years 1678 to 2261.
+  if day < 612512 or day > 825812 or seconds < 0
+    return 0
+  return moment_on(day, seconds)
+
 fn weekday_number(value: text) -> int
   let n = day_of(value)
   if n < 0
@@ -223,7 +231,7 @@ fn names_of_days(dates: Dates) -> [text]
   return out
 
 fn today_number() -> int
-  let m = moment_at(time_now())
+  let m = date_and_time(time_now())
   if m.year < 1
     return 0
   return day_number(m.year, m.month, m.day)
@@ -785,7 +793,7 @@ fn time_box(ui: Ui, font: Shapes, value: text, times: Times, left: number, top: 
   else if opens_box(ui, me, on_arrow)
     let from = seconds_of(value)
     if from < 0
-      let m = moment_at(time_now())
+      let m = date_and_time(time_now())
       from = m.hour * 3600 + m.minute * 60
     ui.date_pick = clamp(from, low, most)
     ui.date_was = copy(value)

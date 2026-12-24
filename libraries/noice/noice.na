@@ -24,6 +24,7 @@ use shrink
 use board
 use tools
 use tray
+use desktop
 use act
 use who
 use edit
@@ -270,6 +271,9 @@ record Ui
   drags=false
   stays=false
   at_ends:{int: bool}
+  # Where the next list opens, or -1, and whether the next part that scrolls goes on while the mouse is at its edge.
+  opens=-1.0
+  pulls=false
   fixed=false
   word_colors:{text: int}
   grammars:{text: Grammar}
@@ -1581,6 +1585,16 @@ fn end_column(ui: Ui)
 fn stay_next(ui: Ui)
   ui.stays = true
 
+# The next `start_list` opens this far down when it is shown for the first time, such as a day that begins at 8 o'clock. Call it
+# in each frame, right before `start_list`.
+fn open_next(ui: Ui, down: number)
+  ui.opens = max(down, 0.0)
+
+# The next `start_list` or `start_scroll` goes on by itself while the mouse is at its upper or lower edge or beyond. Call it
+# right before, while the person drags something that you draw yourself.
+fn pull_next(ui: Ui)
+  ui.pulls = true
+
 # A part that scrolls when more is in it than fits. It keeps how far it is scrolled and works out how high it is by itself.
 fn start_list(ui: Ui)
   do_start_list(ui)
@@ -2104,6 +2118,10 @@ record Window
   closes=false
   hidden=false
   tray: Tray
+  # When the last message of `tell_person` came, or 0 when its icon is gone.
+  told_at=0
+  # The picture that a script copied. It stays in the program, because the clipboard belongs to the person.
+  copied:[Painting]
   # The songs that this window unpacks while they play.
   musics:[Music]
   # The rest is for Noice itself. What SDL says about an event, and the corners of what goes to the card.
@@ -2546,7 +2564,7 @@ record Moment year=0 month=1 day=1 hour=0 minute=0 second=0 weekday=1
 
 # The date and the time of day right now. `clock()` of Noira only counts from some start, for how long something takes.
 fn now() -> Moment
-  return moment_at(time_now())
+  return date_and_time(time_now())
 
 # When a file was changed the last time, or 0 when it isn't there. Keep it when you read the file, and when it's another
 # number later, another program wrote into it. It counts milliseconds since 1970, and `moment_of` makes a date of it.
@@ -2600,7 +2618,17 @@ fn copy_file(from: text, to: text) or mistake
   try copy_whole(from, to)
 
 fn moment_of(when: int) -> Moment
-  return moment_at(when)
+  return date_and_time(when)
+
+# Right now, counted as in `file_time`.
+fn moment_now() -> int
+  return time_now()
+
+# The way back: when the clock of the person shows this date and this time of day, such as "2026-03-29" and "14:30", counted as
+# in `file_time`. The difference of two is how long something takes, also when the clock changes in between. 0 when one of them
+# isn't right. A time that is left out when the clock goes forward comes an hour later, and of one that comes twice it is the first.
+fn moment_at(date: text, time: text) -> int
+  return moment_from(date, time)
 
 # Writes a text into a file, as `write_file` does, but the old text stays when the disk is full or the program dies. It goes
 # into a new file first, which then takes the place of the old one.
@@ -2719,6 +2747,19 @@ fn copy_text(what: text) -> bool
 # The text on the clipboard. Text boxes paste by themselves.
 fn copied_text() -> text
   return clipboard()
+
+# The picture on the clipboard, from another program.
+fn copied_painting(window: Window) -> Painting or mistake
+  return try do_copied_painting(window)
+
+# Puts a picture on the clipboard, for other programs. Linux needs `wl-copy` or `xclip` for it, and without them this is false.
+fn copy_painting(window: Window, painting: Painting) -> bool
+  return do_copy_painting(window, painting)
+
+# A message that the system shows, also while the person uses another program, such as after a long export. False when the system
+# has no place for it. Linux needs `notify-send` for it.
+fn tell_person(window: Window, title: text, what: text) -> bool
+  return do_tell_person(window, title, what)
 
 fn set_title(window: Window, title: text)
   sdl_set_window_title(window.handle, title)

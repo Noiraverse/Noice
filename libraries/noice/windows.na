@@ -13,6 +13,7 @@ use shapes
 use small
 use sound
 use music
+use desktop
 use window
 use letters
 
@@ -143,6 +144,8 @@ fn do_next_input(window: Window, input: Input, longest: int) -> bool
   window.turn += 1
   top_up_loops()
   let most = feed_music(window, longest)
+  if window.told_at > 0 and (most < 0 or most > 1000)
+    most = 1000
   forget_input(input)
   input.w = window.w
   input.h = window.h
@@ -165,6 +168,7 @@ fn do_next_input(window: Window, input: Input, longest: int) -> bool
   let out = wait_for_input(window, input, most)
   note_time(window)
   watch_settings(window)
+  end_message(window, 10000000)
   return out
 
 fn note_time(window: Window)
@@ -552,6 +556,7 @@ fn do_close_window(window: Window)
     return
   end_settings(window)
   close_tray(window)
+  end_message(window, 0)
   if window.device != 0
     leave_card(window)
   else

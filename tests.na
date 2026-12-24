@@ -4811,6 +4811,57 @@ fn test_a_list_that_stays_at_its_end()
     if frame > 20
       expect(not contains(shown, f"Line {count - 1}.") and contains(shown, "Line 25."))
 
+fn test_a_list_opens_at_a_place_and_goes_on_at_its_edge()
+  let ui = noice.Ui(tells=true)
+  ui.font = noice.pixel_letters("")
+  let input = noice.Input(w=300, h=200)
+  let step = ""
+  let far = 0.0
+  for frame in 0..60
+    noice.act(ui, input, step)
+    step = ""
+    if frame == 5
+      step = "scroll 1"
+    if frame == 10
+      step = "move 50,50"
+    if frame == 11
+      step = "scroll 2"
+    if frame == 21
+      step = "move 50,199"
+    noice.begin(ui, input)
+    noice.start_layout(ui, noice.page(ui, 10.0), [])
+    noice.open_next(ui, 300.0)
+    if frame >= 30 and frame < 40
+      noice.pull_next(ui)
+    ui.down = frame >= 30
+    noice.start_list(ui)
+    for i in 0..40
+      noice.label(ui, f"Line {i}.", 1.0)
+    noice.end_list(ui)
+    noice.end_layout(ui)
+    noice.finish(ui)
+    far = ui.lists[0]
+    if frame < 9
+      expect(far == 300.0)
+    if frame > 15 and frame < 30
+      expect(far == 204.0)
+    if frame >= 40
+      expect(far == 284.0)
+  # A list that isn't long enough opens at its end.
+  let short = noice.Ui(tells=true)
+  short.font = noice.pixel_letters("")
+  for frame in 0..3
+    noice.begin(short, noice.Input(w=300, h=200))
+    noice.start_layout(short, noice.page(short, 10.0), [])
+    noice.open_next(short, 5000.0)
+    noice.start_list(short)
+    for i in 0..20
+      noice.label(short, f"Line {i}.", 1.0)
+    noice.end_list(short)
+    noice.end_layout(short)
+    noice.finish(short)
+  expect(contains(noice.describe(short), "Line 19.") and not contains(noice.describe(short), "Line 0."))
+
 record Board one:[text] two:[text] tabs:[text] tab=0 rows:[[text]] table:noice.Table
 
 fn board(ui: noice.Ui, input: noice.Input, step: text, d: Board)
@@ -5071,6 +5122,19 @@ fn test_dates_are_read_in_the_order_that_was_asked_for()
   # Only a whole date in the program's own form is one.
   for wrong in ["", "2026-4-3", "2026-02-30", "26-04-03", "2026/04/03", "2026-04-03 ", "2026-04-03T10:00"]
     expect(noice.written_date(wrong, viet) == "" and noice.add_days(wrong, 1) == "" and noice.weekday_of(wrong) == 0)
+
+fn test_a_date_and_a_time_make_a_moment()
+  for date in ["1970-01-05", "2000-02-29", "2026-12-24", "2261-12-30"]
+    let m = noice.moment_of(noice.moment_at(date, "14:30:05"))
+    let parts = split(date, "-")
+    let year = int(parts[0]) else 0
+    let month = int(parts[1]) else 0
+    let day = int(parts[2]) else 0
+    expect(m.year == year and m.month == month and m.day == day)
+    expect(m.hour == 14 and m.minute == 30 and m.second == 5 and m.weekday == noice.weekday_of(date))
+  expect(noice.moment_at("2026-12-24", "18:00") - noice.moment_at("2026-12-24", "17:30") == 1800000)
+  expect(noice.moment_at("2026-02-30", "18:00") == 0 and noice.moment_at("2026-12-24", "25:00") == 0 and noice.moment_at("", "") == 0)
+  expect(noice.moment_at("1500-01-01", "00:00") == 0)
 
 fn test_days_and_months_are_counted_right()
   expect(noice.add_days("2026-12-31", 1) == "2027-01-01" and noice.add_days("2024-02-28", 1) == "2024-02-29")

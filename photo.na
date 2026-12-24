@@ -37,9 +37,7 @@ record App layers:[Layer] chosen=0 w=640 h=480 file="" said="" changed=false num
   held_x=0
   held_y=0
   moves=false
-  copied:bytes
-  copied_w=0
-  copied_h=0
+  copied:[noice.Painting]
   # Which dialog is open, and its numbers.
   dialog=""
   light=0.0
@@ -330,22 +328,38 @@ fn empty_part(app: App)
       noice.set_dot(art, x, y, noice.faded(0, 0.0))
   touch(app, part[0], part[1], part[0] + part[2], part[1] + part[3])
 
-fn copy_part(app: App)
+# For this program, and for others through the clipboard.
+fn copy_part(window: noice.Window, app: App)
   let part = part_of(app)
-  app.copied = cut(app.layers[app.chosen].art[0].dots, app.w, part)
-  app.copied_w = part[2]
-  app.copied_h = part[3]
+  let copied = noice.Painting(w=part[2], h=part[3], dots=cut(app.layers[app.chosen].art[0].dots, app.w, part))
+  noice.copy_painting(window, copied)
+  app.copied = [copied]
   app.said = f"Copied {part[2]} x {part[3]}"
 
-# What was copied comes back as a layer of its own.
+# What was copied here or in another program comes back as a layer of its own.
 fn paste(window: noice.Window, app: App)
-  if app.copied_w == 0 or app.copied_w > app.w or app.copied_h > app.h
+  let own = noice.Painting()
+  if length(app.copied) > 0
+    own = copy(app.copied[0])
+  let from = noice.copied_painting(window) else problem
+    if own.w == 0
+      app.said = problem.message
+      return
+    lay_down(window, app, own)
+    return
+  lay_down(window, app, from)
+  noice.free_painting(window, from)
+
+fn lay_down(window: noice.Window, app: App, from: noice.Painting)
+  if from.w > app.w or from.h > app.h
+    # Only its middle fits.
+    add_layer(app, Layer(name="Pasted", art=[resized(window, from, app.w, app.h)]))
     return
   let part = part_of(app)
-  let left = clamp(part[0], 0, app.w - app.copied_w)
-  let top = clamp(part[1], 0, app.h - app.copied_h)
+  let left = clamp(part[0], 0, app.w - from.w)
+  let top = clamp(part[1], 0, app.h - from.h)
   let art = noice.new_painting(window, app.w, app.h)
-  put(art.dots, app.w, [left, top, app.copied_w, app.copied_h], app.copied)
+  put(art.dots, app.w, [left, top, from.w, from.h], from.dots)
   noice.update_painting(window, art)
   add_layer(app, Layer(name="Pasted", art=[art]))
 
@@ -424,10 +438,10 @@ fn menus(window: noice.Window, ui: noice.Ui, app: App, board: noice.Board)
   if edit == 1 or key == "Ctrl+Y"
     take_back(window, app, app.after, app.before)
   if edit == 3 or key == "Ctrl+X"
-    copy_part(app)
+    copy_part(window, app)
     clear_part(window, app)
   if edit == 4 or key == "Ctrl+C"
-    copy_part(app)
+    copy_part(window, app)
   if edit == 5 or key == "Ctrl+V"
     paste(window, app)
   if edit == 6 or key == "Delete"

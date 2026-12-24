@@ -193,8 +193,32 @@ let days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", 
 app.said = f"{days[now.weekday - 1]}, {now.hour}:{now.minute}, {now.day}.{now.month}.{now.year}"
 ```
 
+`noice.moment_at("2026-12-24", "18:00")` goes from a date and a time of day to a number as in `file_time`, for an alarm or for how long something takes, and `noice.moment_now()` is right now. The difference of two is right on days when the clock changes too:
+
+```
+let begins = noice.moment_at("2026-12-24", "18:00")
+let ends = noice.moment_at("2026-12-25", "01:30")
+app.said = f"{(ends - begins) // 60000} minutes"
+if noice.moment_now() >= begins
+  app.said = "It has begun"
+```
+
+A time that doesn't exist, such as 2:30 when the clock goes from 2 to 3, comes an hour later. Of one that comes twice, it is the first. When the date or the time isn't right, it is 0.
+
 [WIDGETS.md](WIDGETS.md#dates-and-times) has boxes for dates and times, and how to count with them.
 
 ## Other programs
 
 `noice.copy_text` and `noice.copied_text` use the clipboard, and `noice.open_link` opens a page in the browser or a new mail. It does nothing with other addresses. `noice.open_file("report.pdf")` opens a file or a folder with the program that the system has for it. That starts programs too, so don't give it a name that came from someone else.
+
+A picture can go to another program and come from one. On Linux, copying one needs `wl-copy` or `xclip` on the computer, and without them `copy_painting` is false:
+
+```
+let art = noice.load_painting(window, "cat.png") else noice.Painting()
+noice.copy_painting(window, art)
+let pasted = noice.copied_painting(window) else noice.Painting()
+if pasted.w > 0
+  app.said = f"{pasted.w} by {pasted.h} dots"
+```
+
+`noice.tell_person(window, "Export", "The film is ready.")` shows a message of the system, which the person also sees while they use another program. Keep it for the end of something long, and use `noice.notice` for all that happens in front of them. Linux needs `notify-send` for it. When it can't be shown, it is false.

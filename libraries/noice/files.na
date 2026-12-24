@@ -449,12 +449,30 @@ fn time_now() -> int
     return 0
   return address_in(ticks, 0) // 1000000
 
-fn moment_at(when: int) -> Moment
+fn date_and_time(when: int) -> Moment
   let date = bytes(40)
   if not sdl_time_to_date(when * 1000000, date, true)
     return Moment()
   # Sunday is 0 in SDL3.
   return Moment(year=get_int32(date, 0), month=get_int32(date, 4), day=get_int32(date, 8), hour=get_int32(date, 12), minute=get_int32(date, 16), second=get_int32(date, 20), weekday=(get_int32(date, 28) + 6) % 7 + 1)
+
+# How far the clock of the person is from the one of the world then, in milliseconds.
+fn clock_shift(when: int) -> int
+  let date = bytes(40)
+  if not sdl_time_to_date(when * 1000000, date, true)
+    return 0
+  return get_int32(date, 32) * 1000
+
+# The moment that a clock shows this day, counted from the year 1, and these seconds of it. Around a change of the clock, the
+# time before it counts: of two that look the same, that is the first, and one that is left out comes as much later.
+fn moment_on(day: int, seconds: int) -> int
+  # 719162 days are before 1970.
+  let shown = (day - 719162) * 86400000 + seconds * 1000
+  let before = shown - clock_shift(shown - 86400000)
+  let after = shown - clock_shift(shown + 86400000)
+  if clock_shift(before) != shown - before and clock_shift(after) == shown - after
+    return after
+  return before
 
 # Saves a surface of SDL3 as a PNG. It goes into a new file first, so that the old one stays whole when something goes wrong in between.
 # A link in the file system stays one, and the file that it leads to is the new one.

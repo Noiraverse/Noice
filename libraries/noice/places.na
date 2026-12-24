@@ -41,6 +41,7 @@ fn do_start_list(ui: Ui)
   let at = find_place(ui, 0.0, 0.0, ui.gap)
   let me = ui.areas
   let tall = get(ui.tall, me, 0.0)
+  let known = contains(ui.lists, me)
   let offset = get(ui.lists, me, 0.0)
   if ui.stays and get(ui.at_ends, me, true)
     offset = max(tall - at[3], 0.0)
@@ -53,6 +54,9 @@ fn do_start_list(ui: Ui)
   open_level(ui, false, [at[0], at[1] - offset, at[2] - 10.0, 0.0], [])
   ui.levels[length(ui.levels) - 1].list = me
   ui.levels[length(ui.levels) - 1].stays = ui.stays
+  if not known
+    ui.levels[length(ui.levels) - 1].opens = ui.opens
+  ui.opens = -1.0
   ui.levels[length(ui.levels) - 1].around = copy(at)
   ui.stays = false
 
@@ -66,6 +70,10 @@ fn do_end_list(ui: Ui)
   let tall = max(level.at - level.gap, 0.0)
   if level.stays and get(ui.tall, me, 0.0) != tall
     # The next frame goes to the new end.
+    ui.unsettled = true
+  if level.opens > 0.0
+    # How far it can go is only known now.
+    ui.lists[me] = clamp(level.opens, 0.0, max(tall - level.around[3], 0.0))
     ui.unsettled = true
   ui.tall[me] = tall
   end_scroll(ui)

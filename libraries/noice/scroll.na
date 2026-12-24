@@ -14,6 +14,14 @@ fn scroll_area(ui: Ui, me: int, offset: number, left: number, top: number, w: nu
     ui.turns = ui.turns or inside > h
   if free and here and ui.wheel != 0.0 and (me >= 0 or not ui.turned)
     out -= ui.wheel * 48.0
+  if ui.pulls
+    ui.pulls = false
+    if ui.down and ui.mouse_y < top + 12.0
+      out -= 8.0
+    else if ui.down and ui.mouse_y > top + h - 12.0
+      out += 8.0
+    if out != offset
+      ui.soon = 16
   # The keys went to a widget in it, so show that one.
   if ui.sought and ui.focus * 3 + 2 < length(ui.last_spots) and ui.last_spots[ui.focus * 3] == number(me)
     let at = ui.last_spots[ui.focus * 3 + 1]

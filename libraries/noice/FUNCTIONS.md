@@ -221,6 +221,8 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `start_group(ui, name: text, parts: [number])`, `end_group(ui)`: a box with a name around parts from top to bottom
 - `start_list(ui)`, `end_list(ui)`: a part that scrolls, with any widgets in it
 - `stay_next(ui)`: the next list stays at its end when more comes, as in a chat
+- `open_next(ui, down)`: how far down the next list opens the first time
+- `pull_next(ui)`: the next list goes on by itself while the mouse is at its upper or lower edge, for something that you drag
 - `divider(ui, size, low, high) -> number`: a line that the person drags. Gives the new size of the part before it
 - `start_panels(ui, panels: Panels)`, `end_panels(ui, panels: Panels)`: panels that the person can move, as in an editor
 - `start_panel(ui, panels: Panels, name: text, where: text, parts: [number]) -> bool`, `end_panel(ui, panels: Panels)`: one of them. "left", "right", "top", "bottom", "middle" or the name of another panel, to be a tab next to it. False when another tab hides it
@@ -362,8 +364,13 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `open_link(address: text) -> bool`: opens a web page or a new mail
 - `copy_text(what: text) -> bool`: to the clipboard
 - `copied_text() -> text`: from the clipboard
+- `copy_painting(window, painting: Painting) -> bool`: a picture to the clipboard, for other programs
+- `copied_painting(window) -> Painting or mistake`: a picture from the clipboard
+- `tell_person(window, title: text, what: text) -> bool`: a message of the system, also while the person uses another program
 - `now() -> Moment`: the date and the time of day
 - `moment_of(when: int) -> Moment`: the same for a time from `file_time`
+- `moment_now() -> int`: right now, as such a number
+- `moment_at(date: text, time: text) -> int`: the way back, from "2026-12-24" and "14:30"
 - `today() -> text`: such as "2026-12-24"
 - `add_days(value: text, days: int) -> text`: the date some days later
 - `add_months(value: text, months: int) -> text`: the date some months later
@@ -520,7 +527,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `set_full(window, full: bool) -> bool`: covers the screen
 - `tray_menu(window, file: text, tip: text, items: [text]) -> int`: an icon next to the clock with a menu. Gives which item was chosen, or -1
 - `hide_window(window) -> bool`, `show_window(window)`: the app goes on without its window, and brings it back
-- `set_pointer(window, pointer: Pointer)`: the mouse pointer. `next_frame` does it
+- `set_pointer(window, pointer: Pointer)`: the mouse pointer, one of `arrow`, `text`, `wait`, `cross`, `hand`, `move`, `wide`, `high` and `refused`. `next_frame` does it
 - `save_window(window, file: text) or mistake`, `close_window(window)`: as a PNG, before `show`
 - `open_window(title: text, w: int, h: int, flags: int) -> Window`: a window for a loop of your own. `flags` is `noice.resizable` or 0
 - `next_input(window, input: Input, longest: int) -> bool`: waits for up to `longest` milliseconds. False when the person closed the window
