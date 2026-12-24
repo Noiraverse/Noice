@@ -617,8 +617,9 @@ fn drag_row(ui: Ui, name: text, row: int, at: [number], id: int, cells: [text])
     all.leaves = true
     let says: [text] = []
     for each in cells
-      if trim(each) != ""
-        push(says, trim(each))
+      for line in cell_lines(each, 2)
+        if trim(line) != ""
+          push(says, trim(line))
     all.says = join(says, "   ")
   else if all.on and all.i != row
     # The others that go along are pale too.

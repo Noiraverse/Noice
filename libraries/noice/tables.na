@@ -55,7 +55,7 @@ fn do_table_row(ui: Ui, table: Table, cells: [text], strong: bool, color: int)
   if not table.measured or length(table.parts) > 0
     # Rows further down can need more.
     for i, need in table.needs
-      table.needs[i] = max(need, min(width_of(font, cell(cells, i)) + 20.0, 300.0))
+      table.needs[i] = max(need, min(cell_width(font, table, cell(cells, i)) + 20.0, 300.0))
   else if not table.moved
     grow_columns(font, table, cells)
   if table.begins and table.first_row == table.chosen
@@ -129,16 +129,17 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
       table.aside -= ui.wheel_x * 48.0
       if ui.shift
         table.aside -= ui.wheel * 48.0
-  let each_high = row_high(font)
+  let names_high = row_high(font)
+  let each_high = rows_high(font, table)
   let around = line_color(ui, me)
   if around == ui.rim
     around = ui.edge
   frame(ui, left, top, w, h, around, ui.panel)
-  box(ui, left + 2.0, top + 2.0, w - 4.0, each_high, ui.raised)
+  box(ui, left + 2.0, top + 2.0, w - 4.0, names_high, ui.raised)
   # The names over the columns.
   if not ui.down and not ui.click
     table.drag = -1
-  let on_names = ui.over == me and ui.mouse_y < top + 4.0 + each_high
+  let on_names = ui.over == me and ui.mouse_y < top + 4.0 + names_high
   table.aside = side_bar(ui, me, ui.count > ui.modal, left + 4.0, top + h - 8.0, room, table.aside, all)
   let x = left + 2.0
   let named = -1
@@ -171,8 +172,8 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
     if table.asks
       ui.soon = 1
   # The rows.
-  let y = top + 4.0 + each_high
-  let high = h - 6.0 - each_high - foot
+  let y = top + 4.0 + names_high
+  let high = h - 6.0 - names_high - foot
   let inside_h = number(count) * each_high
   let step = int(each_high)
   let most = count * step - int(high)
@@ -325,7 +326,43 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
 
 # Where the row that is the `i`th from above begins.
 fn row_top(table: Table, font: Shapes, i: int) -> number
-  return table.rows_top + number(i * int(row_high(font)) - table.at)
+  return table.rows_top + number(i * int(rows_high(font, table)) - table.at)
+
+# How high each row is.
+fn rows_high(font: Shapes, table: Table) -> number
+  return row_high(font) + number(max(table.lines, 1) - 1) * line_high(font)
+
+# The lines of a cell, at most `count`. Empty ones are left out, and what is too much goes on in the last one, so that a whole
+# mail or message can stand there as its own preview.
+fn cell_lines(what: text, count: int) -> [text]
+  if not contains(what, "\n")
+    return [what]
+  let most = 500 * max(count, 1)
+  let some = what
+  if length(what) > most
+    # Nobody sees more of it, and it may be long.
+    let end = 0
+    while end < most
+      end += bytes_at(what, end)
+    some = slice(what, 0, end)
+  let out: [text] = []
+  for i, line in split(some, "\n")
+    let short = trim(line)
+    if short == "" and i > 0
+      continue
+    if length(out) < max(count, 1)
+      push(out, copy(short))
+    else
+      let last = length(out) - 1
+      out[last] = trim(out[last] + " " + short)
+  return out
+
+# How wide the widest line of a cell is.
+fn cell_width(font: Shapes, table: Table, what: text) -> number
+  let out = 0.0
+  for line in cell_lines(what, table.lines)
+    out = max(out, width_of(font, line))
+  return out
 
 fn row_at(table: Table, i: int) -> int
   if table.lazy
@@ -346,6 +383,9 @@ fn put_row(ui: Ui, font: Shapes, table: Table, i: int, cells: [text], strong: bo
   let colors = length(ui.colors)
   let runs = length(ui.runs) // 8
   let still = still_width(table)
+  let held = is_marked(table, which)
+  if not table.several
+    held = which == table.chosen
   # Those that scroll sideways first, and then the ones that stay.
   for part in 0..2
     let from = table.still
@@ -375,24 +415,33 @@ fn put_row(ui: Ui, font: Shapes, table: Table, i: int, cells: [text], strong: bo
         if what == "" and ui.tells
           say_empty(ui, x + 8.0, top, table.widths[k] - 12.0)
         if what != ""
-          let shown = start_of(font, what, table.widths[k] - 12.0)
-          let begins = x + 8.0
-          if contains(table.right, k) or table.numbers and k >= table.still and looks_like_number(what)
-            begins = max(floor(x + table.widths[k] - 8.0 - width_of(font, shown)), x + 4.0)
-          put_text(ui, font, shown, begins, top, 1.0, paint)
-          say_whole(ui, what, shown)
-          if strong
-            let tells = ui.tells
-            ui.tells = false
-            put_text(ui, font, shown, begins + strong_by(font), top, 1.0, paint)
-            ui.tells = tells
+          let lines = cell_lines(what, table.lines)
+          let at_right = contains(table.right, k) or table.numbers and k >= table.still and looks_like_number(what)
+          for n, line in lines
+            let shown = start_of(font, line, table.widths[k] - 12.0)
+            let begins = x + 8.0
+            if at_right
+              begins = max(floor(x + table.widths[k] - 8.0 - width_of(font, shown)), x + 4.0)
+            let shade = paint
+            if length(lines) > 1 and color < 0
+              # The first line stands out from those below it.
+              shade = ui.front
+            if n > 0
+              shade = ui.quiet
+              if held
+                shade = mixed(ui.front, ui.edge, 0.25)
+            let down = top + number(n) * line_high(font)
+            put_text(ui, font, shown, begins, down, 1.0, shade)
+            say_whole(ui, line, shown)
+            if strong and n == 0
+              let tells = ui.tells
+              ui.tells = false
+              put_text(ui, font, shown, begins + strong_by(font), down, 1.0, shade)
+              ui.tells = tells
       x += table.widths[k]
     if first < length(ui.said) and (which == table.chosen and not table.several or is_marked(table, which))
       ui.said[first].value = "chosen"
     end_clip(ui)
-  let held = is_marked(table, which)
-  if not table.several
-    held = which == table.chosen
   if table.moves != "" and (not table.drags or held)
     start_clip(ui, table.left + 2.0, table.rows_top, table.w - 12.0, table.high)
     let id = 0
@@ -400,11 +449,11 @@ fn put_row(ui: Ui, font: Shapes, table: Table, i: int, cells: [text], strong: bo
       # What is in a row can change with the click, such as a sign for a new mail.
       if table.key >= 0
         id = key_of_text(1, cell(cells, table.key))
-      drag_row(ui, table.moves, which, [table.left + 2.0, top - 4.0, table.w - 12.0, row_high(font)], id, cells)
+      drag_row(ui, table.moves, which, [table.left + 2.0, top - 4.0, table.w - 12.0, rows_high(font, table)], id, cells)
     else if length(cells) > 0
       id = key_of_text(1, cells[0])
     if not table.drags
-      move_spot(ui, table.moves, 0, i, [table.left + 2.0, top - 4.0, table.w - 12.0, row_high(font)], false, colors, runs, id)
+      move_spot(ui, table.moves, 0, i, [table.left + 2.0, top - 4.0, table.w - 12.0, rows_high(font, table)], false, colors, runs, id)
     end_clip(ui)
 
 # How far letters are drawn a second time to make them thicker.

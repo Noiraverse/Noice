@@ -27,6 +27,7 @@ These are all fields that a program uses. They are written into `noice.Table(...
 | `fixed=false` | With true, a click on a name does nothing. For rows with an order of their own, such as the lines of a log |
 | `sorts` | True in the frame in which the person chose an order |
 | `parts=[]` | The widths of the columns: a number, 0.0 to share what is left, or -1.0 for as wide as what is in it |
+| `lines=1` | How many lines each row has. A line break in a cell begins the next one |
 | `right=[]`, `numbers=false` | Columns that end at the right, or every cell that is a number |
 | `several=false`, `marked=[]` | Lets the person mark several rows, and which those are |
 | `key=-1` | The column that says which row is which, so that the chosen row stays the same when `rows` change |
@@ -53,6 +54,14 @@ let people = noice.Table(parts=[0.0, 80.0], key=0)
 people.strong = {1: true}
 people.colors = {0: noice.rgb(220, 60, 60)}
 noice.table(ui, people, ["Name", "Age"], [["Mai", "31"], ["An", "28"]])
+```
+
+With `lines=2`, each row has two lines, such as a subject and a preview of the mail below it. A line break in a cell begins the second one, which is paler and never has thicker letters. When there is more text than lines, it goes on in the last one until the room ends, so the whole mail can stand in the cell. This works in very long tables too, and all rows are equally high:
+
+```
+let news = noice.Table(parts=[0.0, 60.0], lines=2)
+let mail = "Hello,\n\nsee you at noon.\nMai"
+noice.table(ui, news, ["Mail", "Day"], [[f"Lunch\n{mail}", "Mon"]])
 ```
 
 ## Very long tables

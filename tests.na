@@ -6015,3 +6015,57 @@ fn test_chosen_row_is_marked()
     noice.pixel_table(ui, font, table, ["Name"], rows, 0.0, 0.0, 200.0, 150.0)
     noice.finish(ui)
   expect(length(table.marked) == 0)
+
+fn table_of_mails(ui: noice.Ui, input: noice.Input, step: text, table: noice.Table, rows: [[text]], lazy: bool)
+  noice.act(ui, input, step)
+  noice.begin(ui, input)
+  noice.start_layout(ui, noice.page(ui, 10.0), [])
+  if lazy
+    for i in noice.start_rows(ui, table, ["Mail", "Day"], length(rows))
+      noice.table_row(ui, table, rows[i], i == 0, -1)
+    noice.end_rows(ui, table)
+  else
+    noice.table(ui, table, ["Mail", "Day"], rows)
+  noice.end_layout(ui)
+  noice.finish(ui)
+
+fn test_rows_with_two_lines()
+  for lazy in [false, true]
+    let ui = noice.Ui(tells=true)
+    ui.font = noice.pixel_letters("")
+    let input = noice.Input(w=400, h=200)
+    let table = noice.Table(parts=[0.0, 60.0], lines=2)
+    let rows = [["Lunch\n\nsee you\r\nat noon", "Mon"], ["\nno subject", "Tue"], ["One line", "Wed"]]
+    for i in 3..100
+      push(rows, [f"Mail {i}\nText {i}", "Thu"])
+    table_of_mails(ui, input, "", table, rows, lazy)
+    table_of_mails(ui, input, "", table, rows, lazy)
+    let said = noice.describe(ui)
+    # What is too much goes on in the second line, without the empty one.
+    expect(contains(said, "Lunch") and contains(said, "see you at noon") and contains(said, "no subject"))
+    # Rows are 22 and 16 high together, so four of them fit into 150.
+    expect(contains(said, "Text 3") and not contains(said, "Text 6"))
+    table_of_mails(ui, input, "click see you at noon", table, rows, lazy)
+    expect(table.chosen == 0)
+    table_of_mails(ui, input, "click One line", table, rows, lazy)
+    expect(table.chosen == 2)
+    table_of_mails(ui, input, "key End", table, rows, lazy)
+    table_of_mails(ui, input, "", table, rows, lazy)
+    expect(table.chosen == 99 and contains(noice.describe(ui), "Text 99"))
+    table_of_mails(ui, input, "key PageUp", table, rows, lazy)
+    expect(table.chosen == 96)
+    table_of_mails(ui, input, "key Home", table, rows, lazy)
+    table_of_mails(ui, input, "", table, rows, lazy)
+    expect(table.chosen == 0 and table.offset == 0.0)
+
+# A line break in a usual table was left out, so two words stood there as one.
+fn test_line_breaks_in_usual_rows()
+  let ui = noice.Ui(tells=true)
+  ui.font = noice.pixel_letters("")
+  let input = noice.Input(w=400, h=200)
+  let table = noice.Table()
+  let long = "ä\n"
+  while length(long) < 100000
+    long += "ä\n"
+  table_of_mails(ui, input, "", table, [["Hello\nMai", "Mon"], [long, "Tue"]], false)
+  expect(contains(noice.describe(ui), "Hello Mai") and contains(noice.describe(ui), "ä ä ä"))

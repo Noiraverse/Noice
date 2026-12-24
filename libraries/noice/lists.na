@@ -455,7 +455,7 @@ fn fit_columns(font: Shapes, table: Table, names: [text], rows: [[text]], room: 
     table.measured = true
     for i in 0..count
       for k in 0..min(length(rows), 50)
-        table.needs[i] = max(table.needs[i], min(width_of(font, cell(rows[k], i)) + 20.0, 300.0))
+        table.needs[i] = max(table.needs[i], min(cell_width(font, table, cell(rows[k], i)) + 20.0, 300.0))
     if not table.moved
       table.widths = []
   if length(table.parts) == count and not table.moved

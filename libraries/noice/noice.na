@@ -1315,6 +1315,8 @@ record Table
   typed=""
   parts:[number]
   key=-1
+  # How many lines each row has. A line break in a cell begins the next one.
+  lines=1
   colors:{int: int}
   strong:{int: bool}
   colors_of:{text: int}
