@@ -6038,6 +6038,41 @@ fn smooth_frame(ui: noice.Ui, to: number, later: int) -> number
   return out
 
 # 100 seconds long, so that a slow computer changes nothing. `skipped` moves the clock on.
+# A page for a PDF: a table is as high as its rows, and a long text goes on with the next page without losing a line.
+fn test_pages()
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  let paper = noice.new_paper(ui, "A5 wide")
+  expect(paper.w == 794 and paper.h == 559)
+  let sheet = noice.Ui()
+  let table = noice.Table()
+  let fits = 0
+  let room = 0.0
+  while noice.fill_page(paper, sheet, [])
+    fits = noice.rows_left(sheet, table)
+    room = noice.room_left(sheet)
+    noice.table(sheet, table, ["A"], [["1"], ["2"]])
+    room -= noice.room_left(sheet)
+  expect(length(paper.pages) == 1 and fits > 10 and fits < 25 and room > 60.0 and room < 100.0)
+  let lines: [text] = []
+  for i in 0..60
+    push(lines, f"Line {i}")
+  let what = "# Title\n\n" + join(lines, "\n\n") + "\n\n```\na\nb\nc\n```\n"
+  let from = 0.0
+  while from >= 0.0
+    let next = from
+    while noice.fill_page(paper, sheet, [])
+      next = noice.rich_from(sheet, what, from)
+    expect(next < 0.0 or next > from + 200.0)
+    from = next
+  let count = length(paper.pages)
+  expect(count >= 4 and count <= 6)
+  # The font of the page came back, so that another `Ui` can go on.
+  let other = noice.Ui()
+  while noice.fill_page(paper, other, [])
+    noice.label(other, "End", 1.0)
+  expect(length(paper.pages) == count + 1)
+
 fn test_smooth_values()
   let ui = noice.Ui()
   expect(smooth_frame(ui, 5.0, 0) == 5.0 and ui.soon == 0)

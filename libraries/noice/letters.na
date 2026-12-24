@@ -9,6 +9,7 @@ use shapes
 use tools
 use reset
 use draw
+use paper
 use font
 use gpu
 use pixel
@@ -186,6 +187,9 @@ fn cut_letters(ui: Ui, from: int)
 
 # The pixel letters. `from` and `end` are what can be seen of the line.
 fn write_pixels(ui: Ui, font: Shapes, what: text, left: number, top: number, size: number, color: int, from: number, end: number)
+  if ui.marks
+    mark_pixels(ui, font, what, left, top, size, color)
+    return
   let scale = 1.0 / one_dot(ui)
   let dots = size * scale
   if abs(dots - round(dots)) > 0.01 and dots > 0.6 and dots < 4.0

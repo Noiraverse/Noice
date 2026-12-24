@@ -16,6 +16,7 @@ use notices
 use suggest
 use dates
 use pixel
+use paper
 use window
 use cells
 use shrink
@@ -302,6 +303,8 @@ record Ui
   skipped=0
   # The values of `smooth` on their way, by name.
   ways:{text: Way}
+  # Of a page for a PDF: what is on it besides boxes and pictures.
+  marks: Marks
   heard_enter=false
   kept_keys: Kept
   # The widget that a helper asked to press, in the next frame and in this one.
@@ -537,6 +540,9 @@ fn round_frame(ui: Ui, left: number, top: number, w: number, h: number, radius: 
 
 # A box that goes from one color at the top to another at the bottom.
 fn blend_box(ui: Ui, left: number, top: number, w: number, h: number, above: int, below: int)
+  if ui.marks
+    mark_blend(ui, left, top, w, h, above, below)
+    return
   let from = length(ui.corners)
   for k in [0, 1, 2, 2, 1, 3]
     let color = above
@@ -2001,6 +2007,9 @@ fn bar_chart(ui: Ui, series: [Series], labels: [text])
 
 # A table, as large as its part. True when a row was opened.
 fn table(ui: Ui, table: Table, names: [text], rows: [[text]]) -> bool
+  if ui.marks and length(ui.levels) > 0 and not ui.levels[length(ui.levels) - 1].row
+    let place = find_place(ui, 0.0, table_high(ui, table, length(rows)), ui.gap)
+    return pixel_table(ui, font_of(ui), table, names, rows, place[0], place[1], place[2], place[3])
   let at = find_place(ui, 0.0, 0.0, ui.gap)
   return pixel_table(ui, font_of(ui), table, names, rows, at[0], at[1], at[2], at[3])
 
@@ -2353,6 +2362,81 @@ fn end_page(ui: Ui)
 fn frame_seconds(window: Window) -> number
   return window.passed
 
+# Pages for a PDF, to print or to send. Fill them with everything that a window can have, but in a `Ui` of their own: it is black
+# on white, and texts, lines and shapes stay sharp in every size. `size` is "a3", "a4", "a5", "letter" or "legal", or such as
+# "a4 wide" for a page that lies. 96 dots are an inch, so an "a4" has 794 by 1123. The letters are those of `ui`.
+#
+#   let paper = noice.new_paper(ui, "a4")
+#   let sheet = noice.Ui()
+#   while noice.fill_page(paper, sheet, [])
+#     noice.label(sheet, "Invoice", 2.0)
+#   noice.save_pdf(window, paper, "invoice.pdf") else problem
+#     app.said = problem.message
+#
+#   title      what a reader shows at the top of its window
+#   margin     how much stays empty around a page
+#   pages      the pages that are done
+#   the rest   Noice's own
+record Paper
+  title=""
+  margin=60.0
+  w=0
+  h=0
+  font: Shapes
+  code_font: Shapes
+  lent=false
+  marks: Marks
+  icons:[Icon]
+  icon_of:{text: int}
+  pages:[text]
+  links:[text]
+  began=false
+  tries=0
+  pictures:[int]
+  sizes:[number]
+  solids:{int: bool}
+  blends:[text]
+
+fn new_paper(ui: Ui, size: text) -> Paper
+  return do_new_paper(ui, size)
+
+# One page. Use it as the condition of a `while`, with what is on the page inside. That can run more than once until everything
+# has its place, so begin there with the same values each time. `parts` are those of `next_frame`.
+fn fill_page(paper: Paper, ui: Ui, parts: [number]) -> bool
+  return do_fill_page(paper, ui, parts)
+
+# How much height is left under the last widget, to begin a new page in time.
+fn room_left(ui: Ui) -> number
+  return do_room_left(ui)
+
+# How many rows of a table still fit on the page, with its names above them. So a long one goes on with the next page:
+#
+#   let from = 0
+#   while from < length(rows)
+#     let to = from
+#     while noice.fill_page(paper, sheet, [])
+#       to = min(from + noice.rows_left(sheet, table), length(rows))
+#       noice.table(sheet, table, names, slice(rows, from, to))
+#     from = to
+fn rows_left(ui: Ui, table: Table) -> int
+  return do_rows_left(ui, table)
+
+# As much of a long text as still fits on the page, in Markdown as `rich` has it. `from` is 0.0 at first, and what it gives back
+# is `from` for the next page, or -1.0 at the end:
+#
+#   let from = 0.0
+#   while from >= 0.0
+#     let next = from
+#     while noice.fill_page(paper, sheet, [])
+#       next = noice.rich_from(sheet, report, from)
+#     from = next
+fn rich_from(ui: Ui, what: text, from: number) -> number
+  return do_rich_from(ui, what, from)
+
+# Writes all pages. The file that was there before stays whole when something goes wrong.
+fn save_pdf(window: Window, paper: Paper, file: text) or mistake
+  try do_save_pdf(window, paper, file)
+
 # A number that goes to `to` in so many seconds instead of jumping there, for a part that slides open or a color that changes.
 # The first time it is there right away. `name` tells values apart, and `set_name` counts too. Call it in every frame.
 #
@@ -2574,8 +2658,7 @@ fn set_pointer(window: Window, pointer: Pointer)
 # Opens a page in the browser, or a new mail. The address begins with http://, https:// or mailto:, and with any other one,
 # nothing happens and this is false. So a link in someone else's text can't start a program.
 fn open_link(address: text) -> bool
-  let start = lower(slice(address, 0, min(8, length(address))))
-  if not (starts_with(start, "http://") or starts_with(start, "https://") or starts_with(start, "mailto:"))
+  if not is_address(address)
     return false
   return open_address(address)
 

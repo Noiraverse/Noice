@@ -62,6 +62,64 @@ All values are texts. `set_setting` can stand in every frame, because the same v
 
 `noice.app_folder("My notes")` gives that folder, for files that the app keeps by itself. `noice.open_settings_in(window, "settings.txt")` takes a file of your own, such as next to the program. Passwords don't belong into either, because every program of the person can read them.
 
+## PDF and printing
+
+Invoices, reports and tickets are pages of a PDF. A page takes the same widgets as a window, in a `Ui` of its own: labels, words, tables, charts, Markdown, icons, pictures, lines and shapes. Texts stay texts, which a person can search and copy, and all but pictures is sharp in every size. Links in Markdown can be clicked.
+
+```
+use noice
+
+fn main()
+  let window = noice.open_app("Invoice", 300, 120)
+  let ui = noice.Ui()
+  let said = ""
+  while noice.next_frame(window, ui, [])
+    if noice.main_button(ui, "Print")
+      save_invoice(window, ui) else problem
+        said = problem.message
+    noice.label(ui, said, 1.0)
+
+fn save_invoice(window: noice.Window, ui: noice.Ui) or mistake
+  let rows = [["Paper", "2", "7.00"], ["Pens", "10", "12.50"]]
+  let paper = noice.new_paper(ui, "a4")
+  paper.title = "Invoice 8"
+  let sheet = noice.Ui()
+  while noice.fill_page(paper, sheet, [])
+    noice.label(sheet, "Invoice 8", 2.0)
+    noice.words(sheet, "Thank you for your order.", sheet.front)
+    noice.table(sheet, noice.Table(), ["What", "Count", "Price"], rows)
+  try noice.save_pdf(window, paper, "invoice.pdf")
+  noice.open_file("invoice.pdf")
+```
+
+To print, open the file as above: the program that shows it can print it.
+
+What is in the `while` can run more than once for a page, until everything has its place. So don't count anything up in it, and set what the page changes to the same value each time. The next `while` with the same paper is the next page. 96 dots are an inch: an "a4" is 794 wide and 1123 high, and 60 stay empty on each side unless `paper.margin` says something else.
+
+A table is as high as its rows here. `rows_left` tells a long one where a page ends, and `rich_from` does the same for a long text:
+
+```
+let report = read_file("report.md") else ""
+let paper = noice.new_paper(ui, "letter")
+let sheet = noice.Ui()
+let from = 0.0
+while from >= 0.0
+  let next = from
+  while noice.fill_page(paper, sheet, [])
+    next = noice.rich_from(sheet, report, from)
+  from = next
+let long = noice.Table()
+let row = 0
+while row < length(rows)
+  let end = row
+  while noice.fill_page(paper, sheet, [])
+    end = min(row + noice.rows_left(sheet, long), length(rows))
+    noice.table(sheet, long, ["Name", "Count"], slice(rows, row, end))
+  row = end
+```
+
+The page is white with black texts in the font of `ui`. For other colors, call `noice.set_theme(sheet, ...)`, and for other letters set `sheet.font`, both before the first page. A canvas or a painting on a page has to stay until `save_pdf` is done, because its picture is read there. A color over a picture only makes it paler.
+
 ## Files that grow
 
 A file that grows, such as a log, needn't be read again each time. `read_from` gives what came after a place, and the place for the next time. It never gives half a letter, but the last line can be there only in part. When the file became shorter, `again` is true, and `text` is all of it:

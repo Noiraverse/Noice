@@ -4,6 +4,7 @@
 # where they start, the second how many corners there are, and the third which of `ui.pictures` is on them, or -1.
 use board
 use noice
+use paper
 use tools
 use window
 use windows
@@ -238,6 +239,9 @@ fn add_strip(ui: Ui, points: [number], ways: [number], i: int, j: int, ink: [num
 
 # A filled shape without dents. Its edge fades out over one dot.
 fn fill(ui: Ui, given: [number], color: int)
+  if ui.marks
+    mark_shape(ui, filled_mark, given, true, 0.0, color)
+    return
   let sight = sight_of(ui, given, one_dot(ui) * 2.0)
   if sight == out_of_sight
     return
@@ -266,6 +270,9 @@ fn fill(ui: Ui, given: [number], color: int)
 
 # A line through all points.
 fn stroke(ui: Ui, given: [number], closed: bool, thick: number, color: int)
+  if ui.marks
+    mark_shape(ui, line_mark, given, closed, thick, color)
+    return
   # Sharp corners reach 3 times as far.
   let sight = sight_of(ui, given, (thick + one_dot(ui) * 2.0) * 1.5)
   if sight == out_of_sight

@@ -468,3 +468,8 @@ fn save_surface(surface: int, name: text) or mistake
     fail "can't write " + name + ": " + why
   take_place(new, file) else problem
     fail "can't write " + name + ": " + problem.message
+
+# Whether an address is one of the web or of a mail.
+fn is_address(address: text) -> bool
+  let start = lower(slice(address, 0, min(8, length(address))))
+  return starts_with(start, "http://") or starts_with(start, "https://") or starts_with(start, "mailto:")

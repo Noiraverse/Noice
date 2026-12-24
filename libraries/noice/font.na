@@ -14,6 +14,7 @@ use icons
 use window
 use cff
 use shapes
+use paper
 
 # A font from a file. `em` is how many of the file's units its size is.
 #   data                    the file
@@ -91,6 +92,9 @@ record Font
   far=0
   io=0
   slants=false
+  # Where the tables `head`, `hhea` and `maxp` are, and a number of its own once a PDF needed one.
+  heads:[int]
+  id=0
 
 # A letter in the picture. `left` and `top` are from where the line and the letter start, in dots.
 record Letter x=0 y=0 w=0 h=0 left=0 top=0
@@ -145,6 +149,7 @@ fn read_font(data: text, which: int, gap: [int]) -> Font or mistake
       fail "this font has no outlines that Noice can read"
     out.steps = try read_outlines(data, steps, gap)
   out.em = max(1, short_at(data, head + 18))
+  out.heads = [head, across, most]
   out.long = short_at(data, head + 50) != 0
   out.width_count = short_at(data, across + 34)
   out.glyphs = short_at(data, most + 4)
@@ -773,6 +778,9 @@ fn fit_sign(ui: Ui, font: Font, which: int, quarters: int)
 
 # `y` is where the letters stand. Each letter begins at a whole dot, because everything else looks blurred.
 fn write_font(ui: Ui, font: Font, what: text, left: number, y: number, size: number, color: int)
+  if ui.marks
+    mark_text(ui, font, what, left, y, size, color)
+    return
   let scale = 1.0 / one_dot(ui)
   if font.full and font.frame != ui.frame
     font.full = false

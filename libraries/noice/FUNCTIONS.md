@@ -7,7 +7,7 @@ The first half of this page is enough for most apps: [the form of an app](#the-f
 | [WIDGETS.md](WIDGETS.md) | Layouts, widgets, dialogs, dates, Markdown, dragging, keys, themes |
 | [TEXT.md](TEXT.md) | Text areas, undo, "Find", programs and logs, fonts and languages |
 | [TABLES.md](TABLES.md) | Tables, trees and charts |
-| [FILES.md](FILES.md) | File dialogs, saving, logs that grow, folders, the clipboard, the clock |
+| [FILES.md](FILES.md) | File dialogs, saving, PDF and printing, logs that grow, folders, the clipboard, the clock |
 | [DRAWING.md](DRAWING.md) | Widgets and shapes at places of your own, pictures, photos, painting |
 | [WINDOWS.md](WINDOWS.md) | How a frame works, things that move, a loop of your own, several windows |
 | [3D.md](3D.md) | Models, the camera and shaders |
@@ -369,6 +369,12 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `read_date(typed: text, dates: Dates) -> text`: the way back, or ""
 - `written_time(value: text, times: Times) -> text`: a time as the person reads it
 - `read_time(typed: text, times: Times) -> text`: the way back, or ""
+- `new_paper(ui, size: text) -> Paper`: pages for a PDF, to print or to send. "a3", "a4", "a5", "letter" or "legal", or such as "a4 wide". It has `title` and `margin`
+- `fill_page(paper: Paper, ui, parts: [number]) -> bool`: one page. The condition of a `while` with the widgets of the page in it. Give the page a `Ui` of its own
+- `rich_from(ui, what: text, from) -> number`: as much of a long text in Markdown as still fits, and where the next page goes on, or -1.0
+- `rows_left(ui, table: Table) -> int`: how many rows of a table still fit
+- `room_left(ui) -> number`: how much height is left under the last widget
+- `save_pdf(window, paper: Paper, file: text) or mistake`: writes the pages into a file
 - `format_number(x, digits: int) -> text`: 1234.5 as "1,234.50"
 - `format_int(n: int) -> text`: 1234567 as "1,234,567"
 - `format_size(count: int) -> text`: 1536 as "1.5 KB"

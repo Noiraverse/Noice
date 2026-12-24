@@ -183,6 +183,7 @@ fn main()
   reset(t)
   quick(t)
   freed_early(t)
+  pages(t)
   secret(t)
   other_windows(t)
   left_out(t)
@@ -1134,6 +1135,35 @@ fn word_between_windows(t: Test)
   same(t, "a word and a click into another window", join(seen, " "), "|hai ba|hai ba|haixx")
   noice.close_window(other)
   noice.close_window(first)
+
+# A PDF with letters, a link and pictures of both kinds.
+fn pages(t: Test)
+  let window = noice.open_quick("Pages", 320, 180)
+  let ui = noice.Ui()
+  noice.next_frame(window, ui, [])
+  let paper = noice.new_paper(ui, "a4")
+  let sheet = noice.Ui()
+  let painting = red_dot(window)
+  let photo = noice.load_picture(window, "samples/upright.jpg", 40, 40) else 0
+  while noice.fill_page(paper, sheet, [])
+    noice.words(sheet, "Hóa đơn 日本 😀 " + noice.icon(sheet, "samples/save.svg"), sheet.front)
+    noice.rich(sheet, "[a page](https://example.com) and [none](file:///etc)")
+    noice.picture(sheet, painting.picture, 100.0, 300.0, 90.0, 90.0)
+    noice.picture(sheet, photo, 300.0, 300.0, 90.0, 90.0)
+  noice.save_pdf(window, paper, "build/pages.pdf") else problem
+    same(t, "a page as a PDF", problem.message, "")
+  let file = read_file("build/pages.pdf") else ""
+  same(t, "a PDF begins as one", slice(file, 0, 8), "%PDF-1.7")
+  same(t, "a PDF with one link", text(length(split(file, "/Subtype /Link"))), "2")
+  same(t, "a photo goes in as it is", text(length(split(file, "/DCTDecode"))), "2")
+  same(t, "a painting in a PDF", text(length(split(file, "/Predictor 15")) > 1), "true")
+  noice.save_pdf(window, noice.new_paper(ui, "a4"), "build/none.pdf") else problem
+    same(t, "a PDF without a page", problem.message, "can't save build/none.pdf: there is no page yet. Fill one with noice.fill_page")
+  noice.free_painting(window, painting)
+  noice.end_page(ui)
+  noice.finish(ui)
+  window.began = false
+  noice.close_window(window)
 
 # A picture that is freed in the frame that shows it. The boxes are only drawn at the end of the frame, so it has to stay until then.
 fn freed_early(t: Test)

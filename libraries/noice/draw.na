@@ -4,6 +4,7 @@ use gif
 use gpu
 use letters
 use noice
+use paper
 use preview
 use reset
 use shapes
@@ -481,6 +482,9 @@ fn do_picture(ui: Ui, which: int, left: number, top: number, w: number, h: numbe
 
 fn do_picture_part(ui: Ui, which: int, area: [number], left: number, top: number, w: number, h: number, turn: number, color: int)
   if which <= 0
+    return
+  if ui.marks
+    mark_picture(ui, which, area, left, top, w, h, turn, color)
     return
   let from = length(ui.corners)
   let across = w / 2.0

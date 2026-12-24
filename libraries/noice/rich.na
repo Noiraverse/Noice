@@ -7,6 +7,7 @@ use edit
 use laid
 use layout
 use order
+use paper
 use who
 use act
 use chart
@@ -1201,6 +1202,8 @@ fn draw_piece(ui: Ui, kept: Rich, k: int, left: number, top: number, lit: int)
     color = ui.quiet
   if link >= 0
     color = color_for(ui, of_value)
+    if ui.marks
+      mark_link(ui, kept.links[link], x, top + kept.spots[k * 4 + 1], wide, line_step(font, size))
     let line = 1.0
     if link == lit
       line = 2.0
