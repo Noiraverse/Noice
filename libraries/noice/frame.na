@@ -39,6 +39,9 @@ fn do_begin(ui: Ui, input: Input)
   ui.down = input.down
   ui.clicks = input.clicks
   ui.right_click = input.right_click
+  ui.right_down = input.right_down
+  ui.middle_click = input.middle_click
+  ui.middle_down = input.middle_down
   ui.w = input.w
   ui.h = input.h
   ui.scale = input.scale
@@ -119,6 +122,8 @@ fn do_begin(ui: Ui, input: Input)
   begin_moves(ui)
 
 fn do_finish(ui: Ui)
+  if length(ui.boards) > 0
+    stop("a noice.end_board is missing")
   if length(ui.offs) > 0
     stop("noice.end_off is missing before noice.finish")
   ui.wrong = -1

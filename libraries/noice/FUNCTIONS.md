@@ -190,6 +190,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `skip(ui)`: leaves a part empty
 - `next_place(ui, w, h) -> [number]`: takes a part for a drawing of your own: left, top, width and height
 - `start_layout(ui, place: [number], parts: [number])`, `end_layout(ui)`: a layout for a loop of your own. `next_frame` has one already
+- `start_place(ui, left, top, w, h, parts: [number])`, `end_place(ui)`: a layout at a place of your own, inside of any other. 0 for `h` is as high as needed
 - `page(ui, margin) -> [number]`: the place of the whole window for `start_layout`, without the margin
 
 ### Widgets
@@ -347,6 +348,8 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `circle(ui, x, y, radius, color: int)`: filled
 - `circle_line(ui, x, y, radius, thick, color: int)`: its line
 - `arc(ui, x, y, radius, from, to, thick, color: int)`: a part of it, in degrees. 0 is right and 90 is down
+- `start_board(ui, board: Board, left, top, w, h)`, `end_board(ui, board: Board)`: a drawing that the person moves and comes closer to
+- `fit_board(board: Board, area: [number])`: shows this left, top, width and height of the board
 - `start_clip(ui, left, top, w, h)`, `end_clip(ui)`: cuts off what is outside, up to `end_clip`
 - `start_top(ui)`, `end_top(ui)`: draws over everything else, up to `end_top`
 - `place(ui, left, top, w, h) -> int`: makes a widget out of a drawing. Gives its number, for `ui.over` and `ui.focus`

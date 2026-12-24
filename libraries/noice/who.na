@@ -221,7 +221,13 @@ fn look_for(keys: [int], key: int, start: int) -> int
   return -1
 
 fn is_at(ui: Ui, i: int, left: number, top: number) -> bool
-  return i * 4 + 1 < length(ui.last) and abs(ui.last[i * 4] - left) < 0.5 and abs(ui.last[i * 4 + 1] - top) < 0.5
+  let x = left
+  let y = top
+  for k in 0..length(ui.boards)
+    let board = ui.boards[length(ui.boards) - 1 - k]
+    x = x * board[0] + board[1]
+    y = y * board[0] + board[2]
+  return i * 4 + 1 < length(ui.last) and abs(ui.last[i * 4] - x) < 0.5 and abs(ui.last[i * 4 + 1] - y) < 0.5
 
 # What didn't come any more. The focus stays near where it was.
 fn end_known(ui: Ui)

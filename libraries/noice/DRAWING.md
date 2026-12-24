@@ -2,7 +2,7 @@
 
 <p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/drawing.png" alt="A window with smooth letters, three circles that show through each other, a ring, two lines, a round box with a picture, and widgets" width="640"></p>
 
-[Widgets at places of your own](#widgets-at-places-of-your-own) · [text and shapes](#text-and-shapes) · [a widget that you draw](#a-widget-that-you-draw) · [pictures](#pictures) · [photos](#photos) · [paintings](#paintings) · [canvases](#canvases) · [when the graphics card starts again](#when-the-graphics-card-starts-again)
+[Widgets at places of your own](#widgets-at-places-of-your-own) · [text and shapes](#text-and-shapes) · [boards that move](#boards-that-move) · [a widget that you draw](#a-widget-that-you-draw) · [pictures](#pictures) · [photos](#photos) · [paintings](#paintings) · [canvases](#canvases) · [when the graphics card starts again](#when-the-graphics-card-starts-again)
 
 [drawing.na](https://github.com/Noiraverse/Noice/blob/main/drawing.na) is the window above, and [widgets.na](https://github.com/Noiraverse/Noice/blob/main/widgets.na) has widgets at places of their own.
 
@@ -57,6 +57,15 @@ if app.names_it
     app.names_it = false
 ```
 
+In an app with `next_frame`, `start_place` is simpler. Every widget works in it, from the top to the bottom, and it can be over a drawing or in another layout:
+
+```
+noice.start_place(ui, 20.0, 60.0, 200.0, 0.0, [])
+app.name = noice.edit(ui, app.name, "Name")
+app.sound = noice.check(ui, "Sound", app.sound)
+noice.end_place(ui)
+```
+
 ## Text and shapes
 
 They are drawn in the order in which the program calls them. The numbers of a color go from 0 to 255. The number after a text's left is the top of its line:
@@ -92,6 +101,29 @@ noice.end_top(ui)
 What is between `start_top` and `end_top` is drawn over everything else.
 
 `noice.end_of` keeps the end of a text that is too long, which says more for a path. Shapes of your own in `pixel_letters` have numbers from 1 to 31, and `noice.shape(ui, font, 1, 20.0, 20.0, 2.0, noice.cream())` draws one.
+
+## Boards that move
+
+A map, a diagram or the level of a game is larger than its window. Between `start_board` and `end_board`, everything is drawn at places on the board, and `ui.mouse_x` and `ui.mouse_y` are places on it too. The wheel comes closer to what is under the mouse, and the middle button moves the board. While the board has the keys, the arrows, `+` and `-` do the same, and Tab goes on to the next widget. Letters and edges stay sharp, and widgets work on it at any size:
+
+```
+let board = noice.Board()
+noice.fit_board(board, [0.0, 0.0, 800.0, 600.0])
+while noice.next_frame(window, ui, [0.0])
+  let at = noice.next_place(ui, 0.0, 0.0)
+  noice.start_board(ui, board, at[0], at[1], at[2], at[3])
+  if ui.click and ui.over == board.me
+    board.drags = true
+  noice.round_box(ui, 100.0, 100.0, 160.0, 80.0, 6.0, ui.raised)
+  noice.start_place(ui, 110.0, 110.0, 140.0, 0.0, [])
+  noice.words(ui, f"{ui.mouse_x} and {ui.mouse_y}", ui.front)
+  noice.end_place(ui)
+  noice.end_board(ui, board)
+```
+
+`ui.over == board.me` is true where no widget is, and `drags` lets the left button move the board until it comes up. `board.x` and `board.y` are the place at the top left, and `board.zoom` is between `least` and `most`, which are 0.1 and 10. A game that follows its hero sets them itself, with `moves=false`. `fit_board` makes nothing larger than it is. Keep a `Board` in a variable of its own and not in another record.
+
+[diagram.na](https://github.com/Noiraverse/Noice/blob/main/diagram.na) is an editor for boxes and arrows with it.
 
 ## A widget that you draw
 

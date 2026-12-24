@@ -83,6 +83,7 @@ jobs:
       - run: build/noira.exe build files.na --window --out build/files.exe
       - run: build/noira.exe build notes.na --window --out build/notes.exe
       - run: build/noira.exe build drawing.na --window --out build/drawing.exe
+      - run: build/noira.exe build diagram.na --window --out build/diagram.exe
       # Every example in the docs has to build.
       - run: build/noira.exe build docs_test.na --out build/docs_test.exe
       - run: build/docs_test.exe

@@ -13,6 +13,7 @@ use pixel
 use window
 use cells
 use shrink
+use board
 use tools
 use act
 use who
@@ -182,6 +183,9 @@ record Ui
   down=false
   clicks=0
   right_click=false
+  right_down=false
+  middle_click=false
+  middle_down=false
   w=0
   h=0
   copied=""
@@ -267,6 +271,8 @@ record Ui
   sought_pick=false
   heard_enter=false
   kept_keys: Kept
+  # The drawings of `start_board` that are open, each with its zoom, left and top.
+  boards:[[number]]
   # What is drawn is cut off at the last four of these: left, top, right and bottom.
   clip:[number]
   # Drawn after everything else.
@@ -713,6 +719,56 @@ fn write_centered(ui: Ui, what: text, x: number, y: number, size: number, color:
 # Adds a widget and gives back its number. The next one goes under it.
 fn place(ui: Ui, left: number, top: number, w: number, h: number) -> int
   return put_widget(ui, a_place, "", left, top, w, h)
+
+# A drawing that the person moves and comes closer to, such as a map, a diagram or the level of a game.
+#   x, y         the place on the board that is at the left and the top of the drawing
+#   zoom         how much larger it is. `least` and `most` are its limits
+#   moves        whether the person can move it: the wheel comes closer to what is under the mouse when nothing there scrolls, the
+#                middle button moves the board, and the arrows, + and - do both while it has the keys. A game that decides itself
+#                sets it to false
+#   drags        set it to true at a click, and the board follows the mouse until the button comes up
+#   me           the widget under everything on the board. `ui.over == board.me` is true where nothing else is
+record Board
+  x=0.0
+  y=0.0
+  zoom=1.0
+  least=0.1
+  most=10.0
+  moves=true
+  drags=false
+  me=-1
+  # The size of the drawing, what `fit_board` wants to see, and where the mouse was in the last frame.
+  w=0.0
+  h=0.0
+  wanted:[number]
+  was_x=0.0
+  was_y=0.0
+  # Where its corner is in the window, and what was there before `start_board`.
+  left=0.0
+  top=0.0
+  first=0
+  boxes=0
+  top_boxes=0
+  corners=0
+  runs=0
+  said=0
+  scale=0.0
+  outer_x=0.0
+  outer_y=0.0
+  line=false
+  turns=false
+
+# Up to `end_board`, everything is drawn at places on the board, and cut off at this place in the window. `ui.mouse_x` and
+# `ui.mouse_y` are places on the board there too. Widgets, shapes and texts get larger with it.
+fn start_board(ui: Ui, board: Board, left: number, top: number, w: number, h: number)
+  do_start_board(ui, board, left, top, w, h)
+
+fn end_board(ui: Ui, board: Board)
+  do_end_board(ui, board)
+
+# Shows this part of the board as large as it fits, but not larger than it is: a left, top, width and height.
+fn fit_board(board: Board, area: [number])
+  board.wanted = copy(area)
 
 # The look of NoirMoon's logos: a pixel font, blocky frames, and buttons and text boxes made of them.
 
@@ -1334,7 +1390,7 @@ fn page(ui: Ui, margin: number) -> [number]
 # `place` is a left, top, width and height, as `page` and `start_dialog` give them.
 fn start_layout(ui: Ui, place: [number], parts: [number])
   if length(ui.levels) > 0 and ui.dialog < 0
-    stop("noice.start_layout inside of another one: use noice.start_row and noice.start_column there")
+    stop("noice.start_layout inside of another one: use noice.start_row and noice.start_column there, or noice.start_place for a place of your own")
   open_level(ui, false, place, parts)
   ui.levels[length(ui.levels) - 1].whole = true
 
@@ -1345,6 +1401,15 @@ fn end_layout(ui: Ui)
   let level = pop(ui.levels)
   all_used(level)
   measure(ui, level)
+
+# Widgets at a place of your own, also inside of another layout or on a board, up to `end_place`. With 0 for `h`, they get the height
+# that they need.
+fn start_place(ui: Ui, left: number, top: number, w: number, h: number, parts: [number])
+  open_level(ui, false, [left, top, w, h], parts)
+  ui.levels[length(ui.levels) - 1].whole = true
+
+fn end_place(ui: Ui)
+  end_layout(ui)
 
 # A dialog of your own with a layout in it, until `end_form`. `wide` and `high` are how large the whole dialog is. It gets
 # higher when more is in it, so 0 for `high` is as high as what is in it, and it scrolls when the window is too small. A row at

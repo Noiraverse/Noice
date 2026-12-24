@@ -5203,3 +5203,120 @@ fn test_an_item_with_an_empty_quote_keeps_its_sign()
       let part = slice(what, 0, i)
       expect(grown_plain(grown, part) == grown_plain(fresh, part))
     expect(contains(grown_plain(grown, what), "\n\na") or contains(grown_plain(grown, what), "\na"))
+
+# A board at 100, 50 with a button, a text box and a dropdown at places of their own.
+record Plan clicks=0 name="ab" pick=0 empty=0 x=0.0 y=0.0
+
+fn plan_frame(ui: noice.Ui, input: noice.Input, board: noice.Board, d: Plan)
+  noice.begin(ui, input)
+  noice.start_layout(ui, noice.page(ui, 10.0), [])
+  noice.start_board(ui, board, 100.0, 50.0, 300.0, 200.0)
+  noice.box(ui, 10.0, 20.0, 30.0, 40.0, ui.main)
+  d.x = ui.mouse_x
+  d.y = ui.mouse_y
+  noice.start_place(ui, 50.0, 20.0, 60.0, 0.0, [])
+  if noice.button(ui, "Add")
+    d.clicks += 1
+  d.name = noice.edit(ui, d.name, "Name")
+  d.pick = noice.dropdown(ui, ["One", "Two"], d.pick)
+  noice.end_place(ui)
+  if ui.click and ui.over == board.me
+    d.empty += 1
+    board.drags = true
+  noice.end_board(ui, board)
+  noice.end_layout(ui)
+  noice.finish(ui)
+
+fn plan_step(ui: noice.Ui, input: noice.Input, board: noice.Board, d: Plan, step: text)
+  noice.act(ui, input, step)
+  plan_frame(ui, input, board, d)
+  while ui.unsettled
+    plan_frame(ui, input, board, d)
+
+fn test_a_board_comes_closer_and_moves()
+  let ui = noice.Ui(tells=true)
+  ui.font = noice.pixel_letters("")
+  let input = noice.Input(w=500, h=400)
+  let board = noice.Board()
+  let d = Plan()
+  for i in 0..3
+    plan_step(ui, input, board, d, "")
+  # Closer to what is under the mouse, and as many steps back.
+  plan_step(ui, input, board, d, "move 200,100")
+  expect(d.x == 100.0 and d.y == 50.0)
+  plan_step(ui, input, board, d, "scroll 3")
+  expect(abs(board.zoom - 1.331) < 0.001)
+  plan_step(ui, input, board, d, "")
+  expect(abs(d.x - 100.0) < 1.0 and abs(d.y - 50.0) < 1.0)
+  for i in 0..3
+    plan_step(ui, input, board, d, "scroll -1")
+  plan_step(ui, input, board, d, "")
+  expect(abs(board.zoom - 1.0) < 0.001 and abs(board.x) < 0.01 and abs(board.y) < 0.01)
+  plan_step(ui, input, board, d, "scroll 50")
+  expect(board.zoom == 10.0)
+  board.x = 0.0
+  board.y = 0.0
+  board.zoom = 2.0
+  plan_step(ui, input, board, d, "move 5,5")
+  # Everything is where it belongs in the window, and the mouse is back in it.
+  expect(ui.mouse_x == 5.0 and ui.scale == input.scale)
+  let found = false
+  for i in 0..length(ui.colors)
+    if ui.colors[i] == ui.main and ui.boxes[i * 4] == 120.0
+      expect(slice(ui.boxes, i * 4, i * 4 + 4) == [120.0, 90.0, 60.0, 80.0])
+      found = true
+  expect(found)
+  expect(contains(noice.describe(ui), "button \"Add\" at 200,90 120x52"))
+  plan_step(ui, input, board, d, "click 210,100")
+  plan_step(ui, input, board, d, "click \"Add\"")
+  expect(d.clicks == 2 and d.empty == 0)
+  plan_step(ui, input, board, d, "click Name")
+  plan_step(ui, input, board, d, "key End")
+  plan_step(ui, input, board, d, "type c")
+  expect(d.name == "abc")
+  # The items of a dropdown are over the board, and take the click there.
+  plan_step(ui, input, board, d, "click One")
+  plan_step(ui, input, board, d, "")
+  plan_step(ui, input, board, d, "click Two")
+  plan_step(ui, input, board, d, "")
+  expect(d.pick == 1 and d.empty == 0)
+  # At an empty place, it follows the mouse.
+  plan_step(ui, input, board, d, "press 390,240")
+  plan_step(ui, input, board, d, "move 370,230")
+  plan_step(ui, input, board, d, "release")
+  plan_step(ui, input, board, d, "move 200,200")
+  expect(d.empty == 1 and board.x == 10.0 and board.y == 5.0)
+  input.middle_click = true
+  input.middle_down = true
+  plan_frame(ui, input, board, d)
+  input.middle_click = false
+  input.x = 220.0
+  plan_frame(ui, input, board, d)
+  input.middle_down = false
+  input.x = 260.0
+  plan_frame(ui, input, board, d)
+  expect(board.x == 0.0 and board.y == 5.0)
+
+fn test_a_board_shows_what_it_should()
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  let input = noice.Input(w=500, h=400)
+  let board = noice.Board()
+  let d = Plan()
+  noice.fit_board(board, [1000.0, 2000.0, 600.0, 200.0])
+  plan_frame(ui, input, board, d)
+  expect(board.zoom == 0.5 and board.x == 1000.0 and board.y == 1900.0)
+  # Something small stays as large as it is, in the middle.
+  noice.fit_board(board, [0.0, 0.0, 10.0, 10.0])
+  plan_frame(ui, input, board, d)
+  expect(board.zoom == 1.0 and board.x == -145.0 and board.y == -95.0)
+  noice.fit_board(board, [0.0, 0.0, 0.0, 0.0])
+  plan_frame(ui, input, board, d)
+  expect(board.zoom == 1.0)
+  # With the keys: the board has them from the start.
+  let was = board.y
+  ui.focus = board.me
+  input.under = true
+  plan_frame(ui, input, board, d)
+  input.under = false
+  expect(board.y == was + 40.0 and ui.focus == board.me)

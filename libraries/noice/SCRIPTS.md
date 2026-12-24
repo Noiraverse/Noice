@@ -8,6 +8,7 @@ A script does what a person would do. The environment variable `NOICE_SCRIPT` na
 | `save after.png` | Saves the window as a picture |
 | `click Add` | Clicks the widget or the text with this name. A part of the name is enough when nothing else has it |
 | `click Delete #2` | The second one of several with the same name |
+| `click "Save"` | The same as without the quotes |
 | `click button "Save"` | The beginning of a line as `show` prints it, when a name alone fits something else too |
 | `click text area` | The only widget of a kind, when it has no name |
 | `click 120,40` | A place in the window |

@@ -1,0 +1,157 @@
+# Drawings that the person moves and comes closer to, such as maps and diagrams. Everything between `start_board` and
+# `end_board` is drawn at places on the board, and `end_board` puts it where it is in the window. The letters and edges are
+# already as fine as they have to be there, because `ui.scale` counts the zoom too.
+use noice
+use shapes
+use letters
+use widgets
+use windows
+
+fn do_start_board(ui: Ui, board: Board, left: number, top: number, w: number, h: number)
+  board.w = w
+  board.h = h
+  board.me = place(ui, left, top, w, h)
+  let x = ui.mouse_x - left
+  let y = ui.mouse_y - top
+  let over = ui.over == board.me
+  if length(board.wanted) == 4
+    show_wanted(board, w, h)
+  if board.moves
+    by_hand(ui, board, x, y, over)
+  board.was_x = x
+  board.was_y = y
+  # Whole dots of the screen, so that letters stay sharp.
+  let dot = one_dot(ui)
+  board.left = floor((left - board.x * board.zoom) / dot + 0.5) * dot
+  board.top = floor((top - board.y * board.zoom) / dot + 0.5) * dot
+  board.first = ui.count
+  board.boxes = length(ui.colors)
+  board.top_boxes = length(ui.top_colors)
+  board.corners = length(ui.corners)
+  board.runs = length(ui.runs)
+  board.said = length(ui.said)
+  board.scale = ui.scale
+  board.outer_x = ui.mouse_x
+  board.outer_y = ui.mouse_y
+  start_clip(ui, left, top, w, h)
+  turn_clip(ui, board)
+  # What is open over the drawing, and where the letters of a text box come.
+  if length(ui.cover) == 4
+    onto_board(board, ui.cover, 0)
+  ui.scale = board.zoom / dot
+  ui.mouse_x = (ui.mouse_x - board.left) / board.zoom
+  ui.mouse_y = (ui.mouse_y - board.top) / board.zoom
+  board.line = length(ui.line) == 0
+  board.turns = ui.turns
+  ui.turns = false
+  push(ui.boards, [board.zoom, board.left, board.top])
+
+fn do_end_board(ui: Ui, board: Board)
+  if length(ui.boards) == 0
+    stop("noice.end_board comes after noice.start_board")
+  pop(ui.boards)
+  end_clip(ui)
+  for i in board.boxes..length(ui.colors)
+    if ui.colors[i] != lettered and ui.colors[i] != drawn
+      off_board(board, ui.boxes, i * 4)
+  for i in board.top_boxes..length(ui.top_colors)
+    if ui.top_colors[i] != lettered and ui.top_colors[i] != drawn
+      off_board(board, ui.top_boxes, i * 4)
+  for i in board.corners // 8..length(ui.corners) // 8
+    ui.corners[i * 8] = ui.corners[i * 8] * board.zoom + board.left
+    ui.corners[i * 8 + 1] = ui.corners[i * 8 + 1] * board.zoom + board.top
+  for i in board.runs // 8..length(ui.runs) // 8
+    let k = i * 8
+    ui.runs[k] = ui.runs[k] * board.zoom + board.left
+    ui.runs[k + 1] = ui.runs[k + 1] * board.zoom + board.top
+    ui.runs[k + 2] = ui.runs[k + 2] * board.zoom + board.left
+    ui.runs[k + 3] = ui.runs[k + 3] * board.zoom + board.top
+  for i in board.first..ui.count
+    if ui.places[i * 4 + 2] >= 0.0
+      off_board(board, ui.places, i * 4)
+  for i in board.said..length(ui.said)
+    let said = ui.said[i]
+    said.left = said.left * board.zoom + board.left
+    said.top = said.top * board.zoom + board.top
+    said.w *= board.zoom
+    said.h *= board.zoom
+  if length(ui.cover) == 4
+    off_board(board, ui.cover, 0)
+  if board.line and length(ui.line) == 5
+    off_board(board, ui.line, 0)
+    ui.line[4] = ui.line[4] * board.zoom + board.left
+  ui.scale = board.scale
+  ui.mouse_x = board.outer_x
+  ui.mouse_y = board.outer_y
+  if board.moves and ui.over >= board.me and ui.over < ui.count
+    # A list on the board that scrolls takes the wheel first.
+    if ui.wheel != 0.0 and not ui.turns
+      zoom_at(board, times_of(ui.wheel), board.was_x, board.was_y)
+      ui.soon = 1
+    ui.turns = true
+  ui.turns = ui.turns or board.turns
+
+# A left, top, width and height on the board, as they are in the window, and back.
+fn off_board(board: Board, area: [number], at: int)
+  area[at] = area[at] * board.zoom + board.left
+  area[at + 1] = area[at + 1] * board.zoom + board.top
+  area[at + 2] *= board.zoom
+  area[at + 3] *= board.zoom
+
+fn onto_board(board: Board, area: [number], at: int)
+  area[at] = (area[at] - board.left) / board.zoom
+  area[at + 1] = (area[at + 1] - board.top) / board.zoom
+  area[at + 2] /= board.zoom
+  area[at + 3] /= board.zoom
+
+# The last clip has a right and a bottom, and no width and height.
+fn turn_clip(ui: Ui, board: Board)
+  let at = length(ui.clip) - 4
+  for k in 0..2
+    ui.clip[at + k * 2] = (ui.clip[at + k * 2] - board.left) / board.zoom
+    ui.clip[at + k * 2 + 1] = (ui.clip[at + k * 2 + 1] - board.top) / board.zoom
+
+# What the mouse and the keys do. `x` and `y` are where the mouse is, from the corner of the drawing.
+fn by_hand(ui: Ui, board: Board, x: number, y: number, over: bool)
+  if over and ui.middle_click
+    board.drags = true
+  if not ui.down and not ui.middle_down
+    board.drags = false
+  if board.drags
+    board.x -= (x - board.was_x) / board.zoom
+    board.y -= (y - board.was_y) / board.zoom
+    ui.pointer = Pointer.move
+  if ui.focus != board.me
+    return
+  let step = 40.0 / board.zoom
+  if ui.left != ui.right
+    board.x += pick(ui.left, -step, step)
+  if ui.step != 0
+    board.y += number(ui.step) * step
+    ui.step = 0
+  if ui.typed == "+" or ui.typed == "-"
+    zoom_at(board, times_of(pick(ui.typed == "+", 1.0, -1.0)), board.w / 2.0, board.h / 2.0)
+    ui.typed = ""
+
+# One step of a wheel is a tenth, and a touchpad gives parts of it. As many steps back end where it began.
+fn times_of(wheel: number) -> number
+  let left = clamp(abs(wheel), 0.0, 50.0)
+  let much = 1.0
+  while left > 0.0
+    much *= min(left, 1.0) * 0.1 + 1.0
+    left -= 1.0
+  return pick(wheel > 0.0, much, 1.0 / much)
+
+# What is at this place stays there.
+fn zoom_at(board: Board, times: number, x: number, y: number)
+  let zoom = clamp(board.zoom * times, board.least, board.most)
+  board.x += x / board.zoom - x / zoom
+  board.y += y / board.zoom - y / zoom
+  board.zoom = zoom
+
+fn show_wanted(board: Board, w: number, h: number)
+  let area = take board.wanted
+  board.wanted = []
+  board.zoom = clamp(min(w / max(area[2], 0.001), h / max(area[3], 0.001)), board.least, min(board.most, max(1.0, board.least)))
+  board.x = area[0] + area[2] / 2.0 - w / board.zoom / 2.0
+  board.y = area[1] + area[3] / 2.0 - h / board.zoom / 2.0

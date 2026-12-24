@@ -251,7 +251,8 @@ fn two_numbers(what: text) -> [number]
   return out
 
 # The middle of what `what` names: "Add", "Delete #2" for the second one of several, or a place such as "120,40".
-fn place_said(said: [Said], what: text) -> [number]
+fn place_said(said: [Said], step: text) -> [number]
+  let what = unquoted(said, step)
   let place = two_numbers(what)
   if length(place) == 2
     return place
@@ -295,6 +296,15 @@ fn place_said(said: [Said], what: text) -> [number]
     return [it.left + it.w / 2.0, it.top + it.h / 2.0]
   give_up(f"nothing on the screen says \"{name}\".", said)
   return [0.0, 0.0]
+
+# A name in quotes, as `show` prints it, without them. When something on the screen has these quotes itself, they stay.
+fn unquoted(said: [Said], what: text) -> text
+  let last = length(what) - 1
+  if last > 1 and what[0] == 34 and what[last] == 34 and not is_said(said, what)
+    let inside = slice(what, 1, last)
+    if not contains(inside, "\"")
+      return inside
+  return copy(what)
 
 fn is_said(said: [Said], what: text) -> bool
   for each in said
@@ -512,10 +522,10 @@ fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
     if what == "show"
       print(described(script.said))
     else if what == "expect"
-      if not is_said(script.said, rest)
+      if not is_said(script.said, unquoted(script.said, rest))
         give_up(f"nothing on the screen says \"{rest}\".", script.said)
     else if what == "missing"
-      if is_said(script.said, rest)
+      if is_said(script.said, unquoted(script.said, rest))
         give_up(f"\"{rest}\" is on the screen.", script.said)
     else if what == "wait"
       let much = int(rest) else 0

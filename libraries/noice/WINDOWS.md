@@ -27,7 +27,7 @@ A small program, such as a list of tasks or a form, can use `noice.open_quick` i
 |---|---|---|
 | `mouse_x`, `mouse_y` | `x`, `y`, `outside` | Where the mouse is, and whether it left the window |
 | `click`, `down` | `click`, `down`, `let_go` | The left button was pressed, is down, and came up |
-| `right_click` | `right_click`, `right_down`, `middle_click`, `middle_down` | The other buttons |
+| `right_click`, `right_down`, `middle_click`, `middle_down` | The same | The other buttons |
 | `clicks` | `clicks` | 2 for a double click |
 | `wheel`, `wheel_x` | `wheel`, `wheel_x` | How far the wheel turned, above 0 when away from the person, and to the right |
 | `key`, `ctrl`, `shift`, `alt` | `key`, `again`, `ctrl`, `shift`, `alt` | The key that was pressed, such as `"S"`, `"F5"`, `"Return"`, `"Delete"` or `"Pad X"`, and whether holding it did that |
