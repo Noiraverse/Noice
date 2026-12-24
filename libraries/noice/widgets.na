@@ -210,6 +210,7 @@ fn do_pixel_tabs(ui: Ui, font: Shapes, names: [text], chosen: int, left: number,
   let out = chosen
   let moves = ui.moves_for
   ui.moves_for = ""
+  ui.drags = false
   if moves != ""
     count_moves(ui, moves, length(names))
   if moves != "" and ui.focus == me and ui.alt and not ui.ctrl and not ui.shift and ui.left != ui.right

@@ -253,6 +253,8 @@ record Ui
   boxed_runs=0
   moves:Moves
   moves_for=""
+  # Whether that is only for dragging rows out of a table.
+  drags=false
   stays=false
   at_ends:{int: bool}
   fixed=false
@@ -1314,8 +1316,11 @@ record Table
   colors_of:{text: int}
   strong_of:{text: bool}
   sorts=false
-  # The name for `moved`, or "".
+  # The name for `moved`, or "", and whether the rows only go into something else with it. `pressed` is a marked row that the mouse
+  # is on, or -1: the others stay marked until it's clear that nothing is dragged.
   moves=""
+  drags=false
+  pressed=-1
   # How wide each column wants to be, whether that is known, and whether the person moved a line.
   needs:[number]
   measured=false
@@ -1656,6 +1661,20 @@ fn moves_next(ui: Ui, name: text)
   if not ui.moves
     ui.moves = Moves()
   ui.moves_for = copy(name)
+
+# Lets the person drag rows out of the table that comes next into what has `move_into` with this name, such as mails into a
+# folder. The rows keep their order, so it works in a sorted table too. In the move, `from` is the row, as its place in `rows`,
+# and `from_list` is 0, so the numbers for `move_into` begin with 1. With `several`, all marked rows go along, and
+# `table.marked` has them.
+#
+#   noice.drags_next(ui, "mails")
+#   noice.table(ui, table, names, rows)
+#   let move = noice.moved(ui, "mails")
+#   if move.from >= 0
+#     put_into(folders[move.to_list - 1], table.marked)
+fn drags_next(ui: Ui, name: text)
+  moves_next(ui, name)
+  ui.drags = true
 
 # What the person moved in this frame. Call it in each frame, after everything with this name.
 fn moved(ui: Ui, name: text) -> Move

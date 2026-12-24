@@ -4853,6 +4853,91 @@ fn drag_on(ui: noice.Ui, input: noice.Input, d: Board, from: text, middle: text,
   for step in ["press " + from, "move " + middle, "move " + to, "release " + to, "", ""]
     board(ui, input, step, d)
 
+# Rows of a table that can be dragged into two folders. Gives the last move, as "row to folder with the marked rows".
+fn folders_with_rows(ui: noice.Ui, input: noice.Input, step: text, table: noice.Table, rows: [[text]], lazy: bool) -> text
+  noice.act(ui, input, step)
+  noice.begin(ui, input)
+  noice.start_layout(ui, noice.page(ui, 10.0), [])
+  for i, name in ["Archive", "Trash"]
+    noice.item(ui, name, false)
+    noice.move_into(ui, "rows", i + 1)
+  noice.drags_next(ui, "rows")
+  if lazy
+    for i in noice.start_rows(ui, table, ["Name", "Size"], length(rows))
+      noice.table_row(ui, table, rows[i], false, -1)
+    noice.end_rows(ui, table)
+  else
+    noice.table(ui, table, ["Name", "Size"], rows)
+  noice.end_layout(ui)
+  let move = noice.moved(ui, "rows")
+  noice.finish(ui)
+  if move.from < 0
+    return ""
+  let rows_too: [text] = []
+  for row in table.marked
+    push(rows_too, text(row))
+  return f"{move.from} to {move.to_list} with {join(rows_too, " ")}"
+
+fn dragged_row(ui: noice.Ui, input: noice.Input, table: noice.Table, rows: [[text]], lazy: bool, steps: [text]) -> text
+  let out = ""
+  for step in steps
+    out += folders_with_rows(ui, input, step, table, rows, lazy)
+  return out
+
+fn test_rows_go_into_folders()
+  for lazy in [false, true]
+    let ui = noice.Ui(tells=true)
+    ui.font = noice.pixel_letters("")
+    let input = noice.Input(w=300, h=300)
+    let table = noice.Table(several=true)
+    let rows = [["d", "same"], ["c", "same"], ["b", "same"], ["a", "same"]]
+    if not lazy
+      # From here on, "a" is the first one on the screen, and still the last one in `rows`.
+      table.sort = 0
+    dragged_row(ui, input, table, rows, lazy, ["", ""])
+    expect(dragged_row(ui, input, table, rows, lazy, ["press b", "move 100,200", "move Trash", "release Trash", "", ""]) == "2 to 2 with 2")
+    # The program left the row there, and it's still the chosen one. The keys didn't go to the folder.
+    expect(table.chosen == 2 and table.marked == [2] and ui.focus == 2)
+    # All marked rows go along, whichever of them the mouse takes.
+    dragged_row(ui, input, table, rows, lazy, ["click b", "down Left Ctrl", "click d", "up Left Ctrl"])
+    expect(table.marked == [0, 2])
+    expect(dragged_row(ui, input, table, rows, lazy, ["press b", "move 100,200", "move Archive"]) == "")
+    expect(contains(noice.describe(ui), "+1"))
+    expect(dragged_row(ui, input, table, rows, lazy, ["release Archive", "", ""]) == "2 to 1 with 0 2")
+    # Beside the folders, or after Escape, nothing goes anywhere, and the rows stay marked.
+    expect(dragged_row(ui, input, table, rows, lazy, ["press b", "move 100,200", "release 100,250", ""]) == "")
+    expect(dragged_row(ui, input, table, rows, lazy, ["press d", "move 100,200", "move Trash", "key Escape", "release Trash", ""]) == "")
+    expect(table.marked == [0, 2])
+    # A click without dragging marks only that one, when the button comes up.
+    dragged_row(ui, input, table, rows, lazy, ["press d"])
+    expect(table.marked == [0, 2])
+    dragged_row(ui, input, table, rows, lazy, ["release d"])
+    expect(table.marked == [0] and table.chosen == 0)
+
+# The line for a card that would go to the top of a list is there, and not in the middle of the list.
+fn test_line_at_the_top_of_a_list()
+  let ui = noice.Ui(tells=true)
+  ui.font = noice.pixel_letters("")
+  let input = noice.Input(w=300, h=300)
+  for step in ["", "press Two", "move 100,60", "move 50,12"]
+    noice.act(ui, input, step)
+    noice.begin(ui, input)
+    noice.start_layout(ui, noice.page(ui, 10.0), [])
+    noice.start_list(ui)
+    for i, what in ["One", "Two", "Three"]
+      noice.item(ui, what, false)
+      noice.movable(ui, "cards", 0, i)
+    noice.end_list(ui)
+    noice.move_into(ui, "cards", 0)
+    noice.end_layout(ui)
+    noice.finish(ui)
+  let lines = 0
+  for i, color in ui.colors
+    if color == ui.main and ui.boxes[i * 4 + 3] == 2.0
+      lines += 1
+      expect(ui.boxes[i * 4 + 1] == 9.0)
+  expect(lines == 1)
+
 fn test_things_move_into_another_order()
   let ui = noice.Ui(tells=true)
   ui.font = noice.pixel_letters("")

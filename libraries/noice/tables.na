@@ -29,6 +29,7 @@ fn do_pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[tex
     put_row(ui, font, table, i, rows[which], strong, color)
   if not table.measured
     ui.soon = 1
+  show_dragged(ui, font, table)
   let done = cell_box(ui, font, table)
   keep_key(table, rows)
   return done or table.opened
@@ -73,6 +74,7 @@ fn do_end_rows(ui: Ui, table: Table) -> bool
       table.widths = []
     ui.soon = 1
   end_asked(ui, table, table.count)
+  show_dragged(ui, font_of(ui), table)
   let done = cell_box(ui, font_of(ui), table)
   return done or table.opened
 
@@ -83,12 +85,18 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
   table_after_move(ui, table)
   table.moves = ui.moves_for
   ui.moves_for = ""
-  if table.sort >= 0
+  table.drags = ui.drags and table.moves != "" and not table.edits
+  if ui.drags and table.edits
+    table.moves = ""
+  ui.drags = false
+  if table.drags
+    end_press(ui, table)
+  else if table.sort >= 0
     # The rows are in the order of a column then, so there is no other one.
     table.moves = ""
   if table.moves != ""
     count_moves(ui, table.moves, count)
-  if table.moves != "" and ui.focus == me and ui.alt and not ui.ctrl and not ui.shift and ui.step != 0
+  if table.moves != "" and not table.drags and ui.focus == me and ui.alt and not ui.ctrl and not ui.shift and ui.step != 0
     if table.chosen >= 0
       move_with_keys(ui, table.moves, table.chosen, ui.step, count)
     ui.step = 0
@@ -181,7 +189,7 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
     table.turned = turned - whole
     scrolled += int(whole)
     ui.turns = ui.turns or inside_h > high
-  if table.moves != ""
+  if table.moves != "" and not table.drags
     scrolled += int(scroll_for_move(ui, left, y, w, high))
   scroll_table(table, scrolled, most)
   let dragged = scroll_bar(ui, me, ui.count > ui.modal, left + w - 8.0, y + 2.0, high - 4.0, table.offset, inside_h + 4.0)
@@ -197,7 +205,11 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
     cells_by_mouse(ui, table, me, under, count, length(names), [left, y, w, high], step, most)
   else if (ui.click or ui.right_click) and under >= 0
     let row = row_at(table, under)
-    if not ui.right_click or not is_marked(table, row)
+    if table.drags and table.several and ui.click and not ui.ctrl and not ui.shift and is_marked(table, row)
+      # All that are marked may be dragged now.
+      table.pressed = row
+      table.last = row
+    else if not ui.right_click or not is_marked(table, row)
       mark_row(table, row, ui.shift and ui.click, ui.ctrl and ui.click)
     table.chosen = row
     out = ui.click and ui.clicks == 2 and not ui.ctrl and not ui.shift
@@ -377,12 +389,21 @@ fn put_row(ui: Ui, font: Shapes, table: Table, i: int, cells: [text], strong: bo
     if first < length(ui.said) and (which == table.chosen and not table.several or is_marked(table, which))
       ui.said[first].value = "chosen"
     end_clip(ui)
-  if table.moves != ""
+  let held = is_marked(table, which)
+  if not table.several
+    held = which == table.chosen
+  if table.moves != "" and (not table.drags or held)
     start_clip(ui, table.left + 2.0, table.rows_top, table.w - 12.0, table.high)
     let id = 0
-    if length(cells) > 0
+    if table.drags
+      # What is in a row can change with the click, such as a sign for a new mail.
+      if table.key >= 0
+        id = key_of_text(1, cell(cells, table.key))
+      drag_row(ui, table.moves, which, [table.left + 2.0, top - 4.0, table.w - 12.0, row_high(font)], id, cells)
+    else if length(cells) > 0
       id = key_of_text(1, cells[0])
-    move_spot(ui, table.moves, 0, i, [table.left + 2.0, top - 4.0, table.w - 12.0, row_high(font)], false, colors, runs, id)
+    if not table.drags
+      move_spot(ui, table.moves, 0, i, [table.left + 2.0, top - 4.0, table.w - 12.0, row_high(font)], false, colors, runs, id)
     end_clip(ui)
 
 # How far letters are drawn a second time to make them thicker.

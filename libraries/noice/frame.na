@@ -126,7 +126,7 @@ fn do_begin(ui: Ui, input: Input)
   else
     ui.on_notice = false
   # The person can go on typing with the mouse anywhere. Only a click leaves a text box.
-  let follows = ui.moved and ui.follow and (ui.typing < 0 or ui.typing != ui.focus)
+  let follows = ui.moved and ui.follow and (ui.typing < 0 or ui.typing != ui.focus) and not is_dragging(ui)
   if ui.held < 0 and ui.bar < 0 and ui.over >= 0 and ui.over < 1000000 and (follows or input.click)
     ui.focus = ui.over
   ui.mouse_x = x
@@ -169,6 +169,7 @@ fn do_finish(ui: Ui)
   if ui.unsettled
     ui.soon = 1
   ui.moves_for = ""
+  ui.drags = false
   show_moves(ui)
   draw_notices(ui)
   for x in ui.top_boxes

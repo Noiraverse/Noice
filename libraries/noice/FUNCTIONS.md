@@ -303,6 +303,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 
 - `movable(ui, name: text, list: int, i: int)`: the last widget, row, column or group can be dragged. It is at place `i` of the list with this number
 - `moves_next(ui, name: text)`: the same for the next tabs or table
+- `drags_next(ui, name: text)`: rows of the next table can be dragged into what has `move_into`, such as mails into a folder
 - `move_into(ui, name: text, list: int)`: something can be dropped into the last list, also while it is empty
 - `moved(ui, name: text) -> Move`: what went where. `from` is -1 when nothing did
 - `after_move(move: Move, list: int, place: int) -> int`: where something else is after the move

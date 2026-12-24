@@ -15,7 +15,7 @@ record Move from_list=0 from=-1 to_list=0 to=-1
 # What there is to know from one frame to the next.
 #   spots, last      eight numbers for each thing that can be moved, of this frame and of the one before: the place of its name in
 #                    `names`, its list, its place there or -1 for the list itself, its left, top, width and height, and 1 when
-#                    those of its list lie next to each other
+#                    those of its list lie next to each other, or 2 for a row that can only go into something else
 #   ids, last_ids    for each of those a number made from its name or its text, which goes with it to another place, or 0
 #   totals           how many rows a table has, by the place of its name, because only those that can be seen are in `spots`
 #   asked, early     for each name, whether `moved` came before any of its things in this frame, and whether it always does
@@ -64,9 +64,18 @@ record Moves
   ghost:[number]
   ghost_colors:[int]
   ghost_runs:[number]
+  # Whether it's a row of a table that goes into something else, and its texts, which follow the mouse then.
+  leaves=false
+  says=""
 
 # How far outside of a list something still falls into it.
 const near_list = 40.0
+
+# The keys stay where they are while the mouse takes something along.
+fn is_dragging(ui: Ui) -> bool
+  if not ui.moves
+    return false
+  return moves_of(ui).name != ""
 
 fn moves_of(ui: Ui) -> Moves
   while true
@@ -156,7 +165,7 @@ fn items_in(all: Moves, name: text, list: int) -> int
 
 # How many things a list has.
 fn count_movable(all: Moves, spots: [number], which: int, list: int) -> int
-  if contains(all.totals, which)
+  if list == 0 and contains(all.totals, which)
     return all.totals[which]
   let out = 0
   for k in 0..length(spots) // 8
@@ -270,6 +279,7 @@ fn move_spot(ui: Ui, name: text, list: int, i: int, at: [number], across: bool, 
     all.grab_y = ui.mouse_y - at[1]
     all.w = 0.0
     all.on = false
+    all.leaves = false
     if ui.riches
       # The mouse can't mark a text at the same time.
       ui.riches.marking = false
@@ -402,9 +412,12 @@ fn find_target(ui: Ui, all: Moves)
   all.to = -1
   # The list that the mouse is in, or the nearest one.
   let best = near_list
+  if all.leaves
+    # It goes into what the mouse is on, and not beside it.
+    best = 0.0
   let found = false
   for k in 0..length(all.last) // 8
-    if int(all.last[k * 8]) != which or all.last[k * 8 + 5] <= 0.0 or all.last[k * 8 + 6] <= 0.0
+    if int(all.last[k * 8]) != which or all.last[k * 8 + 5] <= 0.0 or all.last[k * 8 + 6] <= 0.0 or all.last[k * 8 + 7] > 1.0
       continue
     let left = all.last[k * 8 + 3]
     let top = all.last[k * 8 + 4]
@@ -446,7 +459,8 @@ fn show_moves(ui: Ui)
   start_top(ui)
   if all.to >= 0
     show_target(ui, all)
-  show_ghost(ui, all)
+  if not all.leaves
+    show_ghost(ui, all)
   end_top(ui)
 
 fn show_target(ui: Ui, all: Moves)
@@ -461,6 +475,7 @@ fn show_target(ui: Ui, all: Moves)
     let i = int(all.spots[k * 8 + 2])
     if i < 0
       around = k
+      continue
     if i == all.to - 1
       before = k
     if i == all.to
@@ -575,6 +590,10 @@ fn table_after_move(ui: Ui, table: Table)
   let all = moves_of(ui)
   if all.told_name == "" or all.told_name != table.moves
     return
+  if table.drags
+    # Only the program knows what became of the rows.
+    all.told_name = ""
+    return
   if all.told
     let told = copy(all.told)
     table.chosen = place_after(told, 0, table.chosen)
@@ -586,3 +605,61 @@ fn table_after_move(ui: Ui, table: Table)
     table.start = table.chosen
     table.last = table.chosen
   all.told_name = ""
+
+# A row of a table with `drags_next` that is marked, so the mouse can take it.
+fn drag_row(ui: Ui, name: text, row: int, at: [number], id: int, cells: [text])
+  move_spot(ui, name, 0, row, at, false, length(ui.colors), length(ui.runs) // 8, id)
+  let all = moves_of(ui)
+  all.spots[length(all.spots) - 1] = 2.0
+  if all.name != name or all.list != 0
+    return
+  if all.count < 0 and all.i == row
+    all.leaves = true
+    let says: [text] = []
+    for each in cells
+      if trim(each) != ""
+        push(says, trim(each))
+    all.says = join(says, "   ")
+  else if all.on and all.i != row
+    # The others that go along are pale too.
+    box(ui, at[0], at[1], at[2], at[3], faded(ui.back, 0.4))
+
+# Beside the mouse: what is in the row, and how many more go along.
+fn show_dragged(ui: Ui, font: Shapes, table: Table)
+  if not table.drags
+    return
+  let all = moves_of(ui)
+  if not all.on or not all.leaves or all.name != table.moves
+    return
+  let more = ""
+  if table.several and length(table.marked) > 1
+    more = f"+{length(table.marked) - 1}"
+  let extra = 0.0
+  if more != ""
+    extra = width_of(font, more) + 12.0
+  let shown = start_of(font, all.says, 220.0)
+  let wide = floor(width_of(font, shown) + extra) + 20.0
+  let x = floor(max(min(ui.mouse_x + 14.0, number(ui.w) - wide - 4.0), 0.0))
+  let y = floor(ui.mouse_y + 14.0)
+  if y + box_high(font) > number(ui.h)
+    y = floor(ui.mouse_y - box_high(font) - 4.0)
+  start_top(ui)
+  frame(ui, x, y, wide, box_high(font), ui.quiet, ui.panel)
+  put_text(ui, font, shown, x + 10.0, y + 6.0, 1.0, ui.front)
+  if more != ""
+    put_text(ui, font, more, x + wide - 10.0 - width_of(font, more), y + 6.0, 1.0, ui.quiet)
+  end_top(ui)
+
+# After a click on one of several marked rows, only that one stays marked, unless they were dragged.
+fn end_press(ui: Ui, table: Table)
+  if table.pressed < 0
+    return
+  let all = moves_of(ui)
+  if all.on or all.ended_name == table.moves
+    table.pressed = -1
+  else if not ui.down
+    if table.pressed < table.count
+      table.marked = [table.pressed]
+      table.start = table.pressed
+      table.last = table.pressed
+    table.pressed = -1

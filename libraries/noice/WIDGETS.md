@@ -319,6 +319,19 @@ noice.end_layout(ui)
 - After `end_group`, `end_column` or `end_row`, `movable` is for everything in there, such as a card with buttons in it. The buttons still work.
 - For several lists, give each a number. The card goes from list `move.from_list` to `move.to_list`. Say `noice.move_into(ui, "cards", 1)` after `end_list` or `end_column`, so that something can fall into the list while it's empty.
 - For tabs and tables, `noice.moves_next(ui, "tabs")` right before them is enough. The rows of a table can only be moved while it isn't sorted by a column.
+- For rows of a table that go into something else, such as mails into a folder, call `drags_next` right before the table instead, and `move_into` after each folder, with the numbers from 1. `move.from` is the row and `move.to_list` the folder. The rows keep their order in the table, so it can be sorted. With `several=true`, all marked rows go along, and `table.marked` has them. The program takes them out of its rows, or leaves them there, as when a label is put on them. Only the mouse can drag them, so give the person a menu or a button for it too:
+
+```
+for i, name in ["Archive", "Trash"]
+  noice.item(ui, name, false)
+  noice.move_into(ui, "mails", i + 1)
+noice.drags_next(ui, "mails")
+noice.table(ui, table, ["From", "Subject"], rows)
+let dragged = noice.moved(ui, "mails")
+if dragged.from >= 0
+  app.said = f"{rows[dragged.from][1]} goes into folder {dragged.to_list}"
+```
+
 - `after_move` says where something is after the move, for what the program has chosen. A table does this for `chosen` and `marked` by itself.
 - Escape stops it, and so does letting go far away from every list. A list goes on when the mouse stays at its upper or lower edge.
 

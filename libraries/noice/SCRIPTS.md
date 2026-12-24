@@ -16,7 +16,7 @@ A script does what a person would do. The environment variable `NOICE_SCRIPT` na
 | `press`, `move`, `release` | Holds the left button down in between. `drag 10,20 to 200,20` is all three |
 | `type Buy milk` | Types into the text box that has the keys |
 | `key Enter`, `key Ctrl+S` | Presses a key. An app's first button only takes Enter or Space after `key Tab`, unless it is the main one |
-| `down W`, `up W` | Holds a key, for games |
+| `down W`, `up W` | Holds a key, for games. Between `down Left Ctrl` and `up Left Ctrl`, a click has Ctrl with it, and the same goes for `Left Shift` and `Left Alt` |
 | `scroll -3` | Turns the wheel where the mouse is, below 0 to go down |
 | `wait 500` | Lets milliseconds go by, for something that loads or moves, or for a program that saves by itself |
 | `skip 60000` | Moves the clock of `noice.every` and `noice.frame_seconds` ahead by so many milliseconds, without waiting. `clock()` stays as it is |
