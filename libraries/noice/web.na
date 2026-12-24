@@ -56,7 +56,10 @@ fn do_ask_web(window: Window, way: text, address: text, heads: [text], body: tex
     push(lines, "output = " + curl_quoted(part))
     push(lines, f"max-filesize = {window.most_saved}")
   # What is asked goes through the input, because everybody on the computer can read the words that a program starts with.
-  let job = do_start_program(window, [curl_program(), "-q", "--config", "-"], "", true) else problem
+  let curl = "curl"
+  if platform() == "windows"
+    curl = in_system("curl.exe")
+  let job = do_start_program(window, [curl, "-q", "--config", "-"], "", true) else problem
     if part != ""
       end_new(part, real)
     fail "asking the web needs the program curl: " + problem.message
@@ -68,16 +71,6 @@ fn do_ask_web(window: Window, way: text, address: text, heads: [text], body: tex
   do_tell_program(window, job, join(lines, "\n") + "\n")
   do_end_telling(window, job)
   return job
-
-# Windows looks for a program beside the app and in the folder where it was started, before its own folder. A curl.exe that
-# lies beside a document from a stranger must not run.
-fn curl_program() -> text
-  if platform() != "windows"
-    return "curl"
-  let system = environment("SystemRoot")
-  if system == ""
-    system = "C:\\Windows"
-  return system + "\\System32\\curl.exe"
 
 # Whether a file that should be saved got too large. curl only looks at that itself when the server says the size before, or
 # when it is new enough.
@@ -110,7 +103,7 @@ fn do_web_answer(window: Window, which: int) -> Answer
     if length(window.jobs[i].said) < most_waiting
       return Answer()
     let large = Answer(done=true, problem="the answer has more than 16 MB. noice.save_web can put it into a file")
-    sdl_kill_process(window.jobs[i].process, true)
+    kill_job(window.jobs[i], true)
     forget_web(window, i)
     return large
   let said = window.jobs[i].said
@@ -141,6 +134,7 @@ fn do_web_answer(window: Window, which: int) -> Answer
     out.kind = trim(slice(rest, space, length(rest)))
   out.body = slice(said, 0, max(end - 1, 0))
   if window.jobs[i].part != ""
+    out.body = ""
     if out.status >= 200 and out.status < 300
       let part = window.jobs[i].part
       window.jobs[i].part = ""

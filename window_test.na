@@ -194,6 +194,8 @@ fn main()
   cell_between_windows(t)
   many_speakers(t)
   try other_programs(t)
+  if platform() == "windows"
+    lines_for_windows(t)
   reset(t)
   quick(t)
   freed_early(t)
@@ -1220,6 +1222,70 @@ fn many_speakers(t: Test)
   same(t, "the window after 260 speakers", color_at(first, 5, 5), "1 2 3")
   noice.close_speaker(speaker)
   noice.close_window(first)
+
+# What a program says in `folder`, and the code that it ends with. `stops` is when it is stopped, in microseconds, or 0.
+fn said_by(window: noice.Window, words: [text], stops: int, folder: text) -> text
+  let job = noice.start_program(window, words, folder) else problem
+    return problem.message
+  let out = ""
+  let start = clock()
+  while noice.is_running(window, job) and clock() - start < 10000000
+    noice.next_input(window, noice.Input(), 20)
+    out += noice.program_text(window, job)
+    if stops > 0 and clock() - start > stops
+      noice.stop_program(window, job, false)
+  out += noice.program_text(window, job)
+  let words_said = split_words(out)
+  push(words_said, text(noice.program_code(window, job)))
+  return join(words_said, " ")
+
+fn split_words(what: text) -> [text]
+  let out: [text] = []
+  for word in split(replace(replace(what, "\r", " "), "\n", " "), " ")
+    if word != ""
+      push(out, copy(word))
+  return out
+
+# cmd has its own rules for quotes and letters.
+fn lines_for_windows(t: Test)
+  let window = noice.open_window("First", 200, 100, 0)
+  same(t, "a line with letters", said_by(window, ["cmd", "/c", "echo đỏ& exit 4"], 0, ""), "đỏ 4")
+  same(t, "a line with quotes", said_by(window, ["cmd", "/c", "echo \"a & b\" ^& c^^d& (echo e|findstr e)"], 0, ""), "\"a & b\" & c^d e 0")
+  same(t, "a program with a space", said_by(window, ["cmd", "/c", "\"C:\\Windows\\System32\\findstr.exe\" /c:\"no such line\" \"noi.txt\""], 0, ""), "1")
+  let file = "build/late.txt"
+  let line = "cmd /c \"ping -n 3 127.0.0.1 >nul& echo late>build\\late.txt\""
+  same(t, "a line that is stopped", said_by(window, ["cmd", "/c", line], 500000, ""), "1")
+  let start = clock()
+  while clock() - start < 3000000
+    noice.next_input(window, noice.Input(), 100)
+  same(t, "what it started goes on", text(exists(file)), "false")
+  let batch = "build\\words.bat"
+  write_file(batch, "@echo off\r\necho got [%~1] [%~2]\r\n") else problem
+    same(t, "writing a batch file", problem.message, "")
+  same(t, "a batch file", said_by(window, [batch, "a", "b c"], 0, ""), "got [a] [b c] 0")
+  for bad in ["a&echo b", "a\"&echo b", "%PATH%", "a|b", "a\necho b", "a^b", "!a!"]
+    for name in [batch, "build\\words.BAT. "]
+      same(t, "a batch file with " + bad, text(contains(said_by(window, [name, bad], 0, ""), "can't take a text with one of these signs")), "true")
+  # A file that looks like a program of Windows, in the folder where the line runs.
+  create_folder("build/lines")
+  for name in ["chcp.bat", "cmd.bat"]
+    write_file("build/lines/" + name, "@echo off\r\necho wrong\r\n") else problem
+      same(t, "writing " + name, problem.message, "")
+  same(t, "a line in the folder of a stranger", said_by(window, ["cmd", "/c", "echo right"], 0, "build/lines"), "right 0")
+  delete_file("build/lines/chcp.bat")
+  delete_file("build/lines/cmd.bat")
+  for name in ["build\\words", batch + "::$DATA"]
+    same(t, "no program: " + name, text(starts_with(said_by(window, [name, "a&echo b"], 0, ""), "can't start")), "true")
+  for words in [["cmd", "/c", "echo a", "b&echo c"], ["cmd", "/d", "/c", "echo a"]]
+    same(t, "more words for cmd", said_by(window, words, 0, ""), "cmd takes \"/c\" and then one text with the whole line")
+  same(t, "two lines for cmd", text(contains(said_by(window, ["cmd.exe", "/c", "echo a\necho b"], 0, ""), "can't have a new line")), "true")
+  delete_file(batch)
+  # A bare name means nothing that lies where the program was started.
+  write_file("noice-words.bat", "@echo off\r\necho wrong\r\n") else problem
+    same(t, "writing another batch file", problem.message, "")
+  same(t, "a bare name", said_by(window, ["noice-words.bat"], 0, ""), "can't start noice-words.bat: there is no program with this name in the PATH")
+  delete_file("noice-words.bat")
+  noice.close_window(window)
 
 # Other programs run beside the window: their text, their mistakes and their code come, letters stay whole, and nobody waits.
 fn other_programs(t: Test) or mistake

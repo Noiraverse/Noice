@@ -19,6 +19,13 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
 library "libc.so.6"
   fn c_kill(process: int32, signal: int32) -> int32 = "kill"
 
+library "kernel32.dll"
+  fn create_job_object(safety: int, name: int) -> int = "CreateJobObjectW"
+  fn assign_to_job(job: int, process: int) -> bool = "AssignProcessToJobObject"
+  fn terminate_job(job: int, code: int32) -> bool = "TerminateJobObject"
+  fn code_of_process(process: int, code: bytes) -> bool = "GetExitCodeProcess"
+  fn open_process(how: int32, inherits: int32, id: int32) -> int = "OpenProcess"
+
 # How often it looks for something new, in milliseconds, how much it reads in one go and in one frame, and how much may wait for the app. After that,
 # the other program has to wait.
 const job_wait = 15
@@ -31,9 +38,17 @@ fn do_start_program(window: Window, words: [text], folder: text, talks: bool) ->
     fail "there is no program to start"
   if folder != "" and not is_folder(folder)
     fail f"there is no folder {folder}"
+  let program = copy(words[0])
+  if platform() == "windows"
+    program = place_on_windows(words[0])
+    if program == ""
+      fail f"can't start {words[0]}: there is no program with this name in the PATH"
+    try check_words(program, words)
   let list = bytes(8 * length(words) + 8)
   let kept: [int] = []
   for i, word in words
+    if i == 0
+      word = program
     push(kept, keep_text(word))
     put_address(list, 8 * i, kept[i])
   push(kept, keep(list))
@@ -45,6 +60,11 @@ fn do_start_program(window: Window, words: [text], folder: text, talks: bool) ->
   sdl_set_boolean_property(how, "SDL.process.create.stderr_to_stdout", true)
   if folder != ""
     sdl_set_string_property(how, "SDL.process.create.working_directory", folder)
+  if platform() == "windows" and is_cmd(program) and length(words) > 1
+    sdl_set_string_property(how, "SDL.process.create.cmdline", cmd_line(words[2]))
+  if platform() == "windows"
+    # Without a console window of its own. SDL3 always gives 0 for the code of such a program, so Windows is asked for it.
+    sdl_set_boolean_property(how, "SDL.process.create.background", true)
   let process = sdl_create_process(how)
   sdl_destroy_properties(how)
   for each in kept
@@ -53,10 +73,91 @@ fn do_start_program(window: Window, words: [text], folder: text, talks: bool) ->
     fail f"can't start {words[0]}: {sdl_get_error()}"
   window.last_job += 1
   let job = Job(process=process, id=window.last_job, output=sdl_get_process_output(process))
+  if platform() == "windows"
+    job.handle = job_handle(process)
+    job.group = job_group(job.handle)
   if talks
     job.input = sdl_get_process_input(process)
   push(window.jobs, job)
   return window.last_job
+
+# A program that belongs to Windows, with its whole path.
+fn in_system(name: text) -> text
+  let system = environment("SystemRoot")
+  if system == ""
+    system = "C:\\Windows"
+  return system + "\\System32\\" + name
+
+# Windows itself would look for a bare name beside the app and in the folder where it was started first, and there a program
+# with that name can lie beside a document from a stranger. So this looks only in the system and in the PATH. "" when it isn't
+# there.
+fn place_on_windows(name: text) -> text
+  if contains(name, "/") or contains(name, "\\") or contains(name, ":")
+    return copy(name)
+  let file = copy(name)
+  if not contains(name, ".")
+    file += ".exe"
+  if exists(in_system(file))
+    return in_system(file)
+  for part in split(environment("PATH"), ";")
+    let folder = replace(trim(part), "\"", "")
+    # Not one that begins where the app was started.
+    if find(folder, ":\\") != 1 and not starts_with(folder, "\\\\")
+      continue
+    if exists(folder + "\\" + file)
+      return folder + "\\" + file
+  return ""
+
+fn is_cmd(program: text) -> bool
+  return lower(program) == lower(in_system("cmd.exe"))
+
+# cmd reads quotes in its own way, so it gets the line as it is. 65001 is UTF-8, which only a cmd that starts after it prints,
+# so there are two. The first one doesn't read the line, because a ^ is before each sign that means something to it.
+fn cmd_line(what: text) -> text
+  let out = replace(what, "^", "^^")
+  for sign in ["\"", "%", "&", "|", "<", ">", "(", ")", "!"]
+    out = replace(out, sign, "^" + sign)
+  let cmd = "\"" + in_system("cmd.exe") + "\" /d /s /c "
+  return cmd + "\"\"" + in_system("chcp.com") + "\" 65001>nul&" + cmd + "^\"" + out + "^\"\""
+
+# Windows gives a .bat file to cmd, which would read these signs as orders, even in a text from a stranger.
+fn check_words(program: text, words: [text]) or mistake
+  let name = lower(program)
+  while ends_with(name, ".") or ends_with(name, " ")
+    name = slice(name, 0, length(name) - 1)
+  if is_cmd(program) and length(words) > 1
+    if length(words) != 3 or lower(words[1]) != "/c"
+      fail "cmd takes \"/c\" and then one text with the whole line"
+    if contains(words[2], "\n") or contains(words[2], "\r")
+      fail "a line for cmd can't have a new line in it. Use & between two commands"
+  if not ends_with(name, ".bat") and not ends_with(name, ".cmd")
+    return
+  for i in 1..length(words)
+    for sign in ["\"", "%", "&", "|", "<", ">", "^", "!", "\n", "\r"]
+      if contains(words[i], sign)
+        fail f"{words[0]} can't take a text with one of these signs: \" % & | < > ^ ! or a new line"
+
+fn job_handle(process: int) -> int
+  # SYNCHRONIZE, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA and PROCESS_TERMINATE.
+  return open_process(1048576 + 4096 + 256 + 1, 0, sdl_get_number_property(sdl_process_properties(process), "SDL.process.pid", 0))
+
+# Windows ends only the program itself, and not what it started, such as the one that cmd runs.
+fn job_group(handle: int) -> int
+  if handle == 0
+    return 0
+  let out = create_job_object(0, 0)
+  if out != 0 and not assign_to_job(out, handle)
+    close_handle(out)
+    return 0
+  return out
+
+fn kill_job(job: Job, now: bool)
+  if platform() == "windows"
+    if job.group != 0 and terminate_job(job.group, 1)
+      return
+  if platform() == "linux"
+    stop_children(job.process, now)
+  sdl_kill_process(job.process, now)
 
 fn pick_job(yes: bool, a: int, b: int) -> int
   if yes
@@ -105,6 +206,8 @@ fn hear_job(job: Job) -> bool
   if ended and count <= 0
     job.said += clean_letters(job.rest)
     job.rest = ""
+    if platform() == "windows"
+      code_of_process(job.handle, code)
     job.code = get_int32(code, 0)
     end_job(job)
     return true
@@ -133,6 +236,13 @@ fn send_job(job: Job)
 
 fn end_job(job: Job)
   sdl_destroy_process(job.process)
+  if platform() == "windows"
+    if job.group != 0
+      close_handle(job.group)
+      job.group = 0
+    if job.handle != 0
+      close_handle(job.handle)
+      job.handle = 0
   job.process = 0
   job.input = 0
   job.output = 0
@@ -176,9 +286,7 @@ fn do_end_telling(window: Window, which: int)
 fn do_stop_program(window: Window, which: int, now: bool)
   let i = job_place(window, which)
   if i >= 0 and window.jobs[i].process != 0
-    if platform() == "linux"
-      stop_children(window.jobs[i].process, now)
-    sdl_kill_process(window.jobs[i].process, now)
+    kill_job(window.jobs[i], now)
 
 # A program that was stopped doesn't stop what it started, such as the "sleep" in a line for "sh". So those are asked too, and
 # what they started. The list is made before the first one ends, because after that nobody knows any more whose they were.
@@ -212,9 +320,7 @@ fn drop_part(job: Job)
 fn end_jobs(window: Window)
   for i in 0..length(window.jobs)
     if window.jobs[i].process != 0
-      if platform() == "linux"
-        stop_children(window.jobs[i].process, false)
-      sdl_kill_process(window.jobs[i].process, false)
+      kill_job(window.jobs[i], false)
       end_job(window.jobs[i])
     drop_part(window.jobs[i])
   window.jobs = []

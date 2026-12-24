@@ -2930,6 +2930,9 @@ fn stop_program(window: Window, job: int, now: bool)
 record Job
   id=0
   process=0
+  # On Windows, the program for the system, and what holds it and all that it starts, so that they can end together.
+  handle=0
+  group=0
   input=0
   output=0
   said=""

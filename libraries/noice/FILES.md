@@ -232,9 +232,10 @@ noice.reader(ui, app.log)
 - `program_text` gives what is new since the last call, with the mistakes that the program printed. Ask for it before `is_running`, so that the last lines aren't lost.
 - The code is 0 when all went well. On Linux it is below 0 when something stopped the program.
 - `start_program` fails when there is no such program. For a whole line as in a terminal, use `["sh", "-c", line]`, or `["cmd", "/c", line]` on Windows. Never put a text from a stranger into such a line.
-- Windows looks for a bare name such as `"git"` beside the app and in the folder where the app was started, before anywhere else. A program with that name that lies beside a document from a stranger would run. So give the whole path there when you know it, such as `environment("SystemRoot") + "\\System32\\cmd.exe"`.
+- On Windows, a bare name such as `"git"` stands for a program of Windows itself or one in the `PATH`. One that lies beside the app needs its path, such as `"tools\\convert.exe"`, so that a program beside a document from a stranger never runs by accident.
 - `start_talk` is for a program that waits for input. `noice.tell_program(window, job, "1 + 2\n")` sends it some, and `noice.end_telling(window, job)` says that nothing more comes.
-- `stop_program` and closing the window ask the program to end, and what it started itself too. A program can still say no, unless `stop_program` has `true` at the end.
+- `stop_program` and closing the window ask the program to end, and what it started itself too. On Windows they end at once. Elsewhere a program can still say no, unless `stop_program` has `true` at the end.
+- A `.bat` or `.cmd` file on Windows can't take a text with a quote, `%`, `&`, `|`, `<`, `>`, `^`, `!` or a new line, because `cmd` would read them as orders. `start_program` fails then.
 - Noira has no threads, so an app with long work of its own can start itself once more, with a word that `args()` finds.
 
 [runner.na](https://github.com/Noiraverse/Noice/blob/main/runner.na) is a whole app with it.
