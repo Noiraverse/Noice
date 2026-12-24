@@ -590,6 +590,7 @@ fn step_said(said: [Said], step: text) -> text
 # step make the window not busy, as they do without a person.
 fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
   input.tells = true
+  input.skipped = script.skipped
   # Nothing that really happens counts, but SDL3 has to keep going.
   while sdl_poll_event(window.event)
     window.busy = true

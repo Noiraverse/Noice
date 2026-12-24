@@ -404,7 +404,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 
 ### Pictures
 
-- `load_picture(window, file: text, w: int, h: int) -> int or mistake`: a PNG, JPEG, BMP or SVG file, once before the loop. The size is in dots
+- `load_picture(window, file: text, w: int, h: int) -> int or mistake`: a PNG, JPEG, GIF, BMP or SVG file, once before the loop. A GIF moves by itself. The size is in dots
 - `picture(ui, which: int, left, top, w, h)`: draws it
 - `picture_part(ui, which: int, area: [number], left, top, w, h, turn, color: int)`: draws a part of it, turned by degrees and tinted. `area` goes from 0 to 1
 - `draw_picture(window, picture: int, left, top, w, h)`: draws it over what `draw_boxes` drew

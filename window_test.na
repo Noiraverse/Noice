@@ -160,6 +160,7 @@ fn main()
   shapes(window, t, font)
   canvases(window, t)
   paintings(window, t)
+  moving_picture(window, t)
   parts(window, t, false)
   parts(window, t, true)
   sizes(window, t)
@@ -379,6 +380,36 @@ fn steps(window: noice.Window, t: Test, font: noice.Shapes, ui: noice.Ui, input:
     if left > 1
       noice.show(window)
     left -= 1
+
+# A .gif with two frames of 2 by 2 dots, for 0.5 and 2 seconds, that is shown twice: all red, and then blue on the right.
+fn moving_picture(window: noice.Window, t: Test)
+  let file = "build/moving.gif"
+  let frames = from_bytes([33, 249, 4, 4, 50, 0, 0, 0, 44, 0, 0, 0, 0, 2, 0, 2, 0, 0, 2, 2, 132, 81, 0, 33, 249, 4, 9, 200, 0, 2, 0, 44, 0, 0, 0, 0, 2, 0, 2, 0, 0, 2, 2, 84, 92, 0, 59])
+  let head = from_bytes([2, 0, 2, 0, 129, 0, 0, 255, 0, 0, 0, 0, 255, 0, 255, 0, 0, 0, 0, 33, 255, 11])
+  write_file(file, "GIF89a" + head + "NETSCAPE2.0" + from_bytes([3, 1, 1, 0, 0]) + frames) else problem
+    same(t, "writing a .gif", problem.message, "")
+  let picture = noice.load_picture(window, file, 40, 40) else problem
+    same(t, "a .gif", problem.message, "")
+    return
+  let still = noice.load_painting(window, file) else noice.Painting()
+  same(t, "the first frame", f"{still.w} {still.h} {noice.dot_at(still, 1, 1)}", f"2 2 {noice.rgb(255, 0, 0)}")
+  delete_file(file)
+  let ui = noice.Ui()
+  let seen: [text] = []
+  for wait in [0, 100000, 450000, 2000000, 500000, 1000000, 90000000]
+    ui.skipped += wait
+    noice.begin(ui, noice.Input())
+    noice.picture(ui, picture, 0.0, 0.0, 40.0, 40.0)
+    noice.finish(ui)
+    window.soon = 0
+    noice.clear(window, 0)
+    noice.draw_boxes(window, ui)
+    push(seen, color_at(window, 5, 5) + ", " + color_at(window, 35, 35) + ", " + text(window.soon > 0))
+  let red = "255 0 0, 255 0 0, true"
+  let half = "255 0 0, 0 0 255, true"
+  same(t, "a picture that moves", join(seen, "; "), join([red, red, half, red, half, half, "255 0 0, 0 0 255, false"], "; "))
+  noice.forget_picture(window, picture)
+  noice.forget_picture(window, still.picture)
 
 fn paintings(window: noice.Window, t: Test)
   let painting = noice.new_painting(window, 4, 3)

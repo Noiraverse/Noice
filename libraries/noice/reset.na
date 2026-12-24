@@ -201,6 +201,8 @@ fn end_picture(window: Window, number: int)
     remove(window.renewed, number)
   if contains(window.sources, number)
     remove(window.sources, number)
+  if contains(window.moving, number)
+    remove(window.moving, number)
 
 # A picture that the program freed. The boxes of a frame are only drawn at its end, so it stays until then. A canvas has
 # more than one on the graphics card.
@@ -218,6 +220,8 @@ fn free_gone(window: Window)
       end_picture(window, each.picture)
     else
       let texture = texture_of(each.picture)
+      if contains(window.moving, each.picture)
+        remove(window.moving, each.picture)
       sdl_destroy_texture(each.picture)
       let at = find(window.shared, texture)
       if at >= 0

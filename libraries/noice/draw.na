@@ -1,5 +1,6 @@
 # Drawing on a window: boxes, pictures and their corners, canvases, paintings, and saving them.
 use files
+use gif
 use gpu
 use letters
 use noice
@@ -53,6 +54,11 @@ fn before_drawing(window: Window, ui: Ui)
       push(script.said, copy(each))
   if window.lost or window.handle == 0
     return
+  if length(ui.pictures) > 0
+    let next = move_pictures(window, ui)
+    if next > 0 and (window.soon == 0 or next < window.soon)
+      window.soon = next
+    wish_frame(window, next)
   if ui.types
     window.types = true
     tell_line(window, ui)
@@ -220,6 +226,8 @@ fn draw_corners(window: Window, ui: Ui, i: int)
 fn do_load_picture(window: Window, file: text, w: int, h: int) -> int or mistake
   if w < 1 or h < 1
     fail f"can't make the picture {file} {w} by {h} dots large"
+  if is_gif(bytes_in_file(file, 0, 6))
+    return try gif_picture(window, file, w, h)
   if window.device == 0
     let picture = numbered(window, try picture_in_file(window, file, w, h), Source(file=file, w=w, h=h))
     can_shrink(window, picture, is_jpeg(bytes_in_file(file, 0, 3)), false)

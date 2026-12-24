@@ -9,6 +9,7 @@ use font
 use letters
 use files
 use reset
+use gif
 use jpeg
 use window
 use windows
@@ -1159,6 +1160,10 @@ fn open_surface(file: text, most: int, least_w: int, least_h: int) -> int or mis
     let jpeg = jpeg_surface(data, most, least_w, least_h) else problem
       fail "can't read the picture " + file + ": " + problem.message
     return jpeg
+  if is_gif(data)
+    let still = gif_surface(data, most) else problem
+      fail "can't read the picture " + file + ": " + problem.message
+    return still
   if is_svg(data)
     let drawn_one = svg_surface(data, most, least_w, least_h) else problem
       fail "can't read the picture " + file + ": " + problem.message
@@ -1174,6 +1179,8 @@ fn open_surface(file: text, most: int, least_w: int, least_h: int) -> int or mis
 fn surface_in(data: text, most: int) -> int or mistake
   if is_jpeg(data)
     return try jpeg_surface(data, most, 0, 0)
+  if is_gif(data)
+    return try gif_surface(data, most)
   try check_picture(data, most)
   # Bytes, because a text with zeros in it can't go to a library.
   let all = bytes(length(data))

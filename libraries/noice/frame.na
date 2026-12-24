@@ -51,6 +51,7 @@ fn do_begin(ui: Ui, input: Input)
   ui.frame += 1
   ui.soon = 0
   ui.tells = ui.tells or input.tells
+  ui.skipped = max(ui.skipped, input.skipped)
   if length(ui.said) > 0
     if length(ui.messages) > 0 or ui.messages_to > ui.messages_from
       ui.messages = slice(ui.said, ui.messages_from, ui.messages_to)

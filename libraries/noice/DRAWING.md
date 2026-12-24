@@ -168,6 +168,16 @@ let size = noice.picture_size("cat.png") else [0, 0]
 app.said = f"{size[0]} by {size[1]} dots"
 ```
 
+A .gif with several frames moves by itself while it is drawn, as often as its file says, and stands still when nothing draws it. In `photo`, previews and paintings it is its first frame:
+
+```
+let ball = noice.load_picture(window, "samples/ball.gif", 48, 48) else 0
+```
+
+```
+noice.picture(ui, ball, 200.0, 20.0, 96.0, 96.0)
+```
+
 A .svg file has shapes and no dots, so load it in the size in which you draw it, times `window.scale`. A gradient in it becomes one color, and texts, filters, masks and dashed lines are left out. For icons beside a text, `noice.icon` is [shorter](WIDGETS.md#icons).
 
 `load_picture` is fast for small pictures of large .jpg files too, because it reads them at a half, a quarter or an eighth of their size.

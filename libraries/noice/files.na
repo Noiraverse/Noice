@@ -258,10 +258,13 @@ fn size_in_head(data: text) -> [int] or mistake
       # Below 0, the first row is the one at the top.
       if h >= 2147483648
         h = 4294967296 - h
+  else if length(data) >= 10 and (starts_with(data, "GIF87a") or starts_with(data, "GIF89a"))
+    w = low_first(data, 6, 2)
+    h = low_first(data, 8, 2)
   else if length(data) >= 12 and slice(data, 0, 4) == "RIFF" and slice(data, 8, 12) == "WEBP"
-    fail "Noice reads .png, .jpg, .bmp and .svg pictures, and this one is WebP"
+    fail "Noice reads .png, .jpg, .gif, .bmp and .svg pictures, and this one is WebP"
   else
-    fail "Noice reads .png, .jpg, .bmp and .svg pictures, and this is none of them"
+    fail "Noice reads .png, .jpg, .gif, .bmp and .svg pictures, and this is none of them"
   return [w, h]
 
 # `most` is `window.most_dots`.

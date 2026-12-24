@@ -5,6 +5,7 @@
 #
 # A program calls the widgets between `begin` and `finish` in every frame, in the same order. They say what happened, and
 # add what to draw to `ui.boxes` and `ui.colors`. They behave and look like NoirEngine's.
+use gif
 use icons
 use rich
 use moves
@@ -123,6 +124,8 @@ record Input
   composed=0
   outside=false
   tells=false
+  # How far the clock of a script is ahead, in microseconds.
+  skipped=0
   tapped=-1
   brief=false
 
@@ -2167,6 +2170,8 @@ record Window
   shown_at=0
   # The smaller copies of pictures, by their numbers.
   smaller:{int: Smaller}
+  # The pictures that move, from .gif files.
+  moving:{int: Gif}
   # What `picked` found for each of `ui.pictures` in this frame, and for which size.
   picks:[int]
   pick_w:[number]
@@ -2426,7 +2431,8 @@ fn clear(window: Window, back: int)
 fn draw_boxes(window: Window, ui: Ui)
   do_draw_boxes(window, ui)
 
-# A PNG, JPEG, BMP or SVG on the graphics card, made `w` by `h` large.
+# A PNG, JPEG, GIF, BMP or SVG on the graphics card, made `w` by `h` large. A GIF with several frames moves by itself while it is
+# drawn.
 fn load_picture(window: Window, file: text, w: int, h: int) -> int or mistake
   return try do_load_picture(window, file, w, h)
 

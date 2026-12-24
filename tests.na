@@ -4056,7 +4056,7 @@ fn test_small_photos()
   try small_photo("samples/gray.jpg", 192, 128, false)
   expect(try noice.picture_size("samples/cat.png") == [96, 96])
   expect(size_mistake("samples/none.jpg") == "there is no file samples/none.jpg")
-  expect(size_mistake("samples/ring.ogg") == "Noice reads .png, .jpg, .bmp and .svg pictures, and this is none of them")
+  expect(size_mistake("samples/ring.ogg") == "Noice reads .png, .jpg, .gif, .bmp and .svg pictures, and this is none of them")
 
 # At a half, a quarter and an eighth of its size, a photo has the colors of the whole one.
 fn small_photo(file: text, w: int, h: int, at_right: bool) or mistake
