@@ -183,8 +183,9 @@ fn look_at(window: Window, input: Input, said: text) -> Next
     sdl_start_text_input(window.handle)
     window.typing = types_text
     return Next.once_more
-  if input.typed != "" and ends_word(e)
-    # What was typed goes into its text box first here too.
+  if input.typed != "" and (ends_word(e) or get_int32(e, 0) == key_down and contains([40, 43, 88], get_int32(e, 24)))
+    # What was typed goes into its text box first here too, and before Enter and Tab. With them in one frame, a table
+    # wouldn't know that the letters came first.
     return Next.once_more
   sdl_convert_event_to_render_coordinates(window.renderer, e)
   let kind = get_int32(e, 0)

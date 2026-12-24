@@ -458,11 +458,12 @@ fn cells_by_keys(ui: Ui, table: Table, count: int, columns: int, step: int, high
   else if ui.ctrl and ui.key == "V" or ui.shift and ui.key == "Insert"
     begin_paste(table)
     use_typed(ui)
-  else if ui.typed != "" and not ui.ctrl
-    if ui.typed[0] == 8 or ui.typed[0] == 127
+  else if (ui.typed != "" or ui.composing != "") and not ui.ctrl
+    if ui.typed != "" and (ui.typed[0] == 8 or ui.typed[0] == 127)
       begin_work(table, CellTask.fill, "")
     else
       show_cell(table, place_in(table, table.chosen), table.column, step, high, most, room)
+      # An input method can still work on the first letters. They are in the text box from now on.
       table.begins = true
       table.typed = ui.typed
       ui.typed = ""

@@ -254,7 +254,7 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
   if table.begins
     table.editing = true
     table.fresh = true
-    table.quick = table.typed != ""
+    table.quick = table.typed != "" or ui.composing != ""
     drop_block(table)
     if not table.lazy
       table.draft = cell(rows[table.chosen], table.column)
@@ -453,7 +453,7 @@ fn edit_cell(ui: Ui, font: Shapes, table: Table, me: int, left: number, top: num
   if table.fresh
     table.fresh = false
     focus_next(ui)
-    if table.typed != ""
+    if table.quick
       # Typing takes the place of what was there.
       table.draft = table.typed
       table.typed = ""

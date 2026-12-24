@@ -170,6 +170,7 @@ fn main()
     noice.copy_text("đi")
     same(t, "copying", noice.copied_text(), "đi")
     quick_paste(t)
+  words_in_cells(t)
   reset(t)
   quick(t)
   freed_early(t)
@@ -844,6 +845,42 @@ fn quick_paste(t: Test)
       put_int32(release, 24, 224)
       noice.must(sdl_push_event(release))
   same(t, "a block with Ctrl up at once", join(rows[0], ",") + ";" + join(rows[1], ","), "a,b;c,d")
+  noice.close_window(window)
+
+# Words that an input method for Vietnamese writes into a chosen cell, with Enter after each. They take the place of the old text.
+fn words_in_cells(t: Test)
+  let window = noice.open_app("Words", 320, 180)
+  let ui = noice.Ui()
+  let table = noice.Table(edits=true, chosen=0)
+  let rows = [["old"], ["old"], ["old"]]
+  for turn in 0..30
+    noice.next_frame(window, ui, [])
+    if turn == 3
+      noice.focus_next(ui)
+    if noice.table(ui, table, ["A"], rows)
+      for each in table.changes
+        rows[each.row][each.column] = each.text
+    # Unikey with ibus shows the word while it isn't done, and sends it together with Enter.
+    if turn == 5
+      composing(window, 770, "h")
+    if turn == 7
+      composing(window, 770, "hai")
+    if turn == 9
+      composing(window, 770, "")
+      composing(window, 771, "hai")
+      key(window, 40, 0)
+    # Fcitx shows it in a window of its own, so it comes all at once.
+    if turn == 14
+      composing(window, 771, "một")
+      key(window, 40, 0)
+    # With the first letters, a quick typist is already done.
+    if turn == 19
+      composing(window, 770, "b")
+      composing(window, 770, "bốn")
+      composing(window, 770, "")
+      composing(window, 771, "bốn")
+      key(window, 40, 0)
+  same(t, "words in cells", rows[0][0] + "," + rows[1][0] + "," + rows[2][0], "hai,một,bốn")
   noice.close_window(window)
 
 # A picture that is freed in the frame that shows it. The boxes are only drawn at the end of the frame, so it has to stay until then.
