@@ -335,6 +335,29 @@ if dragged.from >= 0
   app.said = f"{rows[dragged.from][1]} goes into folder {dragged.to_list}"
 ```
 
+- Rows can also go into folders of a tree and into other rows. After `tree`, `noice.move_into_tree(ui, folders, "files", 1)` makes its folders take them, and `move.to` is the number of the entry then. A closed folder opens when the person holds something over it for a moment. After a `table_row`, `move_into` is for that row, as for the folders in a list of files. Rows that are dragged never go into themselves. `folders` and `found` are made once, before the loop:
+
+```
+let folders = noice.Tree()
+let found = ["Photos/", "cat.png"]
+```
+
+```
+noice.tree(ui, folders)
+noice.move_into_tree(ui, folders, "files", 1)
+noice.drags_next(ui, "files")
+for i in noice.start_rows(ui, table, ["Name"], length(found))
+  noice.table_row(ui, table, [found[i]], false, -1)
+  if ends_with(found[i], "/")
+    noice.move_into(ui, "files", 1000 + i)
+noice.end_rows(ui, table)
+let file = noice.moved(ui, "files")
+if file.from >= 0 and file.to_list == 1
+  app.said = f"{found[file.from]} goes into {noice.entry_path(folders, file.to)}"
+if file.from >= 0 and file.to_list >= 1000
+  app.said = f"{found[file.from]} goes into {found[file.to_list - 1000]}"
+```
+
 - `after_move` says where something is after the move, for what the program has chosen. A table does this for `chosen` and `marked` by itself.
 - Escape stops it, and so does letting go far away from every list. A list goes on when the mouse stays at its upper or lower edge.
 

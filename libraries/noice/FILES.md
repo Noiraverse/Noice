@@ -89,6 +89,8 @@ app.said = f"{largest.name} has {largest.size} bytes"
 
 An entry with `link` only leads to a file or folder somewhere else, and `folder`, `size` and `time` are about what is there. A program that goes through folders in folders should leave links out, because they can lead anywhere, also back to where it began.
 
+The entries come in the order that people expect, with "r2.txt" before "r10.txt". For names from elsewhere, `noice.sort_key(name)` gives a text to sort by, which can be a field of a record: `sort(files, by=key)`.
+
 ## Deleting, moving and copying
 
 When a person presses "Delete", put the file into the trash. They can get it back there:

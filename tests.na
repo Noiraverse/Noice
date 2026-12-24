@@ -1457,7 +1457,7 @@ fn test_read_folder()
   for each in all
     push(said, f"{each.name} {each.folder} {each.hidden} {each.size}")
     expect(each.time == noice.file_time(base + "/" + each.name))
-  expect(said == [".c false true 1", "B.txt false false 5", "a.txt false false 0", "b true false 0", "Ảnh 😀 true false 0"])
+  expect(said == [".c false true 1", "a.txt false false 0", "Ảnh 😀 true false 0", "b true false 0", "B.txt false false 5"])
   expect(length(try noice.read_folder(base + "/b")) == 0)
   let missing = noice.read_folder(base + "/none") else [noice.FolderEntry(name="a mistake")]
   expect(length(missing) == 1)
@@ -6177,3 +6177,91 @@ fn test_links_in_a_copy()
   expect(why_not_moved("build/paths/in/deep/link", "build/paths/link") == "" and noice.is_link("build/paths/link"))
   expect(why_not_deleted("build/paths/in") == "" and why_not_deleted("build/paths/link") == "")
   expect((try read_file("build/paths/outside/keep.txt")) == "keep")
+
+fn files_in_folders(ui: noice.Ui, input: noice.Input, step: text, table: noice.Table, tree: noice.Tree, rows: [text]) -> text
+  noice.act(ui, input, step)
+  noice.begin(ui, input)
+  noice.start_layout(ui, noice.page(ui, 10.0), [100.0, 0.0])
+  noice.tree(ui, tree)
+  noice.move_into_tree(ui, tree, "files", 1)
+  noice.drags_next(ui, "files")
+  for i in noice.start_rows(ui, table, ["Name"], length(rows))
+    noice.table_row(ui, table, [rows[i]], false, -1)
+    if ends_with(rows[i], "/")
+      noice.move_into(ui, "files", 1000 + i)
+  noice.end_rows(ui, table)
+  noice.end_layout(ui)
+  let move = noice.moved(ui, "files")
+  noice.finish(ui)
+  if move.from < 0
+    return ""
+  return f"{move.from} to {move.to_list} {move.to}"
+
+fn dragged_file(ui: noice.Ui, input: noice.Input, table: noice.Table, tree: noice.Tree, steps: [text]) -> text
+  let rows = ["in/", "also/", "x.txt", "y.txt"]
+  let out = ""
+  for step in steps
+    out += files_in_folders(ui, input, step, table, tree, rows)
+  return out
+
+fn test_files_go_into_trees_and_rows()
+  let ui = noice.Ui(tells=true)
+  ui.font = noice.pixel_letters("")
+  let input = noice.Input(w=300, h=300)
+  let table = noice.Table(several=true)
+  let tree = noice.Tree()
+  noice.add_entry(tree, -1, "file")
+  let old = noice.add_folder(tree, -1, "old")
+  let new = noice.add_folder(tree, old, "new")
+  for i in 0..10
+    noice.add_folder(tree, -1, f"more {i}")
+  dragged_file(ui, input, table, tree, ["", ""])
+  # Into a folder of the tree, and not into a file there.
+  expect(dragged_file(ui, input, table, tree, ["press x.txt", "move 100,250", "move old", "release old", "", ""]) == f"2 to 1 {old}")
+  expect(dragged_file(ui, input, table, tree, ["press x.txt", "move 100,250", "move file", "release file", "", ""]) == "")
+  # Into a folder in the same table, and not into a file there or into itself.
+  expect(dragged_file(ui, input, table, tree, ["press y.txt", "move 100,250", "move in/", "release in/", "", ""]) == "3 to 1000 0")
+  expect(dragged_file(ui, input, table, tree, ["press y.txt", "move 100,250", "move x.txt", "release x.txt", "", ""]) == "")
+  expect(dragged_file(ui, input, table, tree, ["press in/", "move 100,250", "move 60,154", "release 60,154", "", ""]) == "")
+  expect(dragged_file(ui, input, table, tree, ["press in/", "move 100,250", "move also/", "release also/", "", ""]) == "0 to 1001 0")
+  # A closed folder opens when the mouse stays on it.
+  dragged_file(ui, input, table, tree, ["press x.txt", "move 100,250", "move old", "move old"])
+  expect(not tree.opened[old])
+  sleep(750000)
+  expect(dragged_file(ui, input, table, tree, ["move old", "move old", "move new", "release new", "", ""]) == f"2 to 1 {new}")
+  expect(tree.opened[old])
+  # The tree goes on when the mouse stays at its lower edge.
+  let steps = ["press x.txt", "move 100,250"]
+  for i in 0..30
+    push(steps, "move 60,104")
+  push(steps, "key Escape")
+  dragged_file(ui, input, table, tree, steps)
+  expect(tree.at > 50)
+
+fn test_find_entry_and_sort_key()
+  let tree = noice.Tree()
+  let a = noice.add_folder(tree, -1, "a")
+  noice.add_folder(tree, -1, "b")
+  let c = noice.add_entry(tree, a, "c.txt")
+  expect(noice.find_entry(tree, "a") == a and noice.find_entry(tree, "a/c.txt") == c)
+  expect(noice.find_entry(tree, "b/c.txt") == -1 and noice.find_entry(tree, "") == -1)
+  let names = ["r10", "Ảnh", "r2", "B", "a"]
+  let keys: [text] = []
+  for name in names
+    push(keys, noice.sort_key(name) + "\n" + name)
+  sort(keys)
+  let out: [text] = []
+  for key in keys
+    push(out, split(key, "\n")[1])
+  expect(out == ["a", "Ảnh", "B", "r2", "r10"])
+
+fn test_a_link_that_leads_nowhere()
+  if platform() != "linux"
+    return
+  try fresh_paths()
+  run("ln", ["-s", "nothing", "build/paths/in/broken"]) else 1
+  let found = false
+  for each in try noice.read_folder("build/paths/in")
+    if each.name == "broken"
+      found = each.link and not each.folder
+  expect(found)

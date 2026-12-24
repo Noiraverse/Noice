@@ -1124,6 +1124,15 @@ record Tree
   at=0
   turned=0.0
   finds=false
+  # Where its entries were drawn: left, top, width and height, how high each is, how far it was scrolled, and which of `rows`.
+  seen:[number]
+  seen_step=1
+  seen_at=0
+  seen_first=0
+  seen_end=0
+  # The closed folder that something is held over, since when.
+  waits=-1
+  waits_since=0
   # The entry that `marked` was worked out for, and where Shift began.
   was=-1
   start=-1
@@ -1182,6 +1191,10 @@ fn show_entry(tree: Tree, which: int)
 fn sort_entries(tree: Tree, which: int)
   if which < 0 or is_entry(tree, which)
     sort_inside(tree, which)
+
+# The number of the entry with this path, such as "samples/cat.png", or -1. It only knows what the program has put in.
+fn find_entry(tree: Tree, path: text) -> int
+  return entry_at(tree, path)
 
 # The names of all folders around an entry and its own, with "/" between them.
 fn entry_path(tree: Tree, which: int) -> text
@@ -1253,6 +1266,8 @@ fn cells_of_text(what: text) -> [[text]]
 #   begins, draft   `begins` is true in the frame in which the person begins to change a cell. The program can put another text
 #                into `draft` then than the cell shows, such as a formula
 record Table
+  # The place of the whole table, for what comes after it.
+  whole:[number]
   changes:[CellChange]
   grows=false
   left_out=0
@@ -1668,7 +1683,7 @@ fn movable(ui: Ui, name: text, list: int, i: int)
 fn move_into(ui: Ui, name: text, list: int)
   if not ui.moves
     ui.moves = Moves()
-  move_spot(ui, name, list, -1, copy(ui.boxed), false, 0, 0, 0)
+  move_spot(ui, name, list, -1, copy(ui.boxed), false, 0, 0, 0, 0.0)
 
 # Lets the person move the tabs or the rows of the table that come next. The list is 0 then, and a table that is sorted by a
 # column stays as it is.
@@ -1687,9 +1702,18 @@ fn moves_next(ui: Ui, name: text)
 #   let move = noice.moved(ui, "mails")
 #   if move.from >= 0
 #     put_into(folders[move.to_list - 1], table.marked)
+#
+# After a `table_row`, `move_into` is for that row. So rows can go into other rows, such as files into a folder in the same table.
 fn drags_next(ui: Ui, name: text)
   moves_next(ui, name)
   ui.drags = true
+
+# Lets things fall into the folders of a tree. Call it right after `tree`. In the move, `to_list` is `list`, and `to` is the
+# number of the entry. A closed folder opens when the person holds something over it for a moment.
+fn move_into_tree(ui: Ui, tree: Tree, name: text, list: int)
+  if not ui.moves
+    ui.moves = Moves()
+  tree_takes(ui, tree, name, list)
 
 # What the person moved in this frame. Call it in each frame, after everything with this name.
 fn moved(ui: Ui, name: text) -> Move
@@ -2352,8 +2376,13 @@ fn file_time(file: text) -> int
 # the rest is about what is there then.
 record FolderEntry name="" folder=false hidden=false link=false size=0 time=0
 
+# A text to sort names by, so that they come in the order that people expect: "Part 2" before "Part 10", and large and small
+# letters and those with accents together. Tables, trees and `read_folder` go by it.
+fn sort_key(name: text) -> text
+  return sort_text(lower(without_accents(name)))
+
 # Everything in a folder, in the order of the names. It's much faster than `is_folder` and `file_time` for each name of
-# `list_folder`, above all in large folders on Windows. Links that lead nowhere are left out.
+# `list_folder`, above all in large folders on Windows. A link that leads nowhere is there with `link`, and is no folder.
 # On Windows, `size` and `time` can be a little old while another program writes into a file. `file_time` is exact.
 fn read_folder(folder: text) -> [FolderEntry] or mistake
   return try entries_in(folder)

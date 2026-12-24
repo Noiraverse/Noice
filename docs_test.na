@@ -91,7 +91,7 @@ fn is_letter(docs: text, i: int) -> bool
   return c == 95 or c >= 97 and c <= 122 or c >= 65 and c <= 90 or c >= 48 and c <= 57
 
 fn is_made_once(piece: text) -> bool
-  for name in ["cat", "canvas", "speaker", "colors", "art", "parts", "tools", "pets"]
+  for name in ["cat", "canvas", "speaker", "colors", "art", "parts", "tools", "pets", "folders"]
     if starts_with(piece, "let " + name)
       return true
   return false

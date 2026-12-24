@@ -73,6 +73,17 @@ fn first_in(tree: Tree, above: int) -> int
     return tree.top_first
   return tree.first[above]
 
+fn entry_at(tree: Tree, path: text) -> int
+  let out = -1
+  for name in split(path, "/")
+    let i = first_in(tree, out)
+    while i >= 0 and tree.names[i] != name
+      i = tree.next[i]
+    if i < 0
+      return -1
+    out = i
+  return out
+
 fn is_entry(tree: Tree, which: int) -> bool
   return which >= 0 and which < length(tree.names) and not tree.gone[which]
 
@@ -263,7 +274,7 @@ fn sort_inside(tree: Tree, above: int)
   let others: [Sorted] = []
   let i = first_in(tree, above)
   while i >= 0
-    let one = Sorted(which=i, words=sort_text(lower(without_accents(tree.names[i]))))
+    let one = Sorted(which=i, words=sort_key(tree.names[i]))
     if tree.folder[i]
       push(folders, one)
     else
@@ -372,6 +383,11 @@ fn do_pixel_tree(ui: Ui, font: Shapes, tree: Tree, left: number, top: number, w:
   if ui.tells
     say_tree(ui, tree, first, end)
   start_clip(ui, left + 2.0, y, w - 12.0, high)
+  tree.seen = [left + 2.0, y, w - 12.0, high]
+  tree.seen_step = step
+  tree.seen_at = tree.at
+  tree.seen_first = first
+  tree.seen_end = end
   for i in first..end
     draw_entry(ui, font, tree, tree.rows[i], tree.rows[i] == under, left, y + number(i * step - tree.at), w)
   end_clip(ui)

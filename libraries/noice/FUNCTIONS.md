@@ -293,6 +293,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `show_entry(tree: Tree, which: int)`: chooses an entry and scrolls to it
 - `sort_entries(tree: Tree, which: int)`: sorts a folder, or the top with -1
 - `entry_path(tree: Tree, which: int) -> text`: such as "samples/cat.png"
+- `find_entry(tree: Tree, path: text) -> int`: the way back from such a path to the number, or -1
 - `chart(ui, chart: Chart)`: a chart with the values of `add_values`
 - `add_values(chart: Chart, name: text, values: [number])`: the values of one line for this frame
 - `line_chart(ui, series: [Series], labels: [text])`: lines from a list of series
@@ -305,6 +306,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `moves_next(ui, name: text)`: the same for the next tabs or table
 - `drags_next(ui, name: text)`: rows of the next table can be dragged into what has `move_into`, such as mails into a folder
 - `move_into(ui, name: text, list: int)`: something can be dropped into the last list, also while it is empty
+- `move_into_tree(ui, tree: Tree, name: text, list: int)`: the same for the folders of the tree right before. `to` in the move is the entry
 - `moved(ui, name: text) -> Move`: what went where. `from` is -1 when nothing did
 - `after_move(move: Move, list: int, place: int) -> int`: where something else is after the move
 
@@ -348,6 +350,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `delete_all(path: text) or mistake`: deletes a file, or a folder with everything in it, for good. Never goes through a link
 - `move_file(from: text, to: text) or mistake`: moves or renames a file or folder. Never replaces anything
 - `copy_file(from: text, to: text) or mistake`: copies a file or folder. Never replaces anything
+- `sort_key(name: text) -> text`: a text to sort names by, so that "r2.txt" comes before "r10.txt"
 - `open_file(file: text) -> bool`: opens it with the program that the system has for it
 - `open_link(address: text) -> bool`: opens a web page or a new mail
 - `copy_text(what: text) -> bool`: to the clipboard

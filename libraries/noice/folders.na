@@ -102,9 +102,13 @@ fn entries_in(folder: text) -> [FolderEntry] or mistake
     let entry = FolderEntry(name=name, hidden=starts_with(name, "."))
     if platform() == "linux"
       entry.link = kind_at(from_here, in_folder(folder, name), about) == 10
-    if add_info(entry, in_folder(folder, name), info)
+    if add_info(entry, in_folder(folder, name), info) or leads_nowhere(entry, in_folder(folder, name), info)
       push(out, entry)
   return in_order(out)
+
+# A link with nothing at its other end, and not one to something that is no file and no folder.
+fn leads_nowhere(entry: FolderEntry, path: text, info: bytes) -> bool
+  return entry.link and not sdl_get_path_info(path, info)
 
 # False when there is nothing at the end of a link, or something that is no file and no folder.
 fn add_info(entry: FolderEntry, path: text, info: bytes) -> bool
@@ -143,7 +147,7 @@ fn windows_entries(folder: text, out: [FolderEntry]) -> bool
       entry.link = bit_and(about, 1024) != 0 and bit_and(get_int32(found, 36), 536870912) != 0
       if bit_and(about, 1024) != 0 and get_int32(found, 36) == -1610612724
         # A link has nothing about what it leads to.
-        if add_info(entry, in_folder(folder, entry.name), info)
+        if add_info(entry, in_folder(folder, entry.name), info) or leads_nowhere(entry, in_folder(folder, entry.name), info)
           push(out, entry)
       else
         entry.folder = bit_and(about, 16) != 0
@@ -167,8 +171,10 @@ fn in_order(all: [FolderEntry]) -> [FolderEntry]
   let names: [text] = []
   let places: {text: int} = {}
   for i, each in all
-    push(names, each.name)
-    places[each.name] = i
+    # The name itself comes last, for "A.txt" and "a.txt" in the same folder.
+    let key = sort_key(each.name) + "\n" + each.name
+    push(names, key)
+    places[key] = i
   sort(names)
   let out: [FolderEntry] = []
   for name in names
@@ -210,7 +216,7 @@ fn list_it(files: Files, ends: [text], goal: int, folder: text, from: text)
   let others: [[text]] = []
   let date = bytes(40)
   for each in found
-    if each.hidden
+    if each.hidden or each.link and not exists(in_folder(folder, each.name))
       continue
     if each.folder
       push(files.rows, [each.name + "/", "", date_of(each.time * 1000000, date)])

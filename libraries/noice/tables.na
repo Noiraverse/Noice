@@ -62,11 +62,19 @@ fn do_table_row(ui: Ui, table: Table, cells: [text], strong: bool, color: int)
     # What the text box begins with.
     table.draft = cell(cells, table.column)
   put_row(ui, font, table, table.first_row, cells, strong, color)
+  # For a `move_into` right after it. What is dragged can't go into itself.
+  let top = row_top(table, font, table.first_row)
+  let bottom = min(top + rows_high(font, table), table.rows_top + table.high)
+  top = max(top, table.rows_top)
+  ui.boxed = [table.left + 2.0, top, table.w - 12.0, max(bottom - top, 0.0)]
+  if table.drags and (is_marked(table, table.first_row) or not table.several and table.chosen == table.first_row)
+    ui.boxed[3] = 0.0
   table.first_row += 1
 
 fn do_end_rows(ui: Ui, table: Table) -> bool
   if table.first_row < table.end_row
     stop("noice.table_row is missing for some rows before noice.end_rows")
+  ui.boxed = copy(table.whole)
   if not table.measured and table.end_row > 0
     # Now it's known how wide the columns have to be.
     table.measured = true
@@ -81,6 +89,7 @@ fn do_end_rows(ui: Ui, table: Table) -> bool
 # Everything of a table but the texts in its rows.
 fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]], count: int, left: number, top: number, w: number, h: number)
   let me = put_widget(ui, a_table, "", left, top, w, h)
+  table.whole = [left, top, w, h]
   table.count = count
   table_after_move(ui, table)
   table.moves = ui.moves_for
@@ -453,7 +462,7 @@ fn put_row(ui: Ui, font: Shapes, table: Table, i: int, cells: [text], strong: bo
     else if length(cells) > 0
       id = key_of_text(1, cells[0])
     if not table.drags
-      move_spot(ui, table.moves, 0, i, [table.left + 2.0, top - 4.0, table.w - 12.0, rows_high(font, table)], false, colors, runs, id)
+      move_spot(ui, table.moves, 0, i, [table.left + 2.0, top - 4.0, table.w - 12.0, rows_high(font, table)], false, colors, runs, id, 0.0)
     end_clip(ui)
 
 # How far letters are drawn a second time to make them thicker.
