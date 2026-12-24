@@ -1,9 +1,10 @@
 # Looks at a model from all sides: drag to turn it, and use the wheel to come closer. Drop another model onto the window.
+# When the model can move, choose what it does.
 #
 #   viewer samples/tree.obj
 use noice
 
-record App file="samples/tree.obj" trouble="" size=1.0 spins=false
+record App file="samples/tree.obj" trouble="" size=1.0 spins=false move=0 time=0.0
 
 # A file that doesn't load leaves an empty model, and the app says why.
 fn load(window: noice.Window, app: App) -> noice.Model
@@ -32,6 +33,7 @@ fn main()
       app.file = window.dropped
       noice.free_model(window, model)
       model = load(window, app)
+      app.move = 0
     noice.start_row(ui, [180.0, 0.0])
     noice.start_column(ui, [])
     noice.words(ui, last_part(app.file), ui.front)
@@ -41,6 +43,8 @@ fn main()
     view.light = noice.slider(ui, "Light", view.light, 0.0, 6.0)
     view.light_turn = noice.slider(ui, "Light from", view.light_turn, -180.0, 180.0)
     app.spins = noice.check(ui, "Spin", app.spins)
+    if length(model.moves) > 0
+      app.move = noice.dropdown(ui, moves_of(model), app.move)
     if noice.button(ui, "From the front")
       view = noice.View(turn=0.0, tilt=10.0)
     noice.end_column(ui)
@@ -48,13 +52,24 @@ fn main()
     noice.turn_view(ui, view, at[0], at[1], at[2], at[3])
     noice.end_row(ui)
     if app.spins
-      view.turn += 0.5
+      view.turn += 30.0 * noice.frame_seconds(window)
+      ui.soon = 1
+    if app.move > 0
+      app.time += noice.frame_seconds(window)
+      noice.move_model(window, model, moves_of(model)[app.move], app.time)
       ui.soon = 1
     noice.start_shaders(window, view)
     noice.start_part(window, view, at[0], at[1], at[2], at[3])
     noice.draw_shader(window, squares, ground, noice.Spot(y=-4.0, size=3.0), [])
     noice.draw_model(window, model, noice.Spot(size=app.size))
     noice.finish_shaders(window)
+
+# Their names, after the one for a model that stands still. Some files give a move no name.
+fn moves_of(model: noice.Model) -> [text]
+  let out = ["Stand still"]
+  for move in model.moves
+    push(out, move.name)
+  return out
 
 fn last_part(file: text) -> text
   let parts = split(replace(file, "\\", "/"), "/")

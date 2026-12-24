@@ -188,6 +188,26 @@ noice.end_layout(ui)
 if noice.every(window, 1.0)
   push(app.heat, 21.5)
 ```
+
+For what moves by itself, `noice.frame_seconds(window)` gives the seconds since the last frame. This ball flies as fast on every computer. `ui.soon = 1` asks for the next frame right away:
+
+```
+use noice
+
+fn main()
+  let window = noice.open_app("Ball", 400, 200)
+  let ui = noice.Ui()
+  let x = 0.0
+  while noice.next_frame(window, ui, [])
+    x += 120.0 * noice.frame_seconds(window)
+    if x > 400.0
+      x = -20.0
+    noice.circle(ui, x, 100.0, 10.0, ui.front)
+    ui.soon = 1
+```
+
+It is 0 in the first frame and never more than 0.1, so nothing jumps when the program had to wait. To measure how long something took, use `clock()`.
+
 A dialog of your own has a layout in it too. The two numbers are how large it is. With 0 as the second one, it's as high as what is in it. It gets higher when more is in it, and scrolls when the window is too small. A row at its end, such as the buttons, stays in sight then. The person can move it by its title:
 
 ```
@@ -747,7 +767,37 @@ The first three values of `noice.open_shader_window` are those of `open_app`. Th
 
 `noice.load_model` reads .gltf, .glb and .obj files, which Blender and most other programs for 3D write. Load each model once, before the loop. `samples/tree.obj` has no materials, so it would be white without the `color` of the spot. A color goes over all of a model, and white changes nothing. Models with metal, bumps, glass, cloth and lamps look as their files say, with a light that `view` places and a plain room around them that metals and glass show.
 
-What a model can't do yet: its movements stand still, as in their first moment. The lights and cameras of a file, points and lines, WebP pictures, bent light in glass and colors that change with the angle are left out.
+Many models can move: they walk, wave or open a door. `model.moves` is a list of these moves, each with its `name` and how many `seconds` it takes. A model stands still until the program says which moment to show, in each frame and before `start_shaders`:
+
+```
+use noice
+
+fn main()
+  let window = noice.open_shader_window("A worm", 640, 400, 32)
+  let ui = noice.Ui()
+  let worm = noice.load_model(window, "samples/worm.glb") else problem
+    print(problem.message)
+    return
+  let names: [text] = []
+  for move in worm.moves
+    push(names, move.name)
+  let which = 0
+  let time = 0.0
+  while noice.next_frame(window, ui, [26.0, 0.0])
+    which = noice.choice(ui, names, which)
+    let at = noice.next_place(ui, 0.0, 0.0)
+    time += noice.frame_seconds(window)
+    noice.move_model(window, worm, names[which], time)
+    noice.start_shaders(window, noice.View())
+    noice.start_part(window, noice.View(), at[0], at[1], at[2], at[3])
+    noice.draw_model(window, worm, noice.Spot())
+    noice.finish_shaders(window)
+    ui.soon = 1
+```
+
+After its end a move begins again. For one that happens once, such as a door, stop at its end: `noice.move_model(window, door, "Open", min(time, 1.5))`. The name can also be a part of it, in small or capital letters, and `""` is the first move. To go from walking to running without a jump, show both for a quarter of a second: `noice.mix_moves(window, robot, "Walk", time, "Run", time, way)`, where `way` grows from 0 to 1. To show the same model at two places in different moments, load it twice.
+
+What a model can't do yet: the lights and cameras of a file, points and lines, WebP pictures, bent light in glass and colors that change with the angle are left out.
 
 Every model is first made as large as `noice.cube()`, which goes from -1 to 1, and moved into the middle. For the size that the file says, set `model.fit = 1.0` and `model.x`, `model.y` and `model.z` to 0. `model.wide`, `model.high` and `model.deep` are its size in the file. `noice.free_model(window, model)` frees it.
 
@@ -855,7 +905,7 @@ A script does what a person would do. The environment variable `NOICE_SCRIPT` na
 | `down W`, `up W` | Holds a key, for games |
 | `scroll -3` | Turns the wheel where the mouse is, below 0 to go down |
 | `wait 500` | Lets milliseconds go by, for something that loads or moves, or for a program that saves by itself |
-| `skip 60000` | Moves the clock of `noice.every` ahead by so many milliseconds, without waiting. `clock()` stays as it is |
+| `skip 60000` | Moves the clock of `noice.every` and `noice.frame_seconds` ahead by so many milliseconds, without waiting. `clock()` stays as it is |
 | `size 800 600` | Makes the window another size, in the dots that the program counts with. In a loop of your own, `window.w` and `ui.w` follow it only after `noice.fit_window`, as when a person does it |
 | `expect Saved`, `missing Error` | Ends the program with the exit code 1 when this text isn't on the screen, or when it is. `expect check "Sound" = "on"` compares with the beginning of a line of `show`, and `expect An \| 28` with the cells of a row |
 | `close` | Closes the window as a person would. The end of the script does it too |

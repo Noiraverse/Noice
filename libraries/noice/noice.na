@@ -35,6 +35,7 @@ use sound
 use vorbis
 use gpu
 use models
+use moves
 use reset
 
 # Buttons, sliders and lists. A program calls them between `begin` and `finish` in every frame, in the same order. They
@@ -3916,7 +3917,7 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
 #   asks, closes     set `asks` to true while something isn't saved. The window then stays when the person closes it, and
 #                    `closes` is true for one frame, so that the program can ask first
 #   the others       the graphics card, what shaders draw into and what they get. Only for shaders
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes text_parts:bytes text_ink:bytes sheets:{int: int} most_dots=67108864 input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false soon=0 script:Script shaders="" timers:{int: int} fired:{int: int} turn=0 settling=false unseen=0 was_reset=false sources:{int: Source} renewed:{int: int} last_number=0 failing=0 fails=false remade=false previews:Previews
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes text_parts:bytes text_ink:bytes sheets:{int: int} most_dots=67108864 input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false soon=0 script:Script shaders="" timers:{int: int} fired:{int: int} turn=0 settling=false unseen=0 was_reset=false last_at=0 passed=0.0 sources:{int: Source} renewed:{int: int} last_number=0 failing=0 fails=false remade=false previews:Previews
   # The pipelines and the shaders of model.hlsl, and the light for models: its direction, and how strong it is.
   models:{int: int}
   model_shaders:[int]
@@ -4088,10 +4089,19 @@ fn next_input(window: Window, input: Input, longest: int) -> bool
     return true
   window.typed_in = window.types
   window.types = false
+  window.passed = 0.0
   if window.settling
     # The same frame again, with nothing new.
     window.settling = false
     return true
+  let out = wait_for_input(window, input, longest)
+  let now = clock_of(window)
+  if window.last_at != 0
+    window.passed = min(number(now - window.last_at) / 1000000.0, 0.1)
+  window.last_at = now
+  return out
+
+fn wait_for_input(window: Window, input: Input, longest: int) -> bool
   if window.script
     return next_step(window, window.script, input, longest)
   let e = window.event
@@ -4314,6 +4324,18 @@ fn end_page(ui: Ui)
   else
     ui.page_offset = 0.0
 
+# The seconds since the last frame, for what moves by itself: `x += speed * noice.frame_seconds(window)` is as fast on every
+# computer. It is 0 in the first frame, and never more than 0.1, so nothing jumps when the program had to wait.
+fn frame_seconds(window: Window) -> number
+  return window.passed
+
+# `clock()`, and what a script skipped.
+fn clock_of(window: Window) -> int
+  if window.script
+    let script = window.script
+    return clock() + script.skipped
+  return clock()
+
 # True once in so many seconds, the first time right away. The window waits for exactly that long, so a clock or a chart that
 # changes once a second costs next to nothing. Call it in every frame.
 #
@@ -4324,10 +4346,7 @@ fn every(window: Window, seconds: number) -> bool
   if get(window.fired, period, -1) == window.turn
     # Another call in the same frame.
     return true
-  let now = clock()
-  if window.script
-    let script = window.script
-    now += script.skipped
+  let now = clock_of(window)
   let next = get(window.timers, period, 0)
   let out = now >= next
   if out
@@ -5366,19 +5385,7 @@ fn move_copies(window: Window, copies: Copies, spots: [Spot])
     put_number(what, at + 12, spots[i].size)
     put_number(what, at + 16, spots[i].turn * one_degree)
     put_int32(what, at + 20, spots[i].color)
-  let place = sdl_map_gpu_transfer_buffer(window.device, copies.through, true)
-  if not worked(window, place != 0)
-    return
-  sdl_memcpy(place, what, size)
-  sdl_unmap_gpu_transfer_buffer(window.device, copies.through)
-  # Together with the frame, unless its shaders began already.
-  if window.pass == 0
-    if of_frame(window) != 0
-      put_into(window.commands, copies.through, copies.buffer, size, true)
-      copies.count = length(spots)
-    return
-  let commands = send(window, copies.through, copies.buffer, size, true)
-  if commands != 0 and handed_in(window, commands)
+  if new_on_card(window, copies.through, copies.buffer, what)
     copies.count = length(spots)
 
 fn free_copies(window: Window, copies: Copies)
@@ -5784,10 +5791,10 @@ fn fit_model(parts: [ModelPart])
 # A model on the graphics card, with all of its materials. Its size in its file is `wide`, `high` and `deep`. `draw_model` moves its middle
 # (`x`, `y`, `z`) into the spot and makes it `fit` times as large, so that it is as large as `cube` where it is longest. For the size and the
 # place that the file says, set `fit` to 1 and the middle to 0.
-record Model wide=0.0 high=0.0 deep=0.0 fit=1.0 x=0.0 y=0.0 z=0.0 pieces:[Piece] placed:[Placed] stuffs:[Stuff] pictures:[int] commands=0 waiting=0
+record Model wide=0.0 high=0.0 deep=0.0 fit=1.0 x=0.0 y=0.0 z=0.0 pieces:[Piece] placed:[Placed] stuffs:[Stuff] pictures:[int] commands=0 waiting=0 moves:[Move] nodes:[Node] skins:[Skin] skin_numbers:[int] shaped:[Shaped]
 
 # Loads a .gltf, .glb or .obj file with its pictures, for `draw_model`. A model can only name files in its own folder and those below it.
-# shortcut: a model stands still, as its first moment without a movement is.
+# A model stands still until `move_model`.
 fn load_model(window: Window, file: text) -> Model or mistake
   return try model_in(window, file, 0)
 
@@ -5800,6 +5807,28 @@ fn load_model_in(window: Window, folder: text, file: text) -> Model or mistake
 fn draw_model(window: Window, model: Model, spot: Spot)
   if window.pass != 0 and length(model.placed) > 0
     put_model(window, model, spot, window.eye)
+
+# Shows the model as it is `seconds` after the start of a move that its file has, such as "Walk". `model.moves` has their names,
+# and how many `seconds` each takes. After its end, it begins again. "" is the first one. A part of a name is enough. A model
+# without any moves stays as it is.
+#   noice.move_model(window, robot, "Walk", app.time)
+fn move_model(window: Window, model: Model, move: text, seconds: number)
+  let which = move_or_stop(model, move)
+  if which < 0
+    return
+  put_moment(model, model.moves[which], seconds)
+  show_moment(window, model)
+
+# The same between two moves, so that one goes over into the other: `way` is 0 for the first one, 1 for the second, and grows from
+# 0 to 1 within a quarter of a second or so.
+fn mix_moves(window: Window, model: Model, from: text, from_seconds: number, to: text, to_seconds: number, way: number)
+  let first = move_or_stop(model, from)
+  let second = move_or_stop(model, to)
+  if first < 0 or second < 0
+    return
+  put_moment(model, model.moves[first], from_seconds)
+  go_over(model, model.moves[second], to_seconds, clamp(way, 0.0, 1.0))
+  show_moment(window, model)
 
 fn free_model(window: Window, model: Model)
   end_model(window, model)

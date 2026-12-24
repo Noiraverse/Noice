@@ -173,7 +173,7 @@ fn shader_name(source: text, start: text, form: text) -> text
   return f"{start}-{a}-{b}.spv"
 
 # The shaders of Noice itself are in the library, so what only draws shapes over shaders needs no compiler. After a change to
-# shapes.hlsl, boxes.hlsl or model.hlsl, shader_test.na says that these don't fit any more, and how to make them again.
+# shapes.hlsl, boxes.hlsl, model.hlsl or bones.hlsl, shader_test.na says that these don't fit any more, and how to make them again.
 fn own_code(name: text) -> text
   if name == "vs-111744286257028-120820912988182.spv"
     return embed("boxes-vs.spv")
@@ -187,6 +187,8 @@ fn own_code(name: text) -> text
     return embed("model-vs.spv")
   if name == "ps-135760351378491-27338696527494.spv"
     return embed("model-ps.spv")
+  if name == "vs_bones-4215800098314-100918286047230.spv"
+    return embed("bones-vs.spv")
   return ""
 
 # From the folder of `keep_shaders`, or compiled and put there.

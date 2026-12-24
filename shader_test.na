@@ -54,6 +54,7 @@ fn main()
 
   canvases(window, t)
   models(window, t)
+  moving_models(t, window)
   in_a_page(t)
   paintings(window, t)
   # Shaders in a canvas, which the next shader reads: where the mouse is.
@@ -506,6 +507,65 @@ fn models(window: noice.Window, t: Test)
   same(t, "after free_model", color_at(window, 120, 70), "11 10 20")
   noice.show(window)
 
+# The worm of samples/worm.glb hangs on three bones, stands from 0 to 3 and is 0.32 thick to each side. tools/worm.py says how it moves.
+fn moving_models(t: Test, window: noice.Window)
+  let worm = noice.load_model(window, "samples/worm.glb") else problem
+    print(problem.message)
+    t.failed += 1
+    return
+  let names: [text] = []
+  for move in worm.moves
+    push(names, f"{move.name} {move.seconds}")
+  same(t, "the moves of a model", join(names, ", "), "Wave 2, Nod 2, Swell 2")
+  same(t, "at rest", worm_at(window, worm), "middle")
+  # It bends to the left first, and after two seconds everything begins again.
+  noice.move_model(window, worm, "Wave", 0.5)
+  same(t, "a quarter of a wave", worm_at(window, worm), "left")
+  noice.move_model(window, worm, "wave", 1.0)
+  same(t, "half a wave", worm_at(window, worm), "middle")
+  noice.move_model(window, worm, "", 1.5)
+  same(t, "three quarters of a wave", worm_at(window, worm), "right")
+  noice.move_model(window, worm, "Wave", 4.5)
+  same(t, "a wave that began again", worm_at(window, worm), "left")
+  # Another move leaves nothing of the last one.
+  noice.move_model(window, worm, "Swell", 0.5)
+  same(t, "a new shape", worm_at(window, worm), "middle, thick")
+  noice.move_model(window, worm, "Swell", 1.0)
+  same(t, "the old shape", worm_at(window, worm), "middle")
+  # From one move to the other.
+  noice.mix_moves(window, worm, "Wave", 0.5, "Swell", 0.5, 0.0)
+  same(t, "the first of two moves", worm_at(window, worm), "left")
+  noice.mix_moves(window, worm, "Wave", 0.5, "Swell", 0.5, 1.0)
+  same(t, "the second of two moves", worm_at(window, worm), "middle, thick")
+  noice.mix_moves(window, worm, "Wave", 0.5, "Wave", 1.5, 0.5)
+  same(t, "half way between two moves", worm_at(window, worm), "middle")
+  noice.free_model(window, worm)
+  # A move of a model that was freed does nothing, and neither does one of a model without any.
+  noice.move_model(window, worm, "Wave", 0.5)
+  noice.move_model(window, noice.Model(), "", 0.5)
+
+# Where the head of the worm is, and whether it is thick below it.
+fn worm_at(window: noice.Window, worm: noice.Model) -> text
+  noice.start_shaders(window, noice.View(turn=0.0, tilt=0.0))
+  noice.draw_model(window, worm, noice.Spot())
+  noice.finish_shaders(window)
+  let back = color_at(window, 3, 3)
+  let out: [text] = []
+  if color_at(window, 160, 52) != back
+    push(out, "middle")
+  for x in 115..146
+    if color_at(window, x, 72) != back
+      push(out, "left")
+      break
+  for x in 175..206
+    if color_at(window, x, 72) != back
+      push(out, "right")
+      break
+  if color_at(window, 176, 98) != back and color_at(window, 144, 98) != back
+    push(out, "thick")
+  noice.show(window)
+  return join(out, ", ")
+
 # Red, green or blue of a `color_at`.
 fn part_of(color: text, which: int) -> int
   let out = int(split(color, " ")[which]) else 0
@@ -524,7 +584,7 @@ fn why(window: noice.Window, file: text, what: text) -> text
   return "it loads"
 
 # The shaders of Noice itself come compiled for Linux. Those that don't are made here, and have to go into
-# libraries/noice as boxes-vs.spv, boxes-ps.spv, shapes-vs.spv, shapes-ps.spv, model-vs.spv and model-ps.spv, with their new names in gpu.na
+# libraries/noice as boxes-vs.spv, boxes-ps.spv, shapes-vs.spv, shapes-ps.spv, model-vs.spv, model-ps.spv and bones-vs.spv, with their new names in gpu.na
 # and without their last 4 bytes, which only say whether a kept file is whole.
 fn own_shaders(t: Test, window: noice.Window)
   if platform() != "linux"
@@ -542,9 +602,13 @@ fn own_shaders(t: Test, window: noice.Window)
   let tree = noice.load_model(window, "samples/tree.obj") else problem
     print(problem.message)
     exit(1)
+  let worm = noice.load_model(window, "samples/worm.glb") else problem
+    print(problem.message)
+    exit(1)
   noice.start_shaders(window, noice.View())
   noice.draw_boxes(window, ui)
   noice.draw_model(window, tree, noice.Spot())
+  noice.draw_model(window, worm, noice.Spot())
   noice.finish_shaders(window)
   noice.show(window)
   let made = list_folder(folder) else []

@@ -83,7 +83,7 @@ noira build tasks.na --window --out tasks.exe
 
 - **Every frame, the program asks for each widget and gets the answer right away.** `next_frame` shows the last frame and waits for the next one, until the person closes the window. A widget that changes something gives back the new value.
 - **A layout finds the places.** The list at its end says how high each part is, or how wide in a row. Parts with 0 share what is left, and with `[]` everything gets the size that it needs.
-- **`window.wait` is 500**: for so many milliseconds, a frame waits for something to happen, so the program does nothing while nobody uses it. Set it to 15 or so when something moves by itself. For a clock or a chart that changes once a second, `if noice.every(window, 1.0)` wakes the program just then. `window.quits = true` ends the loop.
+- **`window.wait` is 500**: for so many milliseconds, a frame waits for something to happen, so the program does nothing while nobody uses it. When something moves by itself, set `ui.soon = 1` in each frame and move it by `speed * noice.frame_seconds(window)`. For a clock or a chart that changes once a second, `if noice.every(window, 1.0)` wakes the program just then. `window.quits = true` ends the loop.
 - **`ui.back`, `ui.front` and `ui.quiet`** are colors of the theme, and `noice.rgb(220, 60, 60)` makes others.
 - **A shortcut** is `if ui.ctrl and ui.key == "S" and ui.modal < 0`. The last part keeps it quiet while a dialog is open. When a widget used a key, `ui.key` is empty, so Enter on a button doesn't reach the program too. That is why shortcuts are checked after the widgets.
 
@@ -106,7 +106,7 @@ noira build tasks.na --window --out tasks.exe
 | The window | `fill_window`, `set_title`, `set_icon`, `set_full`, `set_pointer`, `save_window`, `copy_text`, `open_link`, `open_file`, `every` for something that happens once a second, and `other_input` for a second window |
 | Themes | `dark_theme`, `light_theme`, `system_is_light`, `set_theme` |
 | Trying a program without a person | `describe`, `act`, and `NOICE_SCRIPT` below |
-| Shaders and 3D | `open_shader_window`, `load_model` and `draw_model` for .gltf, .glb and .obj files, `turn_view` for the mouse, `start_shaders`, `start_part`. For shaders of your own: `load_shader`, `load_mesh`, `read_model`, `draw_shader`, `draw_copies` |
+| Shaders and 3D | `open_shader_window`, `load_model` and `draw_model` for .gltf, .glb and .obj files, `move_model` for those that walk or wave, `turn_view` for the mouse, `start_shaders`, `start_part`. For shaders of your own: `load_shader`, `load_mesh`, `read_model`, `draw_shader`, `draw_copies` |
 
 ## Try an app without looking at it
 

@@ -481,8 +481,14 @@ fn quick(t: Test)
   let window = noice.open_quick("Quick", 320, 180)
   let ui = noice.Ui()
   window.wait = 20
+  let passed = 0.0
+  let began = 0
   for turn in 0..12
     noice.next_frame(window, ui, [])
+    if turn == 0
+      began = clock()
+      same(t, "the seconds before the first frame", text(noice.frame_seconds(window)), "0")
+    passed += noice.frame_seconds(window)
     # What was given to the frame before is on the screen now.
     let color = noice.rgb(255, 0, 0)
     if turn >= 6
@@ -495,6 +501,8 @@ fn quick(t: Test)
       if turn == 11
         expected = "0 0 255"
       same(t, f"a box drawn by the processor, {turn}", color_at(window, int(110.0 * scale), int(60.0 * scale)), expected)
+  let real = number(clock() - began) / 1000000.0
+  same(t, f"the seconds of all frames, {passed} of {real}", text(passed > 0.0 and passed <= real + 0.001 and passed > real - 0.1), "true")
   same(t, "what is on the screen is known", text(length(ui.colors) > 0 and window.shown_at > 0), "true")
   # What is on a canvas or a painting changes without anything new in `ui`.
   let canvas = noice.new_canvas(window, 20, 20)

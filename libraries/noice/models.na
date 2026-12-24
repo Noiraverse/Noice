@@ -8,6 +8,7 @@ use tools
 use files
 use gpu
 use shapes
+use moves
 
 # How large the values for one piece are: those of every shader, and then the ones that model.hlsl adds.
 const model_values = 624
@@ -41,10 +42,12 @@ record Stuff
   ways:[number]
 
 # Triangles of one material on the graphics card. 44 bytes for each corner, and 4 for each of the three in `order`.
-record Piece corners=0 order=0 count=0 stuff=0 low:[number] high:[number]
+# With `hangs`, it's 60 bytes, because each hangs on bones.
+record Piece corners=0 order=0 count=0 stuff=0 low:[number] high:[number] hangs=false
 
-# A piece in its place, as 4 columns of 4 numbers. The same one can be in many places.
-record Placed piece=0 matrix:[number] mirror=false order=0
+# A piece in its place, as 4 columns of 4 numbers. The same one can be in many places. `node` is the one that moves it, with the
+# place `inside` of that, and `skin` has the bones that it hangs on.
+record Placed piece=0 matrix:[number] mirror=false order=0 node=-1 skin=-1 inside:[number]
 
 fn plain_stuff() -> Stuff
   let out = Stuff(color=[1.0, 1.0, 1.0, 1.0], glow=[0.0, 0.0, 0.0], sheen=[0.0, 0.0, 0.0], tint=[1.0, 1.0, 1.0], back=[1.0, 1.0, 1.0, 1.0], pictures=filled(model_pictures, -1))
@@ -66,6 +69,10 @@ fn model_in(window: Window, file: text, up: int) -> Model or mistake
     end_model(window, out)
     fail problem.message
   all_on_card(window, out)
+  if length(out.skins) > 0 or length(out.moves) > 0
+    show_moment(window, out)
+  else
+    out.nodes = []
   fit_in(out)
   put_in_order(out)
   return out
@@ -104,6 +111,7 @@ fn end_model(window: Window, model: Model)
   for texture in model.pictures
     if texture != 0
       sdl_release_gpu_texture(window.device, texture)
+  end_moves(window, model)
   model.pieces = []
   model.pictures = []
   model.placed = []
@@ -160,7 +168,7 @@ fn add_obj(window: Window, out: Model, file: text, up: int) or mistake
         put_number(what, i * 44 + k * 4, part.corners[i * 8 + k])
       put_int32(what, i * 44 + 40, 4294967295)
       push(order, i)
-    add_piece(window, out, what, order, length(out.stuffs) - 1)
+    add_piece(window, out, what, order, length(out.stuffs) - 1, 44)
     push(out.placed, Placed(piece=length(out.pieces) - 1, matrix=[1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]))
 
 # The other way around than `for_screen`.
@@ -175,11 +183,12 @@ fn as_light(shown: number) -> number
     root = (4.0 * root + square / (root * root * root * root)) / 5.0
   return square * root
 
-fn add_piece(window: Window, out: Model, what: bytes, order: [int], stuff: int)
+# `corner` is how many bytes each has. The first 12 are its place.
+fn add_piece(window: Window, out: Model, what: bytes, order: [int], stuff: int, corner: int)
   let piece = Piece(stuff=stuff, count=length(order), low=[0.0, 0.0, 0.0], high=[0.0, 0.0, 0.0])
-  for i in 0..length(what) // 44
+  for i in 0..length(what) // corner
     for k in 0..3
-      let n = get_number(what, i * 44 + k * 4)
+      let n = get_number(what, i * corner + k * 4)
       if i == 0 or n < piece.low[k]
         piece.low[k] = n
       if i == 0 or n > piece.high[k]
@@ -216,27 +225,29 @@ fn all_on_card(window: Window, model: Model)
   model.commands = 0
   model.waiting = 0
 
-# A node of the file that has a mesh, where it is, and its bones, or -1.
-record Standing node=0 mesh=0 skin=-1 matrix:[number]
+# A node of the file that has a mesh, its place in `Model.nodes`, and its bones, or -1.
+record Standing node=0 place=0 mesh=0 skin=-1
 
 fn add_gltf(window: Window, out: Model, file: text, up: int) or mistake
   let model = Gltf()
   let json = try open_gltf(model, file, up)
   let folder = slice(file, 0, last_slash(replace(file, "\\", "/")) + 1)
-  # Where each node is, and which of them have a mesh.
-  let worlds: [[number]] = []
+  # Which of `out.nodes` each node is, and which of them have a mesh.
+  let places: [int] = []
   for i in 0..length(model.nodes)
-    push(worlds, [])
+    push(places, -1)
   let standing: [Standing] = []
-  let none_moved = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
   let scenes = all_in(json, inside_of(json, 0, "scenes"))
   let which = int_of(json, inside_of(json, 0, "scene"), 0)
   if which >= 0 and which < length(scenes)
     for node in all_in(json, inside_of(json, scenes[which], "nodes"))
-      try stand(json, model, int_of(json, node, -1), none_moved, 0, worlds, standing)
+      try stand(json, model, int_of(json, node, -1), out, -1, 0, places, standing)
   else
     for i in 0..length(model.meshes)
-      push(standing, Standing(node=-1, mesh=i, matrix=copy(none_moved)))
+      push(standing, Standing(node=-1, place=-1, mesh=i))
+  stand_still(out)
+  find_places(out)
+  try read_moves(json, model, out, places)
   try add_stuffs(window, json, model, out, folder, up)
   # The pieces of each mesh, for those that are in more than one place.
   let known: {int: [int]} = {}
@@ -244,43 +255,56 @@ fn add_gltf(window: Window, out: Model, file: text, up: int) or mistake
     if each.mesh >= length(model.meshes)
       fail "this file names a mesh that isn't there"
     let pieces: [int] = []
-    let weights = number_list(json, inside_of(json, model.meshes[each.mesh], "weights"), [])
-    if each.node >= 0
-      weights = number_list(json, inside_of(json, model.nodes[each.node], "weights"), weights)
-    if each.skin < 0 and contains(known, each.mesh)
+    let changes = false
+    let weights: [number] = []
+    if each.place >= 0
+      weights = copy(out.nodes[each.place].weights)
+      for move in out.moves
+        for track in move.tracks
+          changes = changes or track.what == 3 and track.node == each.place
+    else
+      weights = number_list(json, inside_of(json, model.meshes[each.mesh], "weights"), [])
+    let single = each.skin >= 0 or changes or each.place >= 0 and inside_of(json, model.nodes[each.node], "weights") >= 0
+    let skin = -1
+    if not single and contains(known, each.mesh)
       pieces = copy(known[each.mesh])
     else
       let bones: [[number]] = []
       if each.skin >= 0
-        bones = try bones_of(json, model, each.skin, worlds)
+        skin = try skin_in(window, out, json, model, each.skin, places)
+        bones = bones_now(out, out.skins[skin])
       for part in all_in(json, inside_of(json, model.meshes[each.mesh], "primitives"))
-        if try add_part(window, json, model, out, part, weights, bones)
+        if try add_part(window, json, model, out, part, weights, bones, pick_int(changes, each.place, -1))
           push(pieces, length(out.pieces) - 1)
-      if each.skin < 0
+      if not single
         known[each.mesh] = copy(pieces)
-    let matrix = copy(each.matrix)
-    if each.skin >= 0
-      # Its bones say where it is.
-      matrix = copy(none_moved)
-    for one in try copies_in(json, model, each.node, matrix)
+    for inside in try copies_in(json, model, each.node)
       for piece in pieces
-        push(out.placed, Placed(piece=piece, matrix=copy(one), mirror=is_mirror(one)))
+        let one = Placed(piece=piece, matrix=unmoved(), node=each.place, skin=skin, inside=copy(inside))
+        # Bones say where it is, and not the node.
+        if skin < 0 and each.place >= 0
+          one.matrix = copy(out.nodes[each.place].world)
+          if length(inside) > 0
+            one.matrix = both(one.matrix, inside)
+        one.mirror = is_mirror(one.matrix)
+        push(out.placed, one)
   if length(out.placed) == 0
     fail "this file has no mesh"
 
 # A node can say that its mesh is in many places at once. Most have only their own.
-fn copies_in(json: Json, model: Gltf, node: int, matrix: [number]) -> [[number]] or mistake
+fn copies_in(json: Json, model: Gltf, node: int) -> [[number]] or mistake
   let more = -1
   if node >= 0
     more = inside_of(json, inside_of(json, inside_of(json, model.nodes[node], "extensions"), "EXT_mesh_gpu_instancing"), "attributes")
   if more < 0
-    return [copy(matrix)]
+    let once: [number] = []
+    return [once]
   let at = try numbers_named(json, model, more, "TRANSLATION", 3, -1)
   let turn = try numbers_named(json, model, more, "ROTATION", 4, -1)
   let size = try numbers_named(json, model, more, "SCALE", 3, -1)
   let out: [[number]] = []
   for i in 0..max(length(at) // 3, max(length(turn) // 4, length(size) // 3))
-    push(out, both(matrix, placed_by(some_of(at, i, 3, 0.0), some_of(turn, i, 4, 0.0), some_of(size, i, 3, 1.0))))
+    push(out, placed_by(some_of(at, i, 3, 0.0), some_of(turn, i, 4, 0.0), some_of(size, i, 3, 1.0)))
   return out
 
 fn some_of(from: [number], i: int, each: int, otherwise: number) -> [number]
@@ -294,41 +318,37 @@ fn some_of(from: [number], i: int, each: int, otherwise: number) -> [number]
 fn is_mirror(m: [number]) -> bool
   return m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]) < 0.0
 
-fn stand(json: Json, model: Gltf, which: int, around: [number], deep: int, worlds: [[number]], standing: [Standing]) or mistake
+# Adds a node with all that are in it to `out.nodes`.
+fn stand(json: Json, model: Gltf, which: int, out: Model, parent: int, deep: int, places: [int], standing: [Standing]) or mistake
   model.steps += 1
   if which < 0 or which >= length(model.nodes) or deep > 200 or model.steps > 1000000
     fail "this file names a node that isn't there, or one that is inside of itself"
   let node = model.nodes[which]
   if text_of(json, inside_of(json, inside_of(json, inside_of(json, node, "extensions"), "KHR_node_visibility"), "visible")) == "false"
     return
-  let here = both(around, moved_by(json, node))
-  worlds[which] = copy(here)
   let mesh = int_of(json, inside_of(json, node, "mesh"), -1)
+  let new = Node(parent=parent)
+  new.at = number_list(json, inside_of(json, node, "translation"), [0.0, 0.0, 0.0])
+  new.turn = number_list(json, inside_of(json, node, "rotation"), [0.0, 0.0, 0.0, 1.0])
+  new.size = number_list(json, inside_of(json, node, "scale"), [1.0, 1.0, 1.0])
+  let matrix = number_list(json, inside_of(json, node, "matrix"), [])
+  if length(matrix) == 16
+    new.matrix = matrix
+  if mesh >= 0 and mesh < length(model.meshes)
+    # As many as the first part of the mesh has shapes, because a file can leave them out.
+    new.weights = number_list(json, inside_of(json, model.meshes[mesh], "weights"), [])
+    new.weights = number_list(json, inside_of(json, node, "weights"), new.weights)
+    let parts = all_in(json, inside_of(json, model.meshes[mesh], "primitives"))
+    if length(parts) > 0
+      while length(new.weights) < length(all_in(json, inside_of(json, parts[0], "targets")))
+        push(new.weights, 0.0)
+  push(out.nodes, new)
+  let place = length(out.nodes) - 1
+  places[which] = place
   if mesh >= 0
-    push(standing, Standing(node=which, mesh=mesh, skin=int_of(json, inside_of(json, node, "skin"), -1), matrix=copy(here)))
+    push(standing, Standing(node=which, place=place, mesh=mesh, skin=int_of(json, inside_of(json, node, "skin"), -1)))
   for child in all_in(json, inside_of(json, node, "children"))
-    try stand(json, model, int_of(json, child, -1), here, deep + 1, worlds, standing)
-
-# Where each bone moves what hangs on it.
-fn bones_of(json: Json, model: Gltf, which: int, worlds: [[number]]) -> [[number]] or mistake
-  let skins = all_in(json, inside_of(json, 0, "skins"))
-  if which >= length(skins)
-    fail "this file names bones that aren't there"
-  let joints = all_in(json, inside_of(json, skins[which], "joints"))
-  let before: [number] = []
-  let accessor = int_of(json, inside_of(json, skins[which], "inverseBindMatrices"), -1)
-  if accessor >= 0
-    before = try numbers_at(json, model, accessor, 16)
-  let out: [[number]] = []
-  for i, joint in joints
-    let node = int_of(json, joint, -1)
-    if node < 0 or node >= length(worlds) or length(worlds[node]) == 0
-      fail "this file names a bone that isn't there"
-    if length(before) >= i * 16 + 16
-      push(out, both(worlds[node], slice(before, i * 16, i * 16 + 16)))
-    else
-      push(out, copy(worlds[node]))
-  return out
+    try stand(json, model, int_of(json, child, -1), out, place, deep + 1, places, standing)
 
 # The numbers that a corner has under this name, or [] for none.
 fn numbers_named(json: Json, model: Gltf, has: int, name: text, each: int, count: int) -> [number] or mistake
@@ -340,8 +360,8 @@ fn numbers_named(json: Json, model: Gltf, has: int, name: text, each: int, count
     fail "this file has fewer numbers than it says"
   return out
 
-# One primitive of a mesh. False for points and lines, which aren't drawn.
-fn add_part(window: Window, json: Json, model: Gltf, out: Model, part: int, weights: [number], bones: [[number]]) -> bool or mistake
+# One primitive of a mesh. False for points and lines, which aren't drawn. `changes` is the node whose moves give it other shapes, or -1.
+fn add_part(window: Window, json: Json, model: Gltf, out: Model, part: int, weights: [number], bones: [[number]], changes: int) -> bool or mistake
   let how = int_of(json, inside_of(json, part, "mode"), 4)
   let has = inside_of(json, part, "attributes")
   if how < 4 or how > 6 or inside_of(json, has, "POSITION") < 0
@@ -353,15 +373,26 @@ fn add_part(window: Window, json: Json, model: Gltf, out: Model, part: int, weig
   let normals = try numbers_named(json, model, has, "NORMAL", 3, count)
   let first = try numbers_named(json, model, has, "TEXCOORD_0", 2, count)
   let second = try numbers_named(json, model, has, "TEXCOORD_1", 2, count)
+  let shaped = Shaped(node=changes, weights=copy(weights))
+  if changes >= 0
+    shaped.places = copy(places)
+    shaped.normals = copy(normals)
   # Shapes that it can take on, each as much as its weight says.
   for i, target in all_in(json, inside_of(json, part, "targets"))
-    if i >= length(weights) or weights[i] == 0.0
+    if i >= length(weights) or weights[i] == 0.0 and changes < 0
       continue
-    add_to(places, try numbers_named(json, model, target, "POSITION", 3, count), weights[i])
+    let more = try numbers_named(json, model, target, "POSITION", 3, count)
+    let more_normals: [number] = []
     if length(normals) > 0
-      add_to(normals, try numbers_named(json, model, target, "NORMAL", 3, count), weights[i])
+      more_normals = try numbers_named(json, model, target, "NORMAL", 3, count)
+    add_to(places, more, weights[i])
+    add_to(normals, more_normals, weights[i])
+    if changes >= 0
+      push(shaped.more, more)
+      push(shaped.more_normals, more_normals)
+  let hangs: [number] = []
   if length(bones) > 0
-    try hang(json, model, has, places, normals, bones)
+    hangs = try hanging(json, model, has, count, length(bones))
   let colors: [number] = []
   let parts = 4
   let color = int_of(json, inside_of(json, has, "COLOR_0"), -1)
@@ -369,9 +400,10 @@ fn add_part(window: Window, json: Json, model: Gltf, out: Model, part: int, weig
     if text_of(json, inside_of(json, model.accessors[color], "type")) == "VEC3"
       parts = 3
     colors = try numbers_named(json, model, has, "COLOR_0", parts, count)
-  let what = bytes(count * 44)
+  let corner = pick_int(length(hangs) > 0, 60, 44)
+  let what = bytes(count * corner)
   for i in 0..count
-    let at = i * 44
+    let at = i * corner
     for k in 0..3
       put_number(what, at + k * 4, places[i * 3 + k])
       if length(normals) > 0
@@ -386,6 +418,11 @@ fn add_part(window: Window, json: Json, model: Gltf, out: Model, part: int, weig
       if k < parts and length(colors) > 0
         much = int(clamp(colors[i * parts + k], 0.0, 1.0) * 255.0 + 0.5)
       put_byte(what, at + 40 + k, much)
+    if length(hangs) > 0
+      for k in 0..2
+        let two = i * 8 + k * 2
+        put_int32(what, at + 44 + k * 4, int(hangs[two]) + int(hangs[two + 1]) * 65536)
+        put_int32(what, at + 52 + k * 4, int(hangs[two + 4] * 65535.0 + 0.5) + int(hangs[two + 5] * 65535.0 + 0.5) * 65536)
   let order: [int] = []
   let indices = int_of(json, inside_of(json, part, "indices"), -1)
   if indices >= 0
@@ -399,7 +436,17 @@ fn add_part(window: Window, json: Json, model: Gltf, out: Model, part: int, weig
   let stuff = int_of(json, inside_of(json, part, "material"), -1)
   if stuff < 0 or stuff >= length(out.stuffs)
     stuff = length(out.stuffs) - 1
-  add_piece(window, out, what, three, stuff)
+  add_piece(window, out, what, three, stuff, corner)
+  let piece = out.pieces[length(out.pieces) - 1]
+  if length(hangs) > 0
+    piece.hangs = true
+    hung_size(piece, places, hangs, bones)
+  if changes >= 0
+    shaped.piece = length(out.pieces) - 1
+    shaped.corner = corner
+    shaped.through = handed_over(window, what)
+    shaped.what = what
+    push(out.shaped, shaped)
   return true
 
 # The corners of single triangles, from those of a strip (5) or a fan (6).
@@ -422,41 +469,60 @@ fn add_to(to: [number], more: [number], much: number)
   for i in 0..min(length(to), length(more))
     to[i] += more[i] * much
 
-# Moves each corner as its bones say, 4 or 8 of them.
-fn hang(json: Json, model: Gltf, has: int, places: [number], normals: [number], bones: [[number]]) or mistake
-  let count = length(places) // 3
-  let sums = filled(count * 12, 0.0)
-  for set in 0..2
-    let joints = try numbers_named(json, model, has, f"JOINTS_{set}", 4, count)
-    let much = try numbers_named(json, model, has, f"WEIGHTS_{set}", 4, count)
-    if length(joints) == 0 or length(much) == 0
-      if set == 0
-        return
-      continue
-    for i in 0..count
-      for k in 0..4
-        let w = much[i * 4 + k]
-        if w == 0.0
-          continue
-        let bone = int(joints[i * 4 + k])
-        if bone < 0 or bone >= length(bones)
-          fail "this file names a bone that isn't there"
-        for column in 0..4
-          for row in 0..3
-            sums[i * 12 + column * 3 + row] += bones[bone][column * 4 + row] * w
+# For each corner, the 4 bones that it hangs on most, and how much on each, which is 1 together. [] when the file doesn't say it.
+fn hanging(json: Json, model: Gltf, has: int, count: int, bones: int) -> [number] or mistake
+  let joints = try numbers_named(json, model, has, "JOINTS_0", 4, count)
+  let much = try numbers_named(json, model, has, "WEIGHTS_0", 4, count)
+  if length(joints) == 0 or length(much) == 0
+    return []
+  let more_joints = try numbers_named(json, model, has, "JOINTS_1", 4, count)
+  let more_much = try numbers_named(json, model, has, "WEIGHTS_1", 4, count)
+  let out = filled(count * 8, 0.0)
   for i in 0..count
-    let x = places[i * 3]
-    let y = places[i * 3 + 1]
-    let z = places[i * 3 + 2]
-    let m = i * 12
+    for k in 0..4
+      out[i * 8 + k] = joints[i * 4 + k]
+      out[i * 8 + 4 + k] = max(much[i * 4 + k], 0.0)
+    if length(more_joints) > 0 and length(more_much) > 0
+      for k in 0..4
+        # In the place of the one that counts least.
+        let least = 0
+        for n in 1..4
+          if out[i * 8 + 4 + n] < out[i * 8 + 4 + least]
+            least = n
+        if more_much[i * 4 + k] > out[i * 8 + 4 + least]
+          out[i * 8 + least] = more_joints[i * 4 + k]
+          out[i * 8 + 4 + least] = more_much[i * 4 + k]
+    let sum = out[i * 8 + 4] + out[i * 8 + 5] + out[i * 8 + 6] + out[i * 8 + 7]
+    if sum <= 0.0
+      out[i * 8 + 4] = 1.0
+      sum = 1.0
+    for k in 0..4
+      out[i * 8 + 4 + k] /= sum
+      let bone = int(out[i * 8 + k])
+      if bone < 0 or bone >= bones
+        if out[i * 8 + 4 + k] > 0.0
+          fail "this file names a bone that isn't there"
+        out[i * 8 + k] = 0.0
+  return out
+
+# How large a piece is with its corners where the bones bring them.
+fn hung_size(piece: Piece, places: [number], hangs: [number], bones: [[number]])
+  let all: [number] = []
+  for bone in bones
+    for n in bone
+      push(all, n)
+  for i in 0..length(places) // 3
     for row in 0..3
-      places[i * 3 + row] = sums[m + row] * x + sums[m + 3 + row] * y + sums[m + 6 + row] * z + sums[m + 9 + row]
-    if length(normals) > 0
-      let a = normals[i * 3]
-      let b = normals[i * 3 + 1]
-      let c = normals[i * 3 + 2]
-      for row in 0..3
-        normals[i * 3 + row] = sums[m + row] * a + sums[m + 3 + row] * b + sums[m + 6 + row] * c
+      let sum = 0.0
+      for k in 0..4
+        let much = hangs[i * 8 + 4 + k]
+        if much > 0.0
+          let m = int(hangs[i * 8 + k]) * 16 + row
+          sum += much * (all[m] * places[i * 3] + all[m + 4] * places[i * 3 + 1] + all[m + 8] * places[i * 3 + 2] + all[m + 12])
+      if i == 0 or sum < piece.low[row]
+        piece.low[row] = sum
+      if i == 0 or sum > piece.high[row]
+        piece.high[row] = sum
 
 # All materials of a file, and one more for what has none.
 fn add_stuffs(window: Window, json: Json, model: Gltf, out: Model, folder: text, up: int) or mistake
@@ -605,13 +671,15 @@ fn picture_way(json: Json, place: int, texture: int, samplers: [int]) -> [number
   return out
 
 # The pipelines for models: 0 and 1 for what is solid, 2 and 3 for what light goes through, each for sides that are seen from the
-# front only and from both, and 4 and 5 as 0 and 2 in a mirror.
+# front only and from both, and 4 and 5 as 0 and 2 in a mirror. With 6 more, they are for what hangs on bones.
 fn model_pipeline(window: Window, which: int) -> int
   if contains(window.models, which)
     return window.models[which]
   if length(window.model_shaders) == 0
     window.model_shaders = shaders_for_models(window)
-  let first = window.model_shaders[0]
+  if which >= 6 and length(window.model_shaders) == 2
+    push(window.model_shaders, shader_for_bones(window))
+  let first = window.model_shaders[which // 6 * 2]
   let second = window.model_shaders[1]
   let out = 0
   if first != 0 and second != 0
@@ -620,7 +688,7 @@ fn model_pipeline(window: Window, which: int) -> int
     window.models[which] = out
   return out
 
-# All pipelines share these two. They stay, because Windows needs long to compile them.
+# All pipelines share these. They stay, because Windows needs long to compile them.
 fn shaders_for_models(window: Window) -> [int]
   let source = embed("model.hlsl")
   let corners = compiled(window, replace(source, "VALUES)", "b0, space1)"), "vs", "vs_5_1")
@@ -632,24 +700,35 @@ fn shaders_for_models(window: Window) -> [int]
   let_go(dots)
   return out
 
+# The one for bones comes when a model has some.
+fn shader_for_bones(window: Window) -> int
+  let corners = compiled(window, replace(embed("model.hlsl"), "VALUES)", "b0, space1)") + embed("bones.hlsl"), "vs_bones", "vs_5_1")
+  if corners.mistakes != ""
+    stop(corners.mistakes)
+  let out = on_card(window.device, corners, 0, 0, 1)
+  let_go(corners)
+  return out
+
 fn pipeline_for_models(window: Window, corners: int, dots: int, which: int) -> int
-  let blends = which == 2 or which == 3 or which == 5
+  let kind = which % 6
+  let blends = kind == 2 or kind == 3 or kind == 5
+  let hangs = which >= 6
   let buffer = bytes(16)
-  put_int32(buffer, 4, 44)
-  # Three numbers, three, two, two, and 4 bytes for a color.
-  let fields = bytes(80)
+  put_int32(buffer, 4, pick_int(hangs, 60, 44))
+  # Three numbers, three, two, two, and 4 bytes for a color. Then 4 whole numbers of two bytes, and 4 from 0 to 1.
+  let fields = bytes(112)
   let from = 0
-  for i, kind in [11, 11, 10, 10, 20]
+  for i, form in [11, 11, 10, 10, 20, 24, 28]
     put_int32(fields, i * 16, i)
-    put_int32(fields, i * 16 + 8, kind)
+    put_int32(fields, i * 16 + 8, form)
     put_int32(fields, i * 16 + 12, from)
-    from += [12, 12, 8, 8, 4][i]
+    from += [12, 12, 8, 8, 4, 8, 8][i]
   let cull = 2
-  if which == 1 or which == 3
+  if kind == 1 or kind == 3
     cull = 0
-  else if which > 3
+  else if kind > 3
     cull = 1
-  return pipeline_with(window, corners, dots, buffer, fields, 5, blends, cull)
+  return pipeline_with(window, corners, dots, buffer, fields, pick_int(hangs, 7, 5), blends, cull)
 
 # Draws the solid pieces first, and then those that light goes through, from the farthest to the nearest.
 fn put_model(window: Window, model: Model, spot: Spot, view_eye: [number])
@@ -716,6 +795,10 @@ fn put_piece(window: Window, model: Model, placed: Placed, values: bytes, now: N
     which += 1
   else if placed.mirror
     which = 4 + which // 2
+  if piece.hangs
+    which += 6
+    if model.skins[placed.skin].buffer == 0
+      return
   let out = model_pipeline(window, which)
   if out == 0
     return
@@ -736,6 +819,9 @@ fn put_piece(window: Window, model: Model, placed: Placed, values: bytes, now: N
     sdl_bind_gpu_vertex_buffers(window.pass, 0, from, 1)
     put_address(from, 0, piece.order)
     sdl_bind_gpu_index_buffer(window.pass, from, 1)
+    if piece.hangs
+      put_address(from, 0, model.skins[placed.skin].buffer)
+      sdl_bind_gpu_vertex_storage_buffers(window.pass, 0, from, 1)
     now.piece = placed.piece
   sdl_draw_gpu_indexed_primitives(window.pass, piece.count, 1, 0, 0, 0)
 
