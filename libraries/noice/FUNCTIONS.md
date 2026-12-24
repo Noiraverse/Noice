@@ -32,7 +32,7 @@ fn main()
   let app = App()
   load(app)
   # From top to bottom: a row, a list that gets the room that is left, and a line of text.
-  while noice.next_frame(window, ui, [26.0, 0.0, 16.0])
+  while noice.next_frame(window, ui, [-1.0, 0.0, -1.0])
     page(ui, app)
 
 fn page(ui: noice.Ui, app: App)
@@ -94,14 +94,14 @@ To give the app to someone, put SDL3 and `libraries/noice/NOTICES.txt` next to i
 ## What to know
 
 1. **Every frame asks for every widget.** A widget draws itself and gives back its value, changed or not. Keep the values in a record and hand them in again. Only a `noice.Table()`, a `noice.Tree()`, a `noice.Files()` and what is loaded from files are made once, before the loop.
-2. **The list of a layout is a promise.** `[26.0, 0.0, 16.0]` means that exactly three things come, with these heights, or widths in a row. Parts with `0.0` share what is left. The program stops with a message when more or fewer come, so call `noice.skip(ui)` for a part that is empty this time. With `[]`, any number of things can come, and each gets the size that it needs. Buttons and text boxes are 26 high, and a line of text 16.
+2. **The list of a layout is a promise.** `[-1.0, 0.0, -1.0]` means that exactly three things come. `-1.0` is as high as what is in that part, parts with `0.0` share what is left, and any other number is a height. In a row the numbers are widths, such as `[120.0, 0.0]`, and `-1.0` isn't for those. The program stops with a message when more or fewer come, so call `noice.skip(ui)` for a part that is empty this time. With `[]`, any number of things can come, and each gets the size that it needs. Buttons and text boxes are 26 high and a line of text 16, but only with letters of the usual size, so `-1.0` is better than writing that down.
 3. **Numbers need their point**, as in `26.0`. Only what counts something has none, such as the size of a window or the item that is chosen.
 4. **The order is `ui`, the name, the value, the limits:** `check(ui, "Done", done)`, `slider(ui, "Size", size, 0.0, 10.0)`. In `edit(ui, value, hint)`, `suggest` and `password`, the value comes first.
 5. **Enter in a text box** is `noice.entered(ui)`, asked right after that box. The box keeps the keys, so the person can type the next thing.
 6. **Rows that come and go** need `noice.set_name(ui, something_that_stays)` before each and `noice.set_name(ui, "")` after the last. Otherwise two buttons "Delete" are the same one for Noice.
 7. **The first widget has the keys** when the app starts. When that is a text box, the person can type at once, and Enter leaves the keys there. When a button comes first, the button has them, and `noice.focus_next(ui)` right before the text box in the first frame gives them to it. After a click on a button, they are at the button. To give them back, keep a bool such as `app.again`, set it to true at the click, and write this right before the text box, where the next frame finds it: `if app.again`, then `noice.focus_next(ui)` and `app.again = false`.
 8. **Dialogs come last in the frame.** Keep a bool, call `ask` while it is true, and act when the answer is 0 or more.
-9. **A shortcut** is `if ui.ctrl and ui.key == "S" and ui.modal < 0`, after the widgets. The last part keeps it quiet while a dialog is open. A widget that used a key empties `ui.key`. The key Enter is called `"Return"`, and with Ctrl it types no new line in a text area, so `ui.ctrl and ui.key == "Return"` can send what is written there.
+9. **A shortcut** is `if noice.shortcut(ui, "Ctrl+S")`, after the widgets. It is quiet while a dialog is open, and when a widget used the key. `ui.ctrl and ui.key == "S" and ui.modal < 0` says the same. The key Enter is called `"Return"`, and with Ctrl it types no new line in a text area, so `ui.ctrl and ui.key == "Return"` can send what is written there.
 10. **Colors** come from the theme: `ui.front` for text and `ui.quiet` for text that matters less. `noice.rgb(220, 60, 60)` makes others.
 11. **The program sleeps** until something happens. For a clock, put what changes into `if noice.every(window, 1.0)`. For something that moves, set `ui.soon = 1` in each frame and move it by `speed * noice.frame_seconds(window)`. After a click or a key, one more frame comes by itself, so what your program changed is on the screen at once and needs no `ui.soon`.
 12. **Letters** are those of the system, 13 large. For larger ones, write `ui.font = noice.system_letters(window, 16.0)` once before the loop, and the widgets grow along.
@@ -147,7 +147,7 @@ fn main()
   let saved = copy(note)
   let asks = false
   let said = ""
-  while noice.next_frame(window, ui, [0.0, 26.0, 16.0])
+  while noice.next_frame(window, ui, [0.0, -1.0, -1.0])
     note = noice.area(ui, note)
     let saves = noice.main_button(ui, "Save") or ui.ctrl and ui.key == "S" and ui.modal < 0
     noice.words(ui, said, ui.quiet)
@@ -270,6 +270,9 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `context(ui, items: [text]) -> int`: a menu for a right click on the last widget
 - `hint(ui, what: text)`: what the mouse shows when it stays on the last widget
 - `color_box(ui, color: int) -> int`: a color picker
+- `color_button(ui, color: int) -> int`: one line with the color, which opens the picker
+- `shortcut_box(ui, value: text) -> text`: asks for keys and gives a text such as "Ctrl+Shift+S". Backspace empties it
+- `shortcut(ui, keys: text) -> bool`: whether these keys were pressed
 - `rich(ui, what: text) -> text`: text in Markdown. Gives the address of a link when it was clicked, or ""
 - `rich_marked(ui) -> text`: what the person marked in it
 - `reader(ui, what: text)`: a long text to read and copy

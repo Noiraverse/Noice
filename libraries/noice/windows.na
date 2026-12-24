@@ -415,8 +415,8 @@ fn do_start_page(ui: Ui, parts: [number])
     # Something that takes what is left needs a little too.
     high = ui.gap * number(length(parts) - 1)
     for i, part in parts
-      if part > 0.0
-        high += part + grown_by(ui, i, part)
+      if part != 0.0
+        high += part_high(ui, i, part)
       else
         high += 40.0
   ui.page_high = high

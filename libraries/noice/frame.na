@@ -1,6 +1,7 @@
 # What begins and ends a frame of widgets, and what turns them off.
 use fingers
 use act
+use asked
 use glide
 use keys
 use letters
@@ -134,6 +135,8 @@ fn do_begin(ui: Ui, input: Input)
   ui.kept_keys = none
   if ui.open >= 2000000
     keep_keys(ui)
+  if ui.asks_keys
+    hear_shortcut(ui, input.again)
   if ui.tip != ui.over
     ui.tip = -1
   ui.moved = x != ui.mouse_x or y != ui.mouse_y

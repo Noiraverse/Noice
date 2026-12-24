@@ -26,6 +26,7 @@ use tools
 use tray
 use desktop
 use act
+use asked
 use who
 use edit
 use code
@@ -446,6 +447,14 @@ record Ui
   tints:{int: [number]}
   hex=""
   hex_of=-1
+  # The same for the color button that is open, which part of its box the mouse drags, and the color from before.
+  tint:[number]
+  tint_part=0
+  tint_was=0
+  # Whether a box waits for a shortcut, what it heard in this frame, and what stands in it meanwhile.
+  asks_keys=false
+  asked_keys=""
+  ask_name="Press the keys"
   # How the widgets of the last frame are found again. `was_` is what `focus` and the like were when this frame began, as
   # places in the frame before. `next_known` is the widget of that frame that should come now, `new_ids` counts the new ones,
   # and `scope` is the name of `set_name`.
@@ -1569,14 +1578,16 @@ fn pixel_bar_chart(ui: Ui, font: Shapes, series: [Series], labels: [text], left:
 # Layouts. Between `start_layout` and `end_layout`, the widgets below find their own places, from the top down. So do
 # `button`, `slider`, `choice` and `label`, which look like the others there. They need `ui.font = font`, once.
 #
-#   noice.start_layout(ui, noice.page(ui, 10.0), [26.0, 0.0])
+#   noice.start_layout(ui, noice.page(ui, 10.0), [-1.0, 0.0])
 #   app.search = noice.edit(ui, app.search, "Search")
 #   app.notes = noice.area(ui, app.notes)
 #   noice.end_layout(ui)
 #
 # `parts` says how large each part is, from the first to the last. Those with 0 share what is left, so the text box above
-# fills the window under the search. With [], everything gets the size that it needs. The program stops with a message when
-# more or fewer things come than there are parts. `skip` is for a part that stays empty.
+# fills the window under the search. In a layout, a column and a group, -1 is as high as what is in it, also with large letters.
+# Something that takes all that is left, such as a table, gets only its least height there. With [], everything gets the size
+# that it needs. The program stops with a message when more or fewer things come than there are parts. `skip` is for a part
+# that stays empty.
 
 # The whole window without `margin` at each side, for `start_layout`.
 fn page(ui: Ui, margin: number) -> [number]
@@ -2092,6 +2103,26 @@ fn hint(ui: Ui, what: text)
 fn color_box(ui: Ui, color: int) -> int
   let at = find_place(ui, 200.0, 160.0, ui.gap)
   return pixel_color(ui, font_of(ui), color, at[0], at[1], at[2], at[3])
+
+# The same as one line, for a window with settings: a button with the color that opens the picker.
+fn color_button(ui: Ui, color: int) -> int
+  let wide = color_button_wide(font_of(ui))
+  after_label(ui, wide)
+  let at = find_place(ui, wide, box_high(font_of(ui)), ui.gap)
+  return ask_color(ui, font_of(ui), color, at[0], at[1], at[2])
+
+# A box for a shortcut, such as "Ctrl+Shift+S", or "" for none. After a click or Enter it waits for the keys, and nothing else gets
+# them, also not Tab, Enter and the arrows. Escape and a click elsewhere leave it as it was, and Backspace empties it.
+# `ui.ask_name` is what stands in it while it waits. Ask `shortcut` whether the keys are pressed.
+fn shortcut_box(ui: Ui, value: text) -> text
+  after_label(ui, 160.0)
+  let at = find_place(ui, 160.0, box_high(font_of(ui)), ui.gap)
+  return ask_shortcut(ui, font_of(ui), value, at[0], at[1], at[2])
+
+# Whether these keys were pressed, such as "Ctrl+S", "F5" or "Ctrl+Shift+Enter". Ctrl comes first, then Alt, then Shift. Ask after
+# the widgets, because one of them may use the key. It is quiet while a dialog is open.
+fn shortcut(ui: Ui, keys: text) -> bool
+  return is_shortcut(ui, keys)
 
 # Charts, as large as their part.
 fn line_chart(ui: Ui, series: [Series], labels: [text])

@@ -31,6 +31,8 @@ A widget without a name, such as a `pixel_edit`, has the name of the text right 
 
 In a real window on Linux, `xdotool click 1` often arrives as two clicks, because both come within a millisecond. A person's click is `xdotool mousedown 1; sleep 0.08; xdotool mouseup 1`. Scripts don't have that problem.
 
+A script neither reads nor saves settings, so that a test never changes those of a person. Each run begins with the values that `noice.setting` gets as its last one, so a script can't show whether something is still there after a new start.
+
 Tests do the same without a window. `noice.act` puts one step into an `Input`, and `noice.describe` gives the text that `show` prints. Both need `tells=true`, and one frame before the first step:
 
 ```

@@ -7149,3 +7149,152 @@ fn test_json_that_is_wrong()
     noice.read_json(bad) else problem
       good = false
     expect(not good)
+
+fn fitted_page(ui: noice.Ui, input: noice.Input, what: int, parts: [number])
+  noice.begin(ui, input)
+  noice.start_page(ui, parts)
+  noice.start_row(ui, [])
+  noice.button(ui, "Open")
+  noice.end_row(ui)
+  let middle = noice.next_place(ui, 0.0, 0.0)
+  noice.place(ui, middle[0], middle[1], middle[2], middle[3])
+  noice.named(ui, f"middle {middle[1]} {middle[1] + middle[3]}")
+  if what == 0
+    noice.words(ui, "", ui.quiet)
+  else if what == 1
+    noice.words(ui, "A long text that needs several lines because the window is narrow, and it goes on and on.", ui.quiet)
+  else if what == 2
+    noice.start_group(ui, "Group", [-1.0, -1.0])
+    noice.button(ui, "One")
+    noice.words(ui, "Two", ui.front)
+    noice.end_group(ui)
+  else
+    noice.start_row(ui, [])
+    for i in 0..9
+      noice.button(ui, f"Button {i}")
+    noice.end_row(ui)
+  noice.end_page(ui)
+  noice.finish(ui)
+
+# Where the part in the middle is after the frames that it needs.
+fn middle_of(what: int, parts: [number]) -> text
+  let ui = noice.Ui(tells=true)
+  ui.font = noice.pixel_letters("")
+  let input = noice.Input(w=300, h=300)
+  fitted_page(ui, input, what, parts)
+  let passes = 1
+  while ui.unsettled and passes < 6
+    fitted_page(ui, input, what, parts)
+    passes += 1
+  expect(passes <= 3)
+  let told = noice.describe(ui)
+  let from = find(told, "middle ")
+  return slice(told, from, from + find(slice(told, from, length(told)), "\""))
+
+fn test_a_part_below_0_is_as_high_as_what_is_in_it()
+  # A button is 26 high and a line 16, so nothing changes for them.
+  expect(middle_of(0, [-1.0, 0.0, -1.0]) == middle_of(0, [26.0, 0.0, 16.0]))
+  # Two lines, three lines of buttons, and a group with 26 and 16 and the gap.
+  expect(middle_of(1, [-1.0, 0.0, -1.0]) == middle_of(1, [26.0, 0.0, 32.0]))
+  expect(middle_of(3, [-1.0, 0.0, -1.0]) == "middle 42 194")
+  expect(middle_of(2, [-1.0, 0.0, -1.0]) == "middle 42 200")
+
+record Asks keys="Ctrl+S" color=3103696 saved=0
+
+fn asks_page(ui: noice.Ui, input: noice.Input, a: Asks)
+  noice.begin(ui, input)
+  # Before the widgets, where most keys would get lost for the box.
+  if ui.ctrl and ui.key == "S"
+    a.saved += 1
+  noice.start_page(ui, [])
+  noice.start_row(ui, [])
+  noice.label(ui, "Save", 1.0)
+  a.keys = noice.shortcut_box(ui, a.keys)
+  noice.end_row(ui)
+  noice.start_row(ui, [])
+  noice.label(ui, "Color", 1.0)
+  a.color = noice.color_button(ui, a.color)
+  noice.end_row(ui)
+  noice.button(ui, "Close")
+  noice.end_page(ui)
+  noice.finish(ui)
+
+fn asks_act(ui: noice.Ui, input: noice.Input, a: Asks, what: text)
+  noice.act(ui, input, what)
+  asks_page(ui, input, a)
+  noice.act(ui, input, "move 390,390")
+  asks_page(ui, input, a)
+
+fn test_a_box_asks_for_a_shortcut()
+  let ui = noice.Ui(tells=true)
+  ui.font = noice.pixel_letters("")
+  let input = noice.Input(w=400, h=400)
+  let a = Asks()
+  asks_page(ui, input, a)
+  asks_page(ui, input, a)
+  expect(contains(noice.describe(ui), "shortcut box \"Save\" = \"Ctrl+S\""))
+  # Keys that widgets want too, and the one that the program has for something else.
+  for keys in ["Tab", "Left", "Down", "Space", "Return", "Ctrl+Shift+Return", "F5", "Delete", "Ctrl+Escape", "Ctrl+Backspace", "Ctrl+S"]
+    asks_act(ui, input, a, "click Save")
+    expect(contains(noice.describe(ui), "Press the keys"))
+    asks_act(ui, input, a, "key " + keys)
+    expect(a.keys == replace(keys, "Return", "Enter") and ui.open == -1 and ui.focus == 0 and a.saved == 0)
+  asks_act(ui, input, a, "key Ctrl+S")
+  expect(a.saved == 1 and a.keys == "Ctrl+S")
+  # Escape, a click elsewhere and Ctrl alone change nothing.
+  asks_act(ui, input, a, "click Save")
+  asks_act(ui, input, a, "key Left Ctrl")
+  expect(ui.open == 0)
+  asks_act(ui, input, a, "key Escape")
+  expect(a.keys == "Ctrl+S" and ui.open == -1)
+  asks_act(ui, input, a, "click Save")
+  asks_act(ui, input, a, "click Close")
+  expect(a.keys == "Ctrl+S" and ui.open == -1)
+  # The Enter that opened it is still down.
+  ui.focus = 0
+  asks_act(ui, input, a, "key Return")
+  input.again = true
+  input.key = "Return"
+  asks_page(ui, input, a)
+  input.again = false
+  expect(ui.open == 0 and a.keys == "Ctrl+S")
+  asks_act(ui, input, a, "key Backspace")
+  expect(a.keys == "" and ui.open == -1)
+
+fn test_whether_a_shortcut_is_pressed()
+  let ui = noice.Ui()
+  let input = noice.Input(key="S", ctrl=true, shift=true)
+  noice.begin(ui, input)
+  expect(not noice.shortcut(ui, "Ctrl+S") and not noice.shortcut(ui, "") and noice.shortcut(ui, "Ctrl+Shift+S"))
+  # Once for each press.
+  expect(not noice.shortcut(ui, "Ctrl+Shift+S"))
+  noice.finish(ui)
+
+fn test_a_small_button_for_a_color()
+  let ui = noice.Ui(tells=true)
+  ui.font = noice.pixel_letters("")
+  let input = noice.Input(w=400, h=400)
+  let a = Asks()
+  asks_page(ui, input, a)
+  asks_page(ui, input, a)
+  expect(contains(noice.describe(ui), "color picker \"Color\" = \"#2F5BD0\""))
+  asks_act(ui, input, a, "click Color")
+  expect(ui.open == 1 and a.color == 3103696)
+  asks_act(ui, input, a, "click Hues")
+  expect(ui.open == 1 and a.color != 3103696)
+  asks_act(ui, input, a, "type 00ff8")
+  let before = a.color
+  asks_act(ui, input, a, "type 0")
+  expect(before != 65408 and a.color == 65408 and ui.open == 1)
+  # Escape gives the color from before, and Enter keeps the new one.
+  asks_act(ui, input, a, "key Escape")
+  expect(ui.open == -1 and a.color == 3103696)
+  asks_act(ui, input, a, "click Color")
+  asks_act(ui, input, a, "type #FFFFFF")
+  asks_act(ui, input, a, "key Down")
+  asks_act(ui, input, a, "key Return")
+  expect(ui.open == -1 and a.color == noice.rgb(242, 242, 242))
+  # A click elsewhere only closes it.
+  asks_act(ui, input, a, "click Color")
+  asks_act(ui, input, a, "click 380,85")
+  expect(ui.open == -1 and a.color == noice.rgb(242, 242, 242) and ui.focus == 1)

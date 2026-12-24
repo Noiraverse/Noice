@@ -98,7 +98,7 @@ fn main()
   let ui = noice.Ui()
   let open = true
   let wanted = 160.0
-  while noice.next_frame(window, ui, [26.0, 0.0])
+  while noice.next_frame(window, ui, [-1.0, 0.0])
     if noice.button(ui, "Folders")
       open = not open
     if open

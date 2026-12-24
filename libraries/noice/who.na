@@ -30,6 +30,7 @@ const a_password = 20
 const a_link = 21
 const a_date = 22
 const a_time = 23
+const a_shortcut = 24
 
 fn key_of_text(from: int, what: text) -> int
   let out = from
@@ -279,7 +280,7 @@ fn can_press(kind: int) -> bool
 
 # What waits for somebody to choose it, before Enter works it.
 fn can_sleep(kind: int) -> bool
-  return kind == a_button or kind == a_check or kind == an_item or kind == a_fold or kind == a_dropdown or kind == a_menu or kind == a_link
+  return kind == a_button or kind == a_check or kind == an_item or kind == a_fold or kind == a_dropdown or kind == a_menu or kind == a_link or kind == a_shortcut
 
 fn is_twice_in(keys: [int], key: int) -> bool
   let first = look_for(keys, key, 0)

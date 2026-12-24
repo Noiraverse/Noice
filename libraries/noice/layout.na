@@ -35,7 +35,8 @@ record Level
   room=0
   given=false
   counted=false
-  # The sizes that the program gave a column, which `parts` can have more of when a row in one needs a second line.
+  # The sizes that the program gave a column. `parts` can have more, when a row in one needs a second line, and for a size below
+  # 0, it has how high that part is by itself.
   asks:[number]
   # Its share for each that takes what is left, or -1 when nobody knows yet. `tight` says that not even the least fits.
   share=-1.0
@@ -110,6 +111,8 @@ record Room
   foot_high=0.0
   # Of a column with sizes: how high its rows were that went into a second line, and 0 for all others.
   grown:[number]
+  # Of a column with sizes: how high what is in each part was by itself, for those with a size below 0.
+  fits:[number]
   # Of a grid: how wide what is in each column was by itself.
   sizes:[number]
 
@@ -132,7 +135,7 @@ fn open_level(ui: Ui, row: bool, place: [number], parts: [number])
   if not row
     out.asks = copy(out.parts)
     for i in 0..length(parts)
-      out.parts[i] += grown_by(ui, i, parts[i])
+      out.parts[i] = part_high(ui, i, parts[i])
   ui.room += 1
   if out.room < length(ui.rooms)
     let room = ui.rooms[out.room]
@@ -148,6 +151,32 @@ fn open_level(ui: Ui, row: bool, place: [number], parts: [number])
         out.share = max(floor((out.h - room.fixed) / number(length(room.mins))), 40.0)
   start_line(ui, out)
   push(ui.levels, out)
+
+# How high a part of the next column gets, or 0 when it shares what is left. A size below 0 is as high as what is in it, which the
+# last frame found out.
+fn part_high(ui: Ui, which: int, part: number) -> number
+  if part >= 0.0
+    return part + grown_by(ui, which, part)
+  if ui.room < length(ui.rooms) and which < length(ui.rooms[ui.room].fits)
+    return ui.rooms[ui.room].fits[which]
+  return box_high(font_of(ui))
+
+fn fits_itself(level: Level, which: int) -> bool
+  return which >= 0 and which < length(level.asks) and level.asks[which] < 0.0
+
+# After a part with a size below 0: how high it was. The others share what is left, so when that changed, the frame comes again.
+fn fitted(ui: Ui, level: Level, high: number)
+  while length(ui.rooms) <= level.room
+    push(ui.rooms, Room())
+  let room = ui.rooms[level.room]
+  if length(room.fits) != length(level.parts)
+    room.fits = copy(level.parts)
+    ui.unsettled = true
+  let which = level.next - 1
+  if room.fits[which] != high or level.parts[which] != high
+    room.fits[which] = high
+    level.parts[which] = high
+    ui.unsettled = true
 
 # How much more than its size a part of the next column needs, for a row in it that has a second line.
 fn grown_by(ui: Ui, which: int, part: number) -> number
@@ -372,8 +401,8 @@ fn takes_parts(level: Level)
   level.fixed = level.gap * number(length(level.parts) - 1)
   level.shared = 0.0
   level.mins = []
-  for part in level.parts
-    if part > 0.0
+  for i, part in level.parts
+    if part > 0.0 or fits_itself(level, i)
       level.fixed += part
     else
       push(level.mins, 40.0)
@@ -409,6 +438,12 @@ fn place_for_level(ui: Ui, more: number) -> [number]
       outer.cross = cross
       at[3] = 0.0
     return at
+  if fits_itself(outer, outer.next)
+    # `closed` says how high it was.
+    next_part(outer)
+    let under = outer.top + outer.at
+    outer.at += ui.gap
+    return [outer.left, under, outer.w, 0.0]
   if outer.next < length(outer.parts)
     return spot_for(ui, 160.0, 0.0, ui.gap, false, tall, 160.0, least)
   if tall and outer.h > 0.0
@@ -502,7 +537,9 @@ fn closed(ui: Ui, inner: Level, more: number) -> number
       ui.unsettled = true
   else if not inner.counted
     outer.at += high
-    if room.tall
+    if fits_itself(outer, outer.next - 1)
+      fitted(ui, outer, high)
+    else if room.tall
       outer.shared += high
       push(outer.mins, need)
   if not outer.row
@@ -545,16 +582,16 @@ fn next_part(level: Level) -> number
     stop(name_of(level) + f" got {count} parts, but one more came. Put a part for it into the list, or 2 widgets into one part with noice.start_row or noice.start_column")
   let out = level.parts[level.next]
   level.next += 1
-  if out > 0.0
+  if out > 0.0 or fits_itself(level, level.next - 1)
     return out
   let all = level.h
   if level.row
     all = level.w
   let sharing = 0
   all -= level.gap * number(length(level.parts) - 1)
-  for part in level.parts
+  for i, part in level.parts
     all -= max(part, 0.0)
-    if part <= 0.0
+    if part <= 0.0 and not fits_itself(level, i)
       sharing += 1
   return max(floor(all / number(sharing)), 1.0)
 
@@ -712,7 +749,11 @@ fn spot_for(ui: Ui, w: number, h: number, gap: number, takes_w: bool, takes_h: b
     if not takes_w
       level.flat = max(level.flat, w)
     top += level.at
-    if part >= 0.0
+    if fits_itself(level, level.next - 1)
+      high = pick(takes_h, least_h, h)
+      fitted(ui, level, high)
+      gap_after(level, high, level.gap)
+    else if part >= 0.0
       high = part
       gap_after(level, high, level.gap)
     else

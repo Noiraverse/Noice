@@ -98,7 +98,7 @@ noice.add_font(font, "fonts/japanese.otf") else problem
 
 The pixel letters have the letters of most European languages and Vietnamese, modern Greek, Russian, Ukrainian and Bulgarian, and more than 300 signs such as ✓ ✗ → ★ ▶ ≤ ∞ € ⚠ ♥ and ①. They have no Japanese or emoji, and lack some letters of Serbian, Macedonian and Kazakh. An empty box stands for what is missing. `show` in a script says so in a line `letters without a shape`.
 
-With a size above 16, buttons, rows, lines and all other widgets get higher, so that the letters fit. In a layout with `[]` everything moves along. Heights that the program writes itself, such as `[26.0, 0.0]`, stay as they are.
+With a size above 16, buttons, rows, lines and all other widgets get higher, so that the letters fit. In a layout with `[]` everything moves along. Heights that the program writes itself, such as `[26.0, 0.0]`, stay as they are, so write `[-1.0, 0.0]` there.
 
 ## Languages
 

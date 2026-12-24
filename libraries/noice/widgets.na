@@ -608,6 +608,26 @@ fn row_back(ui: Ui, me: int, chosen: bool, left: number, top: number, w: number,
   else if ui.over == me
     box(ui, left, top, w, high, ui.panel)
 
+# The shades of a hue, and a bar with all hues at the right.
+fn draw_tints(ui: Ui, tint: [number], left: number, top: number, w: number, high: number, line: int, bar_line: int)
+  let wide = w - 26.0
+  frame(ui, left, top, wide, high, line, -1)
+  tint_box(ui, left + 2.0, top + 2.0, wide - 4.0, high - 4.0, from_hue(tint[0], 1.0, 1.0))
+  frame(ui, left + w - 20.0, top, 20.0, high, bar_line, -1)
+  for i in 0..6
+    let each = (high - 4.0) / 6.0
+    blend_box(ui, left + w - 18.0, top + 2.0 + number(i) * each, 16.0, each, from_hue(number(i) / 6.0, 1.0, 1.0), from_hue(number((i + 1) % 6) / 6.0, 1.0, 1.0))
+  # Where it is, in a color that can be seen there.
+  let x = left + 2.0 + tint[1] * (wide - 4.0)
+  let y = top + 2.0 + (1.0 - tint[2]) * (high - 4.0)
+  start_clip(ui, left, top, w, high)
+  circle_line(ui, x, y, 5.0, 3.0, rgb(0, 0, 0))
+  circle_line(ui, x, y, 5.0, 1.0, rgb(255, 255, 255))
+  end_clip(ui)
+  let bar = top + 2.0 + tint[0] * (high - 4.0)
+  box(ui, left + w - 20.0, bar - 2.0, 20.0, 4.0, rgb(0, 0, 0))
+  box(ui, left + w - 19.0, bar - 1.0, 18.0, 2.0, rgb(255, 255, 255))
+
 fn do_pixel_color(ui: Ui, font: Shapes, color: int, left: number, top: number, w: number, h: number) -> int
   let plain = color % 16777216
   let me = ui.count
@@ -647,22 +667,7 @@ fn do_pixel_color(ui: Ui, font: Shapes, color: int, left: number, top: number, w
   let out = plain
   if tint != old
     out = from_hue(tint[0], tint[1], tint[2])
-  frame(ui, left, top, wide, high, line_color(ui, me), -1)
-  tint_box(ui, left + 2.0, top + 2.0, wide - 4.0, high - 4.0, from_hue(tint[0], 1.0, 1.0))
-  frame(ui, left + w - 20.0, top, 20.0, high, line_color(ui, bar), -1)
-  for i in 0..6
-    let each = (high - 4.0) / 6.0
-    blend_box(ui, left + w - 18.0, top + 2.0 + number(i) * each, 16.0, each, from_hue(number(i) / 6.0, 1.0, 1.0), from_hue(number((i + 1) % 6) / 6.0, 1.0, 1.0))
-  # Where it is, in a color that can be seen there.
-  let x = left + 2.0 + tint[1] * (wide - 4.0)
-  let y = top + 2.0 + (1.0 - tint[2]) * (high - 4.0)
-  start_clip(ui, left, top, w, high)
-  circle_line(ui, x, y, 5.0, 3.0, rgb(0, 0, 0))
-  circle_line(ui, x, y, 5.0, 1.0, rgb(255, 255, 255))
-  end_clip(ui)
-  let line = top + 2.0 + tint[0] * (high - 4.0)
-  box(ui, left + w - 20.0, line - 2.0, 20.0, 4.0, rgb(0, 0, 0))
-  box(ui, left + w - 19.0, line - 1.0, 18.0, 2.0, rgb(255, 255, 255))
+  draw_tints(ui, tint, left, top, w, high, line_color(ui, me), line_color(ui, bar))
   # The text box keeps what the person types until it is a color.
   let typed = hex_of(out)
   if ui.hex_of == ui.count and ui.focus == ui.count

@@ -35,7 +35,7 @@ noice.end_layout(ui)
 With `[]`, tables, lists, text areas and charts share what is left after that, also when buttons come below them. In a row without sizes, a text box takes the room that the others leave, and what doesn't fit goes into the next line. When rows begin with a label and a box to fill in, the boxes stand under each other and get at most 320 wide. A page that is still too small for its window scrolls. This is a window with menus, a list at the left, a text box that fills the rest, and a line at the bottom:
 
 ```
-noice.start_layout(ui, noice.page(ui, 10.0), [26.0, 0.0, 16.0])
+noice.start_layout(ui, noice.page(ui, 10.0), [-1.0, 0.0, -1.0])
 noice.start_row(ui, [])
 if noice.menu(ui, "File", ["Save", "Quit"]) == 0
   save(app)
@@ -81,7 +81,7 @@ noice.end_grid(ui)
 
 `span_next` gives the next widget several columns, and `skip` leaves one empty. Rows, columns and groups can stand in a grid as well, such as a card in each of `[0.0, 0.0, 0.0]`. For the keys of a calculator, `[0.0, 0.0, 0.0, 0.0]` and a loop over their names are enough. Rows of text that people sort or choose from belong into a table.
 
-A `start_column` goes into a row in the same way, and `start_list` shows a bar when what is in it doesn't fit. `noice.next_place(ui, 0.0, 0.0)` takes the next part and gives back left, top, width and height, so your own drawings can stand in a layout too. With `noice.open_next(ui, 480.0)` right before it in each frame, a list opens 480 further down, such as a day that begins at 8 o'clock. `app.paint = noice.color_box(ui, app.paint)` picks a color, which is the same kind of number that `noice.rgb` makes.
+A `start_column` goes into a row in the same way, and `start_list` shows a bar when what is in it doesn't fit. `noice.next_place(ui, 0.0, 0.0)` takes the next part and gives back left, top, width and height, so your own drawings can stand in a layout too. With `noice.open_next(ui, 480.0)` right before it in each frame, a list opens 480 further down, such as a day that begins at 8 o'clock. `app.paint = noice.color_box(ui, app.paint)` picks a color, which is the same kind of number that `noice.rgb` makes. It is 160 high, and `noice.color_button` is one line with the same picker behind it, for a window with settings.
 
 `words` breaks a text into lines, and ends with "..." when its part has a fixed height that is too small. For a long text, such as a mail, `reader` scrolls, and the person can mark and copy the text but not change it. `start_group` puts a box with a name around widgets, and its list has heights, as in a column. `divider` is a line between two parts that the person can drag. Its own part is 6 wide, or 6 high in a column:
 
@@ -92,7 +92,7 @@ noice.start_group(ui, "Folders", [])
 noice.words(ui, "Inbox", ui.front)
 noice.end_group(ui)
 app.wide = noice.divider(ui, app.wide, 80.0, 300.0)
-noice.start_group(ui, "Mail", [0.0, 26.0])
+noice.start_group(ui, "Mail", [0.0, -1.0])
 noice.reader(ui, app.notes)
 noice.button(ui, "Answer")
 noice.end_group(ui)
