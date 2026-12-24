@@ -437,6 +437,13 @@ record Ui
   sheets:{int: Sheet}
   # Holds round shapes and lines when `font` has no smooth letters. With `by_corners`, they are triangles, as tests want them.
   round_font:Font
+  # The last round shape of this frame, in dots of the screen, and where its quarter is on the picture.
+  round_r=-1.0
+  round_t=0.0
+  round_picture=0
+  round_u=0.0
+  round_v=0.0
+  round_deep=0.0
   by_corners=false
   # Smooth letters whose picture is full, how wide it has to be, the larger ones that take their place, and the smaller ones
   # that go. See font.na.
@@ -2449,6 +2456,8 @@ record Window
   before:[int]
   # Letters: the pictures of pixel letters, and the corners of smooth ones.
   sheets:{int: int}
+  # How many of the parts of each one are in the window's picture.
+  sheet_parts:{int: int}
   text_parts:bytes
   text_ink:bytes
   # Pictures: where each came from and what stands for it now, because the card can be reset. When the card began to fail, those

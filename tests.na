@@ -913,6 +913,44 @@ fn test_rounds_in_two_windows()
   noice.close_window(two)
   noice.close_window(one)
 
+# A circle that pulses needs a new size in each frame. They share one picture, which only grows twice, and later ones are triangles.
+fn test_round_that_pulses()
+  let ui = noice.Ui()
+  let input = noice.Input()
+  let window = noice.open_window("Pulse", 200, 120, 0)
+  let color = noice.rgb(200, 120, 40)
+  let numbers: {int: bool} = {}
+  let most = 0
+  for frame in 0..500
+    expect(noice.next_input(window, input, 1))
+    noice.begin(ui, input)
+    let r = 3.0 + number(frame % 170) * 0.25 / input.scale
+    noice.circle(ui, 60.0, 60.0, r, color)
+    noice.circle_line(ui, 140.0, 60.0, r, 1.0 + number(frame % 7) * 0.25, color)
+    noice.finish(ui)
+    noice.clear(window, 0)
+    noice.draw_boxes(window, ui)
+    if frame % 90 == 80
+      # The parts that came one by one are in the right places.
+      try noice.save_window(window, "build/pulse.png")
+      let seen = try noice.load_painting(window, "build/pulse.png")
+      let dot = number(seen.w) / 200.0
+      for turn in 0..8
+        let far = r - 1.0 / dot
+        let x = 60.0 + cos(number(turn) * 0.8) * far
+        let y = 60.0 + sin(number(turn) * 0.8) * far
+        expect(noice.dot_at(seen, int(x * dot), int(y * dot)) % 16777216 != 0)
+        let out_x = 60.0 + cos(number(turn) * 0.8) * (r + 2.0)
+        let out_y = 60.0 + sin(number(turn) * 0.8) * (r + 2.0)
+        expect(noice.dot_at(seen, int(out_x * dot), int(out_y * dot)) % 16777216 == 0)
+      noice.free_painting(window, seen)
+    noice.show(window)
+    for key, each in ui.sheets
+      numbers[key] = true
+    most = max(most, length(window.sheets) + length(ui.sheets))
+  expect(length(numbers) <= 2 and most <= 4)
+  noice.close_window(window)
+
 # Very small ones have as much color as from triangles, and a text that is broken twice has its lines both times.
 fn test_small_rounds_and_kept_lines()
   let window = noice.open_window("Small", 200, 120, 0)

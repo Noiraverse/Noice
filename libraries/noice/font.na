@@ -52,9 +52,8 @@ record Font
   long=false
   texture=0
   side=512
-  # For shapes without a font, see `shape_font`. `drawn_in` is the frame in which something came into its picture.
+  # For shapes without a font, see `shape_font`. Its picture gets no larger than `sheet_apart`.
   apart=false
-  drawn_in=-1
   missed=0
   wanted=0
   x=0
@@ -113,6 +112,9 @@ record Dots texture=0 x=0 y=0 w=0 h=0 dots:bytes
 
 # How wide and high the picture is.
 const sheet = 2048
+
+# The same for the picture of shapes without a font. What doesn't fit any more is drawn as triangles.
+const sheet_apart = 1024
 
 # Numbers in the file. The first byte is worth the most. Outside of the file there are only zeros, so a broken font can't
 # stop a program.
@@ -744,13 +746,14 @@ fn has_room(ui: Ui, font: Font, sign: Sign, w: int, h: int) -> bool
     font.row = 0
   if font.y + h > font.side or w > font.side
     if font.apart
+      if font.side >= sheet_apart
+        return false
       # What was drawn so far in this frame keeps its own picture.
-      font.side = min(font.side * 2, sheet)
+      font.side *= 2
       font.rounds = {}
       font.x = 0
       font.y = 0
       font.row = 0
-      font.drawn_in = -1
       return has_room(ui, font, sign, w, h)
     font.full = true
     # Another frame, also when nobody moves the mouse.

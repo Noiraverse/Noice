@@ -83,6 +83,7 @@ fn do_begin(ui: Ui, input: Input)
   ui.packing = -1
   # What is dragged is drawn a second time from the lists.
   ui.line_thick = -1.0
+  ui.round_r = -1.0
   if ui.glyph_scale != ui.scale or length(ui.glyph_places) >= most_glyph_places // 2
     ui.glyph_places = {}
     ui.glyphs_end = 0
@@ -93,6 +94,10 @@ fn do_begin(ui: Ui, input: Input)
     let key = -ui.round_font.texture
     if contains(ui.sheets, key)
       ui.sheets[key].frame = ui.frame
+      let before = ui.sheets[key].before
+      if before > 0 and contains(ui.sheets, before)
+        if ui.sheets[before].frame < ui.frame - 1
+          remove(ui.sheets, before)
   if length(ui.sheets) > 4
     drop_sheets(ui)
   while length(ui.inks) > 0

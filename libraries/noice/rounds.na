@@ -25,6 +25,10 @@ fn is_round_drawn(ui: Ui, left: number, top: number, w: number, h: number, radiu
     return false
   if ui.by_corners
     return false
+  if ui.font
+    # Without the call, because there can be thousands of shapes.
+    if ui.font.smooth
+      return are_pieces_drawn(ui, ui.font.smooth, left, top, w, h, radius, thick, color)
   return are_pieces_drawn(ui, shape_font(ui), left, top, w, h, radius, thick, color)
 
 # The font whose picture holds the round shapes and the rows of lines. Without smooth letters in `ui.font`, they get a picture of
@@ -41,28 +45,25 @@ fn shape_font(ui: Ui) -> Font
 fn must_have(font: Font) -> Font
   return font
 
-# Puts something new into the picture of a font.
+# Puts something new into the picture of a font. Nothing in it ever changes its place, so what a window drew before stays right. Each
+# window takes what is new since its last frame, see `make_sheets`.
 fn into_font(ui: Ui, font: Font, take dots: Dots)
   if not font.apart
     push(ui.fresh, dots)
     return
-  let before = -font.texture
-  if font.drawn_in != ui.frame
-    # What is in a window by now doesn't change, so it gets a new number. Those of pixel letters are far smaller.
-    let room = Sheet(frame=ui.frame, w=font.side, h=font.side, dots=bytes(font.side * font.side * 4))
-    if contains(ui.sheets, before) and ui.sheets[before].w == font.side and dots.x + dots.y > 0
-      room.dots = copy(ui.sheets[before].dots)
-    else
-      for i in 0..font.side * font.side
-        put_int32(room.dots, i * 4, 16777215)
-    font.drawn_in = ui.frame
-    before = 4503599627370496 + clock()
-    font.texture = -before
-    ui.sheets[before] = room
-  let to = ui.sheets[before]
+  if dots.x == 0 and dots.y == 0
+    # The first dot of a new picture, which gets a new number. Those of pixel letters are far smaller.
+    let room = Sheet(frame=ui.frame, w=font.side, h=font.side, before=-font.texture, dots=bytes(font.side * font.side * 4))
+    for i in 0..font.side * font.side
+      put_int32(room.dots, i * 4, 16777215)
+    let number_of = 4503599627370496 + clock()
+    font.texture = -number_of
+    ui.sheets[number_of] = room
+  let to = ui.sheets[-font.texture]
   for y in 0..dots.h
     for x in 0..dots.w
       put_int32(to.dots, ((dots.y + y) * to.w + dots.x + x) * 4, get_int32(dots.dots, (y * dots.w + x) * 4))
+  push(to.parts, [dots.x, dots.y, dots.w, dots.h])
 
 fn are_pieces_drawn(ui: Ui, font: Font, left: number, top: number, w: number, h: number, radius: number, thick: number, color: int) -> bool
   let scale = 1.0 / one_dot(ui)
@@ -81,16 +82,13 @@ fn are_pieces_drawn(ui: Ui, font: Font, left: number, top: number, w: number, h:
   let at = length(ui.clip) - 4
   if at >= 0 and (left + w + half <= ui.clip[at] or left - half >= ui.clip[at + 2] or top + h + half <= ui.clip[at + 1] or top - half >= ui.clip[at + 3])
     return true
-  let key = round_key(ui, font, r, t)
-  if key < 0
-    return false
-  let piece = font.rounds[key]
-  let part = 1.0 / number(font.side)
-  # A little towards the middle from every side. A dot of the screen can lie just between two dots of the picture, and without this,
-  # one card takes the outer one and another card the inner one, or the same card one on each side.
-  let edge_u = (number(piece.x) + 0.5 + inwards) * part
-  let edge_v = (number(piece.y) + 0.5 + inwards) * part
-  let deep = (piece.much + 0.5) * number(piece.finer) * part
+  # Most have the same corners as the one before.
+  if r != ui.round_r or t != ui.round_t or font.texture != ui.round_picture
+    if not is_round_known(ui, font, r, t)
+      return false
+  let edge_u = ui.round_u
+  let edge_v = ui.round_v
+  let deep = ui.round_deep
   let from = length(ui.runs)
   let right = left + w
   let bottom = top + h
@@ -114,6 +112,23 @@ fn are_pieces_drawn(ui: Ui, font: Font, left: number, top: number, w: number, h:
     note_letters(ui, from, font.texture, paint)
     return true
   end_letters(ui, from, font.texture, paint)
+  return true
+
+# Finds the quarter for this radius and line in dots of the screen, and notes where it is on the picture.
+fn is_round_known(ui: Ui, font: Font, r: number, t: number) -> bool
+  let key = round_key(ui, font, r, t)
+  if key < 0
+    return false
+  let piece = font.rounds[key]
+  let part = 1.0 / number(font.side)
+  # A little towards the middle from every side. A dot of the screen can lie just between two dots of the picture, and without this,
+  # one card takes the outer one and another card the inner one, or the same card one on each side.
+  ui.round_u = (number(piece.x) + 0.5 + inwards) * part
+  ui.round_v = (number(piece.y) + 0.5 + inwards) * part
+  ui.round_deep = (piece.much + 0.5) * number(piece.finer) * part
+  ui.round_r = r
+  ui.round_t = t
+  ui.round_picture = font.texture
   return true
 
 # Up to nine pieces: the corners, the sides and the middle. `half` is half a dot, and `deep` how far the quarter reaches from its
