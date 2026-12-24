@@ -4,11 +4,13 @@ use noice
 use tools
 use letters
 use signs
+use svg
 use rules
 use laid
 use kern
 use files
 use gpu
+use icons
 use window
 use cff
 use shapes
@@ -81,6 +83,9 @@ record Font
   kerns=0
   pair_parts:[int]
   close:[number]
+  # The drawings of icons, by their numbers, and the numbers that it was asked for without having them.
+  icons:{int: Drawing}
+  lacks:[int]
   pairs:{int: number}
   file=""
   far=0
@@ -541,6 +546,9 @@ fn add_edge(sums: [number], w: int, h: int, a_x: number, a_y: number, b_x: numbe
 # Puts a sign into the picture of the font, for a size in quarters of a dot. `from` is the font that has it.
 fn draw_sign(ui: Ui, font: Font, from: Font, sign: Sign, quarters: int)
   let size = number(quarters) / 4.0
+  if sign.icon > 0
+    draw_icon(ui, font, sign, size)
+    return
   let scale = size / number(from.em)
   let x = 0.0
   # From here on, y goes down.
@@ -594,26 +602,50 @@ fn draw_sign(ui: Ui, font: Font, from: Font, sign: Sign, quarters: int)
   for i in 0..w * h
     put_int32(dots, i * 4, 16777215)
   for k, part in lines
-    fill_shape(dots, w, h, part, left, top, colors[k], k == 0)
+    fill_shape(dots, w, h, part, left, top, colors[k], k == 0, false)
   push(ui.fresh, Dots(texture=font.texture, x=sign.x, y=sign.y, w=w, h=h, dots=dots))
 
-# One shape in one color, over those that are there. The first one has nothing under it.
-fn fill_shape(dots: bytes, w: int, h: int, lines: [number], left: int, top: int, color: int, first: bool)
-  let sums = filled(w * h, 0.0)
+# One shape in one color, over those that are there. The first one has nothing under it. With `even`, what is inside twice
+# is a hole.
+fn fill_shape(dots: bytes, w: int, h: int, lines: [number], left: int, top: int, color: int, first: bool, even: bool)
+  # Only the part of the picture where it is.
+  let low_x = 1000000.0
+  let low_y = 1000000.0
+  let high_x = -1000000.0
+  let high_y = -1000000.0
+  for i in 0..length(lines) // 2
+    low_x = min(low_x, lines[i * 2])
+    high_x = max(high_x, lines[i * 2])
+    low_y = min(low_y, lines[i * 2 + 1])
+    high_y = max(high_y, lines[i * 2 + 1])
+  let from_x = clamp(int(floor(low_x)) - left, 0, w)
+  let from_y = clamp(int(floor(low_y)) - top, 0, h)
+  let wide = clamp(int(floor(high_x)) - left + 1, 0, w) - from_x
+  let high = clamp(int(floor(high_y)) - top + 1, 0, h) - from_y
+  if wide <= 0 or high <= 0
+    return
+  # Two more for what is at the right of the picture.
+  let row_long = wide + 2
+  let sums = filled(row_long * high, 0.0)
+  let out_x = number(left + from_x)
+  let out_y = number(top + from_y)
   for i in 0..length(lines) // 4
-    add_edge(sums, w, h, lines[i * 4] - number(left), lines[i * 4 + 1] - number(top), lines[i * 4 + 2] - number(left), lines[i * 4 + 3] - number(top))
+    add_edge(sums, row_long, high, lines[i * 4] - out_x, lines[i * 4 + 1] - out_y, lines[i * 4 + 2] - out_x, lines[i * 4 + 3] - out_y)
   # Blue is the first byte of the font's colors, and the last one of a picture's.
   let red = color // 65536 % 256
   let green = color // 256 % 256
   let blue = color % 256
   let solid = number(color // 16777216)
   let plain = red + green * 256 + blue * 65536
-  for row in 0..h
+  for row in 0..high
     let sum = 0.0
-    for dot in 0..w
-      let i = row * w + dot
-      sum += sums[i]
-      let much = min(abs(sum), 1.0) * solid
+    for dot in 0..wide
+      let i = (from_y + row) * w + from_x + dot
+      sum += sums[row * row_long + dot]
+      let inside = abs(sum)
+      if even
+        inside = abs(inside - 2.0 * floor(inside / 2.0 + 0.5))
+      let much = min(inside, 1.0) * solid
       if much < 0.5
         continue
       if first
@@ -802,6 +834,8 @@ fn write_font(ui: Ui, font: Font, what: text, left: number, y: number, size: num
     i = next
   if new
     close_fonts(font)
+    if length(font.lacks) > 0
+      give_lacking(ui, font)
   end_letters(ui, first, font.texture, paint)
 
 # Makes a larger picture for each font whose letters didn't fit. The next frame takes it, and the smaller one goes a frame

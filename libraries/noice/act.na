@@ -1,5 +1,6 @@
 # What is on the screen as text, and an `Input` made from a line such as "click Add". So a program can be tried without
 # anyone who sees it or works its mouse.
+use icons
 use cells
 use noice
 use chart
@@ -193,7 +194,13 @@ fn end_said(ui: Ui)
     for code in ui.missing
       all += letter(code)
     push(ui.said, Said(kind=missing_letters, value=all, widget=-1, front=true))
+  for each in ui.icons
+    if each.fault != ""
+      push(ui.said, Said(kind=missing_letters, value=each.fault, widget=-1, front=true))
   for each in ui.said
+    if length(ui.icons) > 0 and each.kind != missing_letters
+      each.name = without_icons(ui, each.name)
+      each.value = without_icons(ui, each.value)
     if contains(each.name, "\n")
       # As people see it.
       each.name = replace(replace(each.name, "\r", ""), "\n", " ")
@@ -249,6 +256,8 @@ fn said_line(each: Said) -> text
   let out = "text"
   if each.kind >= 0
     out = copy(split(kind_names, ",")[each.kind])
+    if each.kind == missing_letters and starts_with(each.value, "can't")
+      return copy(each.value)
   if each.name != ""
     out += " \"" + each.name + "\""
   if each.value != ""

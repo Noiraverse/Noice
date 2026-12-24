@@ -117,6 +117,21 @@ A new line or a tab is a space in a button, a menu and a table. `label` gives ea
 
 In a menu, a line with `-` counts too when the program looks at which item was chosen.
 
+## Icons
+
+`noice.icon(ui, "save.svg")` reads an icon and gives it back as a letter. So it goes into the text of anything: buttons, menus, tabs, labels and tables, alone or beside words. Call it where you need it, in every frame, because the file is read only once:
+
+```
+if noice.button(ui, noice.icon(ui, "samples/save.svg") + " Save")
+  app.said = "Saved"
+let done = noice.icon(ui, "<svg viewBox='0 0 10 10'><circle cx='5' cy='5' r='4' fill='#2a4'/></svg>")
+noice.label(ui, done + " Online", 1.0)
+```
+
+The second one has no file: a text that begins with `<svg` is the icon itself. An icon in black or gray, as most sets of icons have them, takes the color of the text. Others keep their colors, but not with pixel letters.
+
+`describe`, scripts and screen readers leave icons out. A button with nothing but an icon has the name of the file there, "save" for this one, and `noice.named` gives it a better one. When a file can't be read, a crossed box is in its place, and `describe` says why.
+
 ## Text boxes and states
 
 A box for a password shows a dot for each letter. Nobody can copy the text out of it, Ctrl+Z doesn't keep it, and `describe` and scripts only say "hidden". With `eye_next` right before it, it has an eye that shows the letters until the keys go elsewhere:

@@ -3974,7 +3974,7 @@ fn test_small_photos()
   try small_photo("samples/gray.jpg", 192, 128, false)
   expect(try noice.picture_size("samples/cat.png") == [96, 96])
   expect(size_mistake("samples/none.jpg") == "there is no file samples/none.jpg")
-  expect(size_mistake("samples/ring.ogg") == "Noice reads .png, .jpg and .bmp pictures, and this is none of them")
+  expect(size_mistake("samples/ring.ogg") == "Noice reads .png, .jpg, .bmp and .svg pictures, and this is none of them")
 
 # At a half, a quarter and an eighth of its size, a photo has the colors of the whole one.
 fn small_photo(file: text, w: int, h: int, at_right: bool) or mistake
@@ -5682,3 +5682,83 @@ fn test_grid()
   # A shorter text makes it narrower again.
   grid_frame(ui, ["A", "B"], boxes, 300.0)
   expect(not ui.unsettled and boxes[1][0] < 40.0 and boxes[1][0] == boxes[4][0])
+
+const round_icon = "<svg viewBox='0 0 10 10'><circle cx='5' cy='5' r='4'/></svg>"
+
+fn icon_frame(ui: noice.Ui, input: noice.Input) -> bool
+  noice.begin(ui, input)
+  ui.x = 10.0
+  ui.y = 10.0
+  noice.start_layout(ui, [0.0, 0.0, 300.0, 200.0], [])
+  let pressed = noice.button(ui, noice.icon(ui, "samples/save.svg"))
+  noice.button(ui, noice.icon(ui, round_icon) + " Record")
+  noice.button(ui, noice.icon(ui, "samples/nothing.svg") + " Lost")
+  noice.end_layout(ui)
+  noice.finish(ui)
+  return pressed
+
+fn test_icons()
+  let ui = noice.Ui(w=300, h=200, tells=true)
+  let font = noice.pixel_letters("")
+  ui.font = font
+  icon_frame(ui, noice.Input(w=300, h=200))
+  let said = noice.describe(ui)
+  expect(contains(said, "button \"save\"") and contains(said, "button \"Record\"") and contains(said, "button \"Lost\""))
+  expect(contains(said, "can't read the icon samples/nothing.svg"))
+  expect(not contains(said, "without a shape"))
+  # The same letter each time, and as wide as the box that it has.
+  let save = noice.icon(ui, "samples/save.svg")
+  expect(save == noice.icon(ui, "samples/save.svg") and save != noice.icon(ui, round_icon))
+  expect(noice.width_of(font, save) == 14.0 and noice.bytes_at(save, 0) == length(save))
+  noice.begin(ui, noice.Input())
+  noice.write(ui, font, "a" + save, 0.0, 0.0, 1.0, noice.cream())
+  noice.finish(ui)
+  expect(length(ui.runs) == 16)
+
+fn test_smooth_icons()
+  let window = noice.open_window("icons", 200, 100, 0)
+  let font = noice.system_letters(window, 20.0)
+  if not font.smooth
+    noice.close_window(window)
+    return
+  let ui = noice.Ui()
+  ui.font = font
+  noice.begin(ui, noice.Input())
+  let black = noice.icon(ui, round_icon)
+  let green = noice.icon(ui, replace(round_icon, "r='4'", "r='4' fill='#2a4'"))
+  let wide = noice.icon(ui, "<svg viewBox='0 0 20 10'><path d='M0 0h20v10H0z'/></svg>")
+  expect(abs(noice.width_of(font, black) * 2.0 - noice.width_of(font, wide)) < 0.01)
+  noice.write(ui, font, black + green, 0.0, 0.0, 1.0, noice.rgb(1, 2, 3))
+  noice.finish(ui)
+  # Only the black one takes the color of the text.
+  expect(length(ui.runs) == 16 and ui.inks == [noice.rgb(1, 2, 3), 16777215])
+  # Another font gets it when it is written.
+  let other = noice.system_letters(window, 30.0)
+  noice.begin(ui, noice.Input())
+  noice.write(ui, other, black, 0.0, 0.0, 1.0, noice.cream())
+  noice.finish(ui)
+  expect(ui.soon == 1)
+  noice.begin(ui, noice.Input())
+  noice.write(ui, other, black, 0.0, 0.0, 1.0, noice.cream())
+  noice.finish(ui)
+  expect(length(ui.runs) == 8)
+  noice.close_window(window)
+
+fn test_svg_pictures()
+  let window = noice.open_window("svg", 200, 100, 0)
+  let base = "build/svg.svg"
+  # A red part, a hole, a line, a class, something that is used twice, and something outside of the picture.
+  try write_file(base, "<?xml version='1.0'?><!-- <svg> --><svg width='40' height='20' viewBox='0 0 20 10'><style>.b{fill:#00f}</style><defs><rect id='r' width='2' height='2'/></defs><path fill='red' fill-rule='evenodd' d='M0 0h8v8h-8zM2 2h4v4h-4z'/><path stroke='rgb(0,255,0)' stroke-width='2' d='M10 5h4'/><rect class='b' x='16' y='0' width='9' height='4'/><g transform='translate(16 6)'><use href='#r'/><use href='#r' x='2'/></g></svg>")
+  expect(try noice.picture_size(base) == [40, 20])
+  let art = try noice.load_painting(window, base)
+  expect(art.w == 40 and art.h == 20)
+  expect(noice.dot_at(art, 1, 1) == noice.rgb(255, 0, 0) and noice.dot_at(art, 8, 8) // 16777216 == 255)
+  expect(noice.dot_at(art, 24, 10) == noice.rgb(0, 255, 0) and noice.dot_at(art, 24, 13) // 16777216 == 255)
+  expect(noice.dot_at(art, 38, 2) == noice.rgb(0, 0, 255))
+  expect(noice.dot_at(art, 34, 14) == noice.rgb(0, 0, 0) and noice.dot_at(art, 38, 14) == noice.rgb(0, 0, 0))
+  expect(try noice.load_picture(window, base, 100, 50) != 0)
+  try write_file(base, "<svg><text>nothing</text></svg>")
+  noice.load_picture(window, base, 10, 10) else problem
+    expect(contains(problem.message, "no shapes"))
+  delete_file(base)
+  noice.close_window(window)

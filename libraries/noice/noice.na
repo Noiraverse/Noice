@@ -5,6 +5,7 @@
 #
 # A program calls the widgets between `begin` and `finish` in every frame, in the same order. They say what happened, and
 # add what to draw to `ui.boxes` and `ui.colors`. They behave and look like NoirEngine's.
+use icons
 use rich
 use moves
 use secret
@@ -447,6 +448,9 @@ record Ui
   # What is on the screen, for `describe` and `act`. Only while `tells` is true, because it takes time.
   tells=false
   missing:[int]
+  # The icons of `icon`, and which one a file is.
+  icons:[Icon]
+  icon_of:{text: int}
   said:[Said]
   wrong=-1
   # How far the mouse moved the dialog, and where it holds it.
@@ -819,6 +823,9 @@ record Shapes
   places:[int]
   sheet_h=0
   wides:{text: number}
+  # Where the icons begin in `starts`, and how many there are.
+  icon_at=0
+  icons=0
 
 # The colors of all widgets. `set_theme` gives them to a `Ui`, and there they are `ui.back`, `ui.front` and so on.
 #   back             behind everything
@@ -876,6 +883,12 @@ fn cream() -> int
 # the program itself, with numbers from 1 to 31, which no letter uses.
 fn pixel_letters(more: text) -> Shapes
   return shapes(embed("letters.txt") + more)
+
+# An icon from a .svg file, as a letter for any text of a widget: `noice.button(ui, noice.icon(ui, "save.svg") + " Save")`. Black
+# and gray ones take the color of the text, and others keep their own. Instead of a file, `file` can also be what is in one:
+# a text that begins with "<svg". The file is read once.
+fn icon(ui: Ui, file: text) -> text
+  return do_icon(ui, file)
 
 # Smooth letters from a .ttf or .otf file, for everything that takes `pixel_letters`. `size` is the size of the font, and 13 is
 # the usual one for widgets. From 17 on, everything with a line of text in it gets higher. `more` is the same as there. Load
@@ -2366,7 +2379,7 @@ fn clear(window: Window, back: int)
 fn draw_boxes(window: Window, ui: Ui)
   do_draw_boxes(window, ui)
 
-# A PNG, JPEG or BMP on the graphics card, made `w` by `h` large.
+# A PNG, JPEG, BMP or SVG on the graphics card, made `w` by `h` large.
 fn load_picture(window: Window, file: text, w: int, h: int) -> int or mistake
   return try do_load_picture(window, file, w, h)
 

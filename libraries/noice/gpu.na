@@ -1,5 +1,6 @@
 # What shaders need of the graphics card: SDL3's GPU functions, and the shader compiler, which is a part
 # of Windows and the program glslc on Linux.
+use svg
 use noice
 use shrink
 use tools
@@ -1158,6 +1159,10 @@ fn open_surface(file: text, most: int, least_w: int, least_h: int) -> int or mis
     let jpeg = jpeg_surface(data, most, least_w, least_h) else problem
       fail "can't read the picture " + file + ": " + problem.message
     return jpeg
+  if is_svg(data)
+    let drawn_one = svg_surface(data, most, least_w, least_h) else problem
+      fail "can't read the picture " + file + ": " + problem.message
+    return drawn_one
   check_picture(data, most) else problem
     fail "can't read the picture " + file + ": " + problem.message
   let out = sdl_load_surface(file)
@@ -1175,6 +1180,17 @@ fn surface_in(data: text, most: int) -> int or mistake
   for i in 0..length(data)
     put_byte(all, i, data[i])
   let out = sdl_load_surface_io(sdl_io_from_const_mem(all, length(data)), true)
+  if out == 0
+    fail sdl_get_error()
+  return out
+
+fn svg_surface(data: text, most: int, least_w: int, least_h: int) -> int or mistake
+  let drawing = try read_svg(data)
+  let size = svg_size(drawing, least_w, least_h)
+  try check_size(size[0], size[1], most)
+  let borrowed = sdl_create_surface_from(size[0], size[1], 376840196, dots_of_drawing(drawing, size[0], size[1]), size[0] * 4)
+  let out = sdl_convert_surface(borrowed, 376840196)
+  sdl_destroy_surface(borrowed)
   if out == 0
     fail sdl_get_error()
   return out

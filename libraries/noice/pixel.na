@@ -1,4 +1,5 @@
 # The two fonts.
+use icons
 use noice
 use letters
 
@@ -37,6 +38,11 @@ fn shapes(source: text) -> Shapes
 
 # Shape 0 stands for all that are missing. What has only one line shows a new line or a tab as a space.
 fn known(from: Shapes, which: int) -> int
+  if from.icon_at > 0
+    if which >= first_icon and which < first_icon + from.icons
+      return from.icon_at + which - first_icon
+    if which >= from.icon_at
+      return 0
   if which >= 9 and which <= 13 and (which >= length(from.starts) or from.starts[which] < 0)
     return known(from, 32)
   if which < 0 or which >= length(from.starts) or from.starts[which] < 0

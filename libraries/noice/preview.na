@@ -1,4 +1,5 @@
 # Photos as small pictures and whole ones, which load a little in each frame, so that the program goes on meanwhile.
+use svg
 use files
 use gpu
 use jpeg
@@ -250,6 +251,10 @@ fn size_of_picture(file: text) -> [int] or mistake
   if not exists(file)
     fail "there is no file " + file
   let head = bytes_in_file(file, 0, 3)
+  if head != "" and (head[0] == 60 or head[0] == 239 or head[0] <= 32)
+    let source = try read_file(file)
+    if is_svg(source)
+      return svg_size(try read_svg(source), 0, 0)
   if not is_jpeg(head)
     return try size_in_head(bytes_in_file(file, 0, 26))
   let at = 2

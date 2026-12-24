@@ -231,6 +231,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 
 - `button(ui, label: text) -> bool`: true when it was pressed
 - `main_button(ui, label: text) -> bool`: the same in the main color. Enter presses it in a dialog
+- `icon(ui, file: text) -> text`: an icon from a .svg file as a letter, for the text of any widget: `noice.icon(ui, "save.svg") + " Save"`
 - `label(ui, what: text, size)`: a line of text. `size` is 1.0, or 2.0 for a heading
 - `words(ui, what: text, color: int)`: text that breaks into lines, such as with the color `ui.front` or `ui.quiet`
 - `words_right(ui, what: text, color: int)`: a line that ends at the right edge
@@ -401,7 +402,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 
 ### Pictures
 
-- `load_picture(window, file: text, w: int, h: int) -> int or mistake`: a PNG, JPEG or BMP file, once before the loop. The size is in dots
+- `load_picture(window, file: text, w: int, h: int) -> int or mistake`: a PNG, JPEG, BMP or SVG file, once before the loop. The size is in dots
 - `picture(ui, which: int, left, top, w, h)`: draws it
 - `picture_part(ui, which: int, area: [number], left, top, w, h, turn, color: int)`: draws a part of it, turned by degrees and tinted. `area` goes from 0 to 1
 - `draw_picture(window, picture: int, left, top, w, h)`: draws it over what `draw_boxes` drew

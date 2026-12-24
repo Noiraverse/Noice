@@ -168,6 +168,8 @@ let size = noice.picture_size("cat.png") else [0, 0]
 app.said = f"{size[0]} by {size[1]} dots"
 ```
 
+A .svg file has shapes and no dots, so load it in the size in which you draw it, times `window.scale`. A gradient in it becomes one color, and texts, filters, masks and dashed lines are left out. For icons beside a text, `noice.icon` is [shorter](WIDGETS.md#icons).
+
 `load_picture` is fast for small pictures of large .jpg files too, because it reads them at a half, a quarter or an eighth of their size.
 
 A picture that is drawn smaller than it is keeps its thin lines, because Noice makes copies at a half, a quarter and so on of its size when it needs them. Together they take a third of its memory. This is so for `load_picture`, paintings, previews and photos, but not for canvases and not in windows for shaders. Drawn larger, pictures keep their hard edges.
