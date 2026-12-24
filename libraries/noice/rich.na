@@ -8,6 +8,9 @@ use laid
 use layout
 use order
 use paper
+use files
+use gltf
+use preview
 use who
 use act
 use chart
@@ -23,7 +26,8 @@ use write
 #   spots       four for each piece: its left, its top, how wide it is and how large its letters are
 #   looks       four for each piece: how it looks, its color as in code.na, its link or -1, and where it begins in `plain`
 #   links       the addresses. `link_places` has four numbers for the first piece of each, and `link_names` what it says
-#   panes       four numbers for each box behind the text, and `pane_kinds` says what it is
+#   panes       four numbers for each box behind the text, and `pane_kinds` says what it is. `pictures` has the files of those
+#               that are pictures, and `picture_panes` which ones that are
 #   codes       the programs in it, for "Copy". `code_places` has the right and the top of each
 #   blocks      six for each paragraph: where it begins and ends in `plain`, and its first piece and pane and those after its last
 #   block_places    four for each: its left and top, how wide and how high it is
@@ -48,6 +52,8 @@ record Rich
   link_places:[number]
   panes:[number]
   pane_kinds:[int]
+  pictures:[text]
+  picture_panes:[int]
   codes:[text]
   code_places:[number]
   blocks:[int]
@@ -56,6 +62,7 @@ record Rich
   ends:[int]
   end_high=0.0
   parting=""
+  folder=""
   lead=""
   had_item=false
   end_item=false
@@ -80,6 +87,7 @@ const pane_line = 2
 const pane_tick = 3
 const pane_ticked = 4
 const pane_dot = 5
+const pane_picture = 6
 
 # Quotes and lists in each other go no deeper.
 const deepest = 8
@@ -141,6 +149,9 @@ fn kept_rich(ui: Ui, what: text, room: number) -> Rich
   if length(ui.around) >= 2
     out.area = int(ui.around[length(ui.around) - 2])
   out.frame = ui.frame
+  if out.folder != ui.picture_folder
+    out.folder = copy(ui.picture_folder)
+    out.made = -1
   if out.room == wide and out.size == font.size and out.made == font.made and out.code_made == code_font.made
     if out.value == what
       return out
@@ -263,6 +274,9 @@ fn cut_rich(out: Rich)
     pop(out.link_names)
   cut_numbers(out.link_places, ends[2] * 4)
   cut_whole(out.pane_kinds, ends[3])
+  while length(out.picture_panes) > 0 and out.picture_panes[length(out.picture_panes) - 1] >= ends[3]
+    pop(out.picture_panes)
+    pop(out.pictures)
   cut_numbers(out.panes, ends[3] * 4)
   while length(out.codes) > ends[4]
     pop(out.codes)
@@ -485,6 +499,10 @@ fn add_heading(ui: Ui, out: Rich, what: text, head: int, left: number, room: num
 
 # A new line in a paragraph is only a space, unless two spaces or a \ stand before it.
 fn read_paragraph(ui: Ui, out: Rich, what: text, from: int, left: number, room: number, look: int) -> int
+  let first = line_end(what, from)
+  if has_pictures(ui, trim(line_from(what, from, first)))
+    lay_pictures(ui, out, trim(line_from(what, from, first)), left, room)
+    return first + 1
   let words = ""
   let hard = false
   let i = from
@@ -492,7 +510,7 @@ fn read_paragraph(ui: Ui, out: Rich, what: text, from: int, left: number, room: 
     let end = line_end(what, i)
     let raw = line_from(what, i, end)
     let next = trim(raw)
-    if next == "" or i > from and begins_block(next)
+    if next == "" or i > from and (begins_block(next) or has_pictures(ui, next))
       break
     if i > from
       if hard
@@ -508,6 +526,60 @@ fn read_paragraph(ui: Ui, out: Rich, what: text, from: int, left: number, room: 
   start_block(out)
   end_block(out, left, room, lay_words(ui, out, marked_text(words), left, out.high, room, 1.0, look, 0))
   return i
+
+# The file that a text means, or "". Only those in `ui.picture_folder` and in the folders there, because the text can come from
+# a stranger.
+fn picture_file(ui: Ui, address: text) -> text
+  if ui.picture_folder == "" or address == ""
+    return ""
+  let folder = ui.picture_folder
+  if not ends_with(folder, "/") and not ends_with(folder, "\\")
+    folder += "/"
+  return file_in(folder, plain_address(address), 0) else ""
+
+# Whether the line has nothing but pictures that are there. All others stay links.
+fn has_pictures(ui: Ui, line: text) -> bool
+  if ui.picture_folder == "" or not starts_with(line, "![")
+    return false
+  let all = pictures_of(line)
+  for i in 0..length(all) // 2
+    let file = picture_file(ui, all[i * 2 + 1])
+    if file == ""
+      return false
+    let size = size_of_picture(file) else [0, 0]
+    if size[0] < 1 or size[1] < 1
+      return false
+  return length(all) > 0
+
+# Pictures next to each other as long as they fit. A copy has their names.
+fn lay_pictures(ui: Ui, out: Rich, line: text, left: number, room: number)
+  let all = pictures_of(line)
+  let x = 0.0
+  let y = 0.0
+  let high = 0.0
+  start_block(out)
+  for i in 0..length(all) // 2
+    let file = picture_file(ui, all[i * 2 + 1])
+    let size = size_of_picture(file) else [1, 1]
+    let less = min(1.0, room / number(size[0]))
+    if ui.marks
+      # On paper it has to fit on one page.
+      less = min(less, number(ui.h) * 0.7 / number(size[1]))
+    let w = max(floor(number(size[0]) * less), 1.0)
+    let h = max(floor(number(size[1]) * less), 1.0)
+    if x > 0.0 and x + w > room
+      x = 0.0
+      y += high + 8.0
+      high = 0.0
+    if i > 0
+      out.plain += " "
+    out.plain += all[i * 2]
+    push(out.pictures, file)
+    push(out.picture_panes, length(out.pane_kinds))
+    add_pane(out, pane_picture, left + x, out.high + y, w, h)
+    x += w + 8.0
+    high = max(high, h)
+  end_block(out, left, room, y + high)
 
 # An item of a list with everything that belongs to it: what stands further to the right than its sign.
 fn read_item(ui: Ui, out: Rich, what: text, from: int, item: int, left: number, room: number, look: int, deep: int) -> int
@@ -1065,6 +1137,10 @@ fn show_rich(ui: Ui, kept: Rich, left: number, top: number) -> text
     if y >= high or y + kept.block_places[i * 4 + 3] <= low
       continue
     for k in kept.blocks[i * 6 + 3]..kept.blocks[i * 6 + 5]
+      if kept.pane_kinds[k] == pane_picture
+        let at = find(kept.picture_panes, k)
+        wish_picture(ui, kept.pictures[at], left + kept.panes[k * 4], top + kept.panes[k * 4 + 1], kept.panes[k * 4 + 2], kept.panes[k * 4 + 3])
+        continue
       draw_pane(ui, kept.pane_kinds[k], left + kept.panes[k * 4], top + kept.panes[k * 4 + 1], kept.panes[k * 4 + 2], kept.panes[k * 4 + 3])
     # What is behind comes first, because a slanted letter reaches over the next piece.
     for front in [false, true]

@@ -252,6 +252,9 @@ record Ui
   # The font for `code`, colors for words of your own in it, and what it knows about the languages.
   code_font:Shapes
   copy_name="Copy"
+  # The folder with the pictures of `rich`, or "" for none. The files that this frame wants to show wait in `wished`.
+  picture_folder=""
+  wished:[Wish]
   riches:Riches
   # Of the last widget or group: its place, its first widget, and what was drawn before it.
   boxed:[number]
@@ -2464,6 +2467,9 @@ record Paper
   tries=0
   pictures:[int]
   sizes:[number]
+  # The files among `pictures`, and those of the page that is made now.
+  files:[text]
+  wished:[Wish]
   solids:{int: bool}
   blends:[text]
 

@@ -243,6 +243,27 @@ fn end_of_code(what: text, from: int, signs: int) -> int
       i += 1
   return -1
 
+# When a line has nothing but pictures, such as `![a cat](cat.png)`: the name and the address of each. Otherwise empty.
+fn pictures_of(line: text) -> [text]
+  let out: [text] = []
+  let i = 0
+  while i < length(line)
+    if line[i] == 32
+      i += 1
+      continue
+    if line[i] != 33 or i + 1 >= length(line) or line[i + 1] != 91
+      return []
+    let middle = end_of_name(line, i + 2)
+    if middle < 0 or middle + 1 >= length(line) or line[middle + 1] != 40
+      return []
+    let end = end_of_address(line, middle + 2)
+    if end < 0
+      return []
+    push(out, marked_text(slice(line, i + 2, middle)).what)
+    push(out, bare_address(slice(line, middle + 2, end)))
+    i = end + 1
+  return out
+
 # The ] that belongs to the [ before `from`, or -1.
 fn end_of_name(what: text, from: int) -> int
   let open = 0

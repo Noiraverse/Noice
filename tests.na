@@ -6550,3 +6550,31 @@ fn test_panels_at_random()
         expect(length(split("\n" + now + "\n", "\n" + name + "\n")) == 2)
       expect(length(split(now, "main ")) == 2 and not contains(now, "tabs 0 0") and noice.panels_text(noice.panels_from(now)) == now)
   expect(moves > 100)
+
+# Lines with nothing but pictures of the folder. All others stay links.
+fn test_pictures_in_markdown()
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  noice.begin(ui, noice.Input(w=400, h=800))
+  noice.start_layout(ui, [0.0, 0.0, 400.0, 800.0], [])
+  let what = "Two:\n![A cat](cat.png) ![B](bricks.png \"with a title\")\nafter\n\n- ![C](./save.svg)\n\n![web](https://a.b/cat.png)\n\n![up](../samples/cat.png)\n\n![up](%2e%2e/samples/cat.png)\n\n![gone](gone.png)\n\n![cat](cat.png) and more\n\n![root](/etc/cat.png)\n\n![none](\n"
+  noice.rich(ui, what)
+  expect(length(ui.wished) == 0)
+  noice.end_layout(ui)
+  noice.finish(ui)
+  noice.begin(ui, noice.Input(w=400, h=800))
+  noice.start_layout(ui, [0.0, 0.0, 400.0, 800.0], [])
+  ui.picture_folder = "samples"
+  noice.rich(ui, what)
+  let files = ""
+  for each in ui.wished
+    files += f"{each.file} {each.w} {each.h}, "
+  expect(files == "samples/cat.png 96 96, samples/bricks.png 128 128, samples/./save.svg 24 24, ")
+  let riches = ui.riches
+  if riches
+    let kept = riches.all[0]
+    expect(starts_with(kept.plain, "Two:\n\nA cat B\n\nafter\n\n- C\n\nweb\n\nup\n\nup\n\ngone\n\ncat and more"))
+    # Next to each other, and on their own line.
+    expect(kept.panes[0] == 0.0 and kept.panes[4] == 104.0 and kept.panes[1] == kept.panes[5])
+  noice.end_layout(ui)
+  noice.finish(ui)

@@ -283,7 +283,7 @@ noice.end_layout(ui)
 ```
 
 - `rich` gives back the address of a link in the frame in which the person clicks it, and nothing opens by itself. The text can come from a stranger, so open links with `open_link`, which only takes http, https and mailto. The address is shown next to the mouse.
-- A picture is a link with its name. HTML is shown as it is written, apart from `<br>`.
+- A picture is a link with its name, because the text can come from a stranger. For texts of your own, `ui.picture_folder = "help"` shows the pictures in this folder and in the folders there: a line with `![A cat](cat.png)`, also with several next to each other. Each is as large as it is, or as wide as there is room, and loads while the program goes on. HTML is shown as it is written, apart from `<br>`.
 - The person can mark text with the mouse, also over several texts in the same list, and copy it with Ctrl+C. `rich_marked` gives back what is marked, for a menu of your own. Programs have a button that copies them. `ui.copy_name = "Kopieren"` changes its name, and `""` leaves it out.
 - A new line in a paragraph is only a space, as Markdown has it. An empty line begins a paragraph, and two spaces or a `\` at the end of a line begin a new line.
 - A text that grows can be given to it in each frame. Only its last part is read again. For letters of programs that are all equally wide, set `ui.code_font`.

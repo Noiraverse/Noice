@@ -73,6 +73,7 @@ fn before_drawing(window: Window, ui: Ui)
   window.asked = larger(window.asked, now)
 
 fn do_draw_boxes(window: Window, ui: Ui)
+  grant_wishes(window, ui)
   before_drawing(window, ui)
   if window.lost or window.handle == 0
     return
@@ -461,7 +462,7 @@ fn do_forget_picture(window: Window, picture: int)
     free_gone(window)
 
 fn do_picture(ui: Ui, which: int, left: number, top: number, w: number, h: number)
-  if which <= 0
+  if which <= 0 and which > wished_from
     return
   let cuts = length(ui.clip)
   if cuts > 0 and (left < ui.clip[cuts - 4] or top < ui.clip[cuts - 3] or left + w > ui.clip[cuts - 2] or top + h > ui.clip[cuts - 1] or w < 0.0 or h < 0.0)
@@ -481,7 +482,7 @@ fn do_picture(ui: Ui, which: int, left: number, top: number, w: number, h: numbe
   push(ui.colors, pictured + at)
 
 fn do_picture_part(ui: Ui, which: int, area: [number], left: number, top: number, w: number, h: number, turn: number, color: int)
-  if which <= 0
+  if which <= 0 and which > wished_from
     return
   if ui.marks
     mark_picture(ui, which, area, left, top, w, h, turn, color)

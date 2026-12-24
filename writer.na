@@ -1,0 +1,249 @@
+# Writes texts in Markdown, with the finished page beside them. The panels can be moved, and "Export" makes a PDF.
+use noice
+
+record Heading what="" from=0 deep=1
+
+record App
+  folder=""
+  file=""
+  written=""
+  saved=""
+  headings:[Heading]
+  chosen=-1
+  counted=""
+  words=0
+  asks=""
+  names_new=false
+  new_name=""
+  find=""
+  finds=false
+
+fn main()
+  let window = noice.open_app("Writer", 1100, 700)
+  let ui = noice.Ui()
+  ui.code_font = noice.code_letters(window, 13.0)
+  let settings = noice.open_settings(window, "Noice writer")
+  let panels = noice.panels_from(noice.setting(settings, "panels", ""))
+  let app = App()
+  let tree = noice.Tree(reuses=true)
+  let given = args()
+  app.folder = noice.setting(settings, "folder", "")
+  if length(given) > 0
+    app.folder = given[0]
+  read_names(app, tree)
+  open_text(ui, app, noice.setting(settings, "file", ""))
+  let files = noice.Files()
+  let picks = false
+  while noice.next_frame(window, ui, [26.0, 0.0, 16.0])
+    let does = bar(ui, app)
+    noice.start_panels(ui, panels)
+    if noice.start_panel(ui, panels, "Files", "left", [0.0, 26.0])
+      if noice.tree(ui, tree) and tree.chosen >= 0
+        want(ui, app, noice.entry_path(tree, tree.chosen))
+      if noice.button(ui, "Other folder")
+        picks = true
+      noice.end_panel(ui, panels)
+    if noice.start_panel(ui, panels, "Outline", "Files", [0.0])
+      outline(ui, app)
+      noice.end_panel(ui, panels)
+    if noice.start_panel(ui, panels, "Page", "right", [0.0])
+      noice.start_list(ui)
+      ui.picture_folder = app.folder
+      let address = noice.rich(ui, app.written)
+      if address != ""
+        noice.open_link(address)
+      noice.end_list(ui)
+      noice.end_panel(ui, panels)
+    if noice.start_panel(ui, panels, "Text", "middle", [0.0])
+      noice.start_off(ui, app.file == "")
+      noice.history_next(ui, app.file)
+      app.written = noice.code(ui, app.written, "text.md")
+      noice.end_off(ui)
+      noice.end_panel(ui, panels)
+    noice.end_panels(ui, panels)
+    if panels.changed
+      noice.set_setting(settings, "panels", noice.panels_text(panels))
+    count(app)
+    noice.words(ui, f"{app.file}  {app.words} words{either(app.written != app.saved, ", not saved", "")}", ui.quiet)
+    if noice.every(window, 2.0)
+      read_names(app, tree)
+    if does == "save" or ui.ctrl and ui.key == "S" and ui.modal < 0
+      save(ui, app)
+    if does == "export"
+      export(window, ui, app)
+    if does == "new"
+      app.names_new = true
+      app.new_name = ""
+    if app.names_new
+      name_new(ui, app, tree)
+    if picks
+      let answer = noice.ask_folder(ui, files, "Folder with texts")
+      if answer == 0
+        app.folder = files.file
+        tree = noice.Tree(reuses=true)
+        read_names(app, tree)
+        noice.set_setting(settings, "folder", app.folder)
+      if answer >= 0
+        picks = false
+    if window.closes and app.asks == ""
+      app.asks = "close"
+    if app.asks != ""
+      if ask_first(ui, app)
+        window.quits = true
+    window.asks = app.written != app.saved
+    noice.set_setting(settings, "file", app.file)
+    noice.set_title(window, either(app.file == "", "Writer", app.file + " - Writer"))
+
+fn either(yes: bool, a: text, b: text) -> text
+  if yes
+    return a
+  return b
+
+fn bar(ui: noice.Ui, app: App) -> text
+  let out = ""
+  noice.start_row(ui, [])
+  let chosen = noice.menu(ui, "File", ["New", "Save\tCtrl+S", "-", "Export as PDF"])
+  if chosen >= 0
+    out = ["new", "save", "", "export"][chosen]
+  app.find = noice.edit(ui, app.find, "Find")
+  if noice.entered(ui) and app.find != "" and app.file != ""
+    let from = noice.cursor_of(ui, app.file)
+    let at = find(lower(slice(app.written, from, length(app.written))), lower(app.find))
+    if at < 0
+      from = 0
+      at = find(lower(app.written), lower(app.find))
+    if at < 0
+      noice.notice(ui, "Not found: " + app.find)
+    else
+      noice.mark_in(ui, app.file, from + at, from + at + length(app.find))
+  noice.end_row(ui)
+  return out
+
+fn outline(ui: noice.Ui, app: App)
+  noice.start_list(ui)
+  for i, heading in app.headings
+    noice.set_name(ui, f"{i}")
+    let space = ""
+    for k in 1..heading.deep
+      space += "    "
+    if noice.item(ui, space + heading.what, i == app.chosen)
+      app.chosen = i
+      noice.mark_in(ui, app.file, heading.from, heading.from + length(heading.what) + heading.deep + 1)
+  noice.set_name(ui, "")
+  noice.end_list(ui)
+
+# Only when the text changed.
+fn count(app: App)
+  if app.counted == app.written
+    return
+  app.counted = copy(app.written)
+  app.headings = []
+  app.words = 0
+  let at = 0
+  let is_code = false
+  for line in split(app.written, "\n")
+    for word in split(line, " ")
+      if trim(word) != ""
+        app.words += 1
+    if starts_with(line, "```")
+      is_code = not is_code
+    let deep = 0
+    while deep < 6 and starts_with(slice(line, deep, length(line)), "#")
+      deep += 1
+    if not is_code and deep > 0 and starts_with(slice(line, deep, length(line)), " ")
+      push(app.headings, Heading(what=trim(slice(line, deep, length(line))), from=at, deep=deep))
+    at += length(line) + 1
+
+fn read_names(app: App, tree: noice.Tree)
+  if app.folder == ""
+    return
+  let entries = noice.read_folder(app.folder) else []
+  let names: [text] = []
+  for each in entries
+    if not each.folder and ends_with(lower(each.name), ".md")
+      push(names, each.name)
+  noice.update_folder(tree, -1, names)
+  noice.sort_entries(tree, -1)
+
+# Another text, after a question when this one isn't saved.
+fn want(ui: noice.Ui, app: App, file: text)
+  if app.written != app.saved and file != app.file
+    app.asks = file
+  else
+    open_text(ui, app, file)
+
+fn open_text(ui: noice.Ui, app: App, file: text)
+  if file == "" or app.folder == ""
+    return
+  let what = read_file(app.folder + "/" + file) else problem
+    noice.notice(ui, problem.message)
+    return
+  app.file = file
+  app.written = what
+  app.saved = copy(what)
+  app.chosen = -1
+
+fn save(ui: noice.Ui, app: App) -> bool
+  if app.file == ""
+    return false
+  noice.save_text(app.folder + "/" + app.file, app.written) else problem
+    noice.notice(ui, problem.message)
+    return false
+  app.saved = copy(app.written)
+  noice.notice(ui, "Saved")
+  return true
+
+# True when the window can close.
+fn ask_first(ui: noice.Ui, app: App) -> bool
+  let answer = noice.ask(ui, "Save " + app.file + "?", "What you wrote is lost otherwise.", ["Save", "Don't save", "Cancel"])
+  if answer < 0
+    return false
+  let next = app.asks
+  app.asks = ""
+  if answer == 2 or answer == 0 and not save(ui, app)
+    return false
+  app.saved = copy(app.written)
+  if next == "close"
+    return true
+  open_text(ui, app, next)
+  return false
+
+fn name_new(ui: noice.Ui, app: App, tree: noice.Tree)
+  noice.start_form(ui, "New text", 300.0, 0.0)
+  app.new_name = noice.edit(ui, app.new_name, "Name")
+  noice.start_row(ui, [])
+  if noice.main_button(ui, "Create") and trim(app.new_name) != ""
+    let file = trim(app.new_name) + ".md"
+    if exists(app.folder + "/" + file)
+      noice.notice(ui, file + " is there already")
+    else
+      noice.save_text(app.folder + "/" + file, "# " + trim(app.new_name) + "\n\n") else problem
+        noice.notice(ui, problem.message)
+      app.names_new = false
+      read_names(app, tree)
+      want(ui, app, file)
+  if noice.button(ui, "Cancel")
+    app.names_new = false
+  noice.end_row(ui)
+  noice.end_form(ui)
+
+fn export(window: noice.Window, ui: noice.Ui, app: App)
+  if app.file == ""
+    return
+  let paper = noice.new_paper(ui, "a4")
+  paper.title = app.file
+  let sheet = noice.Ui(picture_folder=app.folder)
+  let from = 0.0
+  while from >= 0.0
+    let next = from
+    while noice.fill_page(paper, sheet, [0.0, 16.0])
+      noice.start_column(sheet, [])
+      next = noice.rich_from(sheet, app.written, from)
+      noice.end_column(sheet)
+      noice.words_right(sheet, f"{length(paper.pages) + 1}", sheet.quiet)
+    from = next
+  let file = app.folder + "/" + app.file + ".pdf"
+  noice.save_pdf(window, paper, file) else problem
+    noice.notice(ui, problem.message)
+    return
+  noice.notice(ui, "Written: " + file)

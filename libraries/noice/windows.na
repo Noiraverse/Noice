@@ -303,6 +303,7 @@ fn do_next_frame(window: Window, ui: Ui, parts: [number]) -> bool
     end_page(ui)
     finish(ui)
     if is_settled(window, ui)
+      grant_wishes(window, ui)
       if not is_shown(window, ui)
         clear(window, ui.back)
         draw_boxes(window, ui)

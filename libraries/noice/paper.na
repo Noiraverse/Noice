@@ -187,9 +187,13 @@ fn do_rich_from(ui: Ui, what: text, from: number) -> number
       # A program stays in one piece if that leaves no large hole.
       for i, kind in kept.pane_kinds
         let top = kept.panes[i * 4 + 1]
-        if kind == pane_code and top > begin + 0.01 and top < cut - 0.01 and top + kept.panes[i * 4 + 3] > cut + 0.01 and top - begin > (limit - begin) * 0.6
+        if (kind == pane_code and top - begin > (limit - begin) * 0.6 or kind == pane_picture) and top > begin + 0.01 and top < cut - 0.01 and top + kept.panes[i * 4 + 3] > cut + 0.01
           cut = top
           again = true
+      # A heading goes along with what is below it.
+      for i in kept.picture_panes
+        if last >= 0 and kept.panes[i * 4 + 1] < cut - 0.01 and kept.panes[i * 4 + 1] > kept.spots[last * 4 + 1]
+          last = -1
       if not again and last >= 0 and kept.spots[last * 4 + 3] > 1.0
         cut = kept.spots[last * 4 + 1]
         again = true
@@ -572,6 +576,7 @@ fn use_color(paper: Paper, s: Steps, color: int, line: bool)
 
 # Writes down all that is in the Ui of a page, from the lowest to the highest.
 fn add_paper_page(paper: Paper, ui: Ui)
+  paper.wished = copy(ui.wished)
   let s = Steps()
   let part = 72.0 / paper_dots
   # From here on, places are those of the window: dots, with y going down.
@@ -607,7 +612,16 @@ fn add_paper_page(paper: Paper, ui: Ui)
       push(links, f"<</Type /Annot /Subtype /Link /Border [0 0 0] /Rect [{point_text(p[0] * part, (number(paper.h) - p[3]) * part)} {point_text(p[2] * part, (number(paper.h) - p[1]) * part)}] /A <</S /URI /URI <{plain_hex(address)}>>>>>")
   push(paper.links, join(links, " "))
 
-fn place_picture(paper: Paper, s: Steps, which: int, p: [number])
+fn place_picture(paper: Paper, s: Steps, number: int, p: [number])
+  let which = number
+  if which <= wished_from
+    # Its number is only for this page.
+    let file = paper.wished[wished_from - which].file
+    let known = find(paper.files, file)
+    if known < 0
+      known = length(paper.files)
+      push(paper.files, file)
+    which = wished_from - known
   let at = find(paper.pictures, which)
   if at < 0
     at = length(paper.pictures)
@@ -772,12 +786,15 @@ fn do_save_pdf(window: Window, paper: Paper, file: text) or mistake
   let pictures: [text] = []
   for i, which in paper.pictures
     let thing = 0
-    if which < 0
+    let needed = int(paper.sizes[i] * 300.0 / paper_dots) + 1
+    if which <= wished_from
+      thing = add_paper_file(window, book, paper.files[wished_from - which], needed)
+    else if which < 0
       if paper.marks
         let emoji = surface_in(paper.marks.emoji[-1 - which], 16777216) else 0
         thing = add_surface(book, emoji, 0)
     else
-      thing = add_paper_picture(window, book, which, int(paper.sizes[i] * 300.0 / paper_dots) + 1)
+      thing = add_paper_picture(window, book, which, needed)
     if thing == 0
       # One that nobody can read any more stays empty.
       thing = add_thing(book, "<</Type /XObject /Subtype /Form /BBox [0 0 1 1] /Length 0>>\nstream\n\nendstream")
@@ -888,22 +905,25 @@ fn even_out(what: text) -> text
 
 # A picture of the window, with about `needed` dots on its longer side, or 0. A .jpg goes in as it is, which loses nothing and
 # is small.
+fn add_paper_file(window: Window, book: PdfBook, file: text, needed: int) -> int
+  let data = read_file(file) else ""
+  if is_jpeg(data)
+    let out = add_jpeg(book, data)
+    if out > 0
+      return out
+  if is_svg(data)
+    let drawing = read_svg(data) else problem
+      return 0
+    let size = svg_size(drawing, needed, needed)
+    return add_surface(book, surface_of_file(window, file, size[0], size[1]), 0)
+  return add_surface(book, surface_of_file(window, file, needed, needed), needed)
+
 fn add_paper_picture(window: Window, book: PdfBook, which: int, needed: int) -> int
   let source = Source()
   if contains(window.sources, which)
     source = copy(window.sources[which])
   if source.file != ""
-    let data = read_file(source.file) else ""
-    if is_jpeg(data)
-      let out = add_jpeg(book, data)
-      if out > 0
-        return out
-    if is_svg(data)
-      let drawing = read_svg(data) else problem
-        return 0
-      let size = svg_size(drawing, needed, needed)
-      return add_surface(book, surface_of_file(window, source.file, size[0], size[1]), 0)
-    return add_surface(book, surface_of_file(window, source.file, needed, needed), needed)
+    return add_paper_file(window, book, source.file, needed)
   # One that the program made: a canvas or a painting. Only the graphics card has it.
   let texture = real(window, which)
   let w = bytes(4)

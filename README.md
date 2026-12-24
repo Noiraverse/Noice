@@ -52,6 +52,7 @@ noira build counter.na --window --out counter.exe
 
 - [notes.na](https://github.com/Noiraverse/Noice/blob/main/notes.na) finds, writes and saves notes.
 - [editor.na](https://github.com/Noiraverse/Noice/blob/main/editor.na) edits texts and programs in tabs, with colors, find and replace.
+- [writer.na](https://github.com/Noiraverse/Noice/blob/main/writer.na) writes Markdown, with the finished page beside it, panels that can be moved, and PDF.
 - [paint.na](https://github.com/Noiraverse/Noice/blob/main/paint.na) is a paint program with colors, undo and files.
 - [photo.na](https://github.com/Noiraverse/Noice/blob/main/photo.na) is a photo tool with layers, brushes, selecting, moving and undo.
 - [diagram.na](https://github.com/Noiraverse/Noice/blob/main/diagram.na) is an editor for diagrams, on a page that moves and comes closer.

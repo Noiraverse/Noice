@@ -66,6 +66,8 @@ fn do_begin(ui: Ui, input: Input)
     pop(ui.inks)
   while length(ui.pictures) > 0
     pop(ui.pictures)
+  while length(ui.wished) > 0
+    pop(ui.wished)
   ui.copied = ""
   ui.pointer = Pointer.arrow
   empty(ui.clip)

@@ -185,6 +185,7 @@ fn main()
   freed_early(t)
   next_to_the_clock(t)
   pages(t)
+  pictures_in_text(t)
   secret(t)
   other_windows(t)
   left_out(t)
@@ -1166,16 +1167,36 @@ fn pages(t: Test)
     noice.rich(sheet, "[a page](https://example.com) and [none](file:///etc)")
     noice.picture(sheet, painting.picture, 100.0, 300.0, 90.0, 90.0)
     noice.picture(sheet, photo, 300.0, 300.0, 90.0, 90.0)
+    sheet.picture_folder = "samples"
+    noice.rich(sheet, "![wide](wide.jpg)\n\n![wide](wide.jpg)")
   noice.save_pdf(window, paper, "build/pages.pdf") else problem
     same(t, "a page as a PDF", problem.message, "")
   let file = read_file("build/pages.pdf") else ""
   same(t, "a PDF begins as one", slice(file, 0, 8), "%PDF-1.7")
   same(t, "a PDF with one link", text(length(split(file, "/Subtype /Link"))), "2")
-  same(t, "a photo goes in as it is", text(length(split(file, "/DCTDecode"))), "2")
+  same(t, "photos go in as they are, and once", text(length(split(file, "/DCTDecode"))), "3")
   same(t, "a painting in a PDF", text(length(split(file, "/Predictor 15")) > 1), "true")
   noice.save_pdf(window, noice.new_paper(ui, "a4"), "build/none.pdf") else problem
     same(t, "a PDF without a page", problem.message, "can't save build/none.pdf: there is no page yet. Fill one with noice.fill_page")
   noice.free_painting(window, painting)
+  noice.end_page(ui)
+  noice.finish(ui)
+  window.began = false
+  noice.close_window(window)
+
+# Pictures in Markdown, drawn whole and cut off by the edge of a list.
+fn pictures_in_text(t: Test)
+  let window = noice.open_quick("Text", 320, 180)
+  let ui = noice.Ui()
+  ui.picture_folder = "samples"
+  for turn in 0..30
+    noice.next_frame(window, ui, [])
+    noice.start_list(ui)
+    noice.rich(ui, "![bricks](bricks.png)\n\n![wide](wide.jpg)")
+    noice.end_list(ui)
+    window.wait = 1
+  same(t, "a whole picture in a text", text(color_at(window, 22, 20) != color_at(window, 150, 20)), "true")
+  same(t, "a picture in a text that is cut off", text(color_at(window, 22, 82) != color_at(window, 150, 82)), "true")
   noice.end_page(ui)
   noice.finish(ui)
   window.began = false

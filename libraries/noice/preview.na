@@ -84,6 +84,44 @@ fn preview_of(window: Window, ui: Ui, file: text, w: int, h: int) -> Preview
   all.spent += clock() - now
   return one
 
+# A picture from a file, for widgets that have no window at hand. Where the number of a picture stands, there is one from
+# `wished_from` down until `grant_wishes` knows the right one.
+record Wish file="" w=0.0 h=0.0
+
+const wished_from = -1000000000000
+
+fn wish_picture(ui: Ui, file: text, left: number, top: number, w: number, h: number)
+  push(ui.wished, Wish(file=file, w=w, h=h))
+  do_picture(ui, wished_from + 1 - length(ui.wished), left, top, w, h)
+
+# Right before drawing: puts the pictures in their places, as far as they are loaded.
+fn grant_wishes(window: Window, ui: Ui)
+  if length(ui.wished) == 0
+    return
+  let late: {int: bool} = {}
+  let scale = 1.0
+  if not window.lost and window.handle != 0
+    scale = scale_of(window)
+  for i in 0..length(ui.pictures)
+    if ui.pictures[i] > wished_from
+      continue
+    let at = wished_from - ui.pictures[i]
+    let there = 0
+    if at < length(ui.wished) and not window.lost and window.handle != 0
+      let one = ui.wished[at]
+      there = preview_to_show(window, ui, one.file, max(int(one.w * scale + 0.5), 1), max(int(one.h * scale + 0.5), 1)).picture
+    ui.pictures[i] = max(there, 0)
+    if there <= 0
+      late[i] = true
+  if length(late) == 0
+    return
+  # Nothing is drawn in the place of the others.
+  for i, color in ui.colors
+    if color >= pictured and contains(late, color - pictured) or color == drawn and ui.boxes[i * 4 + 2] >= 0.0 and contains(late, int(ui.boxes[i * 4 + 2]))
+      ui.colors[i] = 0
+      for k in 0..4
+        ui.boxes[i * 4 + k] = 0.0
+
 fn begin_preview(window: Window, all: Previews, one: Preview, key: text, file: text, w: int, h: int)
   all.loads = ""
   drop_begun(all)
