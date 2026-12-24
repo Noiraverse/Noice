@@ -10,6 +10,7 @@ use gpu
 use jobs
 use layout
 use noice
+use onto
 use tiles
 use tray
 use reset
@@ -33,6 +34,8 @@ const to_fit = 1099511627808
 
 fn window_with(handle: int, renderer: int, w: int, h: int) -> Window
   let out = Window(handle=handle, renderer=renderer, w=w, h=h, event=bytes(128), corners=bytes(192000))
+  if sdl_variable("SDL_RENDER_DRIVER") == "gpu"
+    to_card(out)
   ready(out)
   says_letters("C.UTF-8")
   start_typing(out)
@@ -569,6 +572,8 @@ fn put_on_screen(window: Window)
   if window.back >= 0
     # Nothing was drawn since `clear`.
     to_renderer(window)
+  if window.card
+    window.card.begun = false
   if window.trial != 0
     sdl_set_render_target(window.renderer, 0)
   if window.trial != 0 or not is_shown_in_parts(window)
@@ -592,6 +597,9 @@ fn do_close_window(window: Window)
   else
     drop_glass(window)
     sdl_destroy_renderer(window.renderer)
+    if window.card
+      end_card(window.card)
+    window.card = none
     window.gone = []
     window.sources = {}
     window.renewed = {}

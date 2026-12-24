@@ -5,6 +5,7 @@ use dots
 use gpu
 use draw
 use noice
+use onto
 use reset
 use tools
 use window
@@ -126,6 +127,7 @@ fn drawn_into(window: Window, from: int, onto: int, place: bytes, to: [int], mix
     put_number(there, i * 4, number(to[i]))
   sdl_set_texture_blend_mode(from, mix)
   sdl_set_texture_scale_mode(from, 1)
+  sdl_drew(window)
   let fine = sdl_set_render_target(window.renderer, onto)
   if fine
     if mix == 1
@@ -257,6 +259,7 @@ fn copied_to(window: Window, from: int, w: int, h: int, multiplies: bool) -> int
     mix = 1
   sdl_set_texture_blend_mode(from, mix)
   sdl_set_texture_scale_mode(from, 1)
+  sdl_drew(window)
   let fine = sdl_set_render_target(window.renderer, out)
   if fine
     sdl_set_render_draw_color_float(window.renderer, 0.0, 0.0, 0.0, 0.0)

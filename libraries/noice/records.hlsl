@@ -3,7 +3,8 @@ cbuffer Frame : register(VALUES)
 {
   // From the size that the program draws in to that of the window, from -1 to 1: how much larger, then the place of 0, 0.
   float4 area;
-  // The first record of this draw, where the records begin, and 1 for a canvas, whose colors have their alpha in them.
+  // The first record of this draw, where the records begin, and how the picture is read: 1 when its colors have their alpha in them,
+  // and 2 when it has none.
   uint4 from;
 };
 
@@ -84,6 +85,7 @@ Dot vs(uint i : SV_VertexID, uint n : SV_InstanceID)
 float4 ps(Dot d) : SV_Target
 {
   float4 color = picture0.SampleLevel(smooth, d.at, 0);
-  color.rgb /= d.how.y > 0.5 ? max(color.a, 0.001) : 1;
+  color.a = d.how.y > 1.5 ? 1 : color.a;
+  color.rgb /= d.how.y == 1 ? max(color.a, 0.001) : 1;
   return d.how.x > 0.5 ? d.color : d.color * color;
 }

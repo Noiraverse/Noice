@@ -10,6 +10,7 @@ use strips
 use font
 use letters
 use files
+use onto
 use records
 use reset
 use gif
@@ -61,6 +62,7 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_push_gpu_vertex_uniform_data(commands: int, slot: int32, what: bytes, size: int32) = "SDL_PushGPUVertexUniformData"
   fn sdl_push_gpu_fragment_uniform_data(commands: int, slot: int32, what: bytes, size: int32) = "SDL_PushGPUFragmentUniformData"
   fn sdl_begin_gpu_render_pass(commands: int, colors: bytes, count: int32, depth: bytes) -> int = "SDL_BeginGPURenderPass"
+  fn sdl_begin_flat_pass(commands: int, colors: bytes, count: int32, depth: int) -> int = "SDL_BeginGPURenderPass"
   fn sdl_bind_gpu_graphics_pipeline(pass: int, pipeline: int) = "SDL_BindGPUGraphicsPipeline"
   fn sdl_bind_gpu_vertex_buffers(pass: int, first: int32, buffers: bytes, count: int32) = "SDL_BindGPUVertexBuffers"
   fn sdl_bind_gpu_vertex_storage_buffers(pass: int, first: int32, buffers: bytes, count: int32) = "SDL_BindGPUVertexStorageBuffers"
@@ -188,9 +190,9 @@ fn shader_name(source: text, start: text, form: text) -> text
 # The shaders of Noice itself are in the library, so what only draws shapes over shaders needs no compiler. After a change to
 # records.hlsl, model.hlsl or bones.hlsl, shader_test.na says that these don't fit any more, and how to make them again.
 fn own_code(name: text) -> text
-  if name == "vs-75937056530182-196999390921348.spv"
+  if name == "vs-179692748172958-134644733660595.spv"
     return embed("records-vs.spv")
-  if name == "ps-67215948027836-143617615493966.spv"
+  if name == "ps-203668476268436-125451275455657.spv"
     return embed("records-ps.spv")
   if name == "vs-69061389239664-20171059399509.spv"
     return embed("model-vs.spv")
@@ -383,8 +385,9 @@ fn pipeline_with(window: Window, corners: int, dots: int, buffer: bytes, fields:
       put_byte(what, 131, 1)
   put_address(what, 136, target_at)
   put_int32(what, 144, 1)
-  put_int32(what, 148, depth_form)
-  put_byte(what, 152, 1)
+  if not window.flat
+    put_int32(what, 148, depth_form)
+    put_byte(what, 152, 1)
   let out = sdl_create_gpu_graphics_pipeline(window.device, what)
   sdl_free(target_at)
   sdl_free(buffer_at)
@@ -1020,6 +1023,7 @@ fn hand_painting(window: Window, painting: Painting, part: [int])
       put_int32(area, i * 4, part[i])
     if picture != 0
       worked(window, sdl_update_texture_from(picture, area, first, row))
+      sdl_drew(window)
       forget_look(window, picture)
       renew_smaller(window, painting.picture, picture, part)
   else

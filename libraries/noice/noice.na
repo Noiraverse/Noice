@@ -53,6 +53,7 @@ use tags
 use gpu
 use models
 use poses
+use onto
 use records
 use reset
 use areas
@@ -2424,6 +2425,9 @@ record Window
   smooth=true
   shaders=""
   stream: Stream
+  # A usual window on SDL3's GPU interface has this, and `flat` is for one without a place for how far away each dot is.
+  card: Card
+  flat=false
   # The pictures of `draw_picture` over shaders that wait for the next thing.
   waiting: Ui
   pipeline=0
@@ -3089,7 +3093,7 @@ fn clear(window: Window, back: int)
   window.editing = []
   # Shaders cover all of it, so a window for them waits until something else is drawn. One beside the first waits too, because
   # `draw_boxes` may find that nothing changed.
-  if window.device == 0 and window.beside == 0 and not window.by_processor
+  if window.device == 0 and window.beside == 0 and not window.by_processor and not window.card
     to_renderer(window)
 
 fn draw_boxes(window: Window, ui: Ui)

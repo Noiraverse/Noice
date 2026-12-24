@@ -5,6 +5,7 @@ use gif
 use gpu
 use letters
 use noice
+use onto
 use paper
 use preview
 use reset
@@ -25,6 +26,8 @@ fn to_renderer(window: Window)
     draw_again(window)
   if window.on_trial and window.device == 0 and length(window.before) == 0
     onto_trial(window)
+  if window.card
+    window.card.begun = false
   if window.back >= 0
     worked(window, sdl_set_render_draw_color_float(window.renderer, shade(window.back, 65536), shade(window.back, 256), shade(window.back, 1), 1.0))
     worked(window, sdl_render_clear(window.renderer))
@@ -97,7 +100,7 @@ fn do_draw_boxes(window: Window, ui: Ui)
     return
   if is_own(window)
     draw_own(window, ui)
-  else
+  else if not is_drawn_by_card(window, ui)
     draw_all(window, ui)
   if begins
     keep_drawn(window, ui, back)

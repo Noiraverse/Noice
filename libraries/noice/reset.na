@@ -3,6 +3,7 @@
 # it stands for now. Windows for shaders have `restart_card` instead.
 use dots
 use noice
+use onto
 use font
 use gpu
 use shrink
@@ -66,6 +67,7 @@ fn put_letters(window: Window, picture: int, dots: Dots)
   put_int32(area, 12, dots.h)
   if not sdl_update_texture(picture, area, dots.dots, dots.w * 4)
     failed(window)
+  sdl_drew(window)
   letters_changed(window, picture, dots)
 
 fn plain_picture(window: Window, w: int, h: int, canvas: bool) -> int
@@ -108,6 +110,7 @@ fn picture_from(window: Window, surface: int) -> int
   let out = 0
   if window.device == 0
     out = sdl_create_texture_from_surface(window.renderer, surface)
+    sdl_drew(window)
     sdl_destroy_surface(surface)
   else
     out = shared_picture(window, surface)
@@ -121,6 +124,7 @@ fn picture_from(window: Window, surface: int) -> int
 fn picture_in_file(window: Window, file: text, w: int, h: int) -> int or mistake
   let surface = try surface_of_size(window, file, w, h)
   let out = sdl_create_texture_from_surface(window.renderer, surface)
+  sdl_drew(window)
   sdl_destroy_surface(surface)
   if out == 0
     fail "can't put the picture " + file + " on the graphics card: " + sdl_get_error()
@@ -167,6 +171,7 @@ fn made_again(window: Window, source: Source) -> int
     sdl_set_render_target(window.renderer, out)
     sdl_set_render_draw_color_float(window.renderer, 0.0, 0.0, 0.0, 0.0)
     sdl_render_clear(window.renderer)
+    sdl_drew(window)
     sdl_set_render_target(window.renderer, 0)
   for dots in source.letters
     put_letters(window, out, dots)
@@ -190,7 +195,14 @@ fn renew(window: Window, no_card: bool)
     let way = copy(sdl_get_renderer_name(window.renderer))
     # This frees all pictures too.
     sdl_destroy_renderer(window.renderer)
-    window.renderer = sdl_create_renderer_named(window.handle, way)
+    window.renderer = 0
+    if window.card
+      # The usual one, whatever it is here.
+      way = ""
+      end_card(window.card)
+    window.card = none
+    if way != ""
+      window.renderer = sdl_create_renderer_named(window.handle, way)
     if window.renderer == 0
       window.renderer = sdl_create_renderer(window.handle, 0)
     must(window.renderer != 0)

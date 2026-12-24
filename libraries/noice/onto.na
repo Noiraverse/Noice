@@ -1,0 +1,150 @@
+# Usual windows on SDL3's GPU interface. SDL3 has a renderer on top of it that does all the rest, such as canvases and saved
+# pictures. Only the boxes of a `Ui` go to the card in Noice's own way, into a picture that SDL3 then puts onto the window.
+use cards
+use dots
+use gpu
+use letters
+use noice
+use records
+use reset
+use shrink
+use tools
+use window
+use windows
+
+# `through` stands for the window in the functions of gpu.na, and only knows the card. `begun` says that the picture `onto` is all
+# that this frame has so far. `waits` says that SDL3 has work for the card that it hasn't handed over. After `fails`, SDL3 does it
+# all.
+record Card through:Window onto=0 size:[int] begun=false waits=false fails=false
+
+# Lets go of the usual renderer and takes one on the GPU interface. False when that doesn't work, and then all is as before. The
+# pictures of the window are gone after it, so `renew` or an empty window has to follow.
+fn to_card(window: Window) -> bool
+  let forms = 12
+  if platform() == "linux"
+    forms = 2
+  else if platform() != "windows"
+    return false
+  # This takes most of the time, and the window still shows its last picture meanwhile.
+  let device = sdl_create_gpu_device(forms, false, 0)
+  if device == 0
+    return false
+  let through = Window(device=device, form=4, smooth=false, flat=true)
+  # Red, green, blue and alpha with a byte each, which is 4 for the card.
+  let dot = bytes(4)
+  put_int32(dot, 0, 4294967295)
+  through.white = picture_on_card(through, dot, 1, 1, 1, plain_form)
+  if through.white == 0 or not is_stream_there(through)
+    end_device(through)
+    return false
+  sdl_destroy_renderer(window.renderer)
+  window.renderer = sdl_create_gpu_renderer(device, window.handle)
+  if window.renderer == 0
+    end_device(through)
+    window.renderer = new_renderer(window.handle)
+    must(window.renderer != 0)
+    return false
+  window.by_processor = false
+  window.card = Card(through=through)
+  return true
+
+# After SDL3's renderer is gone.
+fn end_card(card: Card)
+  if card.through
+    end_device(card.through)
+
+fn end_device(through: Window)
+  drop_stream(through)
+  if through.white != 0
+    sdl_release_gpu_texture(through.device, through.white)
+  sdl_destroy_gpu_device(through.device)
+
+# SDL3 changed a picture, or drew into one, and only hands that over with the frame.
+fn sdl_drew(window: Window)
+  if window.card
+    window.card.waits = true
+
+# Whether the boxes could be drawn in the new way. SDL3 hands its own work over later, so nothing of it can be in the frame yet.
+fn is_drawn_by_card(window: Window, ui: Ui) -> bool
+  if not window.card
+    return false
+  let card = window.card
+  if card.fails or window.on_trial or window.trial != 0 or length(window.before) > 0 or window.behind and not card.begun or not card.begun and window.back < 0
+    return false
+  hand_letters(window, ui)
+  let size = size_of(window)
+  if card.onto == 0 or card.size[0] != size[0] or card.size[1] != size[1]
+    if card.onto != 0
+      sdl_destroy_texture(card.onto)
+    card.onto = plain_picture(window, size[0], size[1], true)
+    card.size = size
+    if card.onto == 0
+      return false
+    sdl_set_texture_blend_mode(card.onto, 0)
+  window.picks = []
+  if card.through
+    if is_drawn_through(window, ui, card, card.through)
+      return true
+  # From now on, SDL3 does it.
+  card.fails = true
+  return false
+
+fn is_drawn_through(window: Window, ui: Ui, card: Card, through: Window) -> bool
+  if not through.stream
+    return false
+  let size = card.size
+  let batch = Batch()
+  let start = fill_stream(window, ui, through.stream, batch, through.white)
+  if card.waits
+    # Reading a dot is the only way to make SDL3 hand its work over in the middle of a frame.
+    let dot = bytes(16)
+    put_int32(dot, 8, 1)
+    put_int32(dot, 12, 1)
+    sdl_destroy_surface(sdl_render_read_dot(window.renderer, dot))
+    card.waits = false
+  if batch.count > 0 and not send_stream(through, start * 16 + batch.count * 16)
+    return false
+  let commands = sdl_acquire_gpu_command_buffer(through.device)
+  if commands == 0
+    return false
+  through.commands = commands
+  let color = bytes(64)
+  put_address(color, 0, texture_of(card.onto))
+  if window.back >= 0
+    put_number(color, 16, shade(window.back, 65536))
+    put_number(color, 20, shade(window.back, 256))
+    put_number(color, 24, shade(window.back, 1))
+    put_number(color, 28, 1.0)
+    put_int32(color, 32, 1)
+  through.pipeline = 0
+  through.pass = sdl_begin_flat_pass(commands, color, 1, 0)
+  if through.pass != 0
+    if batch.count > 0
+      let area = area_of(window)
+      let w = number(size[0])
+      let h = number(size[1])
+      let left = area[0]
+      let top = area[1]
+      draw_batch(through, batch, start, [area[2] / number(window.w) * 2.0 / w, area[3] / number(window.h) * -2.0 / h, left * 2.0 / w - 1.0, 1.0 - top * 2.0 / h])
+    sdl_end_gpu_render_pass(through.pass)
+  let good = sdl_submit_gpu_command_buffer(commands) and through.pass != 0
+  through.commands = 0
+  through.pass = 0
+  if not good
+    return false
+  window.back = -1
+  window.behind = true
+  window.last = none
+  card.begun = true
+  show_drawn(window, card)
+  return true
+
+# The picture covers all that SDL3 has for this frame so far.
+fn show_drawn(window: Window, card: Card)
+  let all = bytes(16)
+  put_number(all, 8, number(card.size[0]))
+  put_number(all, 12, number(card.size[1]))
+  must(sdl_set_render_logical_presentation(window.renderer, 0, 0, 0))
+  must(sdl_set_render_scale(window.renderer, 1.0, 1.0))
+  worked(window, sdl_render_texture(window.renderer, card.onto, 0, all))
+  set_size(window)
