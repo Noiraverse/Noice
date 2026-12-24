@@ -27,8 +27,12 @@ fn to_renderer(window: Window)
   if window.on_trial and window.device == 0 and length(window.before) == 0
     onto_trial(window)
   draw_held(window)
+  draw_past(window)
+  if window.back >= 0 or not window.behind
+    fit_picture(window)
   if window.card
     window.card.begun = false
+    window.card.past = none
   if window.back >= 0
     worked(window, sdl_set_render_draw_color_float(window.renderer, shade(window.back, 65536), shade(window.back, 256), shade(window.back, 1), 1.0))
     worked(window, sdl_render_clear(window.renderer))

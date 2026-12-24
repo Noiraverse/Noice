@@ -452,7 +452,58 @@ fn moves_over(t: Test)
           if abs(a // part % 256 - b // part % 256) > 3
             others += 1
   same(t, "dots that changed when the window moved", text(others), "0")
+  larger_and_saved(window, t, photo)
   noice.close_window(window)
+
+# The first frame after a new size, saved before `show`: once with only a `Ui`, and once with a picture after it or before it.
+fn larger_and_saved(window: noice.Window, t: Test, photo: int)
+  let ui = noice.Ui()
+  let input = noice.Input()
+  let sizes = [[640, 380], [500, 460], [700, 500], [420, 300]]
+  # The first call opens it in this size.
+  noice.fit_window(window, 400, 300)
+  for turn in 0..4
+    noice.must(sdl_set_window_size(window.handle, sizes[turn][0], sizes[turn][1]))
+    sdl_sync_window(window.handle)
+    for frame in 0..4
+      noice.next_input(window, input, 1)
+      noice.fit_window(window, 400, 300)
+      noice.clear(window, noice.rgb(20, 60, 40))
+      if turn == 2
+        noice.draw_picture(window, photo, 10.0, 10.0, 60.0, 60.0)
+      noice.begin(ui, input)
+      noice.box(ui, 0.0, 0.0, number(window.w), 5.0, noice.rgb(255, 0, 0))
+      noice.box(ui, number(window.w) - 9.0, number(window.h) - 9.0, 9.0, 9.0, noice.rgb(0, 0, 255))
+      noice.finish(ui)
+      noice.draw_boxes(window, ui)
+      if turn == 1
+        noice.draw_picture(window, photo, 10.0, 10.0, 60.0, 60.0)
+      noice.save_window(window, "build/larger.png") else problem
+        same(t, f"saving after new size {turn}, frame {frame}", problem.message, "")
+        return
+      let seen = noice.load_painting(window, "build/larger.png") else noice.new_painting(window, 1, 1)
+      let corner = noice.dot_at(seen, seen.w - 3, seen.h - 3) % 16777216
+      # With OpenGL, Mesa's own window only grows with the first `show`.
+      if window.card or frame > 0
+        same(t, f"what was saved after new size {turn}, frame {frame}", f"{seen.w}x{seen.h} {corner}", f"{sizes[turn][0]}x{sizes[turn][1]} 255")
+      noice.free_painting(window, seen)
+      noice.show(window)
+    # After `show`, it is still the frame that can be seen. The others weren't saved before.
+    for frame in 0..3
+      noice.next_input(window, input, 1)
+      noice.fit_window(window, 400, 300)
+      noice.clear(window, 0)
+      noice.begin(ui, input)
+      noice.box(ui, 0.0, 0.0, number(window.w), number(window.h), noice.rgb(frame * 50, 0, 7))
+      noice.finish(ui)
+      noice.draw_boxes(window, ui)
+      noice.show(window)
+    noice.save_window(window, "build/larger.png") else problem
+      same(t, "saving after show", problem.message, "")
+      return
+    let later = noice.load_painting(window, "build/larger.png") else noice.new_painting(window, 1, 1)
+    same(t, f"what was saved after show, {turn}", f"{later.w}x{later.h} {noice.dot_at(later, later.w - 3, 20) % 16777216}", f"{sizes[turn][0]}x{sizes[turn][1]} {noice.rgb(100, 0, 7)}")
+    noice.free_painting(window, later)
 
 # Until nothing more happens. The last picture isn't shown, because SDL3 can only read it before that.
 fn steps(window: noice.Window, t: Test, font: noice.Shapes, ui: noice.Ui, input: noice.Input)

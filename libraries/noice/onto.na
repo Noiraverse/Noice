@@ -16,8 +16,10 @@ use windows
 
 # `through` stands for the window in the functions of gpu.na, and only knows the card. `begun` says that the picture `onto` is all
 # that this frame has so far. `waits` says that SDL3 has work for the card that it hasn't handed over. After `fails`, SDL3 does it
-# all. `held` is what goes straight onto the window in `show`, and `shown` the size of the last frame that SDL3 itself has shown.
-record Card through:Window onto=0 size:[int] begun=false waits=false fails=false held:Held shown:[int]
+# all. `held` is what goes straight onto the window in `show`, and `shown` the size of the picture that SDL3 draws the window
+# into, which only changes when it shows one. `past` is the frame on the screen when it went there straight, so SDL3 doesn't have it, and
+# `kept` says that it is in `onto` by now.
+record Card through:Window onto=0 size:[int] begun=false waits=false fails=false held:Held past:Held kept=false shown:[int]
 
 # The boxes of a frame, with commands that send them to the card but don't draw them yet. `back` is the color behind them or -1.
 record Held commands=0 batch:Batch start=0 area:[number] back=0
@@ -191,7 +193,7 @@ fn to_card(window: Window) -> int
   if through.stream
     through.stream.straight = straight
   window.by_processor = false
-  window.card = Card(through=through)
+  window.card = Card(through=through, shown=size_of(window))
   return moved_there
 
 # After SDL3's renderer is gone.
@@ -223,6 +225,7 @@ fn is_drawn_by_card(window: Window, ui: Ui) -> bool
   if card.held
     into_picture(window, card)
   hand_letters(window, ui)
+  card.past = none
   let size = size_of(window)
   if card.onto == 0 or card.size[0] != size[0] or card.size[1] != size[1]
     if card.onto != 0
@@ -266,7 +269,7 @@ fn is_drawn_through(window: Window, ui: Ui, card: Card, through: Window) -> bool
   let top = area[1]
   let held = Held(commands=commands, batch=batch, start=start, back=window.back)
   held.area = [area[2] / number(window.w) * 2.0 / w, area[3] / number(window.h) * -2.0 / h, left * 2.0 / w - 1.0, 1.0 - top * 2.0 / h]
-  if not card.begun and card.shown == size and pipeline_of(through, true) != 0 and not window.behind
+  if not card.begun and pipeline_of(through, true) != 0 and not window.behind
     # Most frames have nothing else, so this can go onto the window without any copy.
     card.held = held
   else if not is_held_drawn(through, held, texture_of(card.onto), pipeline_of(through, false))
@@ -315,7 +318,33 @@ fn is_held_shown(window: Window) -> bool
         return true
   return false
 
-fn put_held(window: Window, card: Card, through: Window, held: Held)
+# When a program saves the window after `show`, it wants what is on the screen.
+fn draw_past(window: Window)
+  if window.behind or window.back >= 0
+    return
+  keep_past(window)
+  if window.card
+    let card = window.card
+    if card.past and card.kept
+      card.past = none
+      show_drawn(window, card)
+
+# Puts it into the picture, also when one of the pictures in it ends, because it can't be drawn after that.
+fn keep_past(window: Window)
+  if window.card
+    let card = window.card
+    if not card.past or card.kept
+      return
+    let past = take card.past
+    let through = card.through
+    if past
+      if through
+        past.commands = sdl_acquire_gpu_command_buffer(through.device)
+        if past.commands != 0
+          card.kept = is_held_drawn(through, past, texture_of(card.onto), pipeline_of(through, false))
+      card.past = past
+
+fn put_held(window: Window, card: Card, through: Window, take held: Held)
   let got = bytes(8)
   let w = bytes(4)
   let h = bytes(4)
@@ -326,11 +355,10 @@ fn put_held(window: Window, card: Card, through: Window, held: Held)
     good = sdl_submit_gpu_command_buffer(held.commands) and good
   else
     good = is_held_drawn(through, held, onto, pipeline_of(through, true))
-    if get_int32(w, 0) != card.size[0] or get_int32(h, 0) != card.size[1]
-      # SDL3's own picture of the window has to get the new size too.
-      card.shown = []
   if not good
     card.fails = true
+  card.past = held
+  card.kept = false
   worked(window, good)
 
 # Draws what was held into a texture of the card.
@@ -356,8 +384,24 @@ fn is_held_drawn(through: Window, held: Held, onto: int, pipeline: int) -> bool
   through.pass = 0
   return good
 
-# The picture covers all that SDL3 has for this frame so far.
+# The picture covers all that SDL3 has for this frame so far. After a new size, SDL3 first has to show one with the old size, and
+# reading a picture that is too small can end in an error of the driver.
 fn show_drawn(window: Window, card: Card)
+  lay_onto(window, card)
+  if card.shown != size_of(window)
+    worked(window, sdl_render_present(window.renderer))
+    card.shown = size_of(window)
+    lay_onto(window, card)
+
+# The same before SDL3 draws the first thing of a frame.
+fn fit_picture(window: Window)
+  if window.card
+    let card = window.card
+    if card.shown != size_of(window) and sdl_get_render_target(window.renderer) == 0
+      worked(window, sdl_render_present(window.renderer))
+      card.shown = size_of(window)
+
+fn lay_onto(window: Window, card: Card)
   let all = bytes(16)
   put_number(all, 8, number(card.size[0]))
   put_number(all, 12, number(card.size[1]))

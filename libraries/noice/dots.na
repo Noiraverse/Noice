@@ -153,6 +153,7 @@ fn forget_look(window: Window, picture: int)
 
 fn end_texture(window: Window, picture: int)
   forget_look(window, picture)
+  keep_past(window)
   sdl_destroy_texture(picture)
 
 # SDL3's own drawing with the processor goes into the same surface of the window, and so its `show` shows this one.
