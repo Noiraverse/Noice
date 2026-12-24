@@ -27,6 +27,7 @@ This is the state after v0.0.202. The first two parts come before anything new.
 - An app that saves an answer from a website can't show how far it is.
 - `read_json` takes a few things that aren't JSON, such as a new line inside a text, `01` and `1.`.
 - At 150% scaling, `timer.na` shows a scroll bar that it doesn't need.
+- Without a graphics card and with an SDL before 3.4.22, a turned canvas with see-through parts is drawn wrong inside another canvas.
 - With a graphics card on Windows, each new size of a window leaves about 70 KB behind.
 - A press on a button is lost when a number in its row changes meanwhile into one that another row had at the press, such as in rows like "job 12%" that count up in every frame. Nothing wrong is pressed. `set_name` before each row avoids it.
 - `start_program` on Windows adds no ".exe" to a name with a dot, such as "python3.12", and skips folders in the PATH that are written with "/". When the path of cmd.exe is spelled in another way, its line keeps the quotes of ordinary programs, and more than one text after "/c" isn't refused.

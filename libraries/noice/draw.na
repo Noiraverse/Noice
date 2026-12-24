@@ -300,6 +300,8 @@ fn draw_corners(window: Window, ui: Ui, i: int)
     # That can have changed how its dots are mixed.
     window.picks = []
   let end = first + int(ui.boxes[i * 4 + 1])
+  if window.by_processor and there != 0 and end - first == 6 and is_part_drawn(window, ui, first * 8, there, canvas)
+    return
   while first < end
     let count = min(6000, end - first)
     for n in 0..count * 8
@@ -311,6 +313,35 @@ fn draw_corners(window: Window, ui: Ui, i: int)
           put_number(window.corners, n * 32 + k * 4, ui.corners[(first + n) * 8 + k] * ui.corners[(first + n) * 8 + 5])
     worked(window, sdl_render_geometry(window.renderer, there, window.corners, count, 0, 0))
     first += count
+
+# Draws the six corners from `at` on as a part of a picture, when it isn't turned. SDL3 before 3.4.22 can draw see-through canvases
+# wrong with triangles when the processor does it.
+fn is_part_drawn(window: Window, ui: Ui, at: int, picture: int, canvas: bool) -> bool
+  let c = slice(ui.corners, at, at + 48)
+  let right = c[40]
+  let bottom = c[41]
+  if c[0] >= right or c[1] >= bottom or c[8] != right or c[9] != c[1] or c[16] != c[0] or c[17] != bottom or c[46] <= c[6] or c[47] <= c[7] or not has_one_color(ui, at // 8, 6)
+    return false
+  let size = size_of_texture(picture)
+  let from = bytes(16)
+  put_number(from, 0, c[6] * number(size[0]))
+  put_number(from, 4, c[7] * number(size[1]))
+  put_number(from, 8, (c[46] - c[6]) * number(size[0]))
+  put_number(from, 12, (c[47] - c[7]) * number(size[1]))
+  let to = bytes(16)
+  put_number(to, 0, c[0])
+  put_number(to, 4, c[1])
+  put_number(to, 8, right - c[0])
+  put_number(to, 12, bottom - c[1])
+  let alpha = 1.0
+  if canvas
+    alpha = c[5]
+  sdl_set_texture_color_mod(picture, c[2] * alpha, c[3] * alpha, c[4] * alpha)
+  sdl_set_texture_alpha_mod(picture, c[5])
+  worked(window, sdl_render_texture_part(window.renderer, picture, from, to))
+  sdl_set_texture_color_mod(picture, 1.0, 1.0, 1.0)
+  sdl_set_texture_alpha_mod(picture, 1.0)
+  return true
 
 fn do_load_picture(window: Window, file: text, w: int, h: int) -> int or mistake
   if w < 1 or h < 1
@@ -403,6 +434,17 @@ fn put_corners(to: bytes, at: int, left: number, top: number, right: number, bot
 # it's there once.
 fn hand_many(window: Window, picture: int, count: int)
   if picture == 0
+    return
+  if window.by_processor
+    let place = bytes(16)
+    for i in 0..count
+      let left = get_number(window.many, i * 32)
+      let top = get_number(window.many, i * 32 + 4)
+      put_number(place, 0, left)
+      put_number(place, 4, top)
+      put_number(place, 8, get_number(window.many, i * 32 + 24) - left)
+      put_number(place, 12, get_number(window.many, i * 32 + 28) - top)
+      worked(window, sdl_render_texture(window.renderer, picture, 0, place))
     return
   worked(window, sdl_render_many(window.renderer, picture, window.many, 8, window.many_white, 0, window.many_parts, 8, count * 4, window.many_order, count * 6, 4))
 

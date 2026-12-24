@@ -230,7 +230,11 @@ fn draw_next(window: Window, glass: Glass, ui: Ui, i: int, scale: number, left: 
     return i + 1
   if color == drawn
     if ui.boxes[i * 4 + 2] >= 0.0
-      # A turned picture, or a part of one. All of these that follow go together, because reading the window takes time.
+      # A turned picture, or a part of one.
+      if has_one_color(ui, int(ui.boxes[i * 4]), int(ui.boxes[i * 4 + 1]))
+        draw_turned(window, glass, ui, i, scale, left, top)
+        return i + 1
+      # All of these that follow go together, because reading the window takes time.
       show_glass(window, glass)
       let n = i
       while n < length(ui.colors) and ui.colors[n] == drawn
@@ -609,6 +613,93 @@ fn note_edge(glass: Glass, ax: number, ay: number, bx: number, by: number, y: in
       put_int32(glass.spans, row * 8, x)
     if x > get_int32(glass.spans, row * 8 + 4)
       put_int32(glass.spans, row * 8 + 4, x)
+
+# Whether `count` corners from number `first` on have the same color, as those of pictures do.
+fn has_one_color(ui: Ui, first: int, count: int) -> bool
+  for n in first + 1..first + count
+    for k in 2..6
+      if ui.corners[n * 8 + k] != ui.corners[first * 8 + k]
+        return false
+  return true
+
+# The picture that entry `i` is drawn with: the same as with a card, or 0.
+fn turned_picture(window: Window, ui: Ui, i: int, scale: number) -> int
+  let picture = ui.pictures[int(ui.boxes[i * 4 + 2])]
+  let there = real(window, picture)
+  if there == 0 or not contains(window.smaller, picture)
+    return there
+  let size = size_by_corners(ui, int(ui.boxes[i * 4]))
+  window.picks = []
+  return shrunk(window, picture, there, size[0] * scale, size[1] * scale)
+
+# A turned picture, or a part of one.
+fn draw_turned(window: Window, glass: Glass, ui: Ui, i: int, scale: number, left: number, top: number)
+  let there = turned_picture(window, ui, i, scale)
+  if there == 0
+    return
+  if not contains(glass.looks, there)
+    keep_look(window, glass, there)
+  let look = glass.looks[there]
+  if look.surface == 0
+    return
+  if length(look.dots) == 0
+    look.dots = multiplied_dots(look)
+  let how = bytes(4)
+  sdl_get_texture_scale_mode(there, how)
+  let first = int(ui.boxes[i * 4])
+  for n in 0..int(ui.boxes[i * 4 + 1]) // 3
+    draw_turned_corners(glass, look, get_int32(how, 0) == 1, ui.corners, (first + n * 3) * 8, scale, left, top)
+
+# Three corners of it, with 8 numbers each from `at` on. The last two of those are the place on the picture, from 0 to 1.
+fn draw_turned_corners(glass: Glass, look: Copied, smooth: bool, corners: [number], at: int, scale: number, left: number, top: number)
+  let ax = corners[at] * scale + left
+  let ay = corners[at + 1] * scale + top
+  let bx = corners[at + 8] * scale + left
+  let by = corners[at + 9] * scale + top
+  let cx = corners[at + 16] * scale + left
+  let cy = corners[at + 17] * scale + top
+  let y = max(near_dot(min(min(ay, by), cy)), glass.top)
+  let y_end = min(near_dot(max(max(ay, by), cy)), glass.bottom)
+  let area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
+  if y >= y_end or abs(area) < 0.0001
+    return
+  start_spans(glass, y, y_end)
+  note_edge(glass, ax, ay, bx, by, y, y_end)
+  note_edge(glass, bx, by, cx, cy, y, y_end)
+  note_edge(glass, cx, cy, ax, ay, y, y_end)
+  # Where on the picture the first corner is, and how much further it is for a dot to the right and one down.
+  let u = corners[at + 6] * number(look.w)
+  let v = corners[at + 7] * number(look.h)
+  let u_b = corners[at + 14] * number(look.w) - u
+  let v_b = corners[at + 15] * number(look.h) - v
+  let u_c = corners[at + 22] * number(look.w) - u
+  let v_c = corners[at + 23] * number(look.h) - v
+  let u_right = (u_b * (cy - ay) - u_c * (by - ay)) / area
+  let v_right = (v_b * (cy - ay) - v_c * (by - ay)) / area
+  let u_down = (u_c * (bx - ax) - u_b * (cx - ax)) / area
+  let v_down = (v_c * (bx - ax) - v_b * (cx - ax)) / area
+  let alpha = corners[at + 5]
+  let red = int(corners[at + 2] * alpha * 256.0 + 0.5)
+  let green = int(corners[at + 3] * alpha * 256.0 + 0.5)
+  let blue = int(corners[at + 4] * alpha * 256.0 + 0.5)
+  let much = int(alpha * 256.0 + 0.5)
+  let right = sure_int(u_right * 65536.0)
+  let down = sure_int(v_right * 65536.0)
+  for row in y..y_end
+    let x = get_int32(glass.spans, row * 8)
+    let count = get_int32(glass.spans, row * 8 + 4) - x
+    if count > 0
+      let along = number(x) + 0.5 - ax
+      let below = number(row) + 0.5 - ay
+      let from_x = sure_int((u + along * u_right + below * u_down) * 65536.0)
+      let from_y = sure_int((v + along * v_right + below * v_down) * 65536.0)
+      if smooth
+        smooth_turned_row(glass.row, look.dots, look.w, look.h, from_x, from_y, right, down, count)
+      else
+        turned_row(glass.row, look.dots, look.w, look.h, from_x, from_y, right, down, count)
+      if red < 256 or green < 256 or blue < 256 or much < 256
+        tint_row(glass.row, count, red, green, blue, much)
+      mix_row(glass.dots, (row * glass.w + x) * 4, glass.row, 0, count)
 
 # Three corners with 8 numbers each, from `at` on, which have colors of their own.
 fn draw_triangle(glass: Glass, corners: [number], at: int, scale: number, left: number, top: number)

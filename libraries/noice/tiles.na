@@ -102,11 +102,19 @@ fn count_tiles(window: Window, glass: Glass, ui: Ui, scale: number, left: number
   for i, color in ui.colors
     let n = i * 4
     if color == drawn
+      let paint = 5
       if ui.boxes[n + 2] >= 0.0
-        return false
+        if not has_one_color(ui, int(ui.boxes[n]), int(ui.boxes[n + 1]))
+          return false
+        let there = turned_picture(window, ui, i, scale)
+        if there == 0
+          continue
+        if not contains(glass.looks, there)
+          keep_look(window, glass, there)
+        paint = add_to_number(5, -glass.looks[there].stamp)
       let first = int(ui.boxes[n])
       for k in 0..int(ui.boxes[n + 1]) // 3
-        count_corners(glass, ui.corners, (first + k * 3) * 8, scale, left, top)
+        count_corners(glass, ui.corners, (first + k * 3) * 8, paint, scale, left, top)
       continue
     if color == lettered
       let which = ui.pictures[int(ui.boxes[n + 2])]
@@ -180,8 +188,8 @@ fn count_strip(glass: Glass, strips: [number], at: int, paint: int, scale: numbe
     what = add_to_number(what, fine(a) * 65536 + fine(b))
   count_on_tiles(glass, x * scale + left, y * scale + top, x_end * scale + left, y_end * scale + top, what)
 
-fn count_corners(glass: Glass, corners: [number], at: int, scale: number, left: number, top: number)
-  let what = 5
+fn count_corners(glass: Glass, corners: [number], at: int, paint: int, scale: number, left: number, top: number)
+  let what = paint
   let x = corners[at]
   let y = corners[at + 1]
   let x_end = x
@@ -194,8 +202,8 @@ fn count_corners(glass: Glass, corners: [number], at: int, scale: number, left: 
     y = min(y, b)
     y_end = max(y_end, b)
     what = add_to_number(what, fine(a) * 65536 + fine(b))
-    for part in at + k * 8 + 2..at + k * 8 + 6
-      what = add_to_number(what, int(corners[part] * 65536.0))
+    for part in at + k * 8 + 2..at + k * 8 + 8
+      what = add_to_number(what, sure_int(corners[part] * 65536.0))
   count_on_tiles(glass, x * scale + left, y * scale + top, x_end * scale + left, y_end * scale + top, what)
 
 # Shows only the parts that were drawn. False when SDL3 has to show the whole window.

@@ -84,6 +84,50 @@ fn pick_row(to: bytes, from: bytes, first: int, place: int, step: int, count: in
     let x = min(max((place + i * step) // 65536, 0), last)
     put_int32(to, i * 4, get_int32(from, (first + x) * 4))
 
+# A row of a turned picture. `x` and `y` are where its first dot is on the picture, and `by_x` and `by_y` what comes for each more,
+# in 65536ths of a dot.
+fn turned_row(to: bytes, from: bytes, w: int, h: int, x: int, y: int, by_x: int, by_y: int, count: int)
+  for i in 0..count
+    let column = min(max((x + i * by_x) // 65536, 0), w - 1)
+    let row = min(max((y + i * by_y) // 65536, 0), h - 1)
+    put_int32(to, i * 4, get_int32(from, (row * w + column) * 4))
+
+# The same, but each dot is mixed from the four around its place.
+fn smooth_turned_row(to: bytes, from: bytes, w: int, h: int, x: int, y: int, by_x: int, by_y: int, count: int)
+  for i in 0..count
+    let across = x + i * by_x - 32768
+    let down = y + i * by_y - 32768
+    let left = min(max(across // 65536, 0), w - 1)
+    let right = min(max(across // 65536 + 1, 0), w - 1)
+    let top = min(max(down // 65536, 0), h - 1) * w
+    let bottom = min(max(down // 65536 + 1, 0), h - 1) * w
+    let a = get_int32(from, (top + left) * 4)
+    let b = get_int32(from, (top + right) * 4)
+    let c = get_int32(from, (bottom + left) * 4)
+    let d = get_int32(from, (bottom + right) * 4)
+    if a == b and a == c and a == d
+      put_int32(to, i * 4, a)
+    else
+      let more_right = bit_and(across // 256, 255)
+      let more_down = bit_and(down // 256, 255)
+      let of_d = more_right * more_down // 256
+      let of_b = more_right - of_d
+      let of_c = more_down - of_d
+      let of_a = 256 - of_b - of_c - of_d
+      let rb = bit_and(a, 16711935) * of_a + bit_and(b, 16711935) * of_b + bit_and(c, 16711935) * of_c + bit_and(d, 16711935) * of_d
+      let ag = bit_and(a // 256, 16711935) * of_a + bit_and(b // 256, 16711935) * of_b + bit_and(c // 256, 16711935) * of_c + bit_and(d // 256, 16711935) * of_d
+      put_int32(to, i * 4, bit_and((rb + 8388736) // 256, 16711935) + bit_and(ag + 8388736, 4278255360))
+
+# Multiplies each part of the color of a row, whose colors have their alpha in them, with this many 256ths.
+fn tint_row(to: bytes, count: int, red: int, green: int, blue: int, alpha: int)
+  for i in 0..count
+    let d = get_int32(to, i * 4)
+    let r = bit_and(d // 65536, 255) * red // 256
+    let g = bit_and(d // 256, 255) * green // 256
+    let b = bit_and(d, 255) * blue // 256
+    let a = bit_and(d // 16777216, 255) * alpha // 256
+    put_int32(to, i * 4, a * 16777216 + r * 65536 + g * 256 + b)
+
 # The same and `color_row` at once. The caller knows that no place is outside of the picture.
 fn color_picked_row(to: bytes, at: int, from: bytes, first: int, place: int, step: int, count: int, color: int)
   let c_rb = bit_and(color, 16711935)

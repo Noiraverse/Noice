@@ -17,7 +17,7 @@ Colors, pictures, shapes and models can be drawn in this loop too.
 
 When the window is too small for everything in it, the page scrolls. When someone sets another scale in the settings of the system, the window grows with it as far as the screen allows.
 
-A small program, such as a list of tasks or a form, can use `noice.open_quick` instead of `noice.open_app`. The processor draws it then, and it starts several times faster and takes about a tenth of the memory, because the graphics card isn't started. Everything looks the same. Keep `open_app` for large windows in which much moves, and for turned pictures, which are slow without a card. On macOS and Wayland, both are the same.
+A small program, such as a list of tasks or a form, can use `noice.open_quick` instead of `noice.open_app`. The processor draws it then, and it starts several times faster and takes about a tenth of the memory, because the graphics card isn't started. Everything looks the same. Keep `open_app` for large windows in which much moves. On macOS and Wayland, both are the same.
 
 On a computer without a graphics card, `open_app` and `open_window` use the processor by themselves. It draws only what changed since the last frame. To try both ways on one computer, start the app with `SDL_RENDER_DRIVER=software` or, on Linux, `SDL_RENDER_DRIVER=opengles2`.
 
