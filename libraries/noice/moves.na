@@ -3,7 +3,10 @@
 use noice
 use tools
 use letters
-use layout
+use shapes
+use who
+use widgets
+use windows
 
 # What the person moved. `from` was its place in the list `from_list`, and `to` is where it goes in `to_list`, after it was taken
 # out. `from` is -1 when nothing was moved.

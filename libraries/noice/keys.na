@@ -1,5 +1,8 @@
 # The keys that lists share: finding an item by its first letters, as Windows does.
 use noice
+use small
+use tables
+use who
 
 # How long the letters of one word may be apart, in millionths of a second.
 const letters_wait = 1000000

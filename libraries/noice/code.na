@@ -2,7 +2,8 @@
 use noice
 use edit
 use layout
-use tools
+use laid
+use write
 
 # What languages.txt says about a language, each part after a "|": the ends of its files, what begins a comment up to the end of the line, what begins
 # and what ends a longer one, the signs around a text on one line, those around one on several, what one step to the right is,

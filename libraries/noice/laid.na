@@ -7,9 +7,8 @@ use rules
 use order
 use kern
 use letters
-use accents
-use window
 use india
+use shapes
 
 # A text with the places of its letters, for a font that is 1 large.
 #   signs, lefts   what is drawn, as a place in `font.signs`, and where

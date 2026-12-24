@@ -2,9 +2,10 @@
 use noice
 use gpu
 use window
-use tools
 use lists
 use files
+use layout
+use write
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_get_path_info(path: text, info: bytes) -> bool = "SDL_GetPathInfo"

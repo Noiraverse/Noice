@@ -5,6 +5,9 @@ use laid
 use signs
 use tools
 use code
+use accents
+use layout
+use write
 
 # One change of a text, for Ctrl+Z and Ctrl+Y: at byte `at`, `old` became `new`. The cursor and the mark are those from before
 # the change, and `cursor_to` and `mark_to` those after it. Only what changed is kept, so a step in a long text is small.

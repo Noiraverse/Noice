@@ -1,5 +1,4 @@
 # How much closer two letters come, such as an A and a V. A font says so in its table GPOS, and an older one in "kern".
-use noice
 use font
 use signs
 use rules

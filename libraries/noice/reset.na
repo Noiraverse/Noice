@@ -5,8 +5,8 @@ use noice
 use font
 use gpu
 use preview
-use tools
 use window
+use windows
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_get_ticks() -> int = "SDL_GetTicks"

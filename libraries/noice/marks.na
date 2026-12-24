@@ -1,8 +1,6 @@
 # What the signs in one paragraph of Markdown mean: **bold**, *slanted*, ~~crossed out~~, `code` and [links](https://...).
 # rich.na goes through the paragraphs, and draws them.
-use noice
 use code
-use tools
 
 # How a part of the text looks, added up.
 const is_bold = 1

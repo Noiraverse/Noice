@@ -1,4 +1,5 @@
 # Small helpers for the other files.
+use noice
 
 # Keeps the memory of the list for the next frame.
 fn empty(items: [number])
@@ -47,3 +48,51 @@ fn pick_int(yes: bool, a: int, b: int) -> int
   if yes
     return a
   return b
+
+fn do_format_number(x: number, digits: int) -> text
+  if x != x or abs(x) > 1000000000000000.0
+    return text(x)
+  let many = clamp(digits, 0, 6)
+  let times = 1
+  for i in 0..many
+    times *= 10
+  # The part before the point on its own, because both together have more digits than fit.
+  let whole = int(abs(x))
+  let rest = int(round((abs(x) - number(whole)) * number(times)))
+  if rest >= times
+    whole += 1
+    rest = 0
+  let out = format_int(whole)
+  if many > 0
+    let shown = text(rest)
+    while length(shown) < many
+      shown = "0" + shown
+    out += "." + shown
+  if x < 0.0 and (whole > 0 or rest > 0)
+    return "-" + out
+  return out
+
+fn do_format_int(n: int) -> text
+  let whole = text(n)
+  let sign_of = ""
+  if n < 0
+    sign_of = "-"
+    whole = slice(whole, 1, length(whole))
+  let out = ""
+  while length(whole) > 3
+    out = "," + slice(whole, length(whole) - 3, length(whole)) + out
+    whole = slice(whole, 0, length(whole) - 3)
+  return sign_of + whole + out
+
+fn do_format_size(count: int) -> text
+  if count < 1024
+    return f"{count} B"
+  let much = number(count)
+  let unit = 0
+  while much >= 1024.0 and unit < 4
+    much /= 1024.0
+    unit += 1
+  let digits = 0
+  if much < 10.0
+    digits = 1
+  return format_number(much, digits) + " " + ["B", "KB", "MB", "GB", "TB"][unit]

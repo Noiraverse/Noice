@@ -1,6 +1,5 @@
 # The outlines in most .otf files. Each letter is a small program that draws lines and bends, and shares parts with others.
 # Adobe's "The Type 2 Charstring Format" and "The Compact Font Format Specification" describe it.
-use noice
 use font
 use files
 

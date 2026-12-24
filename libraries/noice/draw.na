@@ -1,0 +1,419 @@
+# Drawing on a window: boxes, pictures and their corners, canvases, paintings, and saving them.
+use files
+use gpu
+use letters
+use noice
+use preview
+use reset
+use shapes
+use tools
+use window
+use windows
+
+# Before anything goes through SDL3's own drawing.
+fn to_renderer(window: Window)
+  if window.back >= 0
+    worked(window, sdl_set_render_draw_color_float(window.renderer, shade(window.back, 65536), shade(window.back, 256), shade(window.back, 1), 1.0))
+    worked(window, sdl_render_clear(window.renderer))
+  window.back = -1
+  window.behind = true
+  # Until `keep_drawn` says otherwise, nobody knows what is on the screen.
+  window.last = none
+
+# What a frame says besides its picture: when the next one has to come, what a script reads, and where the person types.
+fn before_drawing(window: Window, ui: Ui)
+  if ui.soon > 0 and (window.soon == 0 or ui.soon < window.soon)
+    window.soon = ui.soon
+  if window.script
+    let script = window.script
+    for each in ui.said
+      push(script.said, copy(each))
+  if window.lost or window.handle == 0
+    return
+  if ui.types
+    window.types = true
+    tell_line(window, ui)
+  tell_secret(window, ui)
+
+fn do_draw_boxes(window: Window, ui: Ui)
+  before_drawing(window, ui)
+  if window.lost or window.handle == 0
+    return
+  if window.pass != 0
+    boxes_over(window, ui)
+    return
+  to_renderer(window)
+  hand_letters(window, ui)
+  let scale = 0.0
+  if window.by_processor
+    scale = scale_of(window)
+  let at = 0
+  let next = 0
+  while next < length(ui.colors)
+    let i = next
+    next += 1
+    let color = ui.colors[i]
+    if color >= pictured
+      if at > 0
+        worked(window, sdl_render_geometry(window.renderer, 0, window.corners, at, 0, 0))
+        at = 0
+      next = draw_pictures(window, ui, i)
+      continue
+    if color == lettered
+      if at > 0
+        worked(window, sdl_render_geometry(window.renderer, 0, window.corners, at, 0, 0))
+        at = 0
+      next = draw_letters(window, ui, i)
+      continue
+    if color >= 16777216 and not window.mixes
+      # Only when something needs it, because plain boxes are faster without.
+      window.mixes = true
+      sdl_set_render_draw_blend_mode(window.renderer, 1)
+    if color == drawn
+      if at > 0
+        worked(window, sdl_render_geometry(window.renderer, 0, window.corners, at, 0, 0))
+        at = 0
+      draw_corners(window, ui, i)
+      continue
+    let left = ui.boxes[i * 4]
+    let top = ui.boxes[i * 4 + 1]
+    let right = left + ui.boxes[i * 4 + 2]
+    let bottom = top + ui.boxes[i * 4 + 3]
+    if scale > 0.0
+      left = on_dot(left, scale)
+      top = on_dot(top, scale)
+      right = on_dot(right, scale)
+      bottom = on_dot(bottom, scale)
+    let red = shade(color, 65536)
+    let green = shade(color, 256)
+    let blue = shade(color, 1)
+    let alpha = alpha_of(color)
+    corner(window.corners, at, left, top, red, green, blue, alpha)
+    corner(window.corners, at + 1, right, top, red, green, blue, alpha)
+    corner(window.corners, at + 2, left, bottom, red, green, blue, alpha)
+    corner(window.corners, at + 3, right, top, red, green, blue, alpha)
+    corner(window.corners, at + 4, right, bottom, red, green, blue, alpha)
+    corner(window.corners, at + 5, left, bottom, red, green, blue, alpha)
+    at += 6
+    if at == 6000
+      worked(window, sdl_render_geometry(window.renderer, 0, window.corners, at, 0, 0))
+      at = 0
+  if at > 0
+    worked(window, sdl_render_geometry(window.renderer, 0, window.corners, at, 0, 0))
+  if window.mixes
+    window.mixes = false
+    sdl_set_render_draw_blend_mode(window.renderer, 0)
+
+# Where a card draws the edge of a box: a dot of the screen belongs to it when its middle does. SDL3 cuts off what is less than a
+# dot when the processor draws.
+fn on_dot(at: number, scale: number) -> number
+  return round_up(at * scale - 0.5) / scale
+
+# Entry `i` of the boxes and all after it with the same picture. Gives back the first one that isn't.
+fn draw_pictures(window: Window, ui: Ui, i: int) -> int
+  if length(window.many) == 0
+    fill_known(window)
+  let color = ui.colors[i]
+  let end = min(length(ui.colors), i + many_at_once)
+  let to = window.many
+  let n = i
+  while n < end and ui.colors[n] == color
+    let left = ui.boxes[n * 4]
+    let top = ui.boxes[n * 4 + 1]
+    put_corners(to, (n - i) * 32, left, top, left + ui.boxes[n * 4 + 2], top + ui.boxes[n * 4 + 3])
+    n += 1
+  hand_many(window, ui.pictures[color - pictured], n - i)
+  return n
+
+# The triangles that entry `i` of the boxes stands for.
+fn draw_corners(window: Window, ui: Ui, i: int)
+  let picture = 0
+  if ui.boxes[i * 4 + 2] >= 0.0
+    picture = ui.pictures[int(ui.boxes[i * 4 + 2])]
+  let canvas = picture != 0 and contains(window.canvases, picture)
+  let there = real(window, picture)
+  if picture != 0 and there == 0
+    return
+  let first = int(ui.boxes[i * 4])
+  let end = first + int(ui.boxes[i * 4 + 1])
+  while first < end
+    let count = min(6000, end - first)
+    for n in 0..count * 8
+      put_number(window.corners, n * 4, ui.corners[first * 8 + n])
+    if canvas
+      # The colors of a canvas have their alpha in them already, so what tints them needs that too.
+      for n in 0..count
+        for k in 2..5
+          put_number(window.corners, n * 32 + k * 4, ui.corners[(first + n) * 8 + k] * ui.corners[(first + n) * 8 + 5])
+    worked(window, sdl_render_geometry(window.renderer, there, window.corners, count, 0, 0))
+    first += count
+
+fn do_load_picture(window: Window, file: text, w: int, h: int) -> int or mistake
+  if w < 1 or h < 1
+    fail f"can't make the picture {file} {w} by {h} dots large"
+  if window.device == 0
+    return numbered(window, try picture_in_file(window, file, w, h), Source(file=file, w=w, h=h))
+  let from = try surface_of_size(window, file, w, h)
+  # SDL3's own way waits for its next `show`, which windows for shaders rarely use.
+  let out = shared_picture(window, from)
+  if out == 0
+    fail "can't put the picture " + file + " on the graphics card: " + sdl_get_error()
+  must(sdl_set_texture_scale_mode(out, 0))
+  return out
+
+fn do_preview(window: Window, ui: Ui, file: text, left: number, top: number, w: number, h: number) -> bool
+  let area = [0.0, 0.0, number(window.w), number(window.h)]
+  let cuts = length(ui.clip)
+  if cuts > 0
+    area = [ui.clip[cuts - 4], ui.clip[cuts - 3], ui.clip[cuts - 2], ui.clip[cuts - 1]]
+  if w < 1.0 or h < 1.0 or left >= area[2] or top >= area[3] or left + w <= area[0] or top + h <= area[1]
+    return false
+  # As many dots as the screen has there.
+  let scale = scale_of(window)
+  let one = preview_of(window, ui, file, int(w * scale + 0.5), int(h * scale + 0.5))
+  if one.picture <= 0
+    return false
+  let wide = number(one.w) / scale
+  let high = number(one.h) / scale
+  picture(ui, one.picture, left + floor((w - wide) / 2.0), top + floor((h - high) / 2.0), wide, high)
+  return true
+
+fn do_draw_picture(window: Window, picture: int, left: number, top: number, w: number, h: number)
+  if window.lost
+    return
+  if window.pass != 0 and contains(window.canvases, picture)
+    let ui = Ui()
+    picture_part(ui, picture, [0.0, 0.0, 1.0, 1.0], left, top, w, h, 0.0, 16777215)
+    boxes_over(window, ui)
+    return
+  if window.pass != 0
+    let what = bytes(boxes_size)
+    put_box(what, 0, [left, top, w, h], 0, 16777215)
+    put_whole(what, 0)
+    draw_over(window, what, 1, texture_of(picture))
+    return
+  to_renderer(window)
+  let to = window.corners
+  put_number(to, 0, left)
+  put_number(to, 4, top)
+  put_number(to, 8, w)
+  put_number(to, 12, h)
+  let there = real(window, picture)
+  if there != 0
+    worked(window, sdl_render_texture(window.renderer, there, 0, to))
+
+# As many whole pictures as SDL3 gets in one call.
+const many_at_once = 5000
+
+fn put_corners(to: bytes, at: int, left: number, top: number, right: number, bottom: number)
+  put_number(to, at, left)
+  put_number(to, at + 4, top)
+  put_number(to, at + 8, right)
+  put_number(to, at + 12, top)
+  put_number(to, at + 16, left)
+  put_number(to, at + 20, bottom)
+  put_number(to, at + 24, right)
+  put_number(to, at + 28, bottom)
+
+# The first `count` pictures in `window.many`. Their corners are the only thing that changes. All have the same color, so
+# it's there once.
+fn hand_many(window: Window, number: int, count: int)
+  let picture = real(window, number)
+  if picture == 0
+    return
+  worked(window, sdl_render_many(window.renderer, picture, window.many, 8, window.many_white, 0, window.many_parts, 8, count * 4, window.many_order, count * 6, 4))
+
+# What stays the same for all whole pictures: the color, the places on the picture for each corner, and which corners make the
+# triangles.
+fn fill_known(window: Window)
+  window.many = bytes(many_at_once * 32)
+  window.many_white = bytes(16)
+  for k in 0..4
+    put_number(window.many_white, k * 4, 1.0)
+  window.many_parts = bytes(many_at_once * 32)
+  window.many_order = bytes(many_at_once * 24)
+  window.text_parts = bytes(many_at_once * 32)
+  window.text_ink = bytes(16)
+  for i in 0..many_at_once
+    for k in 0..4
+      put_number(window.many_parts, i * 32 + k * 8, number(k % 2))
+      put_number(window.many_parts, i * 32 + k * 8 + 4, number(k // 2))
+    for k, corner in [0, 1, 2, 2, 1, 3]
+      put_int32(window.many_order, i * 24 + k * 4, i * 4 + corner)
+
+fn do_save_window(window: Window, file: text) or mistake
+  if window.pass != 0
+    if not window.kept
+      fail "a window for shaders needs `window.kept = true` before the frame"
+  look(window)
+  if window.lost
+    fail "the graphics card was reset"
+  to_renderer(window)
+  let dots = sdl_render_read_pixels(window.renderer, 0)
+  if dots == 0
+    fail "can't read the window: " + sdl_get_error()
+  save_surface(dots, file) else problem
+    sdl_destroy_surface(dots)
+    fail problem.message
+  sdl_destroy_surface(dots)
+
+fn do_new_canvas(window: Window, w: int, h: int) -> Canvas
+  if w < 1 or h < 1 or w > 16384 or h > 16384
+    stop(f"noice.new_canvas can't make {w} by {h} dots")
+  let out = Canvas(w=w, h=h)
+  if window.device != 0
+    canvas_on_card(window, out)
+    if out.picture != 0
+      must(sdl_set_texture_blend_mode(out.picture, 16))
+      must(sdl_set_texture_scale_mode(out.picture, 0))
+  else
+    out.picture = numbered(window, plain_picture(window, w, h, true), Source(w=w, h=h, canvas=true))
+  if out.picture != 0
+    push(window.canvases, out.picture)
+  return out
+
+fn do_start_canvas(window: Window, canvas: Canvas, view: View, back: int)
+  if window.pass != 0 or length(window.before) > 0
+    stop("noice.start_canvas has to come before noice.start_shaders, and after noice.finish_canvas of the canvas before it")
+  if window.lost or canvas.picture == 0
+    return
+  let color = back
+  if back < 0 and not canvas.used
+    color = faded(0, 0.0)
+  if window.device != 0
+    canvas_pass(window, canvas, view, color)
+    return
+  to_renderer(window)
+  window.before = [window.w, window.h]
+  worked(window, sdl_set_render_target(window.renderer, real(window, canvas.picture)))
+  if color >= 0
+    let much = alpha_of(color)
+    worked(window, sdl_set_render_draw_color_float(window.renderer, shade(color, 65536) * much, shade(color, 256) * much, shade(color, 1) * much, much))
+    worked(window, sdl_render_clear(window.renderer))
+  canvas.used = true
+
+fn do_finish_canvas(window: Window)
+  if length(window.before) == 0
+    return
+  if window.device == 0
+    worked(window, sdl_set_render_target(window.renderer, 0))
+  else
+    sdl_end_gpu_render_pass(window.pass)
+    window.pass = 0
+    window.parted = false
+    window.w = window.before[0]
+    window.h = window.before[1]
+    window.picture_w = window.before[2]
+    window.picture_h = window.before[3]
+  window.before = []
+
+fn do_save_canvas(window: Window, canvas: Canvas, file: text) or mistake
+  if window.pass != 0 or length(window.before) > 0
+    fail "a canvas can't be saved while something is drawn"
+  look(window)
+  if window.lost or canvas.picture == 0
+    fail "the graphics card was reset"
+  worked(window, sdl_set_render_target(window.renderer, real(window, canvas.picture)))
+  let dots = sdl_render_read_pixels(window.renderer, 0)
+  worked(window, sdl_set_render_target(window.renderer, 0))
+  if dots == 0
+    fail "can't read the canvas: " + sdl_get_error()
+  let plain = without_alpha_in_colors(dots)
+  if plain == 0
+    fail "can't read the canvas: " + sdl_get_error()
+  save_surface(plain, file) else problem
+    sdl_destroy_surface(plain)
+    fail problem.message
+  sdl_destroy_surface(plain)
+
+fn do_free_canvas(window: Window, canvas: Canvas)
+  if canvas.picture == 0
+    return
+  push(window.gone, Gone(picture=canvas.picture, canvas=true, textures=[canvas.texture, canvas.fine, canvas.depth]))
+  if window.turn == 0
+    free_gone(window)
+  canvas.picture = 0
+  canvas.texture = 0
+  canvas.fine = 0
+  canvas.depth = 0
+
+fn do_load_painting(window: Window, file: text) -> Painting or mistake
+  let from = try open_surface(file, window.most_dots, 0, 0)
+  let dots = dots_of(from)
+  let end = length(dots) - 8
+  if end <= 0
+    fail "can't read the picture " + file + ": " + sdl_get_error()
+  if get_int32(dots, end) > 16384 or get_int32(dots, end + 4) > 16384
+    fail "the picture " + file + " is larger than 16384 dots"
+  let out = new_painting(window, get_int32(dots, end), get_int32(dots, end + 4))
+  for i in 0..out.w * out.h
+    put_int32(out.dots, i * 4, get_int32(dots, i * 4))
+  update_painting(window, out)
+  return out
+
+fn do_forget_picture(window: Window, picture: int)
+  if picture == 0
+    return
+  for each in window.gone
+    if each.picture == picture
+      return
+  push(window.gone, Gone(picture=picture))
+  if window.turn == 0
+    # There was no frame yet.
+    free_gone(window)
+
+fn do_picture(ui: Ui, which: int, left: number, top: number, w: number, h: number)
+  if which <= 0
+    return
+  let cuts = length(ui.clip)
+  if cuts > 0 and (left < ui.clip[cuts - 4] or top < ui.clip[cuts - 3] or left + w > ui.clip[cuts - 2] or top + h > ui.clip[cuts - 1] or w < 0.0 or h < 0.0)
+    picture_part(ui, which, [0.0, 0.0, 1.0, 1.0], left, top, w, h, 0.0, rgb(255, 255, 255))
+    return
+  # Only its place, because corners would take 10 times as long.
+  let at = length(ui.pictures) - 1
+  if at < 0 or ui.pictures[at] != which
+    at = find(ui.pictures, which)
+    if at < 0
+      push(ui.pictures, which)
+      at = length(ui.pictures) - 1
+  push(ui.boxes, left)
+  push(ui.boxes, top)
+  push(ui.boxes, w)
+  push(ui.boxes, h)
+  push(ui.colors, pictured + at)
+
+fn do_picture_part(ui: Ui, which: int, area: [number], left: number, top: number, w: number, h: number, turn: number, color: int)
+  if which <= 0
+    return
+  let from = length(ui.corners)
+  let across = w / 2.0
+  let down = h / 2.0
+  let x = left + across
+  let y = top + down
+  let c = 1.0
+  let s = 0.0
+  if turn != 0.0
+    c = cos(turn * one_degree)
+    s = sin(turn * one_degree)
+  let red = shade(color, 65536)
+  let green = shade(color, 256)
+  let blue = shade(color, 1)
+  let alpha = alpha_of(color)
+  picture_corner(ui, x - across * c + down * s, y - across * s - down * c, red, green, blue, alpha, area[0], area[1])
+  for twice in 0..2
+    # The corners at the top right and at the bottom left are in both triangles.
+    let way = number(1 - twice * 2)
+    picture_corner(ui, x + (across * c + down * s) * way, y + (across * s - down * c) * way, red, green, blue, alpha, area[2 - twice * 2], area[1 + twice * 2])
+    picture_corner(ui, x - (across * c + down * s) * way, y - (across * s - down * c) * way, red, green, blue, alpha, area[twice * 2], area[3 - twice * 2])
+  picture_corner(ui, x + across * c - down * s, y + across * s + down * c, red, green, blue, alpha, area[2], area[3])
+  end_shape(ui, from, which)
+
+fn picture_corner(ui: Ui, x: number, y: number, red: number, green: number, blue: number, alpha: number, u: number, v: number)
+  push(ui.corners, x)
+  push(ui.corners, y)
+  push(ui.corners, red)
+  push(ui.corners, green)
+  push(ui.corners, blue)
+  push(ui.corners, alpha)
+  push(ui.corners, u)
+  push(ui.corners, v)

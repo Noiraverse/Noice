@@ -1,8 +1,8 @@
 # Files that others made. A model may only name files in its own folder, and nothing is read or decoded before its size is known.
 use noice
-use tools
 use window
-use folders
+use gltf
+use gpu
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_path_info(path: text, info: bytes) -> bool = "SDL_GetPathInfo"

@@ -6,12 +6,12 @@ use letters
 use signs
 use rules
 use laid
-use order
 use kern
 use files
 use gpu
 use window
 use cff
+use shapes
 
 # A font from a file. `em` is how many of the file's units its size is.
 #   data                    the file

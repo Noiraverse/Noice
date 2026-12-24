@@ -1,7 +1,6 @@
 # What a font says about shapes next to each other. Its table GSUB puts others in their place: one for an f and an i, or the
 # form of an Arabic letter in the middle of a word. GPOS moves them: an accent onto its letter, and a V closer to an A.
 # "OpenType Layout" describes it.
-use noice
 use font
 use kern
 use signs

@@ -1,8 +1,6 @@
 # Reads .jpg pictures: the plain and the progressive ones, gray, in color and for print, turned as the camera was held.
 # shortcut: pictures with 12 bits and lossless ones don't work.
 use files
-use noice
-use tools
 
 # One of the colors: how many of its blocks are in a unit across and down, its tables, how many blocks it has with those that
 # only fill the last units, and how many the picture needs. `dots` is what came out, `row` how many of them are in a row, and

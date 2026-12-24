@@ -1,7 +1,7 @@
 # Reads .ogg files with Vorbis in them. The whole sound is worked out at once, as numbers with 16 bits.
 # How the format works is at https://xiph.org/vorbis/doc/Vorbis_I_spec.html, and the names here follow it where they can.
-use noice
 use font
+use sound
 
 # A packet that is read from its lowest bit on. `word` has the next `have` bits.
 record Packet data="" i=0 word=0 have=0 ended=false

@@ -2,12 +2,12 @@
 # one of the system, and those are only read when the first such letter is on the screen. Emoji have their own colors.
 use noice
 use font
-use tools
 use window
 use accents
 use kern
 use rules
 use laid
+use gpu
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_get_preferred_locales(count: bytes) -> int = "SDL_GetPreferredLocales"

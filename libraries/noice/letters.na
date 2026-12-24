@@ -8,6 +8,11 @@ use noice
 use shapes
 use tools
 use reset
+use draw
+use font
+use gpu
+use pixel
+use window
 
 const lettered = 1099511627777
 

@@ -1,5 +1,9 @@
 # What the window needs of SDL3.
 use noice
+use gpu
+use reset
+use tools
+use who
 
 # What Noice uses of SDL3, which has to be next to the program or where the system keeps its libraries. An `int` is an
 # address, and 0 is none.

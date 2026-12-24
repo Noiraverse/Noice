@@ -2,6 +2,10 @@
 use noice
 use tools
 use shapes
+use layout
+use widgets
+use window
+use write
 
 # From the lowest to the highest line of a chart, and how far they are apart.
 record Scale low=0.0 high=1.0 step=1.0
@@ -286,3 +290,76 @@ fn color_from(what: text) -> int
       return -1
     out = out * 16 + digit
   return out
+
+fn do_add_values(chart: Chart, name: text, values: [number])
+  let kept: [number] = []
+  let from = 0
+  if chart.across > 0
+    from = max(length(values) - chart.across, 0)
+    for i in length(values)..chart.across
+      push(kept, 0.0 / 0.0)
+  for i in from..length(values)
+    push(kept, values[i])
+  for each in chart.series
+    if each.name == name
+      # The chart wasn't drawn since the last time.
+      each.values = kept
+      return
+  push(chart.series, Series(name=copy(name), values=kept))
+
+fn lines_in(ui: Ui, font: Shapes, series: [Series], labels: [text], zero: bool, low: number, high: number, left: number, top: number, w: number, h: number)
+  let used = legend(ui, font, series, left, top, w)
+  let count = most_values(series)
+  let scale = scale_for(series, zero, low, high, int((h - used - 30.0) / 40.0))
+  let area = chart_back(ui, font, scale, labels, count, false, left, top + used, w, h - used)
+  let i = value_under(ui, area, count, false)
+  let x = place_of(area, count, false, max(i, 0))
+  if i >= 0
+    box(ui, floor(x), area[1], 1.0, area[3], ui.edge)
+  for k, each in series
+    draw_series(ui, each.values, count, area, scale, chart_color(ui, k))
+  if i < 0
+    return
+  for k, each in series
+    if i < length(each.values) and is_there_a_value(each.values[i])
+      let y = height_of(area, scale, each.values[i])
+      circle(ui, x, y, 6.0, ui.back)
+      circle(ui, x, y, 4.0, chart_color(ui, k))
+  values_box(ui, font, series, get_label(labels, i), i)
+
+fn get_label(labels: [text], i: int) -> text
+  if i < length(labels)
+    return labels[i]
+  return ""
+
+fn bars_in(ui: Ui, font: Shapes, series: [Series], labels: [text], low: number, high: number, left: number, top: number, w: number, h: number)
+  let used = legend(ui, font, series, left, top, w)
+  let count = most_values(series)
+  let scale = scale_for(series, true, low, high, int((h - used - 30.0) / 40.0))
+  let area = chart_back(ui, font, scale, labels, count, true, left, top + used, w, h - used)
+  let i = value_under(ui, area, count, true)
+  let many = number(max(length(series), 1))
+  let each_part = area[2] / number(max(count, 1))
+  if i >= 0
+    box(ui, area[0] + number(i) * each_part, area[1], each_part, area[3], ui.raised)
+  let gap = 2.0
+  let thick = floor((each_part * 0.8 - gap * (many - 1.0)) / many)
+  if thick < 2.0
+    gap = 0.0
+    thick = max(each_part * 0.8 / many, 0.5)
+  thick = min(thick, 24.0)
+  let zero = floor(height_of(area, scale, 0.0))
+  for k, each in series
+    for n, value in each.values
+      if is_there_a_value(value)
+        let from = place_of(area, count, true, n) - (thick * many + gap * (many - 1.0)) / 2.0 + number(k) * (thick + gap)
+        if thick >= 2.0
+          from = floor(from)
+        let y = round(height_of(area, scale, value))
+        # What isn't 0 can be seen.
+        if value > 0.0
+          box(ui, from, min(y, zero - 1.0), thick, zero - min(y, zero - 1.0), chart_color(ui, k))
+        else if value < 0.0
+          box(ui, from, zero + 1.0, thick, max(y - zero - 1.0, 1.0), chart_color(ui, k))
+  if i >= 0
+    values_box(ui, font, series, get_label(labels, i), i)

@@ -3,6 +3,8 @@ use noice
 use json
 use tools
 use files
+use folders
+use shaders
 
 # The file while it is read. `buffers` has the numbers, and the lists have what is under these names in the file.
 # `parts` has a part for each material, and the last one is for sides without a material.

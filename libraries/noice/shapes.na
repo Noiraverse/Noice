@@ -4,6 +4,8 @@
 # where they start, the second how many corners there are, and the third which of `ui.pictures` is on them, or -1.
 use noice
 use tools
+use window
+use windows
 
 # Everything turns in degrees, and `cos` and `sin` take another measure.
 const one_degree = 0.01745329251994330
@@ -272,3 +274,56 @@ fn round_points(ui: Ui, left: number, top: number, w: number, h: number, radius:
   add_arc(ui, out, left + w - r, top + h - r, r, 0.0, quarter)
   add_arc(ui, out, left + r, top + h - r, r, quarter, quarter * 2.0)
   return out
+
+fn do_bend(ui: Ui, points: [number], thick: number, color: int)
+  if length(points) != 8
+    stop("noice.bend needs 4 points, which are 8 numbers")
+  let out: [number] = []
+  for i in 0..33
+    let t = number(i) / 32.0
+    let s = 1.0 - t
+    for k in 0..2
+      push(out, s * s * s * points[k] + 3.0 * s * s * t * points[k + 2] + 3.0 * s * t * t * points[k + 4] + t * t * t * points[k + 6])
+  stroke(ui, out, false, thick, color)
+
+fn do_start_clip(ui: Ui, left: number, top: number, w: number, h: number)
+  let right = left + w
+  let bottom = top + h
+  let from_x = left
+  let from_y = top
+  let at = length(ui.clip) - 4
+  if at >= 0
+    from_x = max(left, ui.clip[at])
+    from_y = max(top, ui.clip[at + 1])
+    right = min(right, ui.clip[at + 2])
+    bottom = min(bottom, ui.clip[at + 3])
+  push(ui.clip, from_x)
+  push(ui.clip, from_y)
+  push(ui.clip, right)
+  push(ui.clip, bottom)
+
+# The part of a box that isn't cut off.
+fn cut_box(ui: Ui, left: number, top: number, w: number, h: number, color: int)
+  let at = length(ui.clip) - 4
+  let from_x = max(left, ui.clip[at])
+  let from_y = max(top, ui.clip[at + 1])
+  let wide = min(left + w, ui.clip[at + 2]) - from_x
+  let high = min(top + h, ui.clip[at + 3]) - from_y
+  if wide <= 0.0 or high <= 0.0
+    return
+  push(ui.boxes, from_x)
+  push(ui.boxes, from_y)
+  push(ui.boxes, wide)
+  push(ui.boxes, high)
+  push(ui.colors, color)
+
+fn swap_top(ui: Ui)
+  let boxes = take ui.boxes
+  ui.boxes = take ui.top_boxes
+  ui.top_boxes = boxes
+  let colors = take ui.colors
+  ui.colors = take ui.top_colors
+  ui.top_colors = colors
+  let clip = take ui.clip
+  ui.clip = take ui.under_clip
+  ui.under_clip = clip

@@ -2,6 +2,10 @@
 use noice
 use keys
 use tools
+use layout
+use small
+use tables
+use write
 
 # What a row of a table is sorted by. `words` is empty for a number, and `value` is larger than all numbers for a text.
 record Key at=0 value=0.0 words=""

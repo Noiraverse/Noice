@@ -1,5 +1,5 @@
 # Reads JSON, for models. All values of a text are in one list, and a number says which one is meant.
-use noice
+use window
 
 # For value `i`: what it is, its text, its name when it is in an object, the first value in it, and the next one beside it.
 # The last two are -1 for none. A kind is the character that it begins with: 123 for {, 91 for [, 34 for a text, and 48 for

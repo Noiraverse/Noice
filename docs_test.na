@@ -8,9 +8,9 @@
 # pieces count on names such as `app` and `window`, which this file gives them.
 
 #
-# It also names the functions that programs can call and FUNCTIONS.md doesn't mention. Noira has no way to hide one, so those
-# that are only for Noice itself stand in `inner`.
-const inner = "window_with as_app on_dot is_shown keep_drawn before_drawing use_key picture_corner small_color small_front edited slid way_along cut_box swap_top write_small small_line is_plain write_centered put_widget hidden outline letter_width between_letters put_text bytes_at letter_at dots_in line_color write_edited on_or_off say_item work_dropdown row_back pixel_rows open_table row_at row_top place_in put_row strong_by table_name still_width column_left column_at show_column keys_in_cells edit_cell side_bar pick tint_box lines_in get_label bars_in laid_button down_in put_line scroll_area start_page end_page keep_room write_rows scroll_bar without_digits new_window first_size ready set_size scale_of size_of must stop forget_input to_renderer draw_pictures draw_corners put_corners hand_many fill_known open_address count_windows load_ogg picture_on_shaders keep_smallest draw_with corner_of model_from entry_left draw_entry fold_mark keys_in_tree see_from point_down text_area reader_of wait_for_input clock_of put_on_screen"
+# It also names the functions that programs can call and FUNCTIONS.md doesn't mention. Those that
+# only Noice's own tests need stand in `inner`. Everything else that is only for Noice itself belongs into another file.
+const inner = "write_centered bytes_at letter_at pixel_rows start_page end_page scale_of must forget_input text_area reader_of"
 
 fn main()
   let docs = replace(read("libraries/noice/FUNCTIONS.md"), "\r", "")

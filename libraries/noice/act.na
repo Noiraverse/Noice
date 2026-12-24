@@ -1,6 +1,12 @@
 # What is on the screen as text, and an `Input` made from a line such as "click Add". So a program can be tried without
 # anyone who sees it or works its mouse.
 use noice
+use chart
+use edit
+use pixel
+use signs
+use who
+use window
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_get_scancode_from_name(name: text) -> int32 = "SDL_GetScancodeFromName"

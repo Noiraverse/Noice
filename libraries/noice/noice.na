@@ -1,12 +1,12 @@
 # Needs Noira 0.2.22 or newer.
 # Noice: buttons, sliders, lists and text boxes, a pixel font, and a window to draw them in. A program says `use noice`
 # and writes `noice.` in front of these names. It can't see the names in the other files.
+# What takes more than a few lines is in one of those: `do_` and a name is what the function with that name here does.
 #
 # A program calls the widgets between `begin` and `finish` in every frame, in the same order. They say what happened, and
 # add what to draw to `ui.boxes` and `ui.colors`. They behave and look like NoirEngine's.
 use rich
 use moves
-use marks
 use secret
 use pixel
 use window
@@ -18,29 +18,30 @@ use code
 use files
 use shapes
 use font
-use signs
-use kern
-use laid
-use order
 use letters
-use lists
 use tree
 use keys
 use layout
 use chart
 use folders
-use accents
 use obj
-use json
-use gltf
-use jpeg
 use preview
 use sound
-use vorbis
 use gpu
 use models
 use poses
 use reset
+use areas
+use draw
+use frame
+use places
+use scroll
+use shaders
+use small
+use tables
+use widgets
+use windows
+use write
 
 # Buttons, sliders and lists. A program calls them between `begin` and `finish` in every frame, in the same order. They
 # say what happened, and add what to draw to `ui.boxes` and `ui.colors`. They behave and look like NoirEngine's.
@@ -353,15 +354,7 @@ fn lines_through(ui: Ui, points: [number], closed: bool, thick: number, color: i
 
 # A bend that starts at the first point and ends at the fourth. The two between them pull it to their side.
 fn bend(ui: Ui, points: [number], thick: number, color: int)
-  if length(points) != 8
-    stop("noice.bend needs 4 points, which are 8 numbers")
-  let out: [number] = []
-  for i in 0..33
-    let t = number(i) / 32.0
-    let s = 1.0 - t
-    for k in 0..2
-      push(out, s * s * s * points[k] + 3.0 * s * s * t * points[k + 2] + 3.0 * s * t * t * points[k + 4] + t * t * t * points[k + 6])
-  stroke(ui, out, false, thick, color)
+  do_bend(ui, points, thick, color)
 
 # A filled shape with 3 corners or more, as x and y in turn. It can't have dents.
 fn polygon(ui: Ui, points: [number], color: int)
@@ -404,241 +397,18 @@ fn blend_box(ui: Ui, left: number, top: number, w: number, h: number, above: int
 
 # A picture of `load_picture` between boxes and text. `draw_picture` draws it right away instead, on top of what is there.
 fn picture(ui: Ui, which: int, left: number, top: number, w: number, h: number)
-  if which <= 0
-    return
-  let cuts = length(ui.clip)
-  if cuts > 0 and (left < ui.clip[cuts - 4] or top < ui.clip[cuts - 3] or left + w > ui.clip[cuts - 2] or top + h > ui.clip[cuts - 1] or w < 0.0 or h < 0.0)
-    picture_part(ui, which, [0.0, 0.0, 1.0, 1.0], left, top, w, h, 0.0, rgb(255, 255, 255))
-    return
-  # Only its place, because corners would take 10 times as long.
-  let at = length(ui.pictures) - 1
-  if at < 0 or ui.pictures[at] != which
-    at = find(ui.pictures, which)
-    if at < 0
-      push(ui.pictures, which)
-      at = length(ui.pictures) - 1
-  push(ui.boxes, left)
-  push(ui.boxes, top)
-  push(ui.boxes, w)
-  push(ui.boxes, h)
-  push(ui.colors, pictured + at)
+  do_picture(ui, which, left, top, w, h)
 
 # A part of a picture: its left, top, right and bottom, each from 0 to 1. It is turned around its middle, in
 # degrees and to the right. White leaves its colors as they are, others tint it, and `faded` lets what is behind show through.
 fn picture_part(ui: Ui, which: int, area: [number], left: number, top: number, w: number, h: number, turn: number, color: int)
-  if which <= 0
-    return
-  let from = length(ui.corners)
-  let across = w / 2.0
-  let down = h / 2.0
-  let x = left + across
-  let y = top + down
-  let c = 1.0
-  let s = 0.0
-  if turn != 0.0
-    c = cos(turn * one_degree)
-    s = sin(turn * one_degree)
-  let red = shade(color, 65536)
-  let green = shade(color, 256)
-  let blue = shade(color, 1)
-  let alpha = alpha_of(color)
-  picture_corner(ui, x - across * c + down * s, y - across * s - down * c, red, green, blue, alpha, area[0], area[1])
-  for twice in 0..2
-    # The corners at the top right and at the bottom left are in both triangles.
-    let way = number(1 - twice * 2)
-    picture_corner(ui, x + (across * c + down * s) * way, y + (across * s - down * c) * way, red, green, blue, alpha, area[2 - twice * 2], area[1 + twice * 2])
-    picture_corner(ui, x - (across * c + down * s) * way, y - (across * s - down * c) * way, red, green, blue, alpha, area[twice * 2], area[3 - twice * 2])
-  picture_corner(ui, x + across * c - down * s, y + across * s + down * c, red, green, blue, alpha, area[2], area[3])
-  end_shape(ui, from, which)
-
-fn picture_corner(ui: Ui, x: number, y: number, red: number, green: number, blue: number, alpha: number, u: number, v: number)
-  push(ui.corners, x)
-  push(ui.corners, y)
-  push(ui.corners, red)
-  push(ui.corners, green)
-  push(ui.corners, blue)
-  push(ui.corners, alpha)
-  push(ui.corners, u)
-  push(ui.corners, v)
+  do_picture_part(ui, which, area, left, top, w, h, turn, color)
 
 fn begin(ui: Ui, input: Input)
-  let x = input.x
-  let y = input.y
-  if input.outside and not input.down
-    # Nothing is under a mouse that left the window.
-    x = -1.0
-    y = -1.0
-  ui.click = input.click
-  ui.ok = input.ok
-  ui.left = input.left
-  ui.right = input.right
-  ui.space = input.space
-  ui.escape = input.escape
-  ui.next = input.next
-  ui.jump = input.jump
-  ui.wheel = input.wheel
-  ui.wheel_x = input.wheel_x
-  ui.typed = input.typed
-  ui.composing = input.composing
-  ui.composed = input.composed
-  ui.types = false
-  ui.key = input.key
-  ui.ctrl = input.ctrl
-  ui.shift = input.shift
-  # The right Alt key types letters on many keyboards, so it opens no menu.
-  ui.alt = input.alt and not is_held(input, "Right Alt")
-  ui.heard_enter = false
-  ui.down = input.down
-  ui.clicks = input.clicks
-  ui.right_click = input.right_click
-  ui.w = input.w
-  ui.h = input.h
-  ui.scale = input.scale
-  ui.frame += 1
-  ui.soon = 0
-  ui.tells = ui.tells or input.tells
-  if length(ui.said) > 0
-    ui.said = []
-    ui.missing = []
-  empty(ui.corners)
-  empty(ui.runs)
-  if length(ui.sheets) > 8
-    drop_sheets(ui)
-  while length(ui.inks) > 0
-    pop(ui.inks)
-  while length(ui.pictures) > 0
-    pop(ui.pictures)
-  ui.copied = ""
-  ui.pointer = Pointer.arrow
-  empty(ui.clip)
-  empty(ui.around)
-  empty(ui.spots)
-  ui.areas = 0
-  ui.turned = ui.turns
-  ui.turns = false
-  ui.shown = false
-  ui.contexts = 0
-  ui.levels = []
-  ui.room = 0
-  ui.unsettled = false
-  ui.sleeper = -1
-  ui.dialog = -1
-  empty(ui.boxes)
-  while length(ui.colors) > 0
-    pop(ui.colors)
-  empty(ui.places)
-  ui.count = 0
-  ui.step = 0
-  if input.under
-    ui.step += 1
-  if input.up
-    ui.step -= 1
-  if not input.down and not input.click
-    ui.held = -1
-    ui.bar = -1
-  # Later widgets are on top, and they aren't known yet. So the mouse works what was there in the last frame, which is
-  # also what the person saw.
-  ui.over = -1
-  for i in max(ui.modal, 0)..length(ui.last) // 4
-    if x >= ui.last[i * 4] and x <= ui.last[i * 4] + ui.last[i * 4 + 2]
-      if y >= ui.last[i * 4 + 1] and y <= ui.last[i * 4 + 1] + ui.last[i * 4 + 3]
-        ui.over = i
-  # The items of an open dropdown are over everything, and nothing else works until it closes.
-  ui.covered = ui.open >= 0
-  if ui.covered and (ui.over != ui.open or length(ui.cover) == 4 and inside(ui.cover, x, y))
-    ui.over = -1
-    if length(ui.cover) == 4 and inside(ui.cover, x, y)
-      ui.over = ui.open
-  ui.kept_keys = none
-  if ui.open >= 2000000
-    keep_keys(ui)
-  if ui.tip != ui.over
-    ui.tip = -1
-  ui.moved = x != ui.mouse_x or y != ui.mouse_y
-  # The person can go on typing with the mouse anywhere. Only a click leaves a text box.
-  let follows = ui.moved and ui.follow and (ui.typing < 0 or ui.typing != ui.focus)
-  if ui.held < 0 and ui.bar < 0 and ui.over >= 0 and ui.over < 1000000 and (follows or input.click)
-    ui.focus = ui.over
-  ui.mouse_x = x
-  ui.mouse_y = y
-  if input.click and ui.over >= 0
-    ui.idle = false
-  if follows or input.click
-    if ui.focus == ui.over
-      ui.kept_focus = ui.focus
-  start_known(ui)
-  copy_rich(ui)
-  begin_moves(ui)
+  do_begin(ui, input)
 
 fn finish(ui: Ui)
-  if length(ui.offs) > 0
-    stop("noice.end_off is missing before noice.finish")
-  ui.wrong = -1
-  ui.given_for = -1
-  ui.given = ""
-  if ui.found_for >= 0 and not ui.found_late
-    # The text area came before `mark_next`, so it is for the first one of the next frame.
-    ui.found_for = 0
-    ui.found_late = true
-  else
-    ui.found_for = -1
-  ui.tabs_for = -1
-  ui.eye_for = -1
-  if length(ui.levels) > 0
-    stop("noice.end_layout is missing before noice.finish")
-  if ui.unsettled
-    ui.soon = 1
-  ui.moves_for = ""
-  show_moves(ui)
-  for x in ui.top_boxes
-    push(ui.boxes, x)
-  for color in ui.top_colors
-    push(ui.colors, color)
-  empty(ui.top_boxes)
-  while length(ui.top_colors) > 0
-    pop(ui.top_colors)
-  if ui.copied != ""
-    copy_text(ui.copied)
-  end_known(ui)
-  # A dropdown that isn't there any more.
-  if not ui.shown
-    ui.open = -1
-  if ui.dialog < 0 and ui.modal >= 0
-    let at = place_of_id(ui, ui.id_before)
-    if at < 0
-      at = ui.focus_before
-    ui.focus = at
-  ui.modal = ui.dialog
-  ui.tab_rows_before = take ui.tab_rows
-  ui.tab_rows = []
-  let wakes = ui.step != 0 or ui.next != 0
-  if ui.sleeper >= 0
-    if ui.focus < 0
-      ui.focus = ui.sleeper
-      if wakes
-        # The first key goes to it, and the next one goes on.
-        ui.step = 0
-        ui.next = min(ui.next, 0)
-  if wakes
-    ui.idle = false
-  let before = ui.focus
-  let low = max(ui.modal, 0)
-  ui.focus = max(low, min(ui.focus + ui.step, ui.count - 1))
-  if ui.next != 0 and ui.count > low
-    ui.focus = low + (ui.focus - low + ui.next) % (ui.count - low)
-  # An area that scrolls shows what the keys went to.
-  ui.sought = ui.focus != before and (ui.step != 0 or ui.next != 0)
-  if ui.held >= ui.count
-    ui.held = -1
-  if ui.tells
-    end_said(ui)
-  let old = take ui.last
-  ui.last = take ui.places
-  ui.places = old
-  let old_spots = take ui.last_spots
-  ui.last_spots = take ui.spots
-  ui.spots = old_spots
-  keep_known(ui)
+  do_finish(ui)
 
 # Gives the keys to the next widget, for example to a text box that just appeared. Call it once, right before that widget.
 fn focus_next(ui: Ui)
@@ -659,60 +429,10 @@ fn entered(ui: Ui) -> bool
 # When `off` is true, the widgets up to `end_off` are gray and nothing works in them. A button to save is off while there
 # is nothing to save, for example. Both calls always come, and `off` says whether they do anything.
 fn start_off(ui: Ui, off: bool)
-  push(ui.offs, off)
-  if not off or ui.awake
-    return
-  # They don't get to know what the person did.
-  ui.awake = Awake(click=ui.click, ok=ui.ok, space=ui.space, left=ui.left, right=ui.right, step=ui.step, typed=ui.typed, key=ui.key, focus=ui.focus, over=ui.over, held=ui.held, front=ui.front, main=ui.main, raised=ui.raised, on_main=ui.on_main, rim=ui.rim, depth=length(ui.offs))
-  ui.click = false
-  ui.ok = false
-  ui.space = false
-  ui.left = false
-  ui.right = false
-  ui.step = 0
-  ui.typed = ""
-  ui.key = ""
-  ui.focus = -1
-  ui.over = -1
-  ui.held = -1
-  ui.front = ui.quiet
-  ui.main = ui.edge
-  ui.rim = ui.edge
-  ui.raised = ui.panel
-  ui.on_main = ui.quiet
+  do_start_off(ui, off)
 
 fn end_off(ui: Ui)
-  if length(ui.offs) == 0
-    stop("noice.end_off comes after noice.start_off")
-  let depth = length(ui.offs)
-  pop(ui.offs)
-  if ui.awake
-    let was = ui.awake
-    if was.depth != depth
-      return
-    ui.click = was.click
-    ui.ok = was.ok
-    ui.space = was.space
-    ui.left = was.left
-    ui.right = was.right
-    ui.step = was.step
-    ui.typed = was.typed
-    ui.key = was.key
-    # One of them can have moved to another place among the widgets.
-    if ui.focus < 0
-      ui.focus = was.focus
-    if ui.over < 0
-      ui.over = was.over
-    if ui.held < 0
-      ui.held = was.held
-    ui.front = was.front
-    ui.main = was.main
-    ui.raised = was.raised
-    ui.on_main = was.on_main
-    ui.rim = was.rim
-  ui.awake = none
-
-record Awake click=false ok=false space=false left=false right=false step=0 typed="" key="" focus=0 over=0 held=0 front=0 main=0 raised=0 on_main=0 rim=0 depth=0
+  do_end_off(ui)
 
 # What Ctrl+Z and Ctrl+Y have to go by in one text: the changes, not copies of the text, so it stays small in a long text.
 # Each text box has one by itself, which begins again whenever the keys come to it. `history_next` gives a text one that
@@ -836,35 +556,7 @@ fn inside(area: [number], x: number, y: number) -> bool
 
 # Whether it was pressed in this frame.
 fn button(ui: Ui, label: text) -> bool
-  if length(ui.levels) > 0
-    return laid_button(ui, label, Look())
-  let w = 60.0
-  let h = 14.0
-  let left = ui.x - w / 2.0
-  let top = ui.y
-  # The menu of a game works with Enter right away.
-  ui.idle = false
-  let me = put_widget(ui, a_button, label, left, top, w, h)
-  let color = small_color(ui, ui.focus == me)
-  box(ui, left, top, w, h, color)
-  write_small(ui, label, ui.x, top + h / 2.0, 1.0, w - 4.0, small_front(ui, rgb(255, 255, 255)))
-  outline(ui, me, left, top, w, h)
-  return pressed(ui, me)
-
-# The colors of the small widgets, with and without a theme.
-fn small_color(ui: Ui, chosen: bool) -> int
-  if ui.themed
-    if chosen
-      return ui.edge
-    return ui.raised
-  if chosen
-    return rgb(90, 105, 136)
-  return rgb(58, 68, 102)
-
-fn small_front(ui: Ui, otherwise: int) -> int
-  if ui.themed
-    return ui.front
-  return otherwise
+  return do_button(ui, label)
 
 fn pressed(ui: Ui, me: int) -> bool
   let out = ui.click and ui.over == me or (ui.ok or ui.space) and ui.focus == me
@@ -873,130 +565,23 @@ fn pressed(ui: Ui, me: int) -> bool
     use_key(ui, false)
   return out
 
-# The key was for a widget, so the program doesn't get it too. A text box leaves the program what it has no use for, such as
-# Ctrl+S, and Enter in a box with one line.
-fn use_key(ui: Ui, writes: bool)
-  if not writes
-    ui.key = ""
-    return
-  if ui.ctrl
-    if length(ui.key) == 1 and contains("ACVXYZ", ui.key)
-      ui.key = ""
-  else if ui.typed != "" or contains(["Space", "Backspace", "Delete", "Left", "Right", "Home", "End"], ui.key)
-    ui.key = ""
-
-# The text of a text box that a program draws itself, with what the person typed, selected, copied or took back. The
-# cursor is at `ui.cursor`, and the other end of what is selected at `ui.mark`.
-fn edited(ui: Ui, me: int, value: text) -> text
-  return edit_text(ui, me, value, false)
-
 # Gives the value back, with what the person changed. An arrow moves it by a tenth of the way, and with Shift by a
 # hundredth. `step_next` chooses another step.
 fn slider(ui: Ui, label: text, value: number, low: number, high: number) -> number
-  if length(ui.levels) > 0
-    after_label(ui)
-    let at = find_place(ui, 160.0, box_high(font_of(ui)), ui.gap)
-    return pixel_slider(ui, font_of(ui), label, value, low, high, at[0], at[1], at[2])
-  let w = 80.0
-  let h = 8.0
-  let left = ui.x - w / 2.0
-  write_small(ui, label, ui.x, ui.y + 3.5, 1.0, w + 40.0, small_front(ui, rgb(255, 255, 255)))
-  let top = ui.y + 10.0
-  let me = put_widget(ui, a_slider, label, left, top, w, h)
-  let out = slid(ui, me, value, low, high, left, w)
-  let at = way_along(out, low, high)
-  box(ui, left, top + h / 2.0 - 1.0, w, 2.0, small_color(ui, false))
-  box(ui, left + at * w - h / 4.0, top, h / 2.0, h, small_front(ui, rgb(232, 236, 245)))
-  outline(ui, me, left, top, w, h)
-  return out
-
-# What the mouse and the arrows did to a slider that goes from `left` over `w`.
-fn slid(ui: Ui, me: int, value: number, low: number, high: number, left: number, w: number) -> number
-  let out = value
-  if ui.click and ui.over == me
-    ui.held = me
-  if ui.held == me
-    out = low + part((ui.mouse_x - left) / w) * (high - low)
-  if ui.focus == me and ui.left != ui.right
-    let way = (high - low) / 10.0
-    if ui.stepping > 0.0
-      way = ui.stepping
-    else if ui.shift
-      way /= 10.0
-    if ui.left
-      way = -way
-    out = between(out + way, low, high)
-  if ui.focus == me and not ui.ctrl and not ui.alt
-    # Home and End go to the ends, and PageUp and PageDown a fifth of the way.
-    if ui.jump != 0
-      out = pick(ui.jump < 0, low, high)
-      use_key(ui, false)
-    else if ui.key == "PageUp" or ui.key == "PageDown"
-      out = between(out + pick(ui.key == "PageUp", 1.0, -1.0) * (high - low) / 5.0, low, high)
-      use_key(ui, false)
-  if ui.stepping > 0.0 and out != value
-    out = between(low + round((out - low) / ui.stepping) * ui.stepping, low, high)
-  ui.stepping = 0.0
-  if ui.tells
-    say_value(ui, text(round(out * 1000.0) / 1000.0))
-  return out
+  return do_slider(ui, label, value, low, high)
 
 # How far one press of an arrow moves the next slider, such as 1.0 for a number from 0 to 255. The mouse stops at these
 # steps too. Call it right before the slider, in every frame.
 fn step_next(ui: Ui, step: number)
   ui.stepping = step
 
-# From 0 at `low` to 1 at `high`.
-fn way_along(value: number, low: number, high: number) -> number
-  if high == low
-    return 0.0
-  return part((value - low) / (high - low))
-
 # Gives back which item is chosen, counted from 0. The arrows go through the items first, and then on to the next widget.
 fn choice(ui: Ui, items: [text], chosen: int) -> int
-  if length(ui.levels) > 0
-    let at = find_place(ui, 120.0, row_high(font_of(ui)) * number(length(items)), ui.gap)
-    return pixel_choice(ui, font_of(ui), items, chosen, at[0], at[1], at[2])
-  let w = 80.0
-  let h = 12.0
-  let left = ui.x - w / 2.0
-  let top = ui.y
-  let count = length(items)
-  let me = put_widget(ui, a_choice, "", left, top, w, h * number(count))
-  let out = chosen
-  if count > 0 and ui.click and ui.over == me
-    out = smaller(int((ui.mouse_y - top) / h), count - 1)
-  if ui.focus == me and ui.step != 0 and out + ui.step >= 0 and out + ui.step < count
-    out += ui.step
-    ui.step = 0
-  say_item(ui, items, out)
-  for i in 0..count
-    let color = small_color(ui, i == out)
-    let row = top + number(i) * h
-    box(ui, left, row, w, h, color)
-    write_small(ui, items[i], ui.x, row + h / 2.0, 1.0, w - 4.0, small_front(ui, rgb(255, 255, 255)))
-  outline(ui, me, left, top, w, h * number(count))
-  return out
+  return do_choice(ui, items, chosen)
 
 # A line of text that the keys skip. With new lines in it, it gets more of them, and `words` breaks long ones by itself.
 fn label(ui: Ui, what: text, size: number)
-  if length(ui.levels) > 0
-    let font = font_of(ui)
-    if contains(what, "\n")
-      let rows = lines(what)
-      let wide = 0.0
-      for row in rows
-        wide = max(wide, width_of(font, row) * size)
-      let high = line_high(font) * size
-      let at = find_place(ui, wide, high * number(length(rows)), ui.gap)
-      for i, row in rows
-        put_text(ui, font, start_of(font, row, at[2] / size), at[0], at[1] + 1.0 + high * number(i), size, ui.front)
-      return
-    let at = find_place(ui, label_wide(ui, width_of(font, what) * size), line_high(font) * size, ui.gap)
-    put_line(ui, start_of(font, what, at[2] / size), at[0], at, size, ui.front)
-    return
-  write_small(ui, what, ui.x, ui.y + 3.5 * size, size, -1.0, small_front(ui, rgb(255, 255, 255)))
-  ui.y += 7.0 * size + ui.gap
+  do_label(ui, what, size)
 
 fn box(ui: Ui, left: number, top: number, w: number, h: number, color: int)
   if length(ui.clip) > 0
@@ -1008,38 +593,10 @@ fn box(ui: Ui, left: number, top: number, w: number, h: number, color: int)
   push(ui.boxes, h)
   push(ui.colors, color)
 
-# The part of a box that isn't cut off.
-fn cut_box(ui: Ui, left: number, top: number, w: number, h: number, color: int)
-  let at = length(ui.clip) - 4
-  let from_x = max(left, ui.clip[at])
-  let from_y = max(top, ui.clip[at + 1])
-  let wide = min(left + w, ui.clip[at + 2]) - from_x
-  let high = min(top + h, ui.clip[at + 3]) - from_y
-  if wide <= 0.0 or high <= 0.0
-    return
-  push(ui.boxes, from_x)
-  push(ui.boxes, from_y)
-  push(ui.boxes, wide)
-  push(ui.boxes, high)
-  push(ui.colors, color)
-
 # Up to `end_clip`, everything outside of this is cut off, and the mouse doesn't find widgets there. One can be inside of
 # another. Pictures are not cut off.
 fn start_clip(ui: Ui, left: number, top: number, w: number, h: number)
-  let right = left + w
-  let bottom = top + h
-  let from_x = left
-  let from_y = top
-  let at = length(ui.clip) - 4
-  if at >= 0
-    from_x = max(left, ui.clip[at])
-    from_y = max(top, ui.clip[at + 1])
-    right = min(right, ui.clip[at + 2])
-    bottom = min(bottom, ui.clip[at + 3])
-  push(ui.clip, from_x)
-  push(ui.clip, from_y)
-  push(ui.clip, right)
-  push(ui.clip, bottom)
+  do_start_clip(ui, left, top, w, h)
 
 fn end_clip(ui: Ui)
   for i in 0..4
@@ -1052,140 +609,12 @@ fn start_top(ui: Ui)
 fn end_top(ui: Ui)
   swap_top(ui)
 
-fn swap_top(ui: Ui)
-  let boxes = take ui.boxes
-  ui.boxes = take ui.top_boxes
-  ui.top_boxes = boxes
-  let colors = take ui.colors
-  ui.colors = take ui.top_colors
-  ui.top_colors = colors
-  let clip = take ui.clip
-  ui.clip = take ui.under_clip
-  ui.under_clip = clip
-
-# The text of the small widgets, no wider than `room`, or as wide as it is with -1. Without `ui.font`, it has the small
-# capital letters, and the pixel letters when it has one that those don't.
-fn write_small(ui: Ui, what: text, x: number, y: number, size: number, room: number, color: int)
-  if not ui.font and is_plain(what)
-    let count = length(what)
-    let most = count
-    if room >= 0.0
-      most = max(int((room / size + 1.0) / 6.0), 0)
-    if count > most
-      write_centered(ui, slice(what, 0, max(most - 3, 0)) + slice("...", 0, min(most, 3)), x, y, size, color)
-    else
-      write_centered(ui, what, x, y, size, color)
-    return
-  if ui.font
-    small_line(ui, ui.font, what, x, y, size, room, color)
-    return
-  if not ui.letters
-    ui.letters = pixel_letters("")
-  if ui.letters
-    small_line(ui, ui.letters, what, x, y, size, room, color)
-
-fn small_line(ui: Ui, font: Shapes, what: text, x: number, y: number, size: number, room: number, color: int)
-  let much = size
-  if font.smooth and font.size > 12.0
-    # A large font has to fit into the small boxes too.
-    much = size * 12.0 / font.size
-  let shown = copy(what)
-  if room >= 0.0
-    shown = start_of(font, what, room / much)
-  put_text(ui, font, shown, floor(x - width_of(font, shown) * much / 2.0), floor(y + 3.0 * size - 11.0 * much), much, color)
-
-fn is_plain(what: text) -> bool
-  for i in 0..length(what)
-    if what[i] >= 128
-      return false
-  return true
-
 fn write_centered(ui: Ui, what: text, x: number, y: number, size: number, color: int)
-  let font = dots()
-  let left = x - number(letters(what) * 6 - 1) * size / 2.0
-  let top = y - 3.5 * size
-  if ui.tells
-    say_text(ui, what, left, top, (x - left) * 2.0, 7.0 * size)
-  for i in 0..length(what)
-    let c = what[i]
-    # The other bytes of a letter that isn't in ASCII.
-    if c >= 128 and c < 192
-      continue
-    let from = 95
-    if c >= 32 and c < 127
-      from = c - 32
-    for row in 0..7
-      let line = font[from * 7 + row] - 48
-      let start = -1
-      for dot in 0..6
-        let lit = dot < 5 and bit_and(shift_right(line, 4 - dot), 1) == 1
-        if lit and start < 0
-          start = dot
-        else if not lit and start >= 0
-          box(ui, left + number(start) * size, top + number(row) * size, number(dot - start) * size, size, color)
-          start = -1
-    left += 6.0 * size
+  do_write_centered(ui, what, x, y, size, color)
 
 # Adds a widget and gives back its number. The next one goes under it.
 fn place(ui: Ui, left: number, top: number, w: number, h: number) -> int
   return put_widget(ui, a_place, "", left, top, w, h)
-
-# The same for a widget that has a kind and a text, so that it is recognized in the next frame.
-fn put_widget(ui: Ui, kind: int, what: text, left: number, top: number, w: number, h: number) -> int
-  meet(ui, kind, what, left, top, w, h)
-  ui.boxed = [left, top, w, h]
-  ui.boxed_first = ui.count
-  ui.boxed_group = false
-  ui.boxed_colors = length(ui.colors)
-  ui.boxed_runs = length(ui.runs) // 8
-  let from_x = left
-  let from_y = top
-  let wide = w
-  let high = h
-  let at = length(ui.clip) - 4
-  if at >= 0
-    # The mouse only finds what can be seen of it.
-    from_x = max(left, ui.clip[at])
-    from_y = max(top, ui.clip[at + 1])
-    wide = min(left + w, ui.clip[at + 2]) - from_x
-    high = min(top + h, ui.clip[at + 3]) - from_y
-    if wide <= 0.0 or high <= 0.0
-      wide = -1.0
-      high = -1.0
-  push(ui.places, from_x)
-  push(ui.places, from_y)
-  push(ui.places, wide)
-  push(ui.places, high)
-  if ui.tells
-    say_widget(ui, kind, what, from_x, from_y, wide, high)
-  let area = length(ui.around) - 2
-  if area >= 0
-    push(ui.spots, ui.around[area])
-    push(ui.spots, top - ui.around[area + 1])
-  else
-    push(ui.spots, -1.0)
-    push(ui.spots, 0.0)
-  push(ui.spots, h)
-  if ui.idle and ui.focus == ui.count and can_sleep(kind)
-    ui.sleeper = ui.count
-    ui.focus = -1
-  ui.y = top + h + ui.gap
-  ui.count += 1
-  return ui.count - 1
-
-# Whether nothing of the last widget can be seen, because it is scrolled away. It needs no drawing then.
-fn hidden(ui: Ui) -> bool
-  return ui.places[length(ui.places) - 1] < 0.0
-
-# A white line around the widget that has the focus.
-fn outline(ui: Ui, me: int, left: number, top: number, w: number, h: number)
-  if ui.focus != me
-    return
-  let white = small_front(ui, rgb(255, 255, 255))
-  box(ui, left - 1.0, top - 1.0, w + 2.0, 1.0, white)
-  box(ui, left - 1.0, top + h, w + 2.0, 1.0, white)
-  box(ui, left - 1.0, top, 1.0, h, white)
-  box(ui, left + w, top, 1.0, h, white)
 
 # The look of NoirMoon's logos: a pixel font, blocky frames, and buttons and text boxes made of them.
 
@@ -1216,16 +645,7 @@ fn system_is_light() -> bool
   return sdl_get_system_theme() == 1
 
 fn set_theme(ui: Ui, theme: Theme)
-  ui.back = theme.back
-  ui.panel = theme.panel
-  ui.raised = theme.raised
-  ui.edge = theme.edge
-  ui.rim = theme.rim
-  ui.quiet = theme.quiet
-  ui.front = theme.front
-  ui.main = theme.main
-  ui.on_main = theme.on_main
-  ui.themed = true
+  do_set_theme(ui, theme)
 
 # The colors of the dark theme by their names, for programs that only have that one.
 fn night() -> int
@@ -1255,34 +675,13 @@ fn pixel_letters(more: text) -> Shapes
 # the usual one for widgets. From 17 on, everything with a line of text in it gets higher. `more` is the same as there. Load
 # it again after `restart_card`.
 fn smooth_letters(window: Window, file: text, size: number, more: text) -> Shapes or mistake
-  let font = font_in(file, 0) else problem
-    if contains(problem.message, file)
-      fail problem.message
-    fail file + ": " + problem.message
-  font.texture = empty_picture(window, font.side, font.side)
-  let out = pixel_letters(more)
-  out.smooth = font
-  out.size = size
-  # Two of them can have the same shapes of the program itself.
-  out.made = clock()
-  return out
+  return try do_smooth_letters(window, file, size, more)
 
 # Another font for smooth letters, for what the first one doesn't have. Without it, the fonts of the system are used, such as
 # those for Japanese or emoji. A game with a font of its own can bring the one for Japanese too. In a file with several
 # fonts, `more.ttc#2` is the third one.
 fn add_font(font: Shapes, file: text) or mistake
-  if not font.smooth
-    fail "`noice.add_font` needs smooth letters, from `noice.smooth_letters` or `noice.system_letters`"
-  let smooth = font.smooth
-  if other_font(smooth, file) < 0
-    fail file + ": this isn't a .ttf or .otf file that Noice can read"
-  push(smooth.added, copy(file))
-  # Letters that came from elsewhere until now, or from nowhere.
-  smooth.signs = []
-  smooth.known_signs = {}
-  smooth.quick = filled(128, -1)
-  smooth.letters = {}
-  font.wides = {}
+  try do_add_font(font, file)
 
 # Smooth letters in the font of the system, `size` dots large, or the pixel letters when there is none. The shortest way to
 # smooth letters:
@@ -1310,18 +709,6 @@ fn system_font() -> text
       return file
   return ""
 
-# How wide a letter is, with its number in Unicode.
-fn letter_width(font: Shapes, letter: int) -> number
-  if font.smooth and letter >= 32
-    return step_of(font.smooth, letter, font.size)
-  return number(font.widths[known(font, letter)])
-
-# How much closer the second letter comes after the first one, as a number below 0, or further away.
-fn between_letters(font: Shapes, before: int, letter: int) -> number
-  if font.smooth
-    return closer(font.smooth, before, letter) * font.size
-  return 0.0
-
 # `size` is how large a dot is.
 fn shape(ui: Ui, from: Shapes, which: int, left: number, top: number, size: number, color: int)
   let i = from.starts[known(from, which)]
@@ -1337,152 +724,24 @@ fn write(ui: Ui, font: Shapes, what: text, left: number, top: number, size: numb
   else
     put_text(ui, font, what, left, top, size, color)
 
-# The same for the widgets, where the feet of the letters are 13 below `top`, in the middle of a box. Those of letters larger
-# than 16 are lower, because the boxes are higher then.
-fn put_text(ui: Ui, font: Shapes, what: text, left: number, top: number, size: number, color: int)
-  let from = left - 1.0
-  let end = 0.0
-  let at = length(ui.clip) - 4
-  if at >= 0
-    from = ui.clip[at] - 20.0 * size
-    end = ui.clip[at + 2]
-    # A large font starts above.
-    if top - max(font.size - 13.0, 0.0) * size > ui.clip[at + 3] or top + (20.0 + feet_down(font) + font.size / 3.0) * size < ui.clip[at + 1]
-      return
-  if ui.tells
-    note_missing(ui, font, what)
-    say_text(ui, what, left, top, width_of(font, what) * size, line_high(font) * size)
-  if font.smooth
-    # Where the pixel letters stand too.
-    write_font(ui, font.smooth, what, left, top + (13.0 + feet_down(font)) * size, font.size * size, color)
-    return
-  if at < 0
-    end = 1000000000.0
-  write_pixels(ui, font, what, left, top, size, color, from, end)
-
 fn width_of(font: Shapes, what: text) -> number
-  if font.smooth
-    let smooth = font.smooth
-    if is_laid(smooth, what)
-      return laid(smooth, what).wide * font.size
-    let wide = 0.0
-    let before = -1
-    let at = 0
-    while at < length(what)
-      let c = what[at]
-      let next = at + 1
-      if c >= 128 or next < length(what) and what[next] >= 128
-        c = sign_in(smooth, what, at)
-        next = at + bytes_at(what, at)
-      if c >= 32
-        wide += closer(smooth, before, c) + smooth.signs[sign_of(smooth, c)].wide
-      else
-        # A shape of the program itself.
-        wide += letter_width(font, c) / font.size
-      before = c
-      at = next
-    return wide * font.size
-  let out = 0
-  let i = 0
-  while i < length(what)
-    # Most letters have one byte, and are done here without a call.
-    let c = what[i]
-    let next = i + 1
-    if c >= 128 or next < length(what) and what[next] >= 128
-      c = letter_at(what, i)
-      next = i + bytes_at(what, i)
-    out += font.widths[known(font, c)]
-    i = next
-  return number(out)
+  return do_width_of(font, what)
 
 # How many bytes the letter at `i` has.
 fn bytes_at(what: text, i: int) -> int
-  let out = 1
-  if what[i] == 13 and i + 1 < length(what) and what[i + 1] == 10
-    # Windows ends a line with these two.
-    return 2
-  while i + out < length(what) and what[i + out] >= 128 and what[i + out] < 192
-    out += 1
-  # 204 and 205 begin an accent. Most letters have none, and this is what takes the least time for them.
-  if i + out < length(what) and what[i + out] // 2 == 102 and what[i] > 32
-    while is_accent(what, i + out)
-      out += 2
-  if what[i] >= 214 and what[i] < 225 and i + out < length(what) and what[i + out] >= 214
-    let more = hung_at(what, i + out)
-    while more > 0
-      out += more
-      more = hung_at(what, i + out)
-      if more == 0 and is_joined(what, i + out)
-        more = 3
-  if i + out < length(what) and what[i + out] >= 226 and what[i] != 10
-    return joined_end(what, i, i + out) - i
-  return out
+  return do_bytes_at(what, i)
 
 # The number of the letter at `i` in Unicode. A letter with accents behind it counts as one with them on it.
 fn letter_at(what: text, i: int) -> int
-  let c = what[i]
-  let out = c
-  if c >= 240
-    out = c - 240
-  else if c >= 224
-    out = c - 224
-  else if c >= 192
-    out = c - 192
-  let next = i + 1
-  while next < length(what) and what[next] >= 128 and what[next] < 192
-    out = out * 64 + what[next] - 128
-    next += 1
-  if out > last_sign
-    return no_sign
-  if next < length(what) and what[next] // 2 == 102 and out > 32
-    while is_accent(what, next)
-      out = with_accent(out, what[next] * 64 + what[next + 1] - 12416)
-      next += 2
-  return out
+  return do_letter_at(what, i)
 
 # The end of the text, after "...", when all of it is wider than `room`.
 fn end_of(font: Shapes, what: text, room: number) -> text
-  let wide = width_of(font, what)
-  if wide <= room
-    return what
-  let dots_wide = width_of(font, "...")
-  if dots_wide > room
-    return dots_in(font, room)
-  if font.smooth and needs_order(what)
-    return "..." + slice(what, letter_that_fits(font, what, room - dots_wide, false), length(what))
-  wide += dots_wide
-  let i = 0
-  while i < length(what) and wide > room
-    let c = sign_at(font, what, i)
-    wide -= letter_width(font, c)
-    i += bytes_at(what, i)
-    if i < length(what)
-      wide -= between_letters(font, c, sign_at(font, what, i))
-  return "..." + slice(what, i, length(what))
+  return do_end_of(font, what, room)
 
 # The start of the text, before "...", when all of it is wider than `room`.
 fn start_of(font: Shapes, what: text, room: number) -> text
-  if width_of(font, what) <= room
-    return what
-  let wide = width_of(font, "...")
-  if wide > room
-    return dots_in(font, room)
-  if font.smooth and needs_order(what)
-    return slice(what, 0, letter_that_fits(font, what, room - wide, true)) + "..."
-  let end = 0
-  while end < length(what)
-    wide += letter_width(font, sign_at(font, what, end))
-    if wide > room
-      break
-    end += bytes_at(what, end)
-  return slice(what, 0, end) + "..."
-
-# Where not even "..." has room.
-fn dots_in(font: Shapes, room: number) -> text
-  for what in ["..", "."]
-    if width_of(font, what) <= room
-      return what
-  return ""
+  return do_start_of(font, what, room)
 
 # A frame with open corners, 2 dots thick. `inside` is -1 for none.
 fn frame(ui: Ui, left: number, top: number, w: number, h: number, color: int, inside: int)
@@ -1499,114 +758,16 @@ record Look icon=0 main=false off=false
 
 # 26 high. Its frame is lighter while it has the focus or the mouse is over it.
 fn pixel_button(ui: Ui, font: Shapes, what: text, look: Look, left: number, top: number, w: number) -> bool
-  if look.main and ui.focus == ui.count
-    ui.idle = false
-  let me = put_widget(ui, a_button, what, left, top, w, box_high(font))
-  if look.off
-    say_off(ui)
-  if hidden(ui)
-    return not look.off and pressed(ui, me)
-  let line = ui.edge
-  let inside = ui.raised
-  let color = ui.front
-  if look.off
-    inside = ui.panel
-    color = ui.quiet
-  else if look.main
-    line = ui.main
-    inside = ui.main
-    color = ui.on_main
-  if ui.focus == me or ui.over == me and not look.off
-    line = ui.quiet
-    if ui.focus == me and not look.main
-      line = ui.main
-  frame(ui, left, top, w, box_high(font), line, inside)
-  if look.icon == 0
-    let shown = start_of(font, what, max(w - 6.0, 0.0))
-    put_text(ui, font, shown, floor(left + (w - width_of(font, shown)) / 2.0), top + 6.0, 1.0, color)
-  else
-    shape(ui, font, look.icon, left + 10.0, top + 8.0 + floor(taller(font) / 2.0), 1.0, color)
-    put_text(ui, font, what, left + 28.0, top + 6.0, 1.0, color)
-  if look.main and not look.off and enter_for_main(ui, me)
-    # Enter in a text box of a dialog presses its main button.
-    ui.ok = false
-    ui.did_press = true
-    use_key(ui, false)
-    return true
-  return not look.off and pressed(ui, me)
+  return do_pixel_button(ui, font, what, look, left, top, w)
 
 # A slider, 26 high, with its name in it. Gives the value back, with what the person changed.
 fn pixel_slider(ui: Ui, font: Shapes, what: text, value: number, low: number, high: number, left: number, top: number, w: number) -> number
-  let high_of_it = box_high(font)
-  let me = put_widget(ui, a_slider, what, left, top, w, high_of_it)
-  let out = slid(ui, me, value, low, high, left + 4.0, w - 8.0)
-  let line = ui.rim
-  if ui.focus == me
-    line = ui.main
-  else if ui.over == me
-    line = ui.quiet
-  frame(ui, left, top, w, high_of_it, line, ui.panel)
-  let at = way_along(out, low, high)
-  put_text(ui, font, start_of(font, what, w - 20.0), left + 10.0, top + 3.0, 1.0, ui.front)
-  box(ui, left + 4.0, top + high_of_it - 6.0, w - 8.0, 2.0, ui.edge)
-  box(ui, left + 4.0, top + high_of_it - 6.0, at * (w - 8.0), 2.0, ui.main)
-  box(ui, left + 2.0 + at * (w - 8.0), top + high_of_it - 8.0, 4.0, 6.0, ui.main)
-  return out
+  return do_pixel_slider(ui, font, what, value, low, high, left, top, w)
 
 # A text box, 26 high. Gives the text back, with what was typed. The mouse and Shift with the arrows select, Ctrl+A selects
 # all of it, Ctrl+C, X and V copy, cut and paste, and Ctrl+Z and Y go back and forward. Ctrl+Backspace takes a word away.
 fn pixel_edit(ui: Ui, font: Shapes, value: text, left: number, top: number, w: number) -> text
-  let me = put_widget(ui, an_edit, "", left, top, w, box_high(font))
-  if ui.found_for == me and (ui.focus != me or ui.was_focus != -1)
-    # `mark_next` is for the text area after it.
-    ui.found_for = me + 1
-  let out = edit_text(ui, me, value, false)
-  if ui.found_for == me
-    ui.found_for = -1
-  if ui.tells
-    say_value(ui, out)
-  frame(ui, left, top, w, box_high(font), line_color(ui, me), ui.panel)
-  if ui.over == me
-    ui.pointer = Pointer.text
-  let x = left + 10.0
-  let room = w - 24.0
-  if ui.focus != me
-    # The end of a path says more than its start.
-    let there = end_of(font, out, room)
-    put_text(ui, font, there, x + aside_of(font, out, width_of(font, there), room), top + 6.0, 1.0, ui.front)
-    return out
-  let shown = with_composing(ui, me, out)
-  let wide = width_of(font, shown)
-  let most = max(0.0, wide - room)
-  x += aside_of(font, shown, wide, room)
-  if ui.aside < 0.0
-    ui.aside = most
-  point_at(ui, me, shown, nearest(font, shown, ui.mouse_x - x + ui.aside))
-  let cursor = cursor_in(font, shown, ui.cursor)
-  ui.aside = clamp(clamp(ui.aside, cursor - room, cursor), 0.0, most)
-  start_clip(ui, left + 9.0, top + 3.0, room + 5.0, 20.0 + taller(font))
-  write_edited(ui, font, shown, 0, x - ui.aside, top + 6.0, left, w, room)
-  end_clip(ui)
-  end_composing(ui)
-  use_key(ui, true)
-  return out
-
-# The color of a frame, which shows the focus and the mouse.
-fn line_color(ui: Ui, me: int) -> int
-  if ui.wrong == me
-    return rgb(226, 72, 72)
-  if ui.focus == me
-    return ui.main
-  if ui.over == me
-    return ui.quiet
-  return ui.rim
-
-# One line of the text box with the focus: what is selected, the letters and the cursor. `start` is where the line begins in
-# the whole text.
-fn write_edited(ui: Ui, font: Shapes, line: text, start: int, x: number, y: number, left: number, w: number, room: number)
-  mark_line(ui, font, line, start, min(ui.cursor, ui.mark), max(ui.cursor, ui.mark), x, y, room, ui.edge)
-  put_tabbed(ui, font, line, x, y, room, ui.front)
-  write_cursor(ui, font, line, start, x, y, left, w, room)
+  return do_pixel_edit(ui, font, value, left, top, w)
 
 # A text box with several lines, which breaks long ones. Enter starts a new line, and Tab goes on to the next widget.
 fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: number, h: number) -> text
@@ -1614,164 +775,7 @@ fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
 
 # The same with numbers at the left and colors when there is a `language`.
 fn text_area(ui: Ui, font: Shapes, value: text, language: text, left: number, top: number, w: number, h: number) -> text
-  let codes = language != ""
-  let me = put_widget(ui, an_area, "", left, top, w, h)
-  let named = ""
-  if ui.given_for == me
-    named = copy(ui.given)
-  if ui.found_for >= 0 and ui.found_for < me
-    ui.found_for = me
-  if named != "" and contains(ui.kept, named) and length(ui.kept[named].found) == 2
-    ui.found = copy(ui.kept[named].found)
-    ui.found_for = me
-    ui.kept[named].found = []
-  find_marks(ui, me)
-  let moved = -1
-  let grammar = grammar_of(ui, language)
-  if codes and ui.focus == me and ui.typing == me and not ui.fixed
-    moved = type_code(ui, value, grammar)
-  if ui.focus == me and ui.tabs_for == me and ui.next == 1 and not ui.ctrl and not ui.alt
-    ui.typed += "\t"
-    ui.next = 0
-  let real = edit_text(ui, me, value, true)
-  if moved >= 0
-    # The lines that moved stay marked.
-    ui.mark = moved
-  if ui.tells
-    say_value(ui, real)
-  let out = with_composing(ui, me, real)
-  let x = left + 10.0
-  let y = top + 6.0
-  let room = w - 28.0
-  let aside = 0.0
-  let lines = 0
-  if codes
-    lines = line_count(ui, ui.ids[me], out)
-    aside = numbers_wide(font, lines)
-    x += aside
-    room -= aside
-  let each_high = line_high(font)
-  let high = h - 12.0
-  let stays = ui.fixed and stays_low(ui, ui.ids[me], out, language, high)
-  let kept = lines_of(ui, font, ui.ids[me], out, room)
-  if codes and kept.ends < 0
-    kept.ends = lines - 1
-  let starts = kept.starts
-  let inside = number(length(starts)) * each_high
-  let offset = kept.offset
-  if stays
-    offset = max(0.0, inside - high)
-  if ui.over == me
-    ui.pointer = Pointer.text
-    offset -= ui.wheel * 48.0
-    ui.turns = ui.turns or inside > high
-  if ui.focus == me
-    kept.marks = []
-    ui.lines_id = ui.ids[me]
-    ui.lines_for = me
-  if ui.found_for == me
-    # To the middle, unless it can be seen already.
-    ui.found_for = -1
-    let to = clamp(ui.found[1], 0, length(out))
-    if ui.focus != me
-      kept.marks = [clamp(ui.found[0], 0, to), to]
-      if named != "" and not contains(ui.kept, named)
-        ui.kept[named] = History()
-      if named != ""
-        ui.kept[named].cursor = to
-    let at = number(line_of(starts, to)) * each_high
-    if at < offset or at + each_high > offset + high
-      offset = floor(at - high / 2.0)
-  frame(ui, left, top, w, h, line_color(ui, me), ui.panel)
-  offset = scroll_bar(ui, me, true, left + w - 8.0, y, high, offset, inside)
-  if ui.focus == me
-    let cursor = ui.cursor
-    let row = line_of(starts, cursor)
-    go_as(font, out, paragraph_at(out, starts, row))
-    let across = cursor_on(font, line_at(out, starts, row), cursor - starts[row], room)
-    let step = ui.step
-    ui.step = 0
-    if ui.key == "PageDown"
-      step = max(1, int(high / each_high))
-    else if ui.key == "PageUp"
-      step = -max(1, int(high / each_high))
-    if step != 0
-      let to = clamp(row + step, 0, length(starts) - 1)
-      # A short line on the way doesn't change where in the line the cursor goes.
-      if ui.column_at == cursor
-        across = ui.column
-      ui.column = across
-      if to == row
-        across = number(sign(step)) * 1000000.0
-        if from_right(font)
-          across = -across
-      go_as(font, out, paragraph_at(out, starts, to))
-      cursor_to(ui, starts[to] + nearest_on(font, line_at(out, starts, to), across, room))
-      ui.column_at = ui.cursor
-    else if ui.key != "" or ui.typed != ""
-      ui.column_at = -1
-    if ui.jump != 0 and not ui.ctrl
-      let to = starts[row]
-      if ui.jump > 0
-        to += length(line_at(out, starts, row))
-      cursor_to(ui, to)
-    if ui.bar != me
-      let under = clamp(int(floor((ui.mouse_y - y + offset) / each_high)), 0, length(starts) - 1)
-      go_as(font, out, paragraph_at(out, starts, under))
-      point_at(ui, me, out, starts[under] + nearest_on(font, line_at(out, starts, under), ui.mouse_x - x, room))
-    # Keys, typing and selecting past an edge bring the cursor into view. The wheel can go away from it.
-    if ui.typed != "" or ui.key != "" or ui.composing != "" or ui.held == me
-      let at = number(line_of(starts, ui.cursor)) * each_high
-      offset = clamp(offset, at + each_high - high, at)
-  offset = clamp(offset, 0.0, max(0.0, inside - high))
-  kept.offset = offset
-  kept.high = high
-  kept.low = offset >= inside - high - 1.0
-  if not ui.fixed
-    ui.area_id = ui.ids[me]
-    if ui.focus == me
-      kept.cursor = ui.cursor
-    else if named != "" and contains(ui.kept, named)
-      kept.cursor = ui.kept[named].cursor
-    else if named != ""
-      kept.cursor = 0
-    else if length(kept.marks) == 2
-      kept.cursor = kept.marks[1]
-  let first = int(offset / each_high)
-  if codes
-    find_states(kept, grammar, language, first + int(high / each_high) + 3)
-    start_clip(ui, left + 2.0, y, aside + 4.0, high)
-    for i in first..min(length(starts), first + int(high / each_high) + 2)
-      if i == 0 or out[starts[i] - 1] == 10
-        let digits = text(line_number(kept, i))
-        put_text(ui, font, digits, x - 12.0 - width_of(font, digits), y + number(i) * each_high - offset, 1.0, faded(ui.quiet, 0.7))
-    end_clip(ui)
-  start_clip(ui, x - 2.0, y, room + 6.0, high)
-  for i in first..min(length(starts), first + int(high / each_high) + 2)
-    let line_y = y + number(i) * each_high - offset
-    if i == first or out[starts[i] - 1] == 10
-      go_as(font, out, paragraph_at(out, starts, i))
-    let line = line_at(out, starts, i)
-    if codes
-      if ui.focus == me
-        mark_line(ui, font, line, starts[i], min(ui.cursor, ui.mark), max(ui.cursor, ui.mark), x, line_y, room, ui.edge)
-      else if length(kept.marks) > 0
-        mark_line(ui, font, line, starts[i], kept.marks[0], kept.marks[1], x, line_y, room, faded(ui.main, 0.35))
-      put_code(ui, font, kept, grammar, i, line, x, line_y, room)
-      if ui.focus == me
-        write_cursor(ui, font, line, starts[i], x, line_y, left, w, room)
-    else if ui.focus == me
-      write_edited(ui, font, line, starts[i], x, line_y, left, w, room)
-    else
-      if length(kept.marks) > 0
-        mark_line(ui, font, line, starts[i], kept.marks[0], kept.marks[1], x, line_y, room, faded(ui.main, 0.35))
-      put_tabbed(ui, font, line, x, line_y, room, ui.front)
-  any_way(font)
-  end_clip(ui)
-  end_composing(ui)
-  if ui.focus == me
-    use_key(ui, ui.ctrl or not contains(["Return", "Up", "Down", "PageUp", "PageDown"], ui.key))
-  return real
+  return do_text_area(ui, font, value, language, left, top, w, h)
 
 # Breaks a text into lines that are no wider than `room`. The font has 14 dots from top to bottom.
 fn wrapped(font: Shapes, what: text, room: number) -> [text]
@@ -1783,332 +787,30 @@ fn wrapped(font: Shapes, what: text, room: number) -> [text]
 
 # A box that can be ticked, 18 high. Gives back whether it is.
 fn pixel_check(ui: Ui, font: Shapes, what: text, value: bool, left: number, top: number) -> bool
-  let me = put_widget(ui, a_check, what, left, top, 24.0 + width_of(font, what), line_high(font) + 2.0)
-  let middle = top + floor(taller(font) / 2.0)
-  let out = value
-  if pressed(ui, me)
-    out = not value
-  if ui.tells
-    say_value(ui, on_or_off(out))
-  frame(ui, left, middle + 1.0, 16.0, 16.0, line_color(ui, me), ui.panel)
-  if out
-    box(ui, left + 5.0, middle + 6.0, 6.0, 6.0, ui.main)
-  put_text(ui, font, what, left + 24.0, top + 2.0, 1.0, ui.front)
-  return out
-
-fn on_or_off(value: bool) -> text
-  if value
-    return "on"
-  return "off"
-
-fn say_item(ui: Ui, items: [text], chosen: int)
-  if ui.tells and chosen >= 0 and chosen < length(items)
-    say_value(ui, items[chosen])
+  return do_pixel_check(ui, font, what, value, left, top)
 
 # One of several items, each on a line of 22. Gives back which one, counted from 0. The arrows go through the items first,
 # and then on to the next widget.
 fn pixel_choice(ui: Ui, font: Shapes, items: [text], chosen: int, left: number, top: number, w: number) -> int
-  let count = length(items)
-  let each_high = row_high(font)
-  let me = put_widget(ui, a_choice, "", left, top, w, each_high * number(count))
-  let out = chosen
-  let under = int(floor((ui.mouse_y - top) / each_high))
-  if ui.over != me or under >= count
-    under = -1
-  if ui.click and under >= 0
-    out = under
-  if ui.focus == me and ui.step != 0 and out + ui.step >= 0 and out + ui.step < count
-    out += ui.step
-    ui.step = 0
-  if ui.focus == me and count > 0
-    if ui.jump != 0 and not ui.ctrl and not ui.alt
-      out = count - 1
-      if ui.jump < 0
-        out = 0
-      use_key(ui, false)
-    let sought = item_sought(items, sought_start(ui, me), out)
-    if sought >= 0
-      out = sought
-      use_typed(ui)
-  say_item(ui, items, out)
-  for i in 0..count
-    let y = top + number(i) * each_high
-    let line = ui.edge
-    if i == out and ui.focus == me
-      line = ui.main
-    else if i == out or i == under
-      line = ui.quiet
-    if i == out
-      frame(ui, left, y, w, each_high, line, ui.raised)
-    else if i == under
-      box(ui, left + 2.0, y + 2.0, w - 4.0, each_high - 4.0, ui.panel)
-    let color = ui.quiet
-    if i == out
-      color = ui.front
-    put_text(ui, font, start_of(font, items[i], w - 20.0), left + 10.0, y + 4.0, 1.0, color)
-  return out
+  return do_pixel_choice(ui, font, items, chosen, left, top, w)
 
 # A row of pages, 26 high. Gives back which one is open, counted from 0. The left and right arrows change it.
 fn pixel_tabs(ui: Ui, font: Shapes, names: [text], chosen: int, left: number, top: number) -> int
-  let wide = 0.0
-  for name in names
-    wide += width_of(font, name) + 24.0
-  let me = put_widget(ui, a_tab, "", left, top, wide, box_high(font))
-  let out = chosen
-  let moves = ui.moves_for
-  ui.moves_for = ""
-  if moves != "" and ui.focus == me and ui.alt and not ui.ctrl and not ui.shift and ui.left != ui.right
-    move_with_keys(ui, moves, chosen, pick_int(ui.right, 1, -1), length(names))
-    ui.left = false
-    ui.right = false
-  if ui.focus == me and ui.left != ui.right
-    if ui.left
-      out -= 1
-    else
-      out += 1
-    out = clamp(out, 0, max(0, length(names) - 1))
-  if ui.focus == me and ui.jump != 0 and not ui.ctrl and not ui.alt and length(names) > 0
-    out = length(names) - 1
-    if ui.jump < 0
-      out = 0
-    use_key(ui, false)
-  push(ui.tab_rows, me)
-  if ui.ctrl and not ui.alt and length(names) > 0 and (ui.next != 0 or ui.key == "PageDown" or ui.key == "PageUp") and turns_pages(ui, me)
-    # Ctrl+Tab and Ctrl+PageDown go to the next page from anywhere in it, and around at the end.
-    let way = ui.next
-    if way == 0
-      way = 1
-      if ui.key == "PageUp"
-        way = -1
-    out = (clamp(out, 0, length(names) - 1) + way + length(names)) % length(names)
-    ui.next = 0
-    use_key(ui, false)
-  let x = left
-  let under = -1
-  for i, name in names
-    let w = width_of(font, name) + 24.0
-    if ui.over == me and ui.mouse_x >= x and ui.mouse_x < x + w
-      under = i
-    x += w
-  if ui.click and under >= 0
-    out = under
-  say_item(ui, names, out)
-  box(ui, left, top + box_high(font) - 2.0, wide, 2.0, ui.edge)
-  x = left
-  for i, name in names
-    let w = width_of(font, name) + 24.0
-    let color = ui.quiet
-    if i == out or i == under
-      color = ui.front
-    let colors = length(ui.colors)
-    let runs = length(ui.runs) // 8
-    put_text(ui, font, name, x + 12.0, top + 5.0, 1.0, color)
-    if i == out
-      let line = ui.quiet
-      if ui.focus == me
-        line = ui.main
-      box(ui, x, top + box_high(font) - 2.0, w, 2.0, line)
-    if moves != ""
-      move_spot(ui, moves, 0, i, [x, top, w, box_high(font)], true, colors, runs)
-    x += w
-  return out
+  return do_pixel_tabs(ui, font, names, chosen, left, top)
 
 # How far something is, from 0 to 1, 26 high. It can't be changed, so the keys skip it.
 fn pixel_progress(ui: Ui, font: Shapes, what: text, done: number, left: number, top: number, w: number)
-  frame(ui, left, top, w, box_high(font), ui.edge, ui.panel)
-  box(ui, left + 4.0, top + box_high(font) - 6.0, w - 8.0, 2.0, ui.edge)
-  let much = part(done)
-  if much != much
-    # 0 of 0 isn't a number.
-    much = 0.0
-  box(ui, left + 4.0, top + box_high(font) - 6.0, much * (w - 8.0), 2.0, ui.main)
-  let percent = text(int(much * 100.0)) + "%"
-  let right = width_of(font, percent)
-  put_text(ui, font, start_of(font, what, w - 28.0 - right), left + 10.0, top + 3.0, 1.0, ui.front)
-  put_text(ui, font, percent, left + w - 10.0 - right, top + 3.0, 1.0, ui.quiet)
+  do_pixel_progress(ui, font, what, done, left, top, w)
 
 # A number that goes up and down by `step`, 26 high, with its name in it. The left and right arrows change it, and so do
 # clicks on - and +, for as long as the button is down. A number can be typed too, up to Enter or until the keys go elsewhere.
 fn pixel_number(ui: Ui, font: Shapes, what: text, value: number, low: number, high: number, step: number, left: number, top: number, w: number) -> number
-  let me = put_widget(ui, a_number, what, left, top, w, box_high(font))
-  let way = 0.0
-  let over_less = ui.over == me and ui.mouse_x >= left + w - 78.0 and ui.mouse_x < left + w - 54.0
-  let over_more = ui.over == me and ui.mouse_x >= left + w - 24.0
-  if ui.focus == me and ui.left != ui.right
-    way = 1.0
-    if ui.left
-      way = -1.0
-  if (over_less or over_more) and (ui.click or ui.held == me and ui.down)
-    let now = clock()
-    if ui.click or now >= ui.repeat_at
-      way = 1.0
-      if over_less
-        way = -1.0
-      # Longer before the second time, so that a click counts once.
-      ui.repeat_at = now + 60000
-      if ui.click
-        ui.held = me
-        ui.repeat_at = now + 400000
-    ui.soon = 30
-  let out = value
-  let typing = ui.number_id == ui.ids[me]
-  if typing and (ui.focus != me or ui.ok or way != 0.0)
-    out = number(ui.number_text) else value
-    out = clamp(out, low, high)
-    typing = false
-    ui.number_id = -1
-    ui.ok = false
-  else if typing and ui.escape
-    typing = false
-    ui.number_id = -1
-    ui.escape = false
-  if ui.focus == me and ui.typed != ""
-    let shown = ""
-    if typing
-      shown = ui.number_text
-    for i in 0..length(ui.typed)
-      let c = ui.typed[i]
-      if c == 8
-        # The first one takes back a digit of the number that is there.
-        if not typing
-          shown = text(round(out * 1000.0) / 1000.0)
-        shown = slice(shown, 0, max(length(shown) - 1, 0))
-        typing = true
-      else if is_digit(ui.typed, i) or c == 45 and shown == ""
-        shown += slice(ui.typed, i, i + 1)
-        typing = true
-      else if (c == 46 or c == 44) and not contains(shown, ".")
-        shown += "."
-        typing = true
-    if typing
-      ui.number_id = ui.ids[me]
-      ui.number_text = shown
-  if way != 0.0
-    # From a whole number of steps, so that mistakes of 0.1 don't add up.
-    let from = out
-    out = from + way * step
-    if step > 0.0
-      out = low + round((from - low) / step + way) * step
-    out = clamp(out, low, high)
-  frame(ui, left, top, w, box_high(font), line_color(ui, me), ui.panel)
-  put_text(ui, font, start_of(font, what, w - 96.0), left + 10.0, top + 6.0, 1.0, ui.front)
-  let less = ui.quiet
-  let more = ui.quiet
-  if over_less
-    less = ui.front
-  if over_more
-    more = ui.front
-  put_text(ui, font, "-", left + w - 69.0, top + 6.0, 1.0, less)
-  put_text(ui, font, "+", left + w - max(16.0, width_of(font, "+") + 9.0), top + 6.0, 1.0, more)
-  let shown = text(round(out * 1000.0) / 1000.0)
-  if typing
-    ui.types = true
-    shown = ui.number_text
-  if ui.tells
-    say_value(ui, shown)
-  let x = floor(left + w - 39.0 - width_of(font, shown) / 2.0)
-  put_text(ui, font, shown, x, top + 6.0, 1.0, ui.front)
-  if typing
-    box(ui, x + width_of(font, shown) + 1.0, top + 6.0, 1.0, line_high(font) - 2.0, ui.front)
-  return out
+  return do_pixel_number(ui, font, what, value, low, high, step, left, top, w)
 
 # A button that opens a list of items over everything else, 26 high. Gives back which one is chosen, counted from 0, or -1
 # for none so far. Enter, the space bar or a click open it and choose, and Escape or a click elsewhere closes it.
 fn pixel_dropdown(ui: Ui, font: Shapes, items: [text], chosen: int, left: number, top: number, w: number) -> int
-  let me = put_widget(ui, a_dropdown, "", left, top, w, box_high(font))
-  let count = length(items)
-  let each_high = row_high(font)
-  let out = chosen
-  # Alt with the down or up arrow opens it, and so does F4.
-  let opens = ui.focus == me and ui.open != me and (ui.alt and ui.step != 0 or ui.key == "F4" and not ui.ctrl and not ui.alt)
-  if ui.open == me
-    out = work_dropdown(ui, me, items, chosen, each_high)
-  else if count > 0 and not ui.covered and (pressed(ui, me) or opens)
-    if opens
-      ui.step = 0
-      use_key(ui, false)
-    ui.open = me
-    ui.pick = clamp(chosen, 0, count - 1)
-    ui.first = 0
-    empty(ui.cover)
-  else if count > 0 and not ui.covered and ui.focus == me
-    # Closed, it changes right away.
-    let to = list_key(ui, me, items, out, 7)
-    if to >= 0
-      out = to
-  say_item(ui, items, out)
-  frame(ui, left, top, w, box_high(font), line_color(ui, me), ui.raised)
-  if out >= 0 and out < count
-    put_text(ui, font, start_of(font, items[out], w - 38.0), left + 10.0, top + 6.0, 1.0, ui.front)
-  let size = 4.0 + floor(taller(font) / 6.0)
-  point_down(ui, left + w - 15.0 - size, top + floor((box_high(font) - size) / 2.0), size)
-  if ui.open != me
-    return out
-  ui.shown = true
-  # As many as there is room for, below or above.
-  let below = 8.0 * each_high
-  let above = top
-  if ui.h > 0
-    below = number(ui.h) - top - box_high(font)
-  let up = below < min(8.0, number(count)) * each_high + 4.0 and above > below
-  let room = below
-  if up
-    room = above
-  let rows = clamp(int((room - 4.0) / each_high), 1, min(count, 8))
-  let high = number(rows) * each_high + 4.0
-  let y = top + box_high(font)
-  if up
-    y = top - high
-  ui.first = clamp(ui.first, 0, count - rows)
-  if ui.step != 0 or length(ui.cover) == 0 or ui.sought_pick
-    ui.first = clamp(ui.first, ui.pick - rows + 1, ui.pick)
-  ui.sought_pick = false
-  ui.step = 0
-  empty(ui.cover)
-  for n in [left, y, w, high]
-    push(ui.cover, n)
-  start_top(ui)
-  frame(ui, left, y, w, high, ui.quiet, ui.back)
-  for i in ui.first..ui.first + rows
-    let line = y + 2.0 + number(i - ui.first) * each_high
-    let color = ui.quiet
-    if i == ui.pick
-      box(ui, left + 2.0, line, w - 4.0, each_high, ui.raised)
-      color = ui.front
-    put_text(ui, font, start_of(font, items[i], w - 26.0), left + 10.0, line + 4.0, 1.0, color)
-  if rows < count
-    let all_of_it = high - 8.0
-    box(ui, left + w - 6.0, y + 4.0 + all_of_it * number(ui.first) / number(count), 2.0, all_of_it * number(rows) / number(count), ui.quiet)
-  end_top(ui)
-  return out
-
-# What the person did to the open dropdown.
-fn work_dropdown(ui: Ui, me: int, items: [text], chosen: int, each_high: number) -> int
-  let count = length(items)
-  let out = chosen
-  # The mouse is over the button or over the items.
-  let row = -1
-  if length(ui.cover) == 4 and inside(ui.cover, ui.mouse_x, ui.mouse_y)
-    row = min(int(floor((ui.mouse_y - ui.cover[1] - 2.0) / each_high)) + ui.first, count - 1)
-  ui.pick = clamp(ui.pick + ui.step, 0, max(0, count - 1))
-  let to = list_key(ui, me, items, ui.pick, 7)
-  if to >= 0
-    ui.pick = to
-    ui.sought_pick = true
-  if row >= 0 and ui.wheel != 0.0
-    ui.first -= int(sign(ui.wheel))
-  else if row >= 0 and (ui.moved or ui.click)
-    ui.pick = max(row, 0)
-  if ui.ok or ui.space or ui.click and row >= 0
-    out = ui.pick
-  if ui.ok or ui.space or ui.click or ui.escape or ui.next != 0 or count == 0
-    ui.open = -1
-  # Whatever closes it does nothing else.
-  ui.ok = false
-  ui.space = false
-  ui.escape = false
-  use_key(ui, false)
-  return out
+  return do_pixel_dropdown(ui, font, items, chosen, left, top, w)
 
 # A menu for the top of the window, 26 high and as wide as its name with 10 on each side. Gives back the item that was
 # chosen, counted from 0, or -1. What comes after a "\t" in an item is at the right, for its keys. An item "-" is a line
@@ -2119,120 +821,21 @@ fn work_dropdown(ui: Ui, me: int, items: [text], chosen: int, each_high: number)
 #   if chosen == 3
 #     quits = true
 fn pixel_menu(ui: Ui, font: Shapes, name: text, items: [text], left: number, top: number) -> int
-  let w = width_of(font, name) + 20.0
-  let me = put_widget(ui, a_menu, name, left, top, w, box_high(font))
-  let out = -1
-  let near = ui.open >= 0 and ui.open != me and ui.bar_top == top
-  let works = me >= ui.modal and (not ui.covered or near)
-  let first = ui.menus_at != ui.frame
-  ui.menus_at = ui.frame
-  # The down arrow opens it like Enter.
-  let down = ui.focus == me and ui.step > 0 and not ui.alt
-  if works and ui.alt and not ui.ctrl and ui.open != me and length(ui.key) == 1 and name != "" and lower(letter_from(name, 0)) == lower(ui.key)
-    # Alt with the first letter of its name opens it from anywhere.
-    if near
-      empty(ui.top_boxes)
-      ui.top_colors = []
-    open_menu(ui, me, items, true)
-    ui.bar_top = top
-    focus_on(ui, me)
-    use_typed(ui)
-  else if works and first and ui.open < 0 and ui.key == "F10" and not ui.shift and not ui.ctrl and not ui.alt
-    # F10 gives the keys to the first menu.
-    focus_on(ui, me)
-    use_key(ui, false)
-  else if near and (ui.moved and inside([left, top, w, box_high(font)], ui.mouse_x, ui.mouse_y) or ui.right and ui.open == me - 1 or ui.left and ui.open == me + 1)
-    # The one before this has drawn its items in this frame already.
-    empty(ui.top_boxes)
-    ui.top_colors = []
-    open_menu(ui, me, items, ui.left or ui.right)
-    focus_on(ui, me)
-    ui.left = false
-    ui.right = false
-  else if not ui.covered and ui.open < 0 and (pressed(ui, me) or down)
-    open_menu(ui, me, items, ui.ok or ui.space or down)
-    ui.bar_top = top
-    if down
-      ui.step = 0
-  if ui.open == me
-    out = menu_items(ui, font, items, left, top + box_high(font))
-  let color = ui.quiet
-  if ui.open == me or ui.over == me or ui.focus == me
-    color = ui.front
-  if ui.open == me
-    box(ui, left, top, w, box_high(font), ui.raised)
-  put_text(ui, font, name, left + 10.0, top + 6.0, 1.0, color)
-  return out
+  return do_pixel_menu(ui, font, name, items, left, top)
 
 # A menu that opens where the right button was pressed in this area. Gives back the item that was chosen, or -1. Call it in
 # every frame. When two areas have the same place, the first one gets the click.
 fn pixel_context(ui: Ui, font: Shapes, items: [text], left: number, top: number, w: number, h: number) -> int
-  # Numbers below are for widgets and areas that scroll.
-  let me = 2000000 + ui.contexts
-  ui.contexts += 1
-  let here = ui.right_click and inside([left, top, w, h], ui.mouse_x, ui.mouse_y)
-  if ui.open == me and here and not inside(ui.cover, ui.mouse_x, ui.mouse_y) or here and not ui.covered and ui.open < 0 and ui.count >= ui.modal
-    open_menu(ui, me, items, false)
-    ui.bar_top = -1.0
-    ui.menu_x = floor(ui.mouse_x)
-    ui.menu_y = floor(ui.mouse_y)
-  # Shift+F10 and the menu key open it for the widget that has the keys, below its top left corner.
-  let asks = ui.shift and ui.key == "F10" or ui.key == "Application" or ui.key == "Menu"
-  if asks and not ui.ctrl and not ui.alt and not ui.covered and ui.open < 0 and ui.count >= ui.modal and ui.focus >= 0 and ui.focus * 4 + 3 < length(ui.last)
-    let x = ui.last[ui.focus * 4]
-    let y = ui.last[ui.focus * 4 + 1]
-    let wide = ui.last[ui.focus * 4 + 2]
-    let high = ui.last[ui.focus * 4 + 3]
-    if wide > 0.0 and inside([left, top, w, h], x + min(wide, 8.0), y + min(high, 8.0))
-      open_menu(ui, me, items, true)
-      ui.bar_top = -1.0
-      ui.menu_x = floor(x + min(wide, 8.0))
-      ui.menu_y = floor(y + min(high, 20.0))
-      use_key(ui, false)
-  if ui.open != me
-    return -1
-  give_keys(ui)
-  return menu_items(ui, font, items, ui.menu_x, ui.menu_y)
+  return do_pixel_context(ui, font, items, left, top, w, h)
 
 # One row of a list, 22 high. Gives back whether it was pressed. `chosen` marks it.
 fn pixel_item(ui: Ui, font: Shapes, what: text, chosen: bool, left: number, top: number, w: number) -> bool
-  let me = put_widget(ui, an_item, what, left, top, w, row_high(font))
-  if ui.tells and chosen
-    say_value(ui, "chosen")
-  if hidden(ui)
-    return pressed(ui, me)
-  row_back(ui, me, chosen, left, top, w, row_high(font))
-  let color = ui.quiet
-  if chosen or ui.over == me
-    color = ui.front
-  put_text(ui, font, start_of(font, what, w - 20.0), left + 10.0, top + 4.0, 1.0, color)
-  return pressed(ui, me)
+  return do_pixel_item(ui, font, what, chosen, left, top, w)
 
 # A row that folds open, 22 high, for parts of a page and for trees. Gives back whether it is open. The program draws what
 # is in it only then, and starts it further to the right. The right arrow opens it and the left one closes it.
 fn pixel_fold(ui: Ui, font: Shapes, what: text, open: bool, left: number, top: number, w: number) -> bool
-  let me = put_widget(ui, a_fold, what, left, top, w, row_high(font))
-  let out = open
-  if pressed(ui, me)
-    out = not open
-  else if ui.focus == me and ui.left != ui.right
-    out = ui.right
-  if ui.tells
-    say_value(ui, on_or_off(out))
-  if hidden(ui)
-    return out
-  row_back(ui, me, false, left, top, w, row_high(font))
-  fold_mark(ui, font, out, left, top)
-  put_text(ui, font, start_of(font, what, w - 30.0), left + 20.0, top + 4.0, 1.0, ui.front)
-  return out
-
-fn row_back(ui: Ui, me: int, chosen: bool, left: number, top: number, w: number, high: number)
-  if ui.focus == me
-    frame(ui, left, top, w, high, ui.quiet, ui.raised)
-  else if chosen
-    box(ui, left, top, w, high, ui.raised)
-  else if ui.over == me
-    box(ui, left, top, w, high, ui.panel)
+  return do_pixel_fold(ui, font, what, open, left, top, w)
 
 # Folders in folders, for as many entries as there are: only those that can be seen take time. Make one before the loop, and put
 # the entries into it once. Each gets a number, counted from 0 in the order in which they came, so the program can keep what
@@ -2286,19 +889,7 @@ fn add_folder(tree: Tree, above: int, name: text) -> int
 
 # Removes an entry with everything in it. The next one is chosen then. Its number never comes again.
 fn remove_entry(tree: Tree, which: int)
-  if not is_entry(tree, which)
-    # Its folder went before it.
-    return
-  if tree.chosen < length(tree.names) and is_inside(tree, tree.chosen, which)
-    tree.chosen = tree.next[which]
-    if tree.chosen < 0
-      tree.chosen = tree.before[which]
-    if tree.chosen < 0
-      tree.chosen = tree.above[which]
-  drop_inside(tree, which)
-  unlink(tree, which)
-  tree.gone[which] = true
-  tree.names[which] = ""
+  do_remove_entry(tree, which)
 
 # Removes what is in a folder. When it is open, `tree.asks` has it in the next frame, so this reads a folder again.
 fn empty_folder(tree: Tree, which: int)
@@ -2353,191 +944,7 @@ fn entry_path(tree: Tree, which: int) -> text
 #   for folder in tree.asks
 #     noice.add_entry(tree, folder, "what is in it")
 fn pixel_tree(ui: Ui, font: Shapes, tree: Tree, left: number, top: number, w: number, h: number) -> bool
-  let me = put_widget(ui, a_tree, "", left, top, w, h)
-  let step = int(row_high(font))
-  lay_rows(tree, step)
-  keep_chosen(tree)
-  let high = h - 4.0
-  let y = top + 2.0
-  let out = false
-  # The mouse.
-  if ui.over == me
-    # What is less than a dot waits for more.
-    let turned = tree.turned - ui.wheel * 66.0
-    let whole = round(turned)
-    tree.turned = turned - whole
-    tree.at += int(whole)
-    ui.turns = ui.turns or number(length(tree.rows) * step) > high
-  if tree.finds
-    tree.finds = false
-    if tree.chosen >= 0
-      let line = tree.places[tree.chosen] * step
-      if line < tree.at or line + step > tree.at + int(high)
-        tree.at = line - int(high / 2.0)
-  tree.at = clamp(tree.at, 0, max(length(tree.rows) * step - int(high), 0))
-  let under = -1
-  if ui.over == me and ui.mouse_y >= y and ui.mouse_y < y + high and ui.mouse_x < left + w - 10.0
-    let line = (tree.at + int(floor(ui.mouse_y - y))) // step
-    if line < length(tree.rows)
-      under = tree.rows[line]
-  if under >= 0 and (ui.click or ui.right_click)
-    let x = left + 2.0 + entry_left(tree, under, w)
-    if ui.click and tree.folder[under] and ui.mouse_x >= x and ui.mouse_x < x + 18.0
-      open_folder(tree, under, not tree.opened[under])
-    else
-      if not ui.right_click or not has_sorted(tree.marked, under)
-        mark_entry(tree, under, ui.shift and ui.click, ui.ctrl and ui.click)
-      # The right button leaves the marks, so that a menu is for all of them.
-      tree.chosen = under
-      tree.was = under
-      if ui.click and ui.clicks == 2 and not ui.ctrl and not ui.shift
-        if tree.folder[under]
-          open_folder(tree, under, not tree.opened[under])
-        else
-          out = true
-  if ui.focus == me and length(tree.rows) > 0
-    out = keys_in_tree(ui, tree, step, int(high)) or out
-  # What was opened or closed can be seen right away.
-  lay_rows(tree, step)
-  keep_chosen(tree)
-  let count = length(tree.rows)
-  let most = max(count * step - int(high), 0)
-  tree.at = clamp(tree.at, 0, most)
-  # The picture.
-  let around = line_color(ui, me)
-  if around == ui.rim
-    around = ui.edge
-  frame(ui, left, top, w, h, around, ui.panel)
-  let dragged = scroll_bar(ui, me, ui.count > ui.modal, left + w - 8.0, y + 2.0, high - 4.0, number(tree.at), number(count * step) - 4.0)
-  if ui.bar == me
-    tree.at = clamp(int(dragged), 0, most)
-  let first = min(tree.at // step, count)
-  let end = min(count, first + int(high) // step + 2)
-  if ui.tells
-    say_tree(ui, tree, first, end)
-  start_clip(ui, left + 2.0, y, w - 12.0, high)
-  for i in first..end
-    draw_entry(ui, font, tree, tree.rows[i], tree.rows[i] == under, left, y + number(i * step - tree.at), w)
-  end_clip(ui)
-  tell_wants(tree)
-  if length(tree.asks) > 0
-    # What the program puts in now is shown in the next frame.
-    ui.soon = 1
-  return out
-
-# How far to the right an entry begins. Very deep ones stay under each other, so that there is room for their names.
-fn entry_left(tree: Tree, which: int, w: number) -> number
-  return min(number(tree.deep[which]) * 16.0, max(floor(w / 2.0) - 20.0, 0.0))
-
-fn draw_entry(ui: Ui, font: Shapes, tree: Tree, which: int, under: bool, left: number, top: number, w: number)
-  let marked = tree.chosen == which and not tree.several or has_sorted(tree.marked, which)
-  if marked
-    box(ui, left + 2.0, top, w - 12.0, row_high(font), ui.edge)
-  else if under
-    box(ui, left + 2.0, top, w - 12.0, row_high(font), ui.raised)
-  if tree.several and which == tree.chosen and ui.focus == ui.count - 1
-    # With several marks, or none, this is where the arrows go on.
-    frame(ui, left + 2.0, top, w - 12.0, row_high(font), ui.quiet, -1)
-  let x = left + 2.0 + entry_left(tree, which, w)
-  let color = ui.quiet
-  if tree.folder[which]
-    fold_mark(ui, font, tree.opened[which], x, top)
-    color = ui.front
-  if marked or under
-    color = ui.front
-  color = get(tree.colors, which, color)
-  let shown = start_of(font, tree.names[which], left + w - 14.0 - x - 20.0)
-  let said = length(ui.said)
-  put_text(ui, font, shown, x + 20.0, top + 4.0, 1.0, color)
-  if get(tree.strong, which, false)
-    let tells = ui.tells
-    ui.tells = false
-    put_text(ui, font, shown, x + 20.0 + strong_by(font), top + 4.0, 1.0, color)
-    ui.tells = tells
-  if said < length(ui.said)
-    let how: [text] = []
-    if tree.folder[which]
-      push(how, pick_text(tree.opened[which], "open", "closed"))
-    if marked
-      push(how, "chosen")
-    ui.said[said].value = join(how, ", ")
-
-# The small arrow of what folds open.
-fn fold_mark(ui: Ui, font: Shapes, open: bool, left: number, top: number)
-  let more = floor(taller(font) / 6.0)
-  let size = 4.0 + more
-  let middle = top + floor(taller(font) / 2.0) - floor(more / 2.0)
-  if open
-    point_down(ui, left + 6.0 - more, middle + 9.0, size)
-    return
-  for i in 0..int(size)
-    box(ui, left + 8.0 - more + number(i), middle + 7.0 - more + number(i) + floor(more / 2.0), 1.0, size * 2.0 - 1.0 - number(i) * 2.0, ui.quiet)
-
-# A small triangle, `size` high, that says that something opens downward.
-fn point_down(ui: Ui, left: number, top: number, size: number)
-  for i in 0..int(size)
-    box(ui, left + number(i), top + number(i), size * 2.0 - 1.0 - number(i) * 2.0, 1.0, ui.quiet)
-
-# What the keys do in a tree. True when they opened an entry that is no folder.
-fn keys_in_tree(ui: Ui, tree: Tree, step: int, high: int) -> bool
-  let count = length(tree.rows)
-  let me = tree.chosen
-  let at = -1
-  if me >= 0
-    at = tree.places[me]
-  let to = at
-  let page = max(1, high // step - 1)
-  if ui.typed != "" and not ui.ctrl and ui.typed[0] > 32 and ui.typed[0] != 127 or ui.typed == " " and tree.typed != "" and clock() - tree.typed_at < 1000000
-    let found = find_typed(tree, ui.typed, clock())
-    if found >= 0
-      to = tree.places[found]
-    # The letters were for the tree, and not for the program.
-    ui.typed = ""
-    ui.space = false
-    ui.key = ""
-  else if ui.key != "" and ui.key != "Space"
-    # After another key, a word begins again.
-    tree.typed = ""
-  if ui.key == "PageDown"
-    to = max(at, 0) + page
-  else if ui.key == "PageUp"
-    to = at - page
-  else if ui.jump < 0
-    to = 0
-  else if ui.jump > 0
-    to = count - 1
-  else if ui.step != 0 and at + ui.step < count and (at + ui.step >= 0 or at < 0)
-    to = at + ui.step
-    ui.step = 0
-  else if me >= 0 and ui.right and not ui.left and tree.folder[me]
-    if not tree.opened[me]
-      open_folder(tree, me, true)
-    else if tree.first[me] >= 0
-      to = at + 1
-  else if me >= 0 and ui.left and not ui.right
-    if tree.opened[me]
-      open_folder(tree, me, false)
-    else if tree.above[me] >= 0
-      to = tree.places[tree.above[me]]
-  if to != at
-    to = clamp(to, 0, count - 1)
-    mark_entry(tree, tree.rows[to], ui.shift, false)
-    tree.at = clamp(tree.at, (to + 1) * step - high, to * step)
-  if tree.several and ui.ctrl and ui.key == "A"
-    tree.marked = copy(tree.rows)
-    sort(tree.marked)
-  if tree.chosen < 0 or not (ui.ok or ui.space)
-    return false
-  let which = tree.chosen
-  if ui.space and ui.ctrl and tree.several
-    mark_entry(tree, which, false, true)
-    use_key(ui, false)
-    return false
-  use_key(ui, false)
-  if tree.folder[which]
-    open_folder(tree, which, not tree.opened[which])
-    return false
-  return true
+  return do_pixel_tree(ui, font, tree, left, top, w, h)
 
 # What a table remembers from one frame to the next.
 #   chosen       the row that is marked, as its place in `rows`, or -1
@@ -2637,30 +1044,7 @@ record Table chosen=-1 sort=-1 down=false offset=0.0 aside=0.0 widths:[number] o
 #   if noice.pixel_table(ui, font, table, ["Name", "Size"], [["cat.png", "812"], ["dog.png", "96"]], 10.0, 10.0, 300.0, 200.0)
 #     open(files[table.chosen])
 fn pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]], left: number, top: number, w: number, h: number) -> bool
-  table.lazy = false
-  follow_key(table, rows)
-  open_table(ui, font, table, names, rows, length(rows), left, top, w, h)
-  for i in table.first_row..table.end_row
-    let which = table.order[i]
-    let strong = get(table.strong, which, false)
-    let color = get(table.colors, which, -1)
-    if table.key >= 0
-      let name = cell(rows[which], table.key)
-      strong = get(table.strong_of, name, strong)
-      color = get(table.colors_of, name, color)
-    grow_columns(font, table, rows[which])
-    put_row(ui, font, table, i, rows[which], strong, color)
-  if not table.measured
-    ui.soon = 1
-  if table.editing and not table.begins and table.chosen >= 0
-    let still = still_width(table)
-    start_clip(ui, left + 2.0 + still, table.rows_top, w - 12.0 - still, table.high)
-    let done = edit_cell(ui, font, table, table.me, left + 2.0 + column_left(table, table.column), row_top(table, font, find(table.order, table.chosen)) - 2.0, length(rows))
-    end_clip(ui)
-    keep_key(table, rows)
-    return done
-  keep_key(table, rows)
-  return table.opened
+  return do_pixel_table(ui, font, table, names, rows, left, top, w, h)
 
 # A table for very many rows, or for rows that the program doesn't want to copy. It asks only for those that can be seen:
 #
@@ -2687,545 +1071,17 @@ fn pixel_rows(ui: Ui, font: Shapes, table: Table, names: [text], count: int, lef
 
 # One of the rows that `start_rows` asked for, in the same order. `strong` gives it thicker letters.
 fn table_row(ui: Ui, table: Table, cells: [text], strong: bool, color: int)
-  if not table.lazy or table.first_row >= table.end_row
-    stop("noice.table_row comes once for each row that noice.start_rows gives")
-  let font = font_of(ui)
-  if not table.measured or length(table.parts) > 0
-    # Rows further down can need more.
-    for i, need in table.needs
-      table.needs[i] = max(need, min(width_of(font, cell(cells, i)) + 20.0, 300.0))
-  else if not table.moved
-    grow_columns(font, table, cells)
-  put_row(ui, font, table, table.first_row, cells, strong, color)
-  table.first_row += 1
+  do_table_row(ui, table, cells, strong, color)
 
 # True when a row was opened with a double click or Enter, which is then `table.chosen`.
 fn end_rows(ui: Ui, table: Table) -> bool
-  if table.first_row < table.end_row
-    stop("noice.table_row is missing for some rows before noice.end_rows")
-  if not table.measured and table.end_row > 0
-    # Now it's known how wide the columns have to be.
-    table.measured = true
-    if not table.moved
-      table.widths = []
-    ui.soon = 1
-  return table.opened
-
-# Everything of a table but the texts in its rows.
-fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]], count: int, left: number, top: number, w: number, h: number)
-  let me = put_widget(ui, a_table, "", left, top, w, h)
-  table_after_move(ui, table)
-  table.moves = ui.moves_for
-  ui.moves_for = ""
-  if table.sort >= 0
-    # The rows are in the order of a column then, so there is no other one.
-    table.moves = ""
-  if table.moves != "" and ui.focus == me and ui.alt and not ui.ctrl and not ui.shift and ui.step != 0
-    if table.chosen >= 0
-      move_with_keys(ui, table.moves, table.chosen, ui.step, count)
-    ui.step = 0
-  let room = w - 12.0
-  fit_columns(font, table, names, rows, room)
-  if table.sort >= length(names)
-    table.sort = -1
-  if table.chosen >= count
-    table.chosen = -1
-  if table.next_row >= 0
-    table.chosen = min(table.next_row, count - 1)
-    table.column = table.next_column
-    table.next_row = -1
-  table.column = clamp(table.column, min(table.still, length(names) - 1), max(length(names) - 1, 0))
-  keep_marks(table, count)
-  table.begins = false
-  table.sorts = false
-  let out = false
-  let all = 0.0
-  for wide in table.widths
-    all += wide
-  # The bar for scrolling sideways takes some of the height.
-  let foot = 0.0
-  if all > room + 0.5
-    foot = 8.0
-    if ui.over == me
-      table.aside -= ui.wheel_x * 48.0
-      if ui.shift
-        table.aside -= ui.wheel * 48.0
-  let each_high = row_high(font)
-  let around = line_color(ui, me)
-  if around == ui.rim
-    around = ui.edge
-  frame(ui, left, top, w, h, around, ui.panel)
-  box(ui, left + 2.0, top + 2.0, w - 4.0, each_high, ui.raised)
-  # The names over the columns.
-  if not ui.down and not ui.click
-    table.drag = -1
-  let on_names = ui.over == me and ui.mouse_y < top + 4.0 + each_high
-  table.aside = side_bar(ui, me, ui.count > ui.modal, left + 4.0, top + h - 8.0, room, table.aside, all)
-  let x = left + 2.0
-  let named = -1
-  let last = length(names) - 1
-  for i in 0..length(names)
-    if i == table.still
-      # The mouse doesn't find what is under the columns that stay.
-      x -= table.aside
-    let end = x + table.widths[i]
-    if (i < last or foot > 0.0) and (on_names and abs(ui.mouse_x - end) < 4.0 and table.drag < 0 or table.drag == i)
-      ui.pointer = Pointer.wide
-      named = -2
-      if ui.click
-        table.drag = i
-    else if on_names and named == -1 and ui.mouse_x >= x and ui.mouse_x < end and (i < table.still or ui.mouse_x >= left + 2.0 + still_width(table))
-      named = i
-    if table.drag == i
-      move_line(table, i, floor(ui.mouse_x - x), room)
-    x += table.widths[i]
-  if ui.click and named >= 0 and table.drag < 0 and not table.edits
-    table.down = table.sort == named and not table.down
-    table.sort = named
-    table.sorts = true
-  head_keys(ui, table, me, length(names), count)
-  if table.lazy
-    table.order = []
-  else
-    sort_table(table, rows)
-    table.asks = table.sort >= 0 and table.clean < count
-    if table.asks
-      ui.soon = 1
-  # The rows.
-  let y = top + 4.0 + each_high
-  let high = h - 6.0 - each_high - foot
-  let inside_h = number(count) * each_high
-  let step = int(each_high)
-  let most = count * step - int(high)
-  let scrolled = table.at
-  if table.offset != table.offset_was
-    scrolled = int(clamp(table.offset, 0.0, inside_h))
-  if table.finds
-    table.finds = false
-    scrolled = place_in(table, table.chosen) * step - int(high / 2.0)
-  if ui.over == me and not (ui.shift and foot > 0.0)
-    # What is less than a dot waits for more.
-    let turned = table.turned - ui.wheel * 66.0
-    let whole = round(turned)
-    table.turned = turned - whole
-    scrolled += int(whole)
-    ui.turns = ui.turns or inside_h > high
-  if table.moves != ""
-    scrolled += int(scroll_for_move(ui, left, y, w, high))
-  scroll_table(table, scrolled, most)
-  let dragged = scroll_bar(ui, me, ui.count > ui.modal, left + w - 8.0, y + 2.0, high - 4.0, table.offset, inside_h + 4.0)
-  if ui.bar == me
-    scroll_table(table, int(dragged), most)
-  let under = -1
-  if ui.over == me and ui.mouse_y >= y and ui.mouse_y < y + high and ui.mouse_x < left + w - 10.0
-    under = (table.at + int(floor(ui.mouse_y - y))) // step
-    if under >= count
-      under = -1
-  # The right button marks it too, so that a `pixel_context` after the table knows the row.
-  if (ui.click or ui.right_click) and under >= 0 and table.edits
-    let column = column_at(table, ui.mouse_x - left - 2.0)
-    if table.editing
-      # First the program gets what was typed.
-      table.next_row = row_at(table, under)
-      table.next_column = column
-    else
-      table.begins = ui.click and ui.clicks == 2 and table.chosen == row_at(table, under) and table.column == column
-      table.chosen = row_at(table, under)
-      table.column = max(column, table.still)
-  else if (ui.click or ui.right_click) and under >= 0
-    let row = row_at(table, under)
-    if not ui.right_click or not is_marked(table, row)
-      mark_row(table, row, ui.shift and ui.click, ui.ctrl and ui.click)
-    table.chosen = row
-    out = ui.click and ui.clicks == 2 and not ui.ctrl and not ui.shift
-  if ui.focus == me and count > 0 and not table.editing and table.head < 0
-    let at = place_in(table, table.chosen)
-    let to = at
-    let sought = ""
-    if not table.edits and not table.lazy
-      sought = sought_start(ui, me)
-    if sought != ""
-      # The next row whose first cell begins with the typed letters.
-      let from = max(at, 0)
-      if seeks_onward(sought)
-        sought = letter_from(sought, 0)
-        from = at + 1
-      for k in 0..count
-        let i = (from + k) % count
-        if starts_with(lower(cell(rows[row_at(table, i)], 0)), sought)
-          to = i
-          use_typed(ui)
-          break
-    else if ui.key == "PageDown"
-      to = max(at, 0) + max(1, int(high / each_high) - 1)
-    else if ui.key == "PageUp"
-      to = at - max(1, int(high / each_high) - 1)
-    else if ui.jump < 0
-      to = 0
-    else if ui.jump > 0
-      to = count - 1
-    else if ui.step != 0 and at + ui.step < count and (at + ui.step >= 0 or at < 0)
-      to = at + ui.step
-      ui.step = 0
-    if to != at
-      to = clamp(to, 0, count - 1)
-      mark_row(table, row_at(table, to), ui.shift, false)
-      table.chosen = row_at(table, to)
-      scroll_table(table, clamp(table.at, (to + 1) * step - int(high), to * step), most)
-    if table.several and ui.ctrl and ui.key == "A"
-      table.marked = []
-      for i in 0..count
-        push(table.marked, i)
-    if table.edits
-      out = keys_in_cells(ui, table, length(names))
-      show_column(table, room)
-    else if ui.ok and table.chosen >= 0
-      out = true
-  if table.begins
-    table.editing = true
-    table.fresh = true
-    table.text = cell(rows[table.chosen], table.column)
-  let still = still_width(table)
-  # Those that scroll sideways first, and then the ones that stay.
-  for part in 0..2
-    let from = table.still
-    let to = length(names)
-    x = left + 2.0 + still
-    let wide = room - still
-    if part == 1
-      from = 0
-      to = min(table.still, length(names))
-      x = left + 2.0
-      wide = still
-    if from >= to
-      continue
-    start_clip(ui, x, top + 2.0, wide, h - 4.0)
-    if part == 0
-      x -= table.aside
-    for i in from..to
-      table_name(ui, font, table, i, names[i], i == named or i == table.sort, x, top)
-      x += table.widths[i]
-    end_clip(ui)
-  start_clip(ui, left + 2.0, y, room, high)
-  let first = table.at // step
-  let end = min(count, first + int(high / each_high) + 2)
-  for i in first..end
-    let line = y + number(i * step - table.at)
-    let which = row_at(table, i)
-    if table.edits
-      if which == table.chosen
-        frame(ui, left + 2.0 + column_left(table, table.column), line, table.widths[table.column], each_high, line_color(ui, me), ui.raised)
-    else if which == table.chosen and not table.several or is_marked(table, which)
-      box(ui, left + 2.0, line, w - 12.0, each_high, ui.edge)
-    else if i == under
-      box(ui, left + 2.0, line, w - 12.0, each_high, ui.raised)
-  if table.edits and still > 0.0
-    box(ui, left + 2.0, y, still - 1.0, high, ui.panel)
-  end_clip(ui)
-  table.me = me
-  table.left = left
-  table.rows_top = y
-  table.w = w
-  table.high = high
-  table.first_row = min(first, count)
-  table.end_row = end
-  table.under = under
-  table.opened = out
-  if ui.tells
-    say_table(ui, table, names, count)
-
-# Where the row that is the `i`th from above begins.
-fn row_top(table: Table, font: Shapes, i: int) -> number
-  return table.rows_top + number(i * int(row_high(font)) - table.at)
-
-fn row_at(table: Table, i: int) -> int
-  if table.lazy
-    return i
-  return table.order[i]
-
-fn place_in(table: Table, row: int) -> int
-  if table.lazy
-    return row
-  return find(table.order, row)
-
-# The texts of the row that is the `i`th from above. `color` is -1 for the usual one.
-fn put_row(ui: Ui, font: Shapes, table: Table, i: int, cells: [text], strong: bool, color: int)
-  let which = row_at(table, i)
-  let top = row_top(table, font, i) + 4.0
-  let colors = length(ui.colors)
-  let runs = length(ui.runs) // 8
-  let still = still_width(table)
-  # Those that scroll sideways first, and then the ones that stay.
-  for part in 0..2
-    let from = table.still
-    let to = length(table.widths)
-    let x = table.left + 2.0 + still
-    let wide = table.w - 12.0 - still
-    if part == 1
-      from = 0
-      to = min(table.still, length(table.widths))
-      x = table.left + 2.0
-      wide = still
-    if from >= to
-      continue
-    let paint = color
-    if color < 0
-      paint = ui.quiet
-      if which == table.chosen and not table.several or is_marked(table, which) or i == table.under or strong or table.edits and part == 0
-        paint = ui.front
-    start_clip(ui, x, table.rows_top, wide, table.high)
-    if part == 0
-      x -= table.aside
-    let first = length(ui.said)
-    for k in from..to
-      # Columns outside of the table cost nothing.
-      if x < table.left + table.w and x + table.widths[k] > table.left
-        let what = cell(cells, k)
-        if what == "" and ui.tells
-          say_empty(ui, x + 8.0, top, table.widths[k] - 12.0)
-        if what != ""
-          let shown = start_of(font, what, table.widths[k] - 12.0)
-          put_text(ui, font, shown, x + 8.0, top, 1.0, paint)
-          if strong
-            let tells = ui.tells
-            ui.tells = false
-            put_text(ui, font, shown, x + 8.0 + strong_by(font), top, 1.0, paint)
-            ui.tells = tells
-      x += table.widths[k]
-    if first < length(ui.said) and (which == table.chosen and not table.several or is_marked(table, which))
-      ui.said[first].value = "chosen"
-    end_clip(ui)
-  if table.moves != ""
-    start_clip(ui, table.left + 2.0, table.rows_top, table.w - 12.0, table.high)
-    move_spot(ui, table.moves, 0, i, [table.left + 2.0, top - 4.0, table.w - 12.0, row_high(font)], false, colors, runs)
-    end_clip(ui)
-
-# How far letters are drawn a second time to make them thicker.
-fn strong_by(font: Shapes) -> number
-  if font.smooth
-    return 0.5
-  return 1.0
-
-fn table_name(ui: Ui, font: Shapes, table: Table, i: int, name: text, bright: bool, x: number, top: number)
-  let color = ui.quiet
-  if bright
-    color = ui.front
-  let wide = table.widths[i]
-  if name == "" and ui.tells
-    say_empty(ui, x + 8.0, top + 6.0, wide - 26.0)
-  if i == table.head
-    frame(ui, x + 1.0, top + 3.0, wide - 2.0, row_high(font) - 2.0, ui.main, ui.raised)
-  put_text(ui, font, start_of(font, name, wide - 26.0), x + 8.0, top + 6.0, 1.0, color)
-  if i == table.sort
-    for k in 0..4
-      let line = top + 11.0 + floor(taller(font) / 2.0) + number(k)
-      if not table.down
-        line = top + 14.0 + floor(taller(font) / 2.0) - number(k)
-      box(ui, x + wide - 14.0 + number(k), line, 7.0 - number(k) * 2.0, 1.0, ui.main)
-  if i > 0
-    box(ui, x, top + 6.0, 1.0, line_high(font) - 2.0, ui.edge)
-
-fn still_width(table: Table) -> number
-  let out = 0.0
-  for i in 0..min(table.still, length(table.widths))
-    out += table.widths[i]
-  return out
-
-# Where a column begins, from the left of the table.
-fn column_left(table: Table, column: int) -> number
-  let out = 0.0
-  for i in 0..column
-    out += table.widths[i]
-  if column >= table.still
-    out -= table.aside
-  return out
-
-fn column_at(table: Table, x: number) -> int
-  let out = 0
-  for i in 0..length(table.widths)
-    let begins = column_left(table, i)
-    if x >= begins and (i < table.still or x >= still_width(table))
-      out = i
-  return out
-
-# Scrolls sideways until the whole marked cell can be seen.
-fn show_column(table: Table, room: number)
-  let before = column_left(table, table.column) + table.aside - still_width(table)
-  if table.column != table.next_column
-    table.aside = max(clamp(table.aside, before + table.widths[table.column] - (room - still_width(table)), before), 0.0)
-    table.next_column = table.column
-
-# What the keys do in the marked cell. True when they emptied it.
-fn keys_in_cells(ui: Ui, table: Table, columns: int) -> bool
-  if ui.left and table.column > table.still
-    table.column -= 1
-  if ui.right and table.column < columns - 1
-    table.column += 1
-  if table.chosen < 0
-    return false
-  if ui.ok
-    table.begins = true
-    ui.ok = false
-  else if ui.typed != "" and not ui.ctrl
-    if ui.typed[0] == 8 or ui.typed[0] == 127
-      table.text = ""
-      return true
-    table.begins = true
-    table.typed = ui.typed
-    ui.typed = ""
-  return false
-
-# The text box over the marked cell. True when the person is done with it, with Enter or by going somewhere else.
-fn edit_cell(ui: Ui, font: Shapes, table: Table, me: int, left: number, top: number, count: int) -> bool
-  if table.fresh
-    table.fresh = false
-    focus_next(ui)
-    if table.typed != ""
-      # Typing takes the place of what was there.
-      table.text = table.typed
-      table.typed = ""
-  table.text = pixel_edit(ui, font, table.text, left, top, max(table.widths[table.column], 80.0))
-  let enter = entered(ui)
-  if ui.escape
-    table.editing = false
-    ui.escape = false
-    ui.focus = me
-    return false
-  if not enter and ui.focus == ui.count - 1
-    return false
-  table.editing = false
-  if enter
-    ui.ok = false
-    ui.focus = me
-    if table.next_row < 0
-      table.next_row = min(table.chosen + 1, count - 1)
-      table.next_column = table.column
-  return true
-
-# Like `scroll_bar`, along the bottom.
-fn side_bar(ui: Ui, me: int, free: bool, left: number, top: number, w: number, offset: number, inside: number) -> number
-  let most = inside - w
-  if most <= 0.5
-    return 0.0
-  # Numbers below are for the bars that go up and down.
-  let bar = 3000000 + me
-  let out = clamp(offset, 0.0, most)
-  let long = max(12.0, w * w / inside)
-  let at = left + out / most * (w - long)
-  let over = free and not ui.covered and ui.over == me and ui.mouse_y >= top - 2.0
-  if over and ui.click
-    ui.bar = bar
-    ui.grip = long / 2.0
-    if ui.mouse_x >= at and ui.mouse_x < at + long
-      ui.grip = ui.mouse_x - at
-  if ui.bar == bar and w > long
-    out = floor(clamp((ui.mouse_x - ui.grip - left) / (w - long) * most, 0.0, most))
-    at = left + out / most * (w - long)
-  let color = ui.quiet
-  if over or ui.bar == bar
-    color = ui.front
-  box(ui, left, top, w, 4.0, ui.raised)
-  box(ui, at, top, long, 4.0, color)
-  return out
+  return do_end_rows(ui, table)
 
 # A color picker, 80 wide and 70 high at least. Gives back the color. The mouse picks in the square and in the bar of hues, the
 # arrows move in both, and the text box takes a color as web pages write it, such as FF8800. How much a `faded` color lets
 # through stays as it is.
 fn pixel_color(ui: Ui, font: Shapes, color: int, left: number, top: number, w: number, h: number) -> int
-  let plain = color % 16777216
-  let me = ui.count
-  let tint = hue_of(plain)
-  if contains(ui.tints, me)
-    let kept = ui.tints[me]
-    if from_hue(kept[0], kept[1], kept[2]) == plain
-      tint = copy(kept)
-  let old = copy(tint)
-  let high = h - 6.0 - box_high(font)
-  let wide = w - 26.0
-  put_widget(ui, a_color, "", left, top, wide, high)
-  if ui.click and ui.over == me
-    ui.held = me
-  if ui.held == me
-    tint[1] = part((ui.mouse_x - left - 2.0) / (wide - 4.0))
-    tint[2] = 1.0 - part((ui.mouse_y - top - 2.0) / (high - 4.0))
-  if ui.focus == me
-    if ui.left != ui.right
-      tint[1] = part(tint[1] + pick(ui.right, 0.05, -0.05))
-    if ui.step != 0
-      # At the edge, the arrow goes on to the next widget.
-      let to = part(tint[2] - number(ui.step) * 0.05)
-      if to != tint[2]
-        ui.step = 0
-      tint[2] = to
-  let bar = put_widget(ui, a_color, "", left + w - 20.0, top, 20.0, high)
-  if ui.click and ui.over == bar
-    ui.held = bar
-  if ui.held == bar
-    tint[0] = part((ui.mouse_y - top - 2.0) / (high - 4.0)) * 0.9999
-  if ui.focus == bar and ui.step != 0
-    let to = clamp(tint[0] + number(ui.step) * 0.02, 0.0, 0.9999)
-    if to != tint[0]
-      ui.step = 0
-    tint[0] = to
-  let out = plain
-  if tint != old
-    out = from_hue(tint[0], tint[1], tint[2])
-  frame(ui, left, top, wide, high, line_color(ui, me), -1)
-  tint_box(ui, left + 2.0, top + 2.0, wide - 4.0, high - 4.0, from_hue(tint[0], 1.0, 1.0))
-  frame(ui, left + w - 20.0, top, 20.0, high, line_color(ui, bar), -1)
-  for i in 0..6
-    let each = (high - 4.0) / 6.0
-    blend_box(ui, left + w - 18.0, top + 2.0 + number(i) * each, 16.0, each, from_hue(number(i) / 6.0, 1.0, 1.0), from_hue(number((i + 1) % 6) / 6.0, 1.0, 1.0))
-  # Where it is, in a color that can be seen there.
-  let x = left + 2.0 + tint[1] * (wide - 4.0)
-  let y = top + 2.0 + (1.0 - tint[2]) * (high - 4.0)
-  start_clip(ui, left, top, w, high)
-  circle_line(ui, x, y, 5.0, 3.0, rgb(0, 0, 0))
-  circle_line(ui, x, y, 5.0, 1.0, rgb(255, 255, 255))
-  end_clip(ui)
-  let line = top + 2.0 + tint[0] * (high - 4.0)
-  box(ui, left + w - 20.0, line - 2.0, 20.0, 4.0, rgb(0, 0, 0))
-  box(ui, left + w - 19.0, line - 1.0, 18.0, 2.0, rgb(255, 255, 255))
-  # The text box keeps what the person types until it is a color.
-  let typed = hex_of(out)
-  if ui.hex_of == ui.count and ui.focus == ui.count
-    typed = ui.hex
-  let box_me = ui.count
-  let now = pixel_edit(ui, font, typed, left + 32.0, top + h - box_high(font), w - 32.0)
-  if ui.focus == box_me
-    ui.hex_of = box_me
-    ui.hex = now
-    let read = color_from(now)
-    if now != typed and read >= 0
-      out = read
-      tint = hue_of(read)
-    else if out != plain
-      ui.hex = hex_of(out)
-  else if ui.hex_of == box_me
-    ui.hex_of = -1
-  frame(ui, left, top + h - box_high(font), 26.0, box_high(font), ui.edge, out)
-  ui.tints[me] = tint
-  return color - plain + out
-
-fn pick(yes: bool, a: number, b: number) -> number
-  if yes
-    return a
-  return b
-
-# All strengths of a color from left to right, and all brightnesses from the bottom up.
-fn tint_box(ui: Ui, left: number, top: number, w: number, h: number, color: int)
-  for layer in 0..2
-    let from = length(ui.corners)
-    for k in [0, 1, 2, 2, 1, 3]
-      let paint = ink(0)
-      let much = number(k // 2)
-      if layer == 0
-        much = 1.0
-        paint = ink(rgb(255, 255, 255))
-        if k % 2 == 1
-          paint = ink(color)
-      add_corner(ui, left + number(k % 2) * w, top + number(k // 2) * h, paint, much, 0.0, 0.0)
-    end_shape(ui, from, 0)
+  return do_pixel_color(ui, font, color, left, top, w, h)
 
 # A chart from plain lists of numbers. Make it once, before the loop, and add its lines in every frame.
 #   low, high   the ends of the side when they are fixed, such as 0 and 100 for percents. The chart finds them when both are 0
@@ -3241,20 +1097,7 @@ fn tint_box(ui: Ui, left: number, top: number, w: number, h: number, color: int)
 record Chart low=0.0 high=0.0 zero=false across=0 bars=false labels:[text] series:[Series]
 
 fn add_values(chart: Chart, name: text, values: [number])
-  let kept: [number] = []
-  let from = 0
-  if chart.across > 0
-    from = max(length(values) - chart.across, 0)
-    for i in length(values)..chart.across
-      push(kept, 0.0 / 0.0)
-  for i in from..length(values)
-    push(kept, values[i])
-  for each in chart.series
-    if each.name == name
-      # The chart wasn't drawn since the last time.
-      each.values = kept
-      return
-  push(chart.series, Series(name=copy(name), values=kept))
+  do_add_values(chart, name, values)
 
 # Draws it as large as its part, and forgets its values, so add them again in the next frame.
 fn chart(ui: Ui, chart: Chart)
@@ -3289,69 +1132,12 @@ fn pixel_line_chart(ui: Ui, font: Shapes, series: [Series], labels: [text], left
   if ui.tells
     say_chart(ui, series, left, top, w, h)
 
-fn lines_in(ui: Ui, font: Shapes, series: [Series], labels: [text], zero: bool, low: number, high: number, left: number, top: number, w: number, h: number)
-  let used = legend(ui, font, series, left, top, w)
-  let count = most_values(series)
-  let scale = scale_for(series, zero, low, high, int((h - used - 30.0) / 40.0))
-  let area = chart_back(ui, font, scale, labels, count, false, left, top + used, w, h - used)
-  let i = value_under(ui, area, count, false)
-  let x = place_of(area, count, false, max(i, 0))
-  if i >= 0
-    box(ui, floor(x), area[1], 1.0, area[3], ui.edge)
-  for k, each in series
-    draw_series(ui, each.values, count, area, scale, chart_color(ui, k))
-  if i < 0
-    return
-  for k, each in series
-    if i < length(each.values) and is_there_a_value(each.values[i])
-      let y = height_of(area, scale, each.values[i])
-      circle(ui, x, y, 6.0, ui.back)
-      circle(ui, x, y, 4.0, chart_color(ui, k))
-  values_box(ui, font, series, get_label(labels, i), i)
-
-fn get_label(labels: [text], i: int) -> text
-  if i < length(labels)
-    return labels[i]
-  return ""
-
 # The same with bars, which stand next to each other when there are several series. They start at 0.
 # shortcut: with more values than there are dots, bars cover each other. A line chart is better for that many.
 fn pixel_bar_chart(ui: Ui, font: Shapes, series: [Series], labels: [text], left: number, top: number, w: number, h: number)
   bars_in(ui, font, series, labels, 0.0, 0.0, left, top, w, h)
   if ui.tells
     say_chart(ui, series, left, top, w, h)
-
-fn bars_in(ui: Ui, font: Shapes, series: [Series], labels: [text], low: number, high: number, left: number, top: number, w: number, h: number)
-  let used = legend(ui, font, series, left, top, w)
-  let count = most_values(series)
-  let scale = scale_for(series, true, low, high, int((h - used - 30.0) / 40.0))
-  let area = chart_back(ui, font, scale, labels, count, true, left, top + used, w, h - used)
-  let i = value_under(ui, area, count, true)
-  let many = number(max(length(series), 1))
-  let each_part = area[2] / number(max(count, 1))
-  if i >= 0
-    box(ui, area[0] + number(i) * each_part, area[1], each_part, area[3], ui.raised)
-  let gap = 2.0
-  let thick = floor((each_part * 0.8 - gap * (many - 1.0)) / many)
-  if thick < 2.0
-    gap = 0.0
-    thick = max(each_part * 0.8 / many, 0.5)
-  thick = min(thick, 24.0)
-  let zero = floor(height_of(area, scale, 0.0))
-  for k, each in series
-    for n, value in each.values
-      if is_there_a_value(value)
-        let from = place_of(area, count, true, n) - (thick * many + gap * (many - 1.0)) / 2.0 + number(k) * (thick + gap)
-        if thick >= 2.0
-          from = floor(from)
-        let y = round(height_of(area, scale, value))
-        # What isn't 0 can be seen.
-        if value > 0.0
-          box(ui, from, min(y, zero - 1.0), thick, zero - min(y, zero - 1.0), chart_color(ui, k))
-        else if value < 0.0
-          box(ui, from, zero + 1.0, thick, max(y - zero - 1.0, 1.0), chart_color(ui, k))
-  if i >= 0
-    values_box(ui, font, series, get_label(labels, i), i)
 
 # Layouts. Between `start_layout` and `end_layout`, the widgets below find their own places, from the top down. So do
 # `button`, `slider`, `choice` and `label`, which look like the others there. They need `ui.font = font`, once.
@@ -3388,29 +1174,7 @@ fn end_layout(ui: Ui)
 # higher when more is in it, so 0 for `high` is as high as what is in it, and it scrolls when the window is too small. A row at
 # its end, such as the buttons, stays in sight then. It can come inside of another layout, after all other widgets.
 fn start_form(ui: Ui, title: text, wide: number, high: number)
-  let need = 0.0
-  let foot = 0.0
-  if ui.room < length(ui.rooms)
-    let room = ui.rooms[ui.room]
-    need = needs(room)
-    if room.foot >= 0
-      foot = room.foot_high + ui.gap
-  let w = pick(wide > 0.0, wide, 320.0)
-  let all = max(high, need + 48.0 + taller(font_of(ui)))
-  let at = start_dialog(ui, font_of(ui), title, w, all)
-  let scrolls = need > at[3] + 0.5
-  ui.form_foot = 0.0
-  if scrolls and foot > 0.0 and foot < at[3] / 2.0
-    ui.form_foot = at[1] + at[3] - foot + ui.gap
-    ui.form_offset = scroll_area(ui, -3, ui.form_offset, at[0] - 14.0, at[1] - 2.0, at[2] + 28.0, at[3] - foot + 4.0, need - foot + 4.0)
-    at = [at[0], at[1] - ui.form_offset, at[2], need]
-  else if scrolls
-    ui.form_offset = scroll_area(ui, -3, ui.form_offset, at[0] - 14.0, at[1] - 2.0, at[2] + 28.0, at[3] + 10.0, need + 12.0)
-    at = [at[0], at[1] - ui.form_offset, at[2], need]
-  else
-    ui.form_offset = 0.0
-  start_layout(ui, at, [])
-  ui.levels[length(ui.levels) - 1].scrolls = true
+  do_start_form(ui, title, wide, high)
 
 fn end_form(ui: Ui)
   end_layout(ui)
@@ -3438,37 +1202,10 @@ fn stay_next(ui: Ui)
 
 # A part that scrolls when more is in it than fits. It keeps how far it is scrolled and works out how high it is by itself.
 fn start_list(ui: Ui)
-  let at = find_place(ui, 0.0, 0.0, ui.gap)
-  let me = ui.areas
-  let tall = get(ui.tall, me, 0.0)
-  let offset = get(ui.lists, me, 0.0)
-  offset += scroll_for_move(ui, at[0], at[1], at[2], at[3])
-  if ui.stays and get(ui.at_ends, me, true)
-    offset = max(tall - at[3], 0.0)
-  offset = start_scroll(ui, offset, at[0], at[1], at[2], at[3], tall)
-  ui.lists[me] = offset
-  if ui.stays
-    ui.at_ends[me] = offset >= tall - at[3] - 2.0
-  open_level(ui, false, [at[0], at[1] - offset, at[2] - 10.0, 0.0], [])
-  ui.levels[length(ui.levels) - 1].list = me
-  ui.levels[length(ui.levels) - 1].stays = ui.stays
-  ui.levels[length(ui.levels) - 1].around = copy(at)
-  ui.stays = false
+  do_start_list(ui)
 
 fn end_list(ui: Ui)
-  let count = length(ui.levels)
-  if count < 2 or ui.levels[count - 1].list < 0
-    stop("noice.end_list has no noice.start_list that belongs to it, or something in it wasn't ended")
-  let level = pop(ui.levels)
-  measure(ui, level)
-  let me = level.list
-  let tall = max(level.at - level.gap, 0.0)
-  if level.stays and get(ui.tall, me, 0.0) != tall
-    # The next frame goes to the new end.
-    ui.unsettled = true
-  ui.tall[me] = tall
-  end_scroll(ui)
-  box_was(ui, level, copy(level.around))
+  do_end_list(ui)
 
 # A place for something that you draw yourself, or for a widget that needs one: its left, top, width and height. `w` and
 # `h` are what it needs, and 0 takes all that is left.
@@ -3483,31 +1220,9 @@ fn skip(ui: Ui)
 fn main_button(ui: Ui, label: text) -> bool
   return laid_button(ui, label, Look(main=true))
 
-fn laid_button(ui: Ui, label: text, look: Look) -> bool
-  let font = font_of(ui)
-  let at = find_place(ui, width_of(font, label) + 24.0, box_high(font), ui.gap)
-  return pixel_button(ui, font, label, look, at[0], at[1], at[2])
-
 # Text with as many lines as it needs, or as fit in its part.
 fn words(ui: Ui, what: text, color: int)
-  let font = font_of(ui)
-  let level = ui.levels[length(ui.levels) - 1]
-  let room = level.w
-  if level.row
-    # It isn't known before how wide the next part is.
-    let long = width_of(font, what)
-    let at = spot_for(ui, long, line_high(font), ui.gap, long > least_wide or length(level.parts) > 0, false, least_wide, 0.0)
-    let lines = wrapped(font, what, at[2])
-    if length(level.parts) == 0 and level.line_h <= 0.0
-      # The row grows with it.
-      at[3] = number(length(lines)) * line_high(font)
-      level.cross = max(level.cross, at[3])
-      level.line_need = max(level.line_need, at[3])
-    write_rows(ui, font, what, lines, at, color)
-    return
-  let rows = wrapped(font, what, room)
-  let at = find_place(ui, 0.0, number(length(rows)) * line_high(font), ui.gap)
-  write_rows(ui, font, what, rows, at, color)
+  do_words(ui, what, color)
 
 # A text with headings, lists, links, tables and programs in it, written as Markdown: the answers of an AI, a page of help or a
 # README. It breaks its lines to its part and is as high as it needs, so put a long one into `start_list`. Gives back the address
@@ -3557,24 +1272,7 @@ fn pixel_reader(ui: Ui, font: Shapes, what: text, left: number, top: number, w: 
   reader_of(ui, font, what, "", left, top, w, h)
 
 fn reader_of(ui: Ui, font: Shapes, what: text, language: text, left: number, top: number, w: number, h: number)
-  # Only what copies and moves gets through.
-  let typed = ui.typed
-  let key = ui.key
-  let ok = ui.ok
-  ui.typed = ""
-  ui.ok = false
-  if ui.ctrl and (key == "Z" or key == "Y")
-    ui.key = ""
-  else if ui.ctrl and key == "X"
-    ui.key = "C"
-  ui.fixed = true
-  text_area(ui, font, what, language, left, top, w, h)
-  ui.fixed = false
-  if ui.tells
-    say_kind(ui, a_reader)
-  ui.typed = typed
-  ui.key = key
-  ui.ok = ok
+  do_reader_of(ui, font, what, language, left, top, w, h)
 
 # A line between two parts of a row or of a column, which the person can drag. Give it a part of 6. `size` is that of the
 # part before it, or of the part after it when the one before it is a 0. Keep what it gives back for the next frame:
@@ -3584,72 +1282,11 @@ fn reader_of(ui: Ui, font: Shapes, what: text, language: text, left: number, top
 #   app.wide = noice.divider(ui, app.wide, 80.0, 300.0)
 #   ... what is at the right
 fn divider(ui: Ui, size: number, low: number, high: number) -> number
-  if length(ui.levels) == 0
-    stop("noice.divider needs noice.start_layout before it")
-  let level = ui.levels[length(ui.levels) - 1]
-  let sideways = level.row
-  let after = level.next > 0 and level.next <= length(level.parts) and level.parts[level.next - 1] <= 0.0
-  let at = find_place(ui, 6.0, 6.0, ui.gap)
-  let me = put_widget(ui, a_divider, "", at[0], at[1], at[2], at[3])
-  let mouse = ui.mouse_y
-  if sideways
-    mouse = ui.mouse_x
-  if ui.click and ui.over == me
-    ui.held = me
-    ui.grip = mouse - size
-    if after
-      ui.grip = mouse + size
-  let out = size
-  if ui.held == me
-    out = mouse - ui.grip
-    if after
-      out = ui.grip - mouse
-  if ui.focus == me
-    let way = 0.0
-    if sideways and ui.left != ui.right
-      way = pick(ui.right, 10.0, -10.0)
-    if not sideways and ui.step != 0
-      way = number(ui.step) * 10.0
-      ui.step = 0
-    if after
-      way = -way
-    out += way
-  out = floor(clamp(out, low, high))
-  let color = ui.edge
-  if ui.held == me or ui.over == me
-    color = ui.quiet
-    ui.pointer = Pointer.high
-    if sideways
-      ui.pointer = Pointer.wide
-  if ui.focus == me
-    color = ui.quiet
-  if ui.tells
-    say_value(ui, text(out))
-  if sideways
-    box(ui, at[0] + 2.0, at[1], 2.0, at[3], color)
-  else
-    box(ui, at[0], at[1] + 2.0, at[2], 2.0, color)
-  return out
+  return do_divider(ui, size, low, high)
 
 # A box with a name around what comes next, up to `end_group`. Inside, it is a column, and `parts` are heights.
 fn start_group(ui: Ui, name: text, parts: [number])
-  if length(ui.levels) == 0
-    stop("noice.start_group needs noice.start_layout before it")
-  let head = pick(name != "", 10.0 + line_high(font_of(ui)), 10.0)
-  let colors = length(ui.colors)
-  let runs = length(ui.runs) // 8
-  let place = place_for_level(ui, head + 10.0)
-  let font = font_of(ui)
-  if name != ""
-    put_text(ui, font, start_of(font, name, place[2] - 20.0), place[0] + 10.0, place[1] + 6.0, 1.0, ui.quiet)
-  let high = 0.0
-  if place[3] > 0.0
-    high = max(place[3] - head - 10.0, 1.0)
-  open_level(ui, false, [place[0] + 10.0, place[1] + head, place[2] - 20.0, high], parts)
-  opened(ui)
-  ui.levels[length(ui.levels) - 1].head = head
-  ui.levels[length(ui.levels) - 1].drawn_colors = colors
-  ui.levels[length(ui.levels) - 1].drawn_runs = runs
+  do_start_group(ui, name, parts)
 
 fn end_group(ui: Ui)
   let count = length(ui.levels)
@@ -3660,40 +1297,6 @@ fn end_group(ui: Ui)
   let high = closed(ui, inner, inner.head + 10.0)
   frame(ui, inner.left - 10.0, inner.top - inner.head, inner.w + 20.0, high, ui.edge, -1)
   box_was(ui, inner, [inner.left - 10.0, inner.top - inner.head, inner.w + 20.0, high])
-
-# How far down a line of text begins, to be on one line with the text of a button or a text box beside it. Next to something
-# high, it stays at the top.
-fn down_in(high: number, line: number) -> number
-  if high > line * 2.5
-    return 0.0
-  return max(floor((high - line) / 2.0), 0.0)
-
-# A line of text in its place in a layout. When the row grows with what is in it, nobody knows yet how high it gets, so the
-# line comes at the end of the row then.
-fn put_line(ui: Ui, what: text, left: number, at: [number], size: number, color: int)
-  let level = ui.levels[length(ui.levels) - 1]
-  if not level.row or level.line_h > 0.0
-    put_text(ui, font_of(ui), what, left, at[1] + 1.0 + down_in(at[3], line_high(font_of(ui)) * size), size, color)
-    return
-  let told = -1
-  if ui.tells
-    # Before the widget that it may be the name of.
-    told = length(ui.said)
-    note_missing(ui, font_of(ui), what)
-    say_text(ui, what, left, at[1] + 1.0, width_of(font_of(ui), what) * size, line_high(font_of(ui)) * size)
-    if length(ui.said) == told
-      told = -1
-  push(level.late, Late(what=copy(what), left=left, top=at[1], size=size, color=color, told=told))
-
-fn write_rows(ui: Ui, font: Shapes, what: text, rows: [text], at: [number], color: int)
-  if length(rows) == 1
-    let left = at[0]
-    if font.smooth and goes_back(what, 0)
-      left += max(at[2] - width_of(font, rows[0]), 0.0)
-    put_line(ui, rows[0], left, at, 1.0, color)
-    return
-  let most = max(int((at[3] + 2.0) / line_high(font)), 1)
-  write_wrapped(ui, font, what, rows, most, at[0], at[1] + 1.0, at[2], color)
 
 # Lets the person move the last widget, or everything in the last group, column or row that ended, into another order: with the
 # mouse, or with Alt and the arrows while it has the keys. `name` is for all that can change places with each other, `list` is
@@ -3737,15 +1340,7 @@ fn after_move(move: Move, list: int, place: int) -> int
 
 # A text box. `hint` is shown while it is empty.
 fn edit(ui: Ui, value: text, hint: text) -> text
-  after_label(ui)
-  let font = font_of(ui)
-  let at = find_place(ui, 160.0, box_high(font), ui.gap)
-  let out = pixel_edit(ui, font, value, at[0], at[1], at[2])
-  say_name(ui, hint)
-  if out == ""
-    let there = start_of(font, hint, at[2] - 24.0)
-    put_text(ui, font, there, at[0] + 12.0 + aside_of(font, hint, width_of(font, there), at[2] - 24.0), at[1] + 6.0, 1.0, ui.quiet)
-  return out
+  return do_edit(ui, value, hint)
 
 # A text box for a password, which shows a dot for each letter. The text can't be copied out of it, Ctrl+Z doesn't keep it, and
 # `describe` and scripts only say "hidden". The system hears that it is a password where SDL tells it, so that an input method
@@ -3916,33 +1511,7 @@ fn tree(ui: Ui, tree: Tree) -> bool
 # Shows `what` next to the mouse when it stays on the last widget for `ui.patience` seconds. Call it right after that
 # widget.
 fn tip(ui: Ui, font: Shapes, what: text)
-  let me = ui.count - 1
-  if me < 0 or ui.over != me or ui.covered or ui.down
-    return
-  if ui.tip != me
-    ui.tip = me
-    ui.since = clock()
-  let waited = clock() - ui.since
-  if number(waited) < ui.patience * 1000000.0
-    # The program may wait longer than that for something to happen.
-    ui.soon = max(int(ui.patience * 1000.0) - waited // 1000, 1)
-    return
-  let rows = wrapped(font, what, 220.0)
-  let wide = 0.0
-  for row in rows
-    wide = max(wide, width_of(font, row))
-  wide += 16.0
-  let high = number(length(rows)) * line_high(font) + 10.0
-  let x = floor(ui.mouse_x) + 10.0
-  let y = floor(ui.mouse_y) + 16.0
-  if ui.w > 0
-    x = max(0.0, min(x, number(ui.w) - wide))
-  if ui.h > 0 and y + high > number(ui.h)
-    y = max(0.0, floor(ui.mouse_y) - high - 4.0)
-  start_top(ui)
-  frame(ui, x, y, wide, high, ui.quiet, ui.back)
-  write_wrapped(ui, font, what, rows, length(rows), x + 8.0, y + 6.0, wide - 16.0, ui.front)
-  end_top(ui)
+  do_tip(ui, font, what)
 
 # Starts a part of the window that scrolls. What is in it goes from `top` minus what this gives back, is `inside` high
 # altogether, and has to leave 10 free at the right for the scroll bar. The program keeps the number and hands it over again
@@ -3957,164 +1526,22 @@ fn start_scroll(ui: Ui, offset: number, left: number, top: number, w: number, h:
   ui.areas += 1
   return scroll_area(ui, me, offset, left, top, w, h, inside)
 
-# The page of `next_frame` has the number -2.
-fn scroll_area(ui: Ui, me: int, offset: number, left: number, top: number, w: number, h: number, inside: number) -> number
-  let out = offset
-  let free = not ui.covered and ui.count >= ui.modal
-  let here = ui.mouse_x >= left and ui.mouse_x < left + w and ui.mouse_y >= top and ui.mouse_y < top + h
-  if free and here and me >= 0
-    ui.turns = ui.turns or inside > h
-  if free and here and ui.wheel != 0.0 and (me >= 0 or not ui.turned)
-    out -= ui.wheel * 48.0
-  # The keys went to a widget in it, so show that one.
-  if ui.sought and ui.focus * 3 + 2 < length(ui.last_spots) and ui.last_spots[ui.focus * 3] == number(me)
-    let at = ui.last_spots[ui.focus * 3 + 1]
-    out = min(max(out, at + ui.last_spots[ui.focus * 3 + 2] + 2.0 - h), at - 2.0)
-  # Numbers from 1,000,000 are for areas. Those below are for text boxes, which are widgets.
-  out = scroll_bar(ui, 1000000 + me, free, left + w - 6.0, top, h, out, inside)
-  start_clip(ui, left, top, w, h)
-  push(ui.around, number(me))
-  push(ui.around, top - out)
-  return out
-
 fn end_scroll(ui: Ui)
   pop(ui.around)
   pop(ui.around)
   end_clip(ui)
 
-# Gives back how far it is scrolled, after what the mouse did to the bar. There is none when everything fits.
-fn scroll_bar(ui: Ui, me: int, free: bool, left: number, top: number, h: number, offset: number, inside: number) -> number
-  let most = inside - h
-  if most <= 0.0
-    return 0.0
-  let out = clamp(offset, 0.0, most)
-  let long = max(12.0, h * h / inside)
-  let at = top + out / most * (h - long)
-  let over = free and not ui.covered and ui.mouse_x >= left - 2.0 and ui.mouse_x < left + 6.0 and ui.mouse_y >= top and ui.mouse_y < top + h
-  if over and ui.click
-    ui.bar = me
-    ui.grip = long / 2.0
-    if ui.mouse_y >= at and ui.mouse_y < at + long
-      ui.grip = ui.mouse_y - at
-  if ui.bar == me and h > long
-    out = clamp((ui.mouse_y - ui.grip - top) / (h - long) * most, 0.0, most)
-    at = top + out / most * (h - long)
-  let color = ui.quiet
-  if over or ui.bar == me
-    color = ui.front
-  box(ui, left, top, 4.0, h, ui.raised)
-  box(ui, left, at, 4.0, long, color)
-  return out
-
 # A question over everything else, in the middle of the window. Call it in each frame for as long as it is shown, after all
 # other widgets, which don't work until then. Gives back which button was pressed, counted from 0, or -1 for none so far.
 # Escape presses the last one.
 fn pixel_ask(ui: Ui, font: Shapes, title: text, what: text, buttons: [text]) -> int
-  let room = 268.0
-  if ui.w > 0
-    room = clamp(number(ui.w) - 32.0, 1.0, room)
-  let all = 8.0 * number(length(buttons) - 1)
-  for name in buttons
-    all += width_of(font, name) + 20.0
-  # Without room for all buttons next to each other, they go one under the other.
-  let under = all > room
-  let more = 0.0
-  if under
-    more = (6.0 + box_high(font)) * number(length(buttons) - 1)
-  let rows = wrapped(font, what, room)
-  let at = start_dialog(ui, font, title, room + 32.0, 48.0 + taller(font) + box_high(font) + number(length(rows)) * line_high(font) + more)
-  write_wrapped(ui, font, what, rows, length(rows), at[0], at[1], room, ui.quiet)
-  let y = at[1] + number(length(rows)) * line_high(font)
-  let x = at[0] + room - all
-  if under
-    x = at[0]
-  # The buttons are next to each other, so these arrows go through them too.
-  if ui.right
-    ui.step += 1
-  if ui.left
-    ui.step -= 1
-  let out = -1
-  for i, name in buttons
-    let w = width_of(font, name) + 20.0
-    if under
-      w = room
-    if pixel_button(ui, font, name, Look(main=i == 0), x, y + 8.0, w)
-      out = i
-    if under
-      y += 6.0 + box_high(font)
-    else
-      x += w + 8.0
-  if ui.escape
-    out = length(buttons) - 1
-    ui.escape = false
-  ui.answered = out >= 0
-  return out
-
-# A title such as "Loading 5%" stays the same one when only its numbers change.
-fn without_digits(what: text) -> text
-  let out = ""
-  let from = 0
-  for i in 0..length(what)
-    if is_digit(what, i)
-      out += slice(what, from, i)
-      from = i + 1
-  return out + slice(what, from, length(what))
+  return do_pixel_ask(ui, font, title, what, buttons)
 
 # Starts a dialog of your own, `wide` by `high` large or as large as the window, in the middle of the window. All widgets after it are in it, and those
 # before it don't work. Gives back the left, top, width and height of the place for
 # them, which `start_layout` takes too.
 fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -> [number]
-  let w = wide
-  let h = high
-  if ui.w > 0
-    w = max(min(w, number(ui.w)), 33.0)
-  if ui.h > 0
-    h = max(min(h, number(ui.h)), 49.0)
-  ui.dialog = ui.count
-  if ui.modal < 0
-    ui.focus_before = ui.focus
-    ui.id_before = -1
-    if ui.focus >= 0 and ui.focus < length(ui.ids)
-      ui.id_before = ui.ids[ui.focus]
-  # Another dialog than in the last frame, also when it begins at the same widget.
-  let titled = without_digits(title)
-  if ui.modal < 0 or ui.answered or ui.titled != titled
-    ui.titled = titled
-    ui.answered = false
-    ui.form_offset = 0.0
-    ui.moved_x = 0.0
-    ui.moved_y = 0.0
-    ui.grabbed = false
-    focus_on(ui, ui.count)
-    # What opened it doesn't press something in it.
-    ui.click = false
-    ui.ok = false
-    ui.space = false
-    ui.escape = false
-    ui.typed = ""
-    ui.step = 0
-    ui.next = 0
-  let left = max(0.0, floor((number(ui.w) - w) / 2.0))
-  let top = max(0.0, floor((number(ui.h) - h) / 2.0))
-  # The mouse can move it by its title, for example away from what it is about.
-  if ui.click and not ui.covered and inside([left + ui.moved_x, top + ui.moved_y, w, 30.0 + taller(font)], ui.mouse_x, ui.mouse_y)
-    ui.grabbed = true
-    ui.grab_x = ui.mouse_x - ui.moved_x
-    ui.grab_y = ui.mouse_y - ui.moved_y
-  if ui.grabbed and ui.down
-    ui.moved_x = floor(ui.mouse_x - ui.grab_x)
-    ui.moved_y = floor(ui.mouse_y - ui.grab_y)
-  else
-    ui.grabbed = false
-  # All of it stays in the window.
-  ui.moved_x = clamp(ui.moved_x, -left, max(number(ui.w) - w - left, 0.0))
-  ui.moved_y = clamp(ui.moved_y, -top, max(number(ui.h) - h - top, 0.0))
-  left += ui.moved_x
-  top += ui.moved_y
-  box(ui, left + 4.0, top + 4.0, w, h, ui.back)
-  frame(ui, left, top, w, h, ui.quiet, ui.panel)
-  put_text(ui, font, start_of(font, title, w - 32.0), left + 16.0, top + 10.0, 1.0, ui.front)
-  return [left + 16.0, top + 32.0 + taller(font), w - 32.0, h - 48.0 - taller(font)]
+  return do_start_dialog(ui, font, title, wide, high)
 
 # A window that draws what a `Ui` wants, and tells it what the mouse, the keys and gamepads did. It draws through SDL3's own
 # 2D drawing. The widgets know nothing of it, so another way to draw can take its place.
@@ -4159,97 +1586,15 @@ fn open_window(title: text, w: int, h: int, flags: int) -> Window
   let handle = new_window(title, w, h, flags)
   return window_with(handle, sdl_create_renderer(handle, 0), w, h)
 
-fn window_with(handle: int, renderer: int, w: int, h: int) -> Window
-  let out = Window(handle=handle, renderer=renderer, w=w, h=h, event=bytes(128), corners=bytes(192000))
-  ready(out)
-  says_letters("C.UTF-8")
-  out.by_keys = not sdl_start_text_input(handle)
-  read_script(out)
-  return out
-
-fn new_window(title: text, w: int, h: int, flags: int) -> int
-  if says_letters("C.UTF-8")
-    # Text boxes show the letters that an input method still works on.
-    sdl_set_hint("SDL_IME_IMPLEMENTED_UI", "composition")
-  # The first window ends the program, also while others are open.
-  sdl_set_hint("SDL_QUIT_ON_LAST_WINDOW_CLOSE", "0")
-  # shortcut: gamepads from before 2005 that only know DirectInput don't work. Looking for them takes a quarter of a second at
-  # each start. The environment variable SDL_JOYSTICK_DIRECTINPUT=1 brings them back.
-  sdl_set_hint("SDL_JOYSTICK_DIRECTINPUT", "0")
-  # Video and gamepads.
-  let shown = flags
-  if sdl_variable("NOICE_SCRIPT") != ""
-    # Nobody has to see or hear a program that a script works.
-    sdl_set_hint("SDL_AUDIO_DRIVER", "dummy")
-    if platform() == "windows"
-      shown = bit_or(flags, 8)
-    else if environment("SDL_VIDEO_DRIVER") == ""
-      sdl_set_hint("SDL_VIDEO_DRIVER", "offscreen")
-  must(sdl_init(8224))
-  let size = first_size(w, h)
-  if is_plain(title)
-    # Tools that look for a window by its title only know it in the old way.
-    says_letters("C")
-  let handle = sdl_create_window(title, w * size, h * size, shown)
-  must(handle != 0)
-  return handle
-
-# How many dots of the screen one dot of the program gets at first: 2, and more where the person set a larger scale, as far
-# as the window fits on the screen.
-fn first_size(w: int, h: int) -> int
-  let screen = sdl_get_primary_display()
-  let out = int(sdl_get_display_content_scale(screen) * 2.0 + 0.5)
-  let area = bytes(16)
-  if out <= 2 or not sdl_get_display_usable_bounds(screen, area)
-    return 2
-  while out > 2 and (w * out > get_int32(area, 8) or h * out > get_int32(area, 12))
-    out -= 1
-  return out
-
-# Sets up a new renderer of the window.
-fn ready(window: Window)
-  must(window.renderer != 0)
-  window.by_processor = sdl_get_renderer_name(window.renderer) == "software"
-  set_size(window)
-  must(sdl_set_window_minimum_size(window.handle, window.w, window.h))
-  # A window works without this and without typing. Wayland can't turn on typing everywhere, as in WSL.
-  # Only the first window waits for the screen, because each one would wait for a picture of its own.
-  sdl_set_render_vsync(window.renderer, clamp(2 - count_windows(), 0, 1))
-
-# Tells SDL3 the size that the program draws in.
-fn set_size(window: Window)
-  if window.scale > 0.0
-    must(sdl_set_render_logical_presentation(window.renderer, 0, 0, 0))
-    must(sdl_set_render_scale(window.renderer, window.scale, window.scale))
-    return
-  must(sdl_set_render_scale(window.renderer, 1.0, 1.0))
-  # 4 scales by whole numbers only, so every dot has the same size.
-  must(sdl_set_render_logical_presentation(window.renderer, window.w, window.h, 4))
-
 fn scale_of(window: Window) -> number
   if window.scale > 0.0
     return window.scale
   let size = size_of(window)
   return number(max(1, min(size[0] // window.w, size[1] // window.h)))
 
-# The size of the window in dots of the screen.
-fn size_of(window: Window) -> [int]
-  let wide = bytes(4)
-  let high = bytes(4)
-  must(sdl_get_render_output_size(window.renderer, wide, high))
-  return [max(get_int32(wide, 0), 1), max(get_int32(high, 0), 1)]
-
 fn must(worked: bool)
   if not worked
     stop("SDL3: " + sdl_get_error())
-
-fn stop(what: text)
-  print_error(what)
-  # A program built with --window has nowhere to print. 16 is for a mistake. Tests set NOICE_QUIET, so nothing waits for a
-  # click then.
-  if environment("NOICE_QUIET") == ""
-    sdl_show_simple_message_box(16, "This program has to stop", what, 0)
-  exit(1)
 
 # What the last frame of `ui` shows, one line for each widget and each text: its kind, its name, what is in it and where it
 # is. It needs `noice.Ui(tells=true)`.
@@ -4274,133 +1619,18 @@ fn act(ui: Ui, input: Input, step: text)
   act_on(ui.said, input, step)
 
 fn forget_input(input: Input)
-  input.click = false
-  input.ok = false
-  input.up = false
-  input.under = false
-  input.left = false
-  input.right = false
-  input.space = false
-  input.escape = false
-  input.next = 0
-  input.jump = 0
-  input.wheel = 0.0
-  input.typed = ""
-  input.key = ""
-  input.again = false
-  input.clicks = 0
-  input.let_go = false
-  input.right_click = false
-  input.middle_click = false
-  input.wheel_x = 0.0
-  if length(input.trail) > 0
-    input.trail = []
+  do_forget_input(input)
 
 # Waits for something to happen, `longest` milliseconds at most, and puts it into `input`. False when the person closed
 # the window. It stops after a click or a key, so each of them gets a frame of its own. After anything that happened, the next
 # call doesn't wait, because a click often changes what the frame after it shows.
 fn next_input(window: Window, input: Input, longest: int) -> bool
-  window.turn += 1
-  top_up_loops()
-  forget_input(input)
-  input.w = window.w
-  input.h = window.h
-  input.scale = scale_of(window)
-  window.dropped = ""
-  window.woke = false
-  window.was_reset = false
-  if try_again(window)
-    return true
-  window.typed_in = window.types
-  window.types = false
-  window.passed = 0.0
-  if window.settling
-    # The same frame again, with nothing new.
-    window.settling = false
-    return true
-  let out = wait_for_input(window, input, longest)
-  let now = clock_of(window)
-  if window.last_at != 0
-    window.passed = min(number(now - window.last_at) / 1000000.0, 0.1)
-  window.last_at = now
-  return out
-
-fn wait_for_input(window: Window, input: Input, longest: int) -> bool
-  if window.script
-    return next_step(window, window.script, input, longest)
-  let e = window.event
-  let wait = longest
-  if window.soon > 0
-    wait = min(wait, window.soon)
-  window.soon = 0
-  if window.again
-    wait = 0
-  let own = sdl_get_window_id(window.handle)
-  let more = window.put_back or sdl_wait_event_timeout(e, wait)
-  window.put_back = false
-  if window.again and not more
-    # The first look can end where SDL3 marked the end of the last one, with newer events after that.
-    more = sdl_poll_event(e)
-  window.busy = more or window.again
-  window.again = more
-  while more
-    let kind = get_int32(e, 0)
-    let whose = window_of(e, kind)
-    if whose != 0 and whose != own
-      keep_event(window, kind)
-      more = sdl_poll_event(e)
-      continue
-    let next = look_at(window, input, said_in(e, kind))
-    if next == Next.closed
-      return false
-    window.put_back = next == Next.once_more
-    if next != Next.more
-      return true
-    more = sdl_poll_event(e)
-  return true
+  return do_next_input(window, input, longest)
 
 # The same for another window of the program, after `next_input` for the first one, which waits for all of them. `input` is
 # one of its own. False when the person closed it, and when it isn't open. A new window goes beside the first one.
 fn other_input(first: Window, window: Window, input: Input) -> bool
-  forget_input(input)
-  if window.handle == 0
-    return false
-  if window.beside == 0
-    window.beside = first.handle
-    put_beside(window, first.handle)
-  input.w = window.w
-  input.h = window.h
-  input.scale = scale_of(window)
-  window.dropped = ""
-  window.woke = false
-  window.was_reset = false
-  if try_again(window)
-    return true
-  window.typed_in = window.types
-  window.types = false
-  window.busy = false
-  let own = sdl_get_window_id(window.handle)
-  let i = 0
-  while i < length(first.later)
-    let kept = first.later[i]
-    if get_int32(kept, 16) != own
-      i += 1
-      continue
-    window.busy = true
-    # A click often changes what the next frame shows.
-    first.again = true
-    for k in 0..32
-      put_int32(window.event, k * 4, get_int32(kept, k * 4))
-    let next = look_at(window, input, first.later_said[i])
-    if next == Next.once_more
-      return true
-    remove(first.later, i)
-    remove(first.later_said, i)
-    if next == Next.closed
-      return false
-    if next == Next.frame
-      return true
-  return true
+  return do_other_input(first, window, input)
 
 fn is_open(window: Window) -> bool
   return window.handle != 0
@@ -4418,63 +1648,17 @@ fn is_open(window: Window) -> bool
 fn open_app(title: text, w: int, h: int) -> Window
   return as_app(open_window(title, w, h, 32), w, h)
 
-fn as_app(take window: Window, w: int, h: int) -> Window
-  window.first_w = w
-  window.first_h = h
-  window.input = Input(x=-1.0, y=-1.0)
-  return window
-
 # The same for a small program, such as a list of tasks or a form. The processor draws it, and the graphics card, which takes most
 # of the time and memory at the start, isn't used. Boxes, letters and widgets made of them look the same. Circles, lines and
 # turned pictures get rough edges, and a window as large as the screen takes more of the processor. macOS and Wayland can't do it,
 # so it is the same as `open_app` there.
 fn open_quick(title: text, w: int, h: int) -> Window
-  let handle = new_window(title, w, h, 32)
-  if sdl_variable("SDL_RENDER_DRIVER") != ""
-    return as_app(window_with(handle, sdl_create_renderer(handle, 0), w, h), w, h)
-  # Or SDL3 would show what the processor drew with the graphics card.
-  sdl_set_hint("SDL_FRAMEBUFFER_ACCELERATION", "0")
-  let renderer = sdl_create_renderer_named(handle, "software")
-  if renderer == 0
-    renderer = sdl_create_renderer(handle, 0)
-  return as_app(window_with(handle, renderer, w, h), w, h)
+  return do_open_quick(title, w, h)
 
 # Shows the frame before, waits for the next one and starts its layout. False when the person closed the window, and when the
 # program set `window.quits`. The window is gone then. What the person did is in `ui` and in `window.input`.
 fn next_frame(window: Window, ui: Ui, parts: [number]) -> bool
-  if window.began
-    end_page(ui)
-    finish(ui)
-    if is_settled(window, ui)
-      if not is_shown(window, ui)
-        clear(window, ui.back)
-        draw_boxes(window, ui)
-        show(window)
-        keep_drawn(window, ui)
-      else
-        free_gone(window)
-      set_pointer(window, ui.pointer)
-    else if window.pass != 0
-      # The same frame comes again, and its shaders start again with an empty picture.
-      sdl_end_gpu_render_pass(window.pass)
-      window.pass = 0
-      window.parted = false
-  if window.input
-    window.paper = ui.back
-    let input = window.input
-    window.closes = not window.quits and not next_input(window, input, window.wait)
-    window.began = not window.quits and (window.asks or not window.closes)
-    if window.began
-      fit_window(window, window.first_w, window.first_h)
-      if not ui.font
-        ui.font = pixel_letters("")
-      begin(ui, input)
-      start_page(ui, parts)
-      return true
-    close_window(window)
-    return false
-  stop("noice.next_frame needs a window of noice.open_app or noice.open_shader_window")
-  return false
+  return do_next_frame(window, ui, parts)
 
 # For a loop of your own with a layout, after `finish`: whether to draw this frame. When it is false, the widgets didn't know yet
 # how much room they need. The next call of `next_input` doesn't wait then, and brings nothing new, so nothing counts twice.
@@ -4486,63 +1670,10 @@ fn is_settled(window: Window, ui: Ui) -> bool
   window.unseen = 0
   return true
 
-# What the last frame of `next_frame` drew: everything in `ui` that drawing reads. A new list for something to draw belongs here,
-# into `keep_drawn` and into `is_shown`, or what is in it stands still.
-record Drawn boxes:[number] colors:[int] corners:[number] runs:[number] inks:[int] pictures:[int] back=0 scale=0.0
-
-# Whether the window shows all of this frame already. Then nothing has to be drawn, which saves the battery. A program that
-# hardly waits has to draw, because waiting for the screen is what holds it back. What shaders draw isn't in `ui`, so nobody
-# knows whether that changed.
-fn is_shown(window: Window, ui: Ui) -> bool
-  if window.device != 0 or window.wait < 10 or window.script or window.failing != 0 or length(ui.fresh) > 0
-    return false
-  let last = window.last
-  if last
-    if length(ui.colors) != length(last.colors) or last.back != ui.back or last.scale != scale_of(window)
-      return false
-    if ui.colors != last.colors or ui.boxes != last.boxes or ui.corners != last.corners or ui.runs != last.runs or ui.inks != last.inks or ui.pictures != last.pictures
-      return false
-    before_drawing(window, ui)
-    # Showing a picture waits for the screen, and without one, a fast mouse would bring many more frames than anyone can see.
-    let since = sdl_get_ticks() - window.shown_at
-    if since < 8
-      sdl_delay(8 - since)
-    window.shown_at = sdl_get_ticks()
-    return true
-  return false
-
-fn keep_drawn(window: Window, ui: Ui)
-  window.last = none
-  if window.device != 0 or window.wait < 10 or window.handle == 0 or window.failing != 0
-    return
-  for i, color in ui.colors
-    # What is on a picture can change without anything else. And what nobody knows here is drawn each time.
-    if color >= drawn and color != lettered and (color != drawn or ui.boxes[i * 4 + 2] >= 0.0)
-      return
-  window.last = Drawn(boxes=copy(ui.boxes), colors=copy(ui.colors), corners=copy(ui.corners), runs=copy(ui.runs), inks=copy(ui.inks), pictures=copy(ui.pictures), back=ui.back, scale=scale_of(window))
-
 # The layout of the whole window. When it is too small for what is in it, for example after someone made it smaller, the page
 # scrolls, so that everything can be reached.
 fn start_page(ui: Ui, parts: [number])
-  let at = page(ui, 10.0)
-  let high = 0.0
-  if ui.room < length(ui.rooms)
-    high = needs(ui.rooms[ui.room])
-  if length(parts) > 0
-    # Something that takes what is left needs a little too.
-    high = ui.gap * number(length(parts) - 1)
-    for part in parts
-      if part > 0.0
-        high += part
-      else
-        high += 40.0
-  ui.page_high = high
-  ui.page_scrolls = high > at[3] + 0.5
-  if ui.page_scrolls
-    let all = [0.0, 0.0, number(ui.w), number(ui.h)]
-    ui.page_offset = scroll_area(ui, -2, ui.page_offset, 0.0, 0.0, all[2] - 2.0, all[3], high + 20.0)
-    at = [at[0], at[1] - ui.page_offset, at[2] - 4.0, high]
-  start_layout(ui, at, parts)
+  do_start_page(ui, parts)
 
 fn end_page(ui: Ui)
   end_layout(ui)
@@ -4556,75 +1687,22 @@ fn end_page(ui: Ui)
 fn frame_seconds(window: Window) -> number
   return window.passed
 
-# `clock()`, and what a script skipped.
-fn clock_of(window: Window) -> int
-  if window.script
-    let script = window.script
-    return clock() + script.skipped
-  return clock()
-
 # True once in so many seconds, the first time right away. The window waits for exactly that long, so a clock or a chart that
 # changes once a second costs next to nothing. Call it in every frame.
 #
 #   if noice.every(window, 1.0)
 #     measure(app)
 fn every(window: Window, seconds: number) -> bool
-  let period = max(int(seconds * 1000000.0), 1000)
-  if get(window.fired, period, -1) == window.turn
-    # Another call in the same frame.
-    return true
-  let now = clock_of(window)
-  let next = get(window.timers, period, 0)
-  let out = now >= next
-  if out
-    next += period
-    if next <= now
-      # The first time, or the program was away.
-      next = now + period
-    window.timers[period] = next
-    window.fired[period] = window.turn
-  let left = max((next - now + 999) // 1000, 1)
-  if window.soon == 0 or left < window.soon
-    window.soon = left
-  return out
+  return do_every(window, seconds)
 
 # A number for a person, with so many digits after the point, up to 6, and a comma after each three before it: "1,234.5". A
 # `number` has 7 digits that are right. For a large int, such as an amount in cents, there is `format_int`.
 fn format_number(x: number, digits: int) -> text
-  if x != x or abs(x) > 1000000000000000.0
-    return text(x)
-  let many = clamp(digits, 0, 6)
-  let times = 1
-  for i in 0..many
-    times *= 10
-  # The part before the point on its own, because both together have more digits than fit.
-  let whole = int(abs(x))
-  let rest = int(round((abs(x) - number(whole)) * number(times)))
-  if rest >= times
-    whole += 1
-    rest = 0
-  let out = format_int(whole)
-  if many > 0
-    let shown = text(rest)
-    while length(shown) < many
-      shown = "0" + shown
-    out += "." + shown
-  if x < 0.0 and (whole > 0 or rest > 0)
-    return "-" + out
-  return out
+  return do_format_number(x, digits)
 
 # An int with a comma after each three digits: "1,234,567".
 fn format_int(n: int) -> text
-  let whole = text(n)
-  let sign_of = ""
-  if n < 0
-    sign_of = "-"
-    whole = slice(whole, 1, length(whole))
-  let out = ""
-  while length(whole) > 3
-    out = "," + slice(whole, length(whole) - 3, length(whole)) + out
-    whole = slice(whole, 0, length(whole) - 3)
-  return sign_of + whole + out
+  return do_format_int(n)
 
 # A date and a time of day, as the clock of the person shows them. `weekday` is 1 for Monday and 7 for Sunday.
 record Moment year=0 month=1 day=1 hour=0 minute=0 second=0 weekday=1
@@ -4667,17 +1745,7 @@ fn read_from(file: text, place: int) -> Grown or mistake
 
 # How large a file is, for a person: "812 B", "1.5 KB" or "23 MB". A table sorts these by size.
 fn format_size(count: int) -> text
-  if count < 1024
-    return f"{count} B"
-  let much = number(count)
-  let unit = 0
-  while much >= 1024.0 and unit < 4
-    much /= 1024.0
-    unit += 1
-  let digits = 0
-  if much < 10.0
-    digits = 1
-  return format_number(much, digits) + " " + ["B", "KB", "MB", "GB", "TB"][unit]
+  return do_format_size(count)
 
 fn clear(window: Window, back: int)
   if window.handle == 0
@@ -4689,157 +1757,12 @@ fn clear(window: Window, back: int)
   if window.device == 0
     to_renderer(window)
 
-# Before anything goes through SDL3's own drawing.
-fn to_renderer(window: Window)
-  if window.back >= 0
-    worked(window, sdl_set_render_draw_color_float(window.renderer, shade(window.back, 65536), shade(window.back, 256), shade(window.back, 1), 1.0))
-    worked(window, sdl_render_clear(window.renderer))
-  window.back = -1
-  window.behind = true
-  # Until `keep_drawn` says otherwise, nobody knows what is on the screen.
-  window.last = none
-
-# What a frame says besides its picture: when the next one has to come, what a script reads, and where the person types.
-fn before_drawing(window: Window, ui: Ui)
-  if ui.soon > 0 and (window.soon == 0 or ui.soon < window.soon)
-    window.soon = ui.soon
-  if window.script
-    let script = window.script
-    for each in ui.said
-      push(script.said, copy(each))
-  if window.lost or window.handle == 0
-    return
-  if ui.types
-    window.types = true
-    tell_line(window, ui)
-  tell_secret(window, ui)
-
 fn draw_boxes(window: Window, ui: Ui)
-  before_drawing(window, ui)
-  if window.lost or window.handle == 0
-    return
-  if window.pass != 0
-    boxes_over(window, ui)
-    return
-  to_renderer(window)
-  hand_letters(window, ui)
-  let scale = 0.0
-  if window.by_processor
-    scale = scale_of(window)
-  let at = 0
-  let next = 0
-  while next < length(ui.colors)
-    let i = next
-    next += 1
-    let color = ui.colors[i]
-    if color >= pictured
-      if at > 0
-        worked(window, sdl_render_geometry(window.renderer, 0, window.corners, at, 0, 0))
-        at = 0
-      next = draw_pictures(window, ui, i)
-      continue
-    if color == lettered
-      if at > 0
-        worked(window, sdl_render_geometry(window.renderer, 0, window.corners, at, 0, 0))
-        at = 0
-      next = draw_letters(window, ui, i)
-      continue
-    if color >= 16777216 and not window.mixes
-      # Only when something needs it, because plain boxes are faster without.
-      window.mixes = true
-      sdl_set_render_draw_blend_mode(window.renderer, 1)
-    if color == drawn
-      if at > 0
-        worked(window, sdl_render_geometry(window.renderer, 0, window.corners, at, 0, 0))
-        at = 0
-      draw_corners(window, ui, i)
-      continue
-    let left = ui.boxes[i * 4]
-    let top = ui.boxes[i * 4 + 1]
-    let right = left + ui.boxes[i * 4 + 2]
-    let bottom = top + ui.boxes[i * 4 + 3]
-    if scale > 0.0
-      left = on_dot(left, scale)
-      top = on_dot(top, scale)
-      right = on_dot(right, scale)
-      bottom = on_dot(bottom, scale)
-    let red = shade(color, 65536)
-    let green = shade(color, 256)
-    let blue = shade(color, 1)
-    let alpha = alpha_of(color)
-    corner(window.corners, at, left, top, red, green, blue, alpha)
-    corner(window.corners, at + 1, right, top, red, green, blue, alpha)
-    corner(window.corners, at + 2, left, bottom, red, green, blue, alpha)
-    corner(window.corners, at + 3, right, top, red, green, blue, alpha)
-    corner(window.corners, at + 4, right, bottom, red, green, blue, alpha)
-    corner(window.corners, at + 5, left, bottom, red, green, blue, alpha)
-    at += 6
-    if at == 6000
-      worked(window, sdl_render_geometry(window.renderer, 0, window.corners, at, 0, 0))
-      at = 0
-  if at > 0
-    worked(window, sdl_render_geometry(window.renderer, 0, window.corners, at, 0, 0))
-  if window.mixes
-    window.mixes = false
-    sdl_set_render_draw_blend_mode(window.renderer, 0)
-
-# Where a card draws the edge of a box: a dot of the screen belongs to it when its middle does. SDL3 cuts off what is less than a
-# dot when the processor draws.
-fn on_dot(at: number, scale: number) -> number
-  return round_up(at * scale - 0.5) / scale
-
-# Entry `i` of the boxes and all after it with the same picture. Gives back the first one that isn't.
-fn draw_pictures(window: Window, ui: Ui, i: int) -> int
-  if length(window.many) == 0
-    fill_known(window)
-  let color = ui.colors[i]
-  let end = min(length(ui.colors), i + many_at_once)
-  let to = window.many
-  let n = i
-  while n < end and ui.colors[n] == color
-    let left = ui.boxes[n * 4]
-    let top = ui.boxes[n * 4 + 1]
-    put_corners(to, (n - i) * 32, left, top, left + ui.boxes[n * 4 + 2], top + ui.boxes[n * 4 + 3])
-    n += 1
-  hand_many(window, ui.pictures[color - pictured], n - i)
-  return n
-
-# The triangles that entry `i` of the boxes stands for.
-fn draw_corners(window: Window, ui: Ui, i: int)
-  let picture = 0
-  if ui.boxes[i * 4 + 2] >= 0.0
-    picture = ui.pictures[int(ui.boxes[i * 4 + 2])]
-  let canvas = picture != 0 and contains(window.canvases, picture)
-  let there = real(window, picture)
-  if picture != 0 and there == 0
-    return
-  let first = int(ui.boxes[i * 4])
-  let end = first + int(ui.boxes[i * 4 + 1])
-  while first < end
-    let count = min(6000, end - first)
-    for n in 0..count * 8
-      put_number(window.corners, n * 4, ui.corners[first * 8 + n])
-    if canvas
-      # The colors of a canvas have their alpha in them already, so what tints them needs that too.
-      for n in 0..count
-        for k in 2..5
-          put_number(window.corners, n * 32 + k * 4, ui.corners[(first + n) * 8 + k] * ui.corners[(first + n) * 8 + 5])
-    worked(window, sdl_render_geometry(window.renderer, there, window.corners, count, 0, 0))
-    first += count
+  do_draw_boxes(window, ui)
 
 # A PNG, JPEG or BMP on the graphics card, made `w` by `h` large.
 fn load_picture(window: Window, file: text, w: int, h: int) -> int or mistake
-  if w < 1 or h < 1
-    fail f"can't make the picture {file} {w} by {h} dots large"
-  if window.device == 0
-    return numbered(window, try picture_in_file(window, file, w, h), Source(file=file, w=w, h=h))
-  let from = try surface_of_size(window, file, w, h)
-  # SDL3's own way waits for its next `show`, which windows for shaders rarely use.
-  let out = shared_picture(window, from)
-  if out == 0
-    fail "can't put the picture " + file + " on the graphics card: " + sdl_get_error()
-  must(sdl_set_texture_scale_mode(out, 0))
-  return out
+  return try do_load_picture(window, file, w, h)
 
 # How wide and high the picture in a file is, as [w, h], without loading it. A photo is as wide and high as it is seen, also when
 # the camera was held upright.
@@ -4849,88 +1772,14 @@ fn picture_size(file: text) -> [int] or mistake
 # A photo from a file, as large as fits into this place and in its middle. It loads while the program goes on, and this is true
 # once it is there. Only what can be seen loads, so a list can have thousands of them. Call it in every frame.
 fn preview(window: Window, ui: Ui, file: text, left: number, top: number, w: number, h: number) -> bool
-  let area = [0.0, 0.0, number(window.w), number(window.h)]
-  let cuts = length(ui.clip)
-  if cuts > 0
-    area = [ui.clip[cuts - 4], ui.clip[cuts - 3], ui.clip[cuts - 2], ui.clip[cuts - 1]]
-  if w < 1.0 or h < 1.0 or left >= area[2] or top >= area[3] or left + w <= area[0] or top + h <= area[1]
-    return false
-  # As many dots as the screen has there.
-  let scale = scale_of(window)
-  let one = preview_of(window, ui, file, int(w * scale + 0.5), int(h * scale + 0.5))
-  if one.picture <= 0
-    return false
-  let wide = number(one.w) / scale
-  let high = number(one.h) / scale
-  picture(ui, one.picture, left + floor((w - wide) / 2.0), top + floor((h - high) / 2.0), wide, high)
-  return true
+  return do_preview(window, ui, file, left, top, w, h)
 
 # Frees all previews. Those that are still asked for load again, so this also shows files that changed.
 fn forget_previews(window: Window)
   drop_previews(window)
 
 fn draw_picture(window: Window, picture: int, left: number, top: number, w: number, h: number)
-  if window.lost
-    return
-  if window.pass != 0 and contains(window.canvases, picture)
-    let ui = Ui()
-    picture_part(ui, picture, [0.0, 0.0, 1.0, 1.0], left, top, w, h, 0.0, 16777215)
-    boxes_over(window, ui)
-    return
-  if window.pass != 0
-    let what = bytes(boxes_size)
-    put_box(what, 0, [left, top, w, h], 0, 16777215)
-    put_whole(what, 0)
-    draw_over(window, what, 1, texture_of(picture))
-    return
-  to_renderer(window)
-  let to = window.corners
-  put_number(to, 0, left)
-  put_number(to, 4, top)
-  put_number(to, 8, w)
-  put_number(to, 12, h)
-  let there = real(window, picture)
-  if there != 0
-    worked(window, sdl_render_texture(window.renderer, there, 0, to))
-
-# As many whole pictures as SDL3 gets in one call.
-const many_at_once = 5000
-
-fn put_corners(to: bytes, at: int, left: number, top: number, right: number, bottom: number)
-  put_number(to, at, left)
-  put_number(to, at + 4, top)
-  put_number(to, at + 8, right)
-  put_number(to, at + 12, top)
-  put_number(to, at + 16, left)
-  put_number(to, at + 20, bottom)
-  put_number(to, at + 24, right)
-  put_number(to, at + 28, bottom)
-
-# The first `count` pictures in `window.many`. Their corners are the only thing that changes. All have the same color, so
-# it's there once.
-fn hand_many(window: Window, number: int, count: int)
-  let picture = real(window, number)
-  if picture == 0
-    return
-  worked(window, sdl_render_many(window.renderer, picture, window.many, 8, window.many_white, 0, window.many_parts, 8, count * 4, window.many_order, count * 6, 4))
-
-# What stays the same for all whole pictures: the color, the places on the picture for each corner, and which corners make the
-# triangles.
-fn fill_known(window: Window)
-  window.many = bytes(many_at_once * 32)
-  window.many_white = bytes(16)
-  for k in 0..4
-    put_number(window.many_white, k * 4, 1.0)
-  window.many_parts = bytes(many_at_once * 32)
-  window.many_order = bytes(many_at_once * 24)
-  window.text_parts = bytes(many_at_once * 32)
-  window.text_ink = bytes(16)
-  for i in 0..many_at_once
-    for k in 0..4
-      put_number(window.many_parts, i * 32 + k * 8, number(k % 2))
-      put_number(window.many_parts, i * 32 + k * 8 + 4, number(k // 2))
-    for k, corner in [0, 1, 2, 2, 1, 3]
-      put_int32(window.many_order, i * 24 + k * 4, i * 4 + corner)
+  do_draw_picture(window, picture, left, top, w, h)
 
 # Draws as many frames as the computer can, and not one for each picture of the screen. That is for measuring: it needs
 # all of the processor, and pictures can tear.
@@ -4955,15 +1804,7 @@ fn set_title(window: Window, title: text)
 
 # The picture for the window in its corner and in the bar of the system, from a PNG file. 64 by 64 dots are enough.
 fn set_icon(window: Window, file: text) or mistake
-  let icon = try open_surface(file, window.most_dots, 0, 0)
-  let worked_out = sdl_set_window_icon(window.handle, icon)
-  sdl_destroy_surface(icon)
-  # A window that a script works can be one that nothing shows.
-  let shown = true
-  if window.script
-    shown = false
-  if not worked_out and shown
-    fail "the system didn't take the icon: " + sdl_get_error()
+  try do_set_icon(window, file)
 
 # Lets the window cover the whole screen, or makes it a window again. False when the system refuses.
 fn set_full(window: Window, full: bool) -> bool
@@ -4971,27 +1812,7 @@ fn set_full(window: Window, full: bool) -> bool
 
 # Call it after `finish` with `ui.pointer`, which the widgets set, or with one of your own.
 fn set_pointer(window: Window, pointer: Pointer)
-  let under = sdl_get_mouse_focus()
-  if under != 0 and under != window.handle
-    # The mouse is over another window of the program, which has its own.
-    window.pointed = false
-    return
-  if not window.pointed
-    window.pointed = true
-    if pointer == Pointer.arrow
-      sdl_set_cursor(sdl_get_default_cursor())
-    window.pointer = Pointer.arrow
-  if pointer == window.pointer
-    return
-  window.pointer = pointer
-  let which = pointer_number(pointer)
-  let made = get(window.pointers, which, 0)
-  if made == 0
-    # A system without this one keeps the pointer that it has.
-    made = sdl_create_system_cursor(which)
-    window.pointers[which] = made
-  if made != 0
-    sdl_set_cursor(made)
+  do_set_pointer(window, pointer)
 
 # Opens a page in the browser, or a new mail. The address begins with http://, https:// or mailto:, and with any other one,
 # nothing happens and this is false. So a link in someone else's text can't start a program.
@@ -5004,26 +1825,7 @@ fn open_link(address: text) -> bool
 # Opens a file or a folder with the program that the system has for it. A file that is a program starts, so only give it
 # files that your own program made, or that the person chose.
 fn open_file(file: text) -> bool
-  let all = file
-  if not is_absolute(file)
-    all = sdl_current_folder() + file
-  if platform() == "windows"
-    # As an address, Windows would read the bytes of a letter such as "ư" as other letters.
-    return open_address(all)
-  let out = "file://"
-  for i in 0..length(all)
-    let c = all[i]
-    if c <= 32 or c >= 127 or contains("%#?\"<>^`{|}", from_bytes([c]))
-      out += "%" + slice("0123456789ABCDEF", c // 16, c // 16 + 1) + slice("0123456789ABCDEF", c % 16, c % 16 + 1)
-    else
-      out += slice(all, i, i + 1)
-  return open_address(out)
-
-fn open_address(address: text) -> bool
-  if sdl_variable("NOICE_SCRIPT") != ""
-    print("(opens " + address + ")")
-    return true
-  return sdl_open_url(address)
+  return do_open_file(file)
 
 # From here on, the program ignores NOICE_SCRIPT. An app for others can call it before `open_window`, so that nobody works it
 # through a script.
@@ -5035,61 +1837,9 @@ fn show(window: Window)
   put_on_screen(window)
   free_gone(window)
 
-fn put_on_screen(window: Window)
-  if window.handle == 0
-    return
-  if window.lost
-    return
-  if window.script
-    let script = window.script
-    if script.saves != ""
-      save_window(window, script.saves) else problem
-        print_error(problem.message)
-        exit(1)
-      script.saves = ""
-    script.frames += 1
-    if window.device == 0 and script.frames % 20 == 0
-      # Reading a dot waits for the driver, or the frames of a long script pile up in the memory.
-      let dot = bytes(16)
-      put_int32(dot, 8, 1)
-      put_int32(dot, 12, 1)
-      sdl_destroy_surface(sdl_render_read_dot(window.renderer, dot))
-  if window.kept
-    look(window)
-  if window.commands != 0
-    if window.pass != 0
-      sdl_end_gpu_render_pass(window.pass)
-    let shaders = window.pass != 0
-    let commands = window.commands
-    window.pass = 0
-    window.commands = 0
-    window.target = 0
-    if not done_before(window, commands) or shaders
-      return
-  to_renderer(window)
-  worked(window, sdl_render_present(window.renderer))
-  if not window.fails
-    window.failing = 0
-    window.remade = false
-  window.fails = false
-  window.behind = false
-
 # Saves what was drawn in this frame as a PNG. Call it before `show`. A window for shaders needs `window.kept = true`.
 fn save_window(window: Window, file: text) or mistake
-  if window.pass != 0
-    if not window.kept
-      fail "a window for shaders needs `window.kept = true` before the frame"
-  look(window)
-  if window.lost
-    fail "the graphics card was reset"
-  to_renderer(window)
-  let dots = sdl_render_read_pixels(window.renderer, 0)
-  if dots == 0
-    fail "can't read the window: " + sdl_get_error()
-  save_surface(dots, file) else problem
-    sdl_destroy_surface(dots)
-    fail problem.message
-  sdl_destroy_surface(dots)
+  try do_save_window(window, file)
 
 # A picture that a program draws itself, for effects, for a painting that stays, or for something that takes long to draw
 # and rarely changes. `picture` is for `picture` and `draw_picture`, and `picture_of` gives it to shaders.
@@ -5097,57 +1847,16 @@ record Canvas w=0 h=0 picture=0 texture=0 fine=0 depth=0 used=false
 
 # `w` and `h` are its size in dots. It works in both kinds of windows.
 fn new_canvas(window: Window, w: int, h: int) -> Canvas
-  if w < 1 or h < 1 or w > 16384 or h > 16384
-    stop(f"noice.new_canvas can't make {w} by {h} dots")
-  let out = Canvas(w=w, h=h)
-  if window.device != 0
-    canvas_on_card(window, out)
-    if out.picture != 0
-      must(sdl_set_texture_blend_mode(out.picture, 16))
-      must(sdl_set_texture_scale_mode(out.picture, 0))
-  else
-    out.picture = numbered(window, plain_picture(window, w, h, true), Source(w=w, h=h, canvas=true))
-  if out.picture != 0
-    push(window.canvases, out.picture)
-  return out
+  return do_new_canvas(window, w, h)
 
 # Everything goes into the canvas until `finish_canvas`: `draw_boxes`, `draw_picture`, and in a window for shaders also
 # `draw_shader` and `draw_copies`, which use `view`. It starts filled with `back`, which can be a `faded` color, and with -1
 # it keeps what is in it. Call it before `start_shaders`. In a canvas, 1 is always one dot of it.
 fn start_canvas(window: Window, canvas: Canvas, view: View, back: int)
-  if window.pass != 0 or length(window.before) > 0
-    stop("noice.start_canvas has to come before noice.start_shaders, and after noice.finish_canvas of the canvas before it")
-  if window.lost or canvas.picture == 0
-    return
-  let color = back
-  if back < 0 and not canvas.used
-    color = faded(0, 0.0)
-  if window.device != 0
-    canvas_pass(window, canvas, view, color)
-    return
-  to_renderer(window)
-  window.before = [window.w, window.h]
-  worked(window, sdl_set_render_target(window.renderer, real(window, canvas.picture)))
-  if color >= 0
-    let much = alpha_of(color)
-    worked(window, sdl_set_render_draw_color_float(window.renderer, shade(color, 65536) * much, shade(color, 256) * much, shade(color, 1) * much, much))
-    worked(window, sdl_render_clear(window.renderer))
-  canvas.used = true
+  do_start_canvas(window, canvas, view, back)
 
 fn finish_canvas(window: Window)
-  if length(window.before) == 0
-    return
-  if window.device == 0
-    worked(window, sdl_set_render_target(window.renderer, 0))
-  else
-    sdl_end_gpu_render_pass(window.pass)
-    window.pass = 0
-    window.parted = false
-    window.w = window.before[0]
-    window.h = window.before[1]
-    window.picture_w = window.before[2]
-    window.picture_h = window.before[3]
-  window.before = []
+  do_finish_canvas(window)
 
 # The canvas for `draw_shader`. `free_canvas` frees it, and not `free_picture`.
 fn picture_of(canvas: Canvas) -> Picture
@@ -5155,34 +1864,10 @@ fn picture_of(canvas: Canvas) -> Picture
 
 # Saves it as a PNG. Call it between `finish_canvas` and `start_shaders`, or after `show`.
 fn save_canvas(window: Window, canvas: Canvas, file: text) or mistake
-  if window.pass != 0 or length(window.before) > 0
-    fail "a canvas can't be saved while something is drawn"
-  look(window)
-  if window.lost or canvas.picture == 0
-    fail "the graphics card was reset"
-  worked(window, sdl_set_render_target(window.renderer, real(window, canvas.picture)))
-  let dots = sdl_render_read_pixels(window.renderer, 0)
-  worked(window, sdl_set_render_target(window.renderer, 0))
-  if dots == 0
-    fail "can't read the canvas: " + sdl_get_error()
-  let plain = without_alpha_in_colors(dots)
-  if plain == 0
-    fail "can't read the canvas: " + sdl_get_error()
-  save_surface(plain, file) else problem
-    sdl_destroy_surface(plain)
-    fail problem.message
-  sdl_destroy_surface(plain)
+  try do_save_canvas(window, canvas, file)
 
 fn free_canvas(window: Window, canvas: Canvas)
-  if canvas.picture == 0
-    return
-  push(window.gone, Gone(picture=canvas.picture, canvas=true, textures=[canvas.texture, canvas.fine, canvas.depth]))
-  if window.turn == 0
-    free_gone(window)
-  canvas.picture = 0
-  canvas.texture = 0
-  canvas.fine = 0
-  canvas.depth = 0
+  do_free_canvas(window, canvas)
 
 # A picture whose dots the program sets one by one. `picture` is for `picture`, `picture_part` and `draw_picture`. The dots are
 # in the memory of the program, with 4 bytes for each: red, green, blue and alpha.
@@ -5219,18 +1904,7 @@ fn update_painting(window: Window, painting: Painting)
   hand_painting(window, painting)
 
 fn load_painting(window: Window, file: text) -> Painting or mistake
-  let from = try open_surface(file, window.most_dots, 0, 0)
-  let dots = dots_of(from)
-  let end = length(dots) - 8
-  if end <= 0
-    fail "can't read the picture " + file + ": " + sdl_get_error()
-  if get_int32(dots, end) > 16384 or get_int32(dots, end + 4) > 16384
-    fail "the picture " + file + " is larger than 16384 dots"
-  let out = new_painting(window, get_int32(dots, end), get_int32(dots, end + 4))
-  for i in 0..out.w * out.h
-    put_int32(out.dots, i * 4, get_int32(dots, i * 4))
-  update_painting(window, out)
-  return out
+  return try do_load_painting(window, file)
 
 # Saves it as a PNG.
 fn save_painting(painting: Painting, file: text) or mistake
@@ -5245,15 +1919,7 @@ fn save_painting(painting: Painting, file: text) or mistake
 # Frees a picture of `load_picture`. A program that shows one file after another needs this. When this frame draws the picture
 # already, that still works, because it is only freed after the frame.
 fn forget_picture(window: Window, picture: int)
-  if picture == 0
-    return
-  for each in window.gone
-    if each.picture == picture
-      return
-  push(window.gone, Gone(picture=picture))
-  if window.turn == 0
-    # There was no frame yet.
-    free_gone(window)
+  do_forget_picture(window, picture)
 
 # Frees what the graphics card has of it. The dots stay.
 fn free_painting(window: Window, painting: Painting)
@@ -5263,27 +1929,7 @@ fn free_painting(window: Window, painting: Painting)
 # Closes the window. The program goes on, but shaders, meshes and pictures of the window can't be used any more. Put
 # `Window()` in its place, or a new one later.
 fn close_window(window: Window)
-  if window.handle == 0
-    return
-  if window.device != 0
-    leave_card(window)
-  else
-    sdl_destroy_renderer(window.renderer)
-    window.gone = []
-    window.sources = {}
-    window.renewed = {}
-    window.sheets = {}
-  sdl_destroy_window(window.handle)
-  window.handle = 0
-  window.renderer = 0
-  # Not all of SDL3, because sounds go on without a window. Each window asked for video and gamepads once.
-  while count_windows() == 0 and sdl_was_init(32) != 0
-    sdl_quit_part(8224)
-
-fn count_windows() -> int
-  let count = bytes(4)
-  sdl_free(sdl_get_windows(count))
-  return get_int32(count, 0)
+  do_close_window(window)
 
 # Sound. A `Speaker` is where it comes out. Without one in the computer, everything here still works and nothing is heard.
 record Speaker device=0 last=0 loudness=1.0 voices:{int: Voice} fading:[int]
@@ -5299,74 +1945,17 @@ fn open_speaker() -> Speaker
   return out
 
 fn close_speaker(speaker: Speaker)
-  let all: [int] = []
-  for playing, voice in speaker.voices
-    push(all, playing)
-  for playing in all
-    end_voice(speaker, playing)
-  note_loops(speaker)
-  for stream in speaker.fading
-    sdl_destroy_audio_stream(stream)
-  speaker.fading = []
-  if speaker.device != 0
-    sdl_close_audio_device(speaker.device)
-  speaker.device = 0
+  do_close_speaker(speaker)
 
 # A .wav file, or an .ogg file with Vorbis in it, which is what most programs write. `free_sound` frees it, and otherwise
 # it stays until the program ends.
 # shortcut: an .ogg file is worked out as a whole, and the program waits for that. No .mp3 and no .ogg files with Opus.
 fn load_sound(file: text) -> Sound or mistake
-  if ends_with(lower(file), ".ogg")
-    return try load_ogg(file)
-  let how = bytes(12)
-  let data = bytes(8)
-  let size = bytes(4)
-  if not sdl_load_wav(file, how, data, size)
-    fail "can't read the sound " + file + ". Noice reads .wav and .ogg with Vorbis: " + sdl_get_error()
-  let out = Sound(data=address_in(data, 0), size=get_int32(size, 0), how=how)
-  # No sound needs more, and a broken file would take all memory when it repeats.
-  let rate = get_int32(out.how, 8)
-  if rate < 1 or rate > most_rate
-    sdl_free(out.data)
-    fail f"the sound {file} says that it has {rate} numbers for each second, and Noice plays up to {most_rate}"
-  # The lowest 8 bits of the form are the bits of one number.
-  let each = get_int32(out.how, 0) % 256 // 8 * get_int32(out.how, 4)
-  if out.size <= 0 or each <= 0
-    sdl_free(out.data)
-    fail "the sound " + file + " is empty"
-  out.seconds = number(out.size // each) / number(get_int32(out.how, 8))
-  out.loud = loudness_of(out.data, out.size, out.how)
-  return out
-
-fn load_ogg(file: text) -> Sound or mistake
-  let data = try read_file(file)
-  let about: [int] = []
-  let what = read_vorbis(data, about) else problem
-    fail "can't read the sound " + file + ": " + problem.message
-  let how = bytes(12)
-  # 16 bits with a sign.
-  put_int32(how, 0, 32784)
-  put_int32(how, 4, about[0])
-  put_int32(how, 8, about[1])
-  let size = about[0] * about[2] * 2
-  let out = Sound(data=keep(what), size=size, how=how, seconds=number(about[2]) / number(about[1]))
-  out.loud = loudness_of(out.data, size, out.how)
-  return out
+  return try do_load_sound(file)
 
 # A sound from numbers between -1 and 1, 44,100 for each second.
 fn make_sound(waves: [number]) -> Sound
-  if length(waves) == 0
-    return Sound()
-  let how = bytes(12)
-  put_int32(how, 0, 33056)
-  put_int32(how, 4, 1)
-  put_int32(how, 8, 44100)
-  let what = bytes(length(waves) * 4)
-  let loud = 0.0
-  for i, wave in waves
-    put_number(what, i * 4, clamp(wave, -1.0, 1.0))
-    loud = max(loud, min(abs(wave), 1.0))
-  return Sound(data=keep(what), size=length(what), how=how, loud=loud, seconds=number(length(waves)) / 44100.0)
+  return do_make_sound(waves)
 
 # Stops it where it plays, too.
 fn free_sound(speaker: Speaker, sound: Sound)
@@ -5390,19 +1979,7 @@ fn repeat_sound(speaker: Speaker, sound: Sound, volume: number) -> int
   return start_voice(speaker, sound, volume, true)
 
 fn stop_sound(speaker: Speaker, playing: int)
-  if not contains(speaker.voices, playing)
-    return
-  let voice = remove(speaker.voices, playing)
-  if voice.held
-    sdl_destroy_audio_stream(voice.stream)
-  else
-    # The last 5 milliseconds are in the stream itself, which plays on without its voice.
-    fade_voice(voice, voice.gain, 0.0, false, true)
-    push(speaker.fading, voice.stream)
-  if voice.own != 0
-    sdl_free(voice.own)
-  if voice.loops
-    note_loops(speaker)
+  do_stop_sound(speaker, playing)
 
 # False after its end, and while it pauses it is still true.
 fn is_playing(speaker: Speaker, playing: int) -> bool
@@ -5411,17 +1988,7 @@ fn is_playing(speaker: Speaker, playing: int) -> bool
   return contains(speaker.voices, playing)
 
 fn pause_sound(speaker: Speaker, playing: int, paused: bool)
-  if not contains(speaker.voices, playing) or speaker.voices[playing].held == paused
-    return
-  let voice = speaker.voices[playing]
-  voice.held = paused
-  if paused
-    fade_voice(voice, voice.gain, 0.0, false, true)
-  else
-    sdl_set_audio_stream_frequency_ratio(voice.stream, voice.pitch)
-    fade_voice(voice, 0.0, voice.gain, true, false)
-  if voice.loops
-    note_loops(speaker)
+  do_pause_sound(speaker, playing, paused)
 
 # 0 is silent and 1 as loud as in the file.
 fn set_volume(speaker: Speaker, playing: int, volume: number)
@@ -5432,21 +1999,7 @@ fn set_volume(speaker: Speaker, playing: int, volume: number)
 
 # 2 plays it twice as fast and higher, and 0.5 half as fast and lower.
 fn set_pitch(speaker: Speaker, playing: int, pitch: number)
-  if not contains(speaker.voices, playing)
-    return
-  let voice = speaker.voices[playing]
-  let stream = voice.stream
-  if voice.held
-    # Its last 5 milliseconds may still play. `pause_sound` sets it when it goes on.
-    voice.pitch = clamp(pitch, 0.01, 100.0)
-    return
-  sdl_lock_audio_stream(stream)
-  let out = out_of(stream)
-  voice.start = frame_of(voice, out)
-  voice.pitch = clamp(pitch, 0.01, 100.0)
-  sdl_set_audio_stream_frequency_ratio(stream, voice.pitch)
-  voice.first = sdl_get_audio_stream_available(stream) // bytes_in_frame(out)
-  sdl_unlock_audio_stream(stream)
+  do_set_pitch(speaker, playing, pitch)
 
 # How loud everything is together.
 fn set_loudness(speaker: Speaker, volume: number)
@@ -5494,15 +2047,7 @@ record Spot x=0.0 y=0.0 z=0.0 size=1.0 turn=0.0 which=0 color=16777215
 # window gain nothing from that, so a program without meshes can set `window.smooth` to false before it loads a shader.
 # On Linux, it needs the program glslc, which compiles the shaders, or those of `keep_shaders`. Macs can't draw shaders yet.
 fn open_shader_window(title: text, w: int, h: int, flags: int) -> Window
-  let out = Window(handle=new_window(title, w, h, flags), w=w, h=h, event=bytes(128), corners=bytes(192000))
-  use_card(out)
-  says_letters("C.UTF-8")
-  out.by_keys = not sdl_start_text_input(out.handle)
-  read_script(out)
-  out.first_w = w
-  out.first_h = h
-  out.input = Input(x=-1.0, y=-1.0)
-  return out
+  return do_open_shader_window(title, w, h, flags)
 
 # Windows resets the graphics card when a shader keeps it busy for too long, and `window.lost` is true then. This starts
 # again with the same window. Free all shaders, meshes and pictures before it, or the program has to stop, because Windows
@@ -5525,32 +2070,7 @@ fn keep_shaders(window: Window, folder: text)
 # `source` is HLSL with a function `ps`, which gives the color of a dot. With a function `vs` too, it draws a mesh, and
 # without one the whole window. shader.hlsl has what both can use.
 fn load_shader(window: Window, source: text) -> Shader
-  # A text for C ends at a 0.
-  if contains(source, from_bytes([0]))
-    return Shader(mistakes="This file isn't a text.")
-  if window.device == 0
-    return Shader(mistakes="This window can't draw shaders. A window of `noice.open_shader_window` can.")
-  if not is_there(window)
-    return Shader(mistakes="The graphics card was reset.")
-  let before = embed("shader.hlsl")
-  let for_corners = replace(before, "VALUES)", "b0, space1)") + source
-  let dots = compiled(window, replace(before, "VALUES)", "b0, space3)") + source, "ps", "ps_5_1")
-  if dots.mistakes != ""
-    return Shader(mistakes=readable(dots.mistakes))
-  let solid = true
-  let corners = compiled(window, for_corners, "vs", "vs_5_1")
-  # The compiler's number for a function that isn't there.
-  if contains(corners.mistakes, "X3501")
-    solid = false
-    corners = compiled(window, for_corners, "noice_window", "vs_5_1")
-  if corners.mistakes != ""
-    let_go(dots)
-    return Shader(mistakes=readable(corners.mistakes))
-  let out = Shader(solid=solid)
-  out.pipeline = put_together(window, corners, dots, solid, false)
-  if out.pipeline == 0
-    out.mistakes = "The graphics card can't use this shader: " + sdl_get_error()
-  return out
+  return do_load_shader(window, source)
 
 fn free_shader(window: Window, shader: Shader)
   if shader.pipeline != 0
@@ -5562,23 +2082,7 @@ fn free_shader(window: Window, shader: Shader)
 # Eight numbers for each corner: its place, the direction that its side looks in, and its place on a picture, which goes
 # from 0 to 1. Three corners make a triangle. The mesh is empty when the graphics card was reset.
 fn load_mesh(window: Window, corners: [number]) -> Mesh
-  needs_card(window, "load_mesh")
-  let size = length(corners) * 4
-  if size == 0 or not is_there(window)
-    return Mesh()
-  let what = bytes(size)
-  for i in 0..length(corners)
-    put_number(what, i * 4, corners[i])
-  let through = handed_over(window, what)
-  let buffer = room_for(window, size, 1)
-  if not worked(window, through != 0 and buffer != 0)
-    return Mesh()
-  let commands = send(window, through, buffer, size, false)
-  if commands == 0
-    return Mesh()
-  done(window, commands)
-  sdl_release_gpu_transfer_buffer(window.device, through)
-  return Mesh(buffer=buffer, count=length(corners) // 8)
+  return do_load_mesh(window, corners)
 
 fn free_mesh(window: Window, mesh: Mesh)
   if mesh.buffer != 0
@@ -5596,28 +2100,7 @@ fn load_copies(window: Window, spots: [Spot]) -> Copies
 
 # Gives the copies new places, as many as you like. Call it before `start_shaders`.
 fn move_copies(window: Window, copies: Copies, spots: [Spot])
-  copies.count = 0
-  let size = length(spots) * 24
-  if size == 0 or not is_there(window)
-    return
-  if length(spots) > copies.most
-    free_copies(window, copies)
-    copies.buffer = room_for(window, size, 8)
-    copies.through = handed_over(window, bytes(size))
-    if not worked(window, copies.buffer != 0 and copies.through != 0)
-      return
-    copies.most = length(spots)
-  let what = bytes(size)
-  for i in 0..length(spots)
-    let at = i * 24
-    put_number(what, at, spots[i].x)
-    put_number(what, at + 4, spots[i].y)
-    put_number(what, at + 8, spots[i].z)
-    put_number(what, at + 12, spots[i].size)
-    put_number(what, at + 16, spots[i].turn * one_degree)
-    put_int32(what, at + 20, spots[i].color)
-  if new_on_card(window, copies.through, copies.buffer, what)
-    copies.count = length(spots)
+  do_move_copies(window, copies, spots)
 
 fn free_copies(window: Window, copies: Copies)
   if copies.buffer != 0
@@ -5641,19 +2124,6 @@ fn load_part_picture(window: Window, part: ModelPart) -> Picture or mistake
     return try load_shader_picture(window, part.picture)
   return Picture()
 
-fn picture_on_shaders(window: Window, surface: int, file: text, form: int) -> Picture or mistake
-  needs_card(window, "load_shader_picture")
-  let about = bytes(32)
-  sdl_memcpy_from(about, surface, 32)
-  # The largest that Direct3D 12 takes.
-  if get_int32(about, 8) > 16384 or get_int32(about, 12) > 16384
-    sdl_destroy_surface(surface)
-    fail "the picture " + file + " is larger than 16384 dots"
-  let out = surface_on_card(window, surface, form)
-  if out < 0
-    fail "can't read the picture " + file + ": " + sdl_get_error()
-  return Picture(texture=out)
-
 fn free_picture(window: Window, picture: Picture)
   if picture.texture != 0
     sdl_release_gpu_texture(window.device, picture.texture)
@@ -5676,66 +2146,11 @@ fn set_smallest(window: Window, w: int, h: int)
   if window.scale > 0.0
     keep_smallest(window)
 
-fn keep_smallest(window: Window)
-  let more = window.scale / max(sdl_get_window_pixel_density(window.handle), 0.1)
-  sdl_set_window_minimum_size(window.handle, int(number(window.least_w) * more + 0.5), int(number(window.least_h) * more + 0.5))
-
 # The same for apps with smooth letters: everything has the size that the person chose in the settings of the system, and
 # is sharp there too. More room in the window means more room for the app, and nothing gets larger. `w` and `h` are the size
 # of the window when it opens. Call it in each frame before drawing.
 fn fit_window(window: Window, w: int, h: int)
-  let scale = sdl_get_window_display_scale(window.handle)
-  if scale <= 0.0
-    scale = 1.0
-  if window.scale == 0.0
-    let dense = max(sdl_get_window_pixel_density(window.handle), 0.1)
-    sdl_set_window_minimum_size(window.handle, 1, 1)
-    sdl_set_window_size(window.handle, int(number(w) * scale / dense), int(number(h) * scale / dense))
-    # It gets smaller from its top left corner, so it has to go back to the middle of the screen.
-    sdl_set_window_position(window.handle, 805240832, 805240832)
-    if window.beside != 0
-      put_beside(window, window.beside)
-    sdl_sync_window(window.handle)
-  if window.scale != scale
-    let before = window.scale
-    window.scale = scale
-    keep_smallest(window)
-    if before > 0.0
-      keep_room(window)
-  let all = size_of(window)
-  # The last dot can be cut off.
-  window.w = int(number(all[0]) / scale + 0.999)
-  window.h = int(number(all[1]) / scale + 0.999)
-  set_size(window)
-
-# When someone sets another scale while the program runs, the window grows or shrinks with what is in it, as far as the screen
-# allows. The system may have done so already. A window that fills the screen stays as it is.
-fn keep_room(window: Window)
-  if platform() == "windows" and bit_and(sdl_get_window_flags(window.handle), 32) != 0
-    # SDL gives a window that people can resize the size that Windows wants for it, maybe a frame earlier.
-    return
-  let area = bytes(16)
-  # Full screen, maximized or hidden in the taskbar.
-  if bit_and(sdl_get_window_flags(window.handle), 193) != 0 or not sdl_get_display_usable_bounds(sdl_get_display_for_window(window.handle), area)
-    return
-  let dense = max(sdl_get_window_pixel_density(window.handle), 0.1)
-  let edge = [bytes(4), bytes(4), bytes(4), bytes(4)]
-  # Without an answer, they stay 0.
-  sdl_get_window_borders_size(window.handle, edge[0], edge[1], edge[2], edge[3])
-  let most_w = get_int32(area, 8) - get_int32(edge[1], 0) - get_int32(edge[3], 0)
-  let most_h = get_int32(area, 12) - get_int32(edge[0], 0) - get_int32(edge[2], 0)
-  let w = min(int(number(window.w) * window.scale / dense + 0.5), most_w)
-  let h = min(int(number(window.h) * window.scale / dense + 0.5), most_h)
-  sdl_set_window_size(window.handle, w, h)
-  # Its right and bottom edges stay on the screen too.
-  let x = bytes(4)
-  let y = bytes(4)
-  if sdl_get_window_position(window.handle, x, y)
-    let left = max(min(get_int32(x, 0), get_int32(area, 0) + most_w - w + get_int32(edge[1], 0)), get_int32(area, 0) + get_int32(edge[1], 0))
-    let top = max(min(get_int32(y, 0), get_int32(area, 4) + most_h - h + get_int32(edge[0], 0)), get_int32(area, 4) + get_int32(edge[0], 0))
-    if left != get_int32(x, 0) or top != get_int32(y, 0)
-      sdl_set_window_position(window.handle, left, top)
-  sdl_sync_window(window.handle)
+  do_fit_window(window, w, h)
 
 # Turns the camera around while the left button is down in this place of the window, and the wheel brings it closer or farther away.
 # When it has the keys, the arrows turn it too. It also gives the view the mouse and the time for shaders, so call it before
@@ -5744,74 +2159,12 @@ fn keep_room(window: Window)
 #   let at = noice.next_place(ui, 0.0, 0.0)
 #   noice.turn_view(ui, view, at[0], at[1], at[2], at[3])
 fn turn_view(ui: Ui, view: View, left: number, top: number, w: number, h: number)
-  let me = place(ui, left, top, w, h)
-  if ui.click and ui.over == me
-    ui.held = me
-    view.x = ui.mouse_x
-    view.y = ui.mouse_y
-  if ui.held == me
-    view.turn -= (ui.mouse_x - view.x) * 0.5
-    view.tilt += (ui.mouse_y - view.y) * 0.5
-    ui.pointer = Pointer.move
-  if ui.over == me
-    ui.turns = true
-    let much = pick(ui.wheel > 0.0, 0.9, 1.0 / 0.9)
-    for i in 0..int(min(abs(ui.wheel) + 0.5, 20.0))
-      view.away *= much
-  if ui.focus == me
-    if ui.left != ui.right
-      view.turn += pick(ui.left, 10.0, -10.0)
-    if ui.step != 0
-      view.tilt -= number(ui.step) * 10.0
-      ui.step = 0
-  view.tilt = clamp(view.tilt, -89.0, 89.0)
-  view.away = clamp(view.away, 0.2, 60.0)
-  view.x = ui.mouse_x
-  view.y = ui.mouse_y
-  view.down = ui.held == me
-  view.time = number(clock()) / 1000000.0
-  if ui.focus == me
-    # On the inside, because it often fills the window.
-    box(ui, left, top, w, 1.0, ui.quiet)
-    box(ui, left, top + h - 1.0, w, 1.0, ui.quiet)
-    box(ui, left, top, 1.0, h, ui.quiet)
-    box(ui, left + w - 1.0, top, 1.0, h, ui.quiet)
+  do_turn_view(ui, view, left, top, w, h)
 
 # Between these two, `draw_shader` draws into the same space, and what is nearer hides what is behind it. They cover what
 # was drawn before. Boxes and pictures go on top after `finish_shaders`, and `show` puts all of it on the screen.
 fn start_shaders(window: Window, view: View)
-  needs_card(window, "start_shaders")
-  if window.pass != 0
-    return
-  if window.behind
-    sdl_flush_renderer(window.renderer)
-  window.behind = false
-  window.back = -1
-  let picture = window.target
-  if picture == 0
-    picture = target_of(window)
-  if window.lost or picture == 0
-    return
-  window.target = picture
-  let behind = pick_int(window.paper >= 0, window.paper, night())
-  let color = bytes(64)
-  put_address(color, 0, picture)
-  # Empty it first. The color behind everything is `night`, or that of the theme with `next_frame`.
-  put_number(color, 16, shade(behind, 65536))
-  put_number(color, 20, shade(behind, 256))
-  put_number(color, 24, shade(behind, 1))
-  put_number(color, 28, 1.0)
-  put_int32(color, 32, 1)
-  if window.smooth
-    # Put the average of the samples into the picture, and forget them.
-    put_address(color, 0, window.fine)
-    put_int32(color, 36, 2)
-    put_address(color, 40, picture)
-  window.known = values(window, view)
-  see_from(window, view)
-  window.pipeline = 0
-  window.pass = sdl_begin_gpu_render_pass(window.commands, color, 1, empty_depth(window.depth))
-  worked(window, window.pass != 0)
+  do_start_shaders(window, view)
 
 # A solid shader draws `mesh` at `spot`. Others fill the window and don't look at the mesh, so they come first. A shader
 # can use up to 4 `pictures`, and gets white for those that are missing.
@@ -5829,142 +2182,31 @@ fn draw_copies(window: Window, shader: Shader, mesh: Mesh, copies: Copies, pictu
   put_int32(window.known, 168, 1)
   draw_with(window, shader, mesh, copies.buffer, copies.count, pictures)
 
-fn draw_with(window: Window, shader: Shader, mesh: Mesh, places: int, count: int, pictures: [Picture])
-  sdl_push_gpu_vertex_uniform_data(window.commands, 0, window.known, length(window.known))
-  sdl_push_gpu_fragment_uniform_data(window.commands, 0, window.known, length(window.known))
-  use_pipeline(window, shader.pipeline)
-  bind_pictures(window, pictures)
-  let from = bytes(16)
-  put_address(from, 0, places)
-  sdl_bind_gpu_vertex_storage_buffers(window.pass, 0, from, 1)
-  if not shader.solid
-    sdl_draw_gpu_primitives(window.pass, 3, 1, 0, 0)
-  else if mesh.count > 0
-    put_address(from, 0, mesh.buffer)
-    sdl_bind_gpu_vertex_buffers(window.pass, 0, from, 1)
-    sdl_draw_gpu_primitives(window.pass, mesh.count, count, 0, 0)
-
 # Everything after it goes into this part of the window only, until the next `start_part` or `finish_shaders`. Call it between
 # `start_shaders` and `finish_shaders`. The camera looks at the middle of the part, with a `view` of its own. In a shader,
 # `size` and `mouse` are those of the part, and `p.at` goes from 0 to 1 over it. `p.position` still counts from the corner of
 # the window.
 fn start_part(window: Window, view: View, left: number, top: number, w: number, h: number)
-  if window.pass == 0
-    return
-  let all = area_of(window)
-  let across = all[2] / number(window.w)
-  let down = all[3] / number(window.h)
-  # What doesn't fit into the window is left out.
-  let x = clamp(round(all[0] + left * across), 0.0, number(window.picture_w - 1))
-  let y = clamp(round(all[1] + top * down), 0.0, number(window.picture_h - 1))
-  let right = clamp(round(all[0] + (left + w) * across), x + 1.0, number(window.picture_w))
-  let bottom = clamp(round(all[1] + (top + h) * down), y + 1.0, number(window.picture_h))
-  window.known = values_in(window, view, [x, y, right - x, bottom - y])
-  see_from(window, view)
-  only_in(window, [x, y, right - x, bottom - y])
-  window.parted = true
+  do_start_part(window, view, left, top, w, h)
 
 fn finish_shaders(window: Window)
-  # A canvas has no place where the program doesn't draw.
-  if window.pass == 0 or length(window.before) > 0
-    return
-  if window.parted
-    window.parted = false
-    only_in(window, [0.0, 0.0, number(window.picture_w), number(window.picture_h)])
-  # From here on, only where the program draws, as in windows without shaders.
-  let area = area_of(window)
-  let inside = bytes(16)
-  for i in 0..4
-    put_int32(inside, i * 4, int(area[i] + 0.5))
-  # After `fit_window`, the last dot can go over the edge.
-  put_int32(inside, 8, min(get_int32(inside, 8), window.picture_w - get_int32(inside, 0)))
-  put_int32(inside, 12, min(get_int32(inside, 12), window.picture_h - get_int32(inside, 4)))
-  sdl_set_gpu_scissor(window.pass, inside)
+  do_finish_shaders(window)
 
 # Hands in the frame of a `kept` window early and puts it where SDL3's own drawing can read it, for tests.
 fn look(window: Window)
-  if window.pass == 0
-    # Only canvases, which SDL3 reads.
-    if window.commands != 0
-      let canvases = window.commands
-      window.commands = 0
-      done(window, canvases)
-    return
-  sdl_end_gpu_render_pass(window.pass)
-  let commands = window.commands
-  window.pass = 0
-  window.commands = 0
-  window.target = 0
-  if not done_before(window, commands)
-    return
-  window.behind = true
-  # It covers all of the window, so `clear` has nothing left to do.
-  window.back = -1
-  let all = bytes(16)
-  put_number(all, 8, number(window.picture_w))
-  put_number(all, 12, number(window.picture_h))
-  # The picture has a dot for each dot of the window, so the size that the program draws in doesn't count here.
-  must(sdl_set_render_logical_presentation(window.renderer, 0, 0, 0))
-  must(sdl_set_render_scale(window.renderer, 1.0, 1.0))
-  worked(window, sdl_render_texture(window.renderer, window.picture, 0, all))
-  set_size(window)
+  do_look(window)
 
 # The corners of a cube for `load_mesh`, from -1 to 1.
 fn cube() -> [number]
-  let out: [number] = []
-  for side in 0..6
-    let axis = side // 2
-    let way = number(side % 2 * 2 - 1)
-    for k in [0, 1, 2, 2, 1, 3]
-      let across = number(k % 2 * 2 - 1)
-      let up = number(k // 2 * 2 - 1)
-      # Pictures stand upright on the four sides around.
-      let at = [way, up, -across * way]
-      if axis == 1
-        at = [across, way, up * way]
-      else if axis == 2
-        at = [across * way, up, way]
-      let normal = [0.0, 0.0, 0.0]
-      normal[axis] = way
-      corner_of(out, at, normal, (across + 1.0) / 2.0, (1.0 - up) / 2.0)
-  return out
+  return do_cube()
 
 # A ball for `load_mesh`, 1 from its middle to its outside.
 fn ball() -> [number]
-  let out: [number] = []
-  for row in 0..32
-    for column in 0..64
-      for k in [0, 1, 2, 2, 1, 3]
-        let u = number(column + k % 2) / 64.0
-        let v = number(row + k // 2) / 32.0
-        let around = u * -6.2831855
-        let down = v * 3.1415927
-        let at = [sin(down) * cos(around), cos(down), sin(down) * sin(around)]
-        corner_of(out, at, at, u, v)
-  return out
+  return do_ball()
 
 # A ring for `load_mesh`, 1.4 from its middle to its outside.
 fn ring() -> [number]
-  let out: [number] = []
-  for column in 0..64
-    for row in 0..32
-      for k in [0, 1, 2, 2, 1, 3]
-        let u = number(column + k % 2) / 64.0
-        let v = number(row + k // 2) / 32.0
-        let around = u * -6.2831855
-        let over = v * -6.2831855
-        let normal = [cos(over) * cos(around), sin(over), cos(over) * sin(around)]
-        let at = [cos(around) + normal[0] * 0.4, normal[1] * 0.4, sin(around) + normal[2] * 0.4]
-        corner_of(out, at, normal, u, v)
-  return out
-
-fn corner_of(out: [number], at: [number], normal: [number], u: number, v: number)
-  for n in at
-    push(out, n)
-  for n in normal
-    push(out, n)
-  push(out, u)
-  push(out, v)
+  return do_ring()
 
 # The corners for `load_mesh` from the text of an .obj file, which most programs for 3D can write. Its materials don't
 # count here, but in `read_model`. Sides without directions of their own get flat ones.
@@ -5990,35 +2232,10 @@ fn read_model(file: text) -> [ModelPart] or mistake
 fn read_model_in(folder: text, file: text) -> [ModelPart] or mistake
   return try model_from(file, try depth_in(slice(file, 0, last_slash(replace(file, "\\", "/")) + 1), folder))
 
-fn model_from(file: text, up: int) -> [ModelPart] or mistake
-  if ends_with(lower(file), ".obj")
-    return try obj_with_colors(file, up)
-  if ends_with(lower(file), ".gltf") or ends_with(lower(file), ".glb")
-    return try read_gltf(file, up)
-  fail "a model needs to be an .obj, .gltf or .glb file"
-
 # Moves a model into the middle, and makes it as large as `cube` and `ball` are: from -1 to 1 where it is longest. Files
 # differ a lot in how large their models are, so without this, one may be too small to see or all around the camera.
 fn fit_model(parts: [ModelPart])
-  let least = [0.0, 0.0, 0.0]
-  let most = [0.0, 0.0, 0.0]
-  let first = true
-  for part in parts
-    for i in 0..length(part.corners) // 8
-      for k in 0..3
-        let n = part.corners[i * 8 + k]
-        if first or n < least[k]
-          least[k] = n
-        if first or n > most[k]
-          most[k] = n
-      first = false
-  let longest = max(most[0] - least[0], max(most[1] - least[1], most[2] - least[2]))
-  if longest <= 0.0
-    return
-  for part in parts
-    for i in 0..length(part.corners) // 8
-      for k in 0..3
-        part.corners[i * 8 + k] = (part.corners[i * 8 + k] - (least[k] + most[k]) / 2.0) * 2.0 / longest
+  do_fit_model(parts)
 
 # A model on the graphics card, with all of its materials. Its size in its file is `wide`, `high` and `deep`. `draw_model` moves its middle
 # (`x`, `y`, `z`) into the spot and makes it `fit` times as large, so that it is as large as `cube` where it is longest. For the size and the
@@ -6064,10 +2281,3 @@ fn mix_moves(window: Window, model: Model, from: text, from_seconds: number, to:
 
 fn free_model(window: Window, model: Model)
   end_model(window, model)
-
-# Where the camera and the light are, for models.
-fn see_from(window: Window, view: View)
-  window.eye = eye_of(view)
-  let turn = view.light_turn * one_degree
-  let tilt = view.light_tilt * one_degree
-  window.light = [cos(tilt) * sin(turn), sin(tilt), cos(tilt) * cos(turn), view.light]

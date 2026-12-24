@@ -7,10 +7,14 @@ use edit
 use laid
 use layout
 use order
-use tools
-use font
 use who
 use act
+use chart
+use signs
+use small
+use tables
+use windows
+use write
 
 # One text, laid out for a width. All places are from its top left corner.
 #   plain       the text without signs, as it's copied

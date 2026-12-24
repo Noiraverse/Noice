@@ -2,7 +2,6 @@
 # the start of a syllable goes over its end, and letters without a vowel between them become one. A font has the shapes, and
 # what is here puts the signs of each syllable in the order that fonts want. Microsoft's "Creating and supporting OpenType fonts
 # for Indic scripts" describes it.
-use noice
 use font
 use rules
 use order

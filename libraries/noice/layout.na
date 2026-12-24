@@ -1,6 +1,11 @@
 # How `start_layout` finds places for widgets.
 use noice
-use tools
+use chart
+use laid
+use places
+use widgets
+use windows
+use write
 
 # A row or a column that is being filled. `at` is how much of it is used, and `cross` how far its widgets reach the other
 # way. `parts` are the sizes that the program wants, and `next` the one that comes next. `list` is the number of the

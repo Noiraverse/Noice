@@ -1,7 +1,5 @@
 # In which order the letters of a line are shown. Hebrew and Arabic go from right to left, and the numbers and Latin words in them
 # from left to right. This is the way of Unicode's "Bidirectional Algorithm", without the signs that nest one text in another.
-use noice
-use accents
 
 # What a sign is for the order. `of_left` and the next two are letters, `of_number` and `of_arabic_number` are digits, and the
 # rest goes with what is around it.

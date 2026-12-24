@@ -1,0 +1,480 @@
+# Tables: which rows are on the screen, what the mouse and the keys do in them, and changing a cell.
+use act
+use areas
+use keys
+use layout
+use lists
+use moves
+use noice
+use scroll
+use small
+use who
+use windows
+use write
+
+fn do_pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]], left: number, top: number, w: number, h: number) -> bool
+  table.lazy = false
+  follow_key(table, rows)
+  open_table(ui, font, table, names, rows, length(rows), left, top, w, h)
+  for i in table.first_row..table.end_row
+    let which = table.order[i]
+    let strong = get(table.strong, which, false)
+    let color = get(table.colors, which, -1)
+    if table.key >= 0
+      let name = cell(rows[which], table.key)
+      strong = get(table.strong_of, name, strong)
+      color = get(table.colors_of, name, color)
+    grow_columns(font, table, rows[which])
+    put_row(ui, font, table, i, rows[which], strong, color)
+  if not table.measured
+    ui.soon = 1
+  if table.editing and not table.begins and table.chosen >= 0
+    let still = still_width(table)
+    start_clip(ui, left + 2.0 + still, table.rows_top, w - 12.0 - still, table.high)
+    let done = edit_cell(ui, font, table, table.me, left + 2.0 + column_left(table, table.column), row_top(table, font, find(table.order, table.chosen)) - 2.0, length(rows))
+    end_clip(ui)
+    keep_key(table, rows)
+    return done
+  keep_key(table, rows)
+  return table.opened
+
+fn do_table_row(ui: Ui, table: Table, cells: [text], strong: bool, color: int)
+  if not table.lazy or table.first_row >= table.end_row
+    stop("noice.table_row comes once for each row that noice.start_rows gives")
+  let font = font_of(ui)
+  if not table.measured or length(table.parts) > 0
+    # Rows further down can need more.
+    for i, need in table.needs
+      table.needs[i] = max(need, min(width_of(font, cell(cells, i)) + 20.0, 300.0))
+  else if not table.moved
+    grow_columns(font, table, cells)
+  put_row(ui, font, table, table.first_row, cells, strong, color)
+  table.first_row += 1
+
+fn do_end_rows(ui: Ui, table: Table) -> bool
+  if table.first_row < table.end_row
+    stop("noice.table_row is missing for some rows before noice.end_rows")
+  if not table.measured and table.end_row > 0
+    # Now it's known how wide the columns have to be.
+    table.measured = true
+    if not table.moved
+      table.widths = []
+    ui.soon = 1
+  return table.opened
+
+# Everything of a table but the texts in its rows.
+fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]], count: int, left: number, top: number, w: number, h: number)
+  let me = put_widget(ui, a_table, "", left, top, w, h)
+  table_after_move(ui, table)
+  table.moves = ui.moves_for
+  ui.moves_for = ""
+  if table.sort >= 0
+    # The rows are in the order of a column then, so there is no other one.
+    table.moves = ""
+  if table.moves != "" and ui.focus == me and ui.alt and not ui.ctrl and not ui.shift and ui.step != 0
+    if table.chosen >= 0
+      move_with_keys(ui, table.moves, table.chosen, ui.step, count)
+    ui.step = 0
+  let room = w - 12.0
+  fit_columns(font, table, names, rows, room)
+  if table.sort >= length(names)
+    table.sort = -1
+  if table.chosen >= count
+    table.chosen = -1
+  if table.next_row >= 0
+    table.chosen = min(table.next_row, count - 1)
+    table.column = table.next_column
+    table.next_row = -1
+  table.column = clamp(table.column, min(table.still, length(names) - 1), max(length(names) - 1, 0))
+  keep_marks(table, count)
+  table.begins = false
+  table.sorts = false
+  let out = false
+  let all = 0.0
+  for wide in table.widths
+    all += wide
+  # The bar for scrolling sideways takes some of the height.
+  let foot = 0.0
+  if all > room + 0.5
+    foot = 8.0
+    if ui.over == me
+      table.aside -= ui.wheel_x * 48.0
+      if ui.shift
+        table.aside -= ui.wheel * 48.0
+  let each_high = row_high(font)
+  let around = line_color(ui, me)
+  if around == ui.rim
+    around = ui.edge
+  frame(ui, left, top, w, h, around, ui.panel)
+  box(ui, left + 2.0, top + 2.0, w - 4.0, each_high, ui.raised)
+  # The names over the columns.
+  if not ui.down and not ui.click
+    table.drag = -1
+  let on_names = ui.over == me and ui.mouse_y < top + 4.0 + each_high
+  table.aside = side_bar(ui, me, ui.count > ui.modal, left + 4.0, top + h - 8.0, room, table.aside, all)
+  let x = left + 2.0
+  let named = -1
+  let last = length(names) - 1
+  for i in 0..length(names)
+    if i == table.still
+      # The mouse doesn't find what is under the columns that stay.
+      x -= table.aside
+    let end = x + table.widths[i]
+    if (i < last or foot > 0.0) and (on_names and abs(ui.mouse_x - end) < 4.0 and table.drag < 0 or table.drag == i)
+      ui.pointer = Pointer.wide
+      named = -2
+      if ui.click
+        table.drag = i
+    else if on_names and named == -1 and ui.mouse_x >= x and ui.mouse_x < end and (i < table.still or ui.mouse_x >= left + 2.0 + still_width(table))
+      named = i
+    if table.drag == i
+      move_line(table, i, floor(ui.mouse_x - x), room)
+    x += table.widths[i]
+  if ui.click and named >= 0 and table.drag < 0 and not table.edits
+    table.down = table.sort == named and not table.down
+    table.sort = named
+    table.sorts = true
+  head_keys(ui, table, me, length(names), count)
+  if table.lazy
+    table.order = []
+  else
+    sort_table(table, rows)
+    table.asks = table.sort >= 0 and table.clean < count
+    if table.asks
+      ui.soon = 1
+  # The rows.
+  let y = top + 4.0 + each_high
+  let high = h - 6.0 - each_high - foot
+  let inside_h = number(count) * each_high
+  let step = int(each_high)
+  let most = count * step - int(high)
+  let scrolled = table.at
+  if table.offset != table.offset_was
+    scrolled = int(clamp(table.offset, 0.0, inside_h))
+  if table.finds
+    table.finds = false
+    scrolled = place_in(table, table.chosen) * step - int(high / 2.0)
+  if ui.over == me and not (ui.shift and foot > 0.0)
+    # What is less than a dot waits for more.
+    let turned = table.turned - ui.wheel * 66.0
+    let whole = round(turned)
+    table.turned = turned - whole
+    scrolled += int(whole)
+    ui.turns = ui.turns or inside_h > high
+  if table.moves != ""
+    scrolled += int(scroll_for_move(ui, left, y, w, high))
+  scroll_table(table, scrolled, most)
+  let dragged = scroll_bar(ui, me, ui.count > ui.modal, left + w - 8.0, y + 2.0, high - 4.0, table.offset, inside_h + 4.0)
+  if ui.bar == me
+    scroll_table(table, int(dragged), most)
+  let under = -1
+  if ui.over == me and ui.mouse_y >= y and ui.mouse_y < y + high and ui.mouse_x < left + w - 10.0
+    under = (table.at + int(floor(ui.mouse_y - y))) // step
+    if under >= count
+      under = -1
+  # The right button marks it too, so that a `pixel_context` after the table knows the row.
+  if (ui.click or ui.right_click) and under >= 0 and table.edits
+    let column = column_at(table, ui.mouse_x - left - 2.0)
+    if table.editing
+      # First the program gets what was typed.
+      table.next_row = row_at(table, under)
+      table.next_column = column
+    else
+      table.begins = ui.click and ui.clicks == 2 and table.chosen == row_at(table, under) and table.column == column
+      table.chosen = row_at(table, under)
+      table.column = max(column, table.still)
+  else if (ui.click or ui.right_click) and under >= 0
+    let row = row_at(table, under)
+    if not ui.right_click or not is_marked(table, row)
+      mark_row(table, row, ui.shift and ui.click, ui.ctrl and ui.click)
+    table.chosen = row
+    out = ui.click and ui.clicks == 2 and not ui.ctrl and not ui.shift
+  if ui.focus == me and count > 0 and not table.editing and table.head < 0
+    let at = place_in(table, table.chosen)
+    let to = at
+    let sought = ""
+    if not table.edits and not table.lazy
+      sought = sought_start(ui, me)
+    if sought != ""
+      # The next row whose first cell begins with the typed letters.
+      let from = max(at, 0)
+      if seeks_onward(sought)
+        sought = letter_from(sought, 0)
+        from = at + 1
+      for k in 0..count
+        let i = (from + k) % count
+        if starts_with(lower(cell(rows[row_at(table, i)], 0)), sought)
+          to = i
+          use_typed(ui)
+          break
+    else if ui.key == "PageDown"
+      to = max(at, 0) + max(1, int(high / each_high) - 1)
+    else if ui.key == "PageUp"
+      to = at - max(1, int(high / each_high) - 1)
+    else if ui.jump < 0
+      to = 0
+    else if ui.jump > 0
+      to = count - 1
+    else if ui.step != 0 and at + ui.step < count and (at + ui.step >= 0 or at < 0)
+      to = at + ui.step
+      ui.step = 0
+    if to != at
+      to = clamp(to, 0, count - 1)
+      mark_row(table, row_at(table, to), ui.shift, false)
+      table.chosen = row_at(table, to)
+      scroll_table(table, clamp(table.at, (to + 1) * step - int(high), to * step), most)
+    if table.several and ui.ctrl and ui.key == "A"
+      table.marked = []
+      for i in 0..count
+        push(table.marked, i)
+    if table.edits
+      out = keys_in_cells(ui, table, length(names))
+      show_column(table, room)
+    else if ui.ok and table.chosen >= 0
+      out = true
+  if table.begins
+    table.editing = true
+    table.fresh = true
+    table.text = cell(rows[table.chosen], table.column)
+  let still = still_width(table)
+  # Those that scroll sideways first, and then the ones that stay.
+  for part in 0..2
+    let from = table.still
+    let to = length(names)
+    x = left + 2.0 + still
+    let wide = room - still
+    if part == 1
+      from = 0
+      to = min(table.still, length(names))
+      x = left + 2.0
+      wide = still
+    if from >= to
+      continue
+    start_clip(ui, x, top + 2.0, wide, h - 4.0)
+    if part == 0
+      x -= table.aside
+    for i in from..to
+      table_name(ui, font, table, i, names[i], i == named or i == table.sort, x, top)
+      x += table.widths[i]
+    end_clip(ui)
+  start_clip(ui, left + 2.0, y, room, high)
+  let first = table.at // step
+  let end = min(count, first + int(high / each_high) + 2)
+  for i in first..end
+    let line = y + number(i * step - table.at)
+    let which = row_at(table, i)
+    if table.edits
+      if which == table.chosen
+        frame(ui, left + 2.0 + column_left(table, table.column), line, table.widths[table.column], each_high, line_color(ui, me), ui.raised)
+    else if which == table.chosen and not table.several or is_marked(table, which)
+      box(ui, left + 2.0, line, w - 12.0, each_high, ui.edge)
+    else if i == under
+      box(ui, left + 2.0, line, w - 12.0, each_high, ui.raised)
+  if table.edits and still > 0.0
+    box(ui, left + 2.0, y, still - 1.0, high, ui.panel)
+  end_clip(ui)
+  table.me = me
+  table.left = left
+  table.rows_top = y
+  table.w = w
+  table.high = high
+  table.first_row = min(first, count)
+  table.end_row = end
+  table.under = under
+  table.opened = out
+  if ui.tells
+    say_table(ui, table, names, count)
+
+# Where the row that is the `i`th from above begins.
+fn row_top(table: Table, font: Shapes, i: int) -> number
+  return table.rows_top + number(i * int(row_high(font)) - table.at)
+
+fn row_at(table: Table, i: int) -> int
+  if table.lazy
+    return i
+  return table.order[i]
+
+fn place_in(table: Table, row: int) -> int
+  if table.lazy
+    return row
+  return find(table.order, row)
+
+# The texts of the row that is the `i`th from above. `color` is -1 for the usual one.
+fn put_row(ui: Ui, font: Shapes, table: Table, i: int, cells: [text], strong: bool, color: int)
+  let which = row_at(table, i)
+  let top = row_top(table, font, i) + 4.0
+  let colors = length(ui.colors)
+  let runs = length(ui.runs) // 8
+  let still = still_width(table)
+  # Those that scroll sideways first, and then the ones that stay.
+  for part in 0..2
+    let from = table.still
+    let to = length(table.widths)
+    let x = table.left + 2.0 + still
+    let wide = table.w - 12.0 - still
+    if part == 1
+      from = 0
+      to = min(table.still, length(table.widths))
+      x = table.left + 2.0
+      wide = still
+    if from >= to
+      continue
+    let paint = color
+    if color < 0
+      paint = ui.quiet
+      if which == table.chosen and not table.several or is_marked(table, which) or i == table.under or strong or table.edits and part == 0
+        paint = ui.front
+    start_clip(ui, x, table.rows_top, wide, table.high)
+    if part == 0
+      x -= table.aside
+    let first = length(ui.said)
+    for k in from..to
+      # Columns outside of the table cost nothing.
+      if x < table.left + table.w and x + table.widths[k] > table.left
+        let what = cell(cells, k)
+        if what == "" and ui.tells
+          say_empty(ui, x + 8.0, top, table.widths[k] - 12.0)
+        if what != ""
+          let shown = start_of(font, what, table.widths[k] - 12.0)
+          put_text(ui, font, shown, x + 8.0, top, 1.0, paint)
+          if strong
+            let tells = ui.tells
+            ui.tells = false
+            put_text(ui, font, shown, x + 8.0 + strong_by(font), top, 1.0, paint)
+            ui.tells = tells
+      x += table.widths[k]
+    if first < length(ui.said) and (which == table.chosen and not table.several or is_marked(table, which))
+      ui.said[first].value = "chosen"
+    end_clip(ui)
+  if table.moves != ""
+    start_clip(ui, table.left + 2.0, table.rows_top, table.w - 12.0, table.high)
+    move_spot(ui, table.moves, 0, i, [table.left + 2.0, top - 4.0, table.w - 12.0, row_high(font)], false, colors, runs)
+    end_clip(ui)
+
+# How far letters are drawn a second time to make them thicker.
+fn strong_by(font: Shapes) -> number
+  if font.smooth
+    return 0.5
+  return 1.0
+
+fn table_name(ui: Ui, font: Shapes, table: Table, i: int, name: text, bright: bool, x: number, top: number)
+  let color = ui.quiet
+  if bright
+    color = ui.front
+  let wide = table.widths[i]
+  if name == "" and ui.tells
+    say_empty(ui, x + 8.0, top + 6.0, wide - 26.0)
+  if i == table.head
+    frame(ui, x + 1.0, top + 3.0, wide - 2.0, row_high(font) - 2.0, ui.main, ui.raised)
+  put_text(ui, font, start_of(font, name, wide - 26.0), x + 8.0, top + 6.0, 1.0, color)
+  if i == table.sort
+    for k in 0..4
+      let line = top + 11.0 + floor(taller(font) / 2.0) + number(k)
+      if not table.down
+        line = top + 14.0 + floor(taller(font) / 2.0) - number(k)
+      box(ui, x + wide - 14.0 + number(k), line, 7.0 - number(k) * 2.0, 1.0, ui.main)
+  if i > 0
+    box(ui, x, top + 6.0, 1.0, line_high(font) - 2.0, ui.edge)
+
+fn still_width(table: Table) -> number
+  let out = 0.0
+  for i in 0..min(table.still, length(table.widths))
+    out += table.widths[i]
+  return out
+
+# Where a column begins, from the left of the table.
+fn column_left(table: Table, column: int) -> number
+  let out = 0.0
+  for i in 0..column
+    out += table.widths[i]
+  if column >= table.still
+    out -= table.aside
+  return out
+
+fn column_at(table: Table, x: number) -> int
+  let out = 0
+  for i in 0..length(table.widths)
+    let begins = column_left(table, i)
+    if x >= begins and (i < table.still or x >= still_width(table))
+      out = i
+  return out
+
+# Scrolls sideways until the whole marked cell can be seen.
+fn show_column(table: Table, room: number)
+  let before = column_left(table, table.column) + table.aside - still_width(table)
+  if table.column != table.next_column
+    table.aside = max(clamp(table.aside, before + table.widths[table.column] - (room - still_width(table)), before), 0.0)
+    table.next_column = table.column
+
+# What the keys do in the marked cell. True when they emptied it.
+fn keys_in_cells(ui: Ui, table: Table, columns: int) -> bool
+  if ui.left and table.column > table.still
+    table.column -= 1
+  if ui.right and table.column < columns - 1
+    table.column += 1
+  if table.chosen < 0
+    return false
+  if ui.ok
+    table.begins = true
+    ui.ok = false
+  else if ui.typed != "" and not ui.ctrl
+    if ui.typed[0] == 8 or ui.typed[0] == 127
+      table.text = ""
+      return true
+    table.begins = true
+    table.typed = ui.typed
+    ui.typed = ""
+  return false
+
+# The text box over the marked cell. True when the person is done with it, with Enter or by going somewhere else.
+fn edit_cell(ui: Ui, font: Shapes, table: Table, me: int, left: number, top: number, count: int) -> bool
+  if table.fresh
+    table.fresh = false
+    focus_next(ui)
+    if table.typed != ""
+      # Typing takes the place of what was there.
+      table.text = table.typed
+      table.typed = ""
+  table.text = pixel_edit(ui, font, table.text, left, top, max(table.widths[table.column], 80.0))
+  let enter = entered(ui)
+  if ui.escape
+    table.editing = false
+    ui.escape = false
+    ui.focus = me
+    return false
+  if not enter and ui.focus == ui.count - 1
+    return false
+  table.editing = false
+  if enter
+    ui.ok = false
+    ui.focus = me
+    if table.next_row < 0
+      table.next_row = min(table.chosen + 1, count - 1)
+      table.next_column = table.column
+  return true
+
+# Like `scroll_bar`, along the bottom.
+fn side_bar(ui: Ui, me: int, free: bool, left: number, top: number, w: number, offset: number, inside: number) -> number
+  let most = inside - w
+  if most <= 0.5
+    return 0.0
+  # Numbers below are for the bars that go up and down.
+  let bar = 3000000 + me
+  let out = clamp(offset, 0.0, most)
+  let long = max(12.0, w * w / inside)
+  let at = left + out / most * (w - long)
+  let over = free and not ui.covered and ui.over == me and ui.mouse_y >= top - 2.0
+  if over and ui.click
+    ui.bar = bar
+    ui.grip = long / 2.0
+    if ui.mouse_x >= at and ui.mouse_x < at + long
+      ui.grip = ui.mouse_x - at
+  if ui.bar == bar and w > long
+    out = floor(clamp((ui.mouse_x - ui.grip - left) / (w - long) * most, 0.0, most))
+    at = left + out / most * (w - long)
+  let color = ui.quiet
+  if over or ui.bar == bar
+    color = ui.front
+  box(ui, left, top, w, 4.0, ui.raised)
+  box(ui, at, top, long, 4.0, color)
+  return out

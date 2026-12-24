@@ -2,6 +2,8 @@
 use files
 use noice
 use tools
+use folders
+use shaders
 
 # The corners of a file so far: numbers of places, directions and spots on a picture.
 record Written places:[number] normals:[number] spots:[number]

@@ -4,7 +4,6 @@ use gpu
 use jpeg
 use noice
 use reset
-use tools
 
 # `picture` is 0 until it is loaded, and -1 when the file can't be read. `turn` is the last frame that asked for it.
 record Preview picture=0 w=0 h=0 turn=0

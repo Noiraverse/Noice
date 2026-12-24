@@ -7,6 +7,9 @@ use font
 use letters
 use files
 use reset
+use jpeg
+use window
+use windows
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_malloc(size: int) -> int = "SDL_malloc"

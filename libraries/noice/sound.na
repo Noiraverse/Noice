@@ -1,8 +1,8 @@
 # What sound needs of SDL3. Each sound that plays is a stream of its own, and SDL3 mixes them.
 use noice
-use tools
 use gpu
 use window
+use vorbis
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_open_audio_device(which: int32, how: int) -> int32 = "SDL_OpenAudioDevice"
@@ -297,3 +297,114 @@ fn loudness_of(data: int, size: int, how: bytes) -> number
           n = 65536 - n
         most = max(most, number(n) / 32768.0)
   return most
+
+fn do_close_speaker(speaker: Speaker)
+  let all: [int] = []
+  for playing, voice in speaker.voices
+    push(all, playing)
+  for playing in all
+    end_voice(speaker, playing)
+  note_loops(speaker)
+  for stream in speaker.fading
+    sdl_destroy_audio_stream(stream)
+  speaker.fading = []
+  if speaker.device != 0
+    sdl_close_audio_device(speaker.device)
+  speaker.device = 0
+
+fn do_load_sound(file: text) -> Sound or mistake
+  if ends_with(lower(file), ".ogg")
+    return try load_ogg(file)
+  let how = bytes(12)
+  let data = bytes(8)
+  let size = bytes(4)
+  if not sdl_load_wav(file, how, data, size)
+    fail "can't read the sound " + file + ". Noice reads .wav and .ogg with Vorbis: " + sdl_get_error()
+  let out = Sound(data=address_in(data, 0), size=get_int32(size, 0), how=how)
+  # No sound needs more, and a broken file would take all memory when it repeats.
+  let rate = get_int32(out.how, 8)
+  if rate < 1 or rate > most_rate
+    sdl_free(out.data)
+    fail f"the sound {file} says that it has {rate} numbers for each second, and Noice plays up to {most_rate}"
+  # The lowest 8 bits of the form are the bits of one number.
+  let each = get_int32(out.how, 0) % 256 // 8 * get_int32(out.how, 4)
+  if out.size <= 0 or each <= 0
+    sdl_free(out.data)
+    fail "the sound " + file + " is empty"
+  out.seconds = number(out.size // each) / number(get_int32(out.how, 8))
+  out.loud = loudness_of(out.data, out.size, out.how)
+  return out
+
+fn load_ogg(file: text) -> Sound or mistake
+  let data = try read_file(file)
+  let about: [int] = []
+  let what = read_vorbis(data, about) else problem
+    fail "can't read the sound " + file + ": " + problem.message
+  let how = bytes(12)
+  # 16 bits with a sign.
+  put_int32(how, 0, 32784)
+  put_int32(how, 4, about[0])
+  put_int32(how, 8, about[1])
+  let size = about[0] * about[2] * 2
+  let out = Sound(data=keep(what), size=size, how=how, seconds=number(about[2]) / number(about[1]))
+  out.loud = loudness_of(out.data, size, out.how)
+  return out
+
+fn do_make_sound(waves: [number]) -> Sound
+  if length(waves) == 0
+    return Sound()
+  let how = bytes(12)
+  put_int32(how, 0, 33056)
+  put_int32(how, 4, 1)
+  put_int32(how, 8, 44100)
+  let what = bytes(length(waves) * 4)
+  let loud = 0.0
+  for i, wave in waves
+    put_number(what, i * 4, clamp(wave, -1.0, 1.0))
+    loud = max(loud, min(abs(wave), 1.0))
+  return Sound(data=keep(what), size=length(what), how=how, loud=loud, seconds=number(length(waves)) / 44100.0)
+
+fn do_stop_sound(speaker: Speaker, playing: int)
+  if not contains(speaker.voices, playing)
+    return
+  let voice = remove(speaker.voices, playing)
+  if voice.held
+    sdl_destroy_audio_stream(voice.stream)
+  else
+    # The last 5 milliseconds are in the stream itself, which plays on without its voice.
+    fade_voice(voice, voice.gain, 0.0, false, true)
+    push(speaker.fading, voice.stream)
+  if voice.own != 0
+    sdl_free(voice.own)
+  if voice.loops
+    note_loops(speaker)
+
+fn do_pause_sound(speaker: Speaker, playing: int, paused: bool)
+  if not contains(speaker.voices, playing) or speaker.voices[playing].held == paused
+    return
+  let voice = speaker.voices[playing]
+  voice.held = paused
+  if paused
+    fade_voice(voice, voice.gain, 0.0, false, true)
+  else
+    sdl_set_audio_stream_frequency_ratio(voice.stream, voice.pitch)
+    fade_voice(voice, 0.0, voice.gain, true, false)
+  if voice.loops
+    note_loops(speaker)
+
+fn do_set_pitch(speaker: Speaker, playing: int, pitch: number)
+  if not contains(speaker.voices, playing)
+    return
+  let voice = speaker.voices[playing]
+  let stream = voice.stream
+  if voice.held
+    # Its last 5 milliseconds may still play. `pause_sound` sets it when it goes on.
+    voice.pitch = clamp(pitch, 0.01, 100.0)
+    return
+  sdl_lock_audio_stream(stream)
+  let out = out_of(stream)
+  voice.start = frame_of(voice, out)
+  voice.pitch = clamp(pitch, 0.01, 100.0)
+  sdl_set_audio_stream_frequency_ratio(stream, voice.pitch)
+  voice.first = sdl_get_audio_stream_available(stream) // bytes_in_frame(out)
+  sdl_unlock_audio_stream(stream)
