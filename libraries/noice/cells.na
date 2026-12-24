@@ -31,14 +31,24 @@ fn block_to(table: Table, row: int, column: int)
 
 # The program can have other rows now.
 fn keep_block(table: Table, count: int, columns: int)
-  if table.far >= count or table.far_column >= columns or table.chosen < 0
+  # Rows that were pasted behind the last one come with the next frame.
+  let grows = table.grows and length(table.changes) > 0
+  if table.far >= count and not grows or table.far_column >= columns or table.chosen < 0
     table.far = -1
   if not table.several
     return
+  let now = [table.chosen, -1, 0]
+  if has_block(table)
+    let block = block_in(table)
+    now = [table.chosen, block[0], min(block[2], count)]
+  if table.lazy and now == table.kept_block and table.last == table.chosen
+    # Making a list of a million rows takes a while.
+    return
+  table.kept_block = now
   table.marked = []
   if has_block(table)
     let block = block_in(table)
-    for i in block[0]..block[2]
+    for i in block[0]..min(block[2], count)
       push(table.marked, row_at(table, i))
     sort(table.marked)
   else if table.chosen >= 0
@@ -62,40 +72,39 @@ fn do_text_of_cells(rows: [[text]]) -> text
 
 fn do_cells_of_text(what: text) -> [[text]]
   let out: [[text]] = []
-  let row: [text] = []
-  let size = length(what)
   let at = 0
-  while at < size
-    let cell = ""
+  while at < length(what)
+    let row: [text] = []
+    at = read_cells(what, at, row)
+    push(out, row)
+  return out
+
+# Puts the cells of the line that begins at `from` into `row`, and gives back where the next line begins.
+fn read_cells(what: text, from: int, row: [text]) -> int
+  let size = length(what)
+  let at = from
+  while true
     let end = -1
-    if what[at] == 34
+    if at < size and what[at] == 34
       end = quote_end(what, at)
     if end >= 0
-      cell = replace(slice(what, at + 1, end), "\"\"", "\"")
+      push(row, replace(slice(what, at + 1, end), "\"\"", "\""))
       at = end + 1
     else
       end = at
       while end < size and what[end] != 9 and what[end] != 10 and not is_line_end(what, end)
         end += 1
-      cell = slice(what, at, end)
+      push(row, slice(what, at, end))
       at = end
-    push(row, cell)
     if at >= size
-      break
+      return size
     if what[at] == 9
       at += 1
-      if at >= size
-        push(row, "")
       continue
     # A line can end with "\r\n".
     if what[at] == 13
       at += 1
-    at += 1
-    push(out, copy(row))
-    row = []
-  if length(row) > 0
-    push(out, copy(row))
-  return out
+    return at + 1
 
 fn is_line_end(what: text, at: int) -> bool
   return what[at] == 13 and at + 1 < length(what) and what[at + 1] == 10
@@ -117,48 +126,202 @@ fn quote_end(what: text, from: int) -> int
 fn change_cell(table: Table, row: int, column: int, what: text)
   push(table.changes, CellChange(row=row_at(table, row), column=column, text=what))
 
-fn copy_block(ui: Ui, table: Table, rows: [[text]])
+# Copying, filling or pasting many cells takes several frames, so that the window goes on meanwhile.
+enum CellTask rest copy cut fill paste
+
+record CellWork
+  task=CellTask.rest
+  # The next row, and where the block begins and ends.
+  row=0
+  first_row=0
+  end_row=0
+  first_column=0
+  end_column=0
+  # The lines that are copied, and many of them put together each.
+  lines:[text]
+  pieces:[text]
+  # What is pasted and how far that is, or what goes into all cells.
+  source=""
+  at=0
+  fills=""
+  # How far to the right cells went, and how many had no place.
+  far_column=0
+  lost=0
+  # With `start_rows`: the rows of this frame that are for copying, how many it asks for, and when the first one came.
+  asked=0
+  each=256
+  began=0
+
+# How many microseconds of a frame this takes, and how many cells a program gets at once.
+const work_time = 8000
+const most_changes = 20000
+
+fn work_of(table: Table) -> CellWork
+  if table.work
+    return table.work
+  table.work = CellWork()
+  return work_of(table)
+
+fn is_working(table: Table) -> bool
+  if table.work
+    return table.work.task != CellTask.rest
+  return false
+
+fn stop_work(table: Table)
+  table.work = CellWork()
+
+fn begin_work(table: Table, task: CellTask, fills: text)
   let block = block_in(table)
-  let out: [[text]] = []
-  for i in block[0]..block[2]
-    let line: [text] = []
-    for k in block[1]..block[3]
-      push(line, cell(rows[row_at(table, i)], k))
-    push(out, line)
-  ui.copied = do_text_of_cells(out)
+  table.work = CellWork(task=task, first_row=block[0], row=block[0], end_row=block[2], first_column=block[1], end_column=block[3], far_column=block[1], fills=fills)
+
+# One cell goes into all of a block. More of them go to the right and down from its first cell.
+fn begin_paste(table: Table)
+  let source = copied_text()
+  if source == ""
+    return
+  let row: [text] = []
+  let at = read_cells(source, 0, row)
+  if at >= length(source) and length(row) == 1
+    begin_work(table, CellTask.fill, row[0])
+    return
+  begin_work(table, CellTask.paste, "")
+  let work = work_of(table)
+  work.source = source
+  table.chosen = row_at(table, work.first_row)
+  table.column = work.first_column
+  table.next_column = table.column
+  drop_block(table)
+
+# Goes on with it. What changed is in `table.changes` then.
+fn go_on_with_cells(ui: Ui, table: Table, rows: [[text]], count: int, columns: int)
+  table.left_out = 0
+  table.works = 0.0
+  if not is_working(table)
+    return
+  let until = clock() + work_time
+  let work = work_of(table)
+  if work.task == CellTask.copy or work.task == CellTask.cut
+    if not table.lazy
+      while work.row < min(work.end_row, count) and (work.row % 64 != 0 or clock() < until)
+        copy_line(work, rows[row_at(table, work.row)])
+      if work.row >= min(work.end_row, count)
+        end_copy(ui, table)
+  work = work_of(table)
+  if work.task == CellTask.fill
+    let end = min(work.end_row, count)
+    while work.row < end and length(table.changes) < most_changes and clock() < until
+      for k in work.first_column..min(work.end_column, columns)
+        change_cell(table, work.row, k, work.fills)
+      work.row += 1
+    if work.row >= end
+      stop_work(table)
+  else if work.task == CellTask.paste
+    while work.at < length(work.source) and length(table.changes) < most_changes and clock() < until
+      let line: [text] = []
+      work.at = read_cells(work.source, work.at, line)
+      for k, each in line
+        if work.first_column + k >= columns or work.row >= count and not table.grows
+          work.lost += 1
+        else
+          # New rows are at the end, also when the others are sorted.
+          let row = work.row
+          if row < count
+            row = row_at(table, row)
+          push(table.changes, CellChange(row=row, column=work.first_column + k, text=each))
+          work.far_column = max(work.far_column, work.first_column + k)
+      work.row += 1
+    if work.at >= length(work.source)
+      let last = work.row - 1
+      if not table.grows
+        last = min(last, count - 1)
+      # Somebody can have clicked elsewhere meanwhile.
+      if table.chosen == row_at(table, work.first_row) and table.column == work.first_column
+        block_to(table, last, work.far_column)
+      table.left_out = work.lost
+      stop_work(table)
+  show_work(ui, table)
+
+fn show_work(ui: Ui, table: Table)
+  if not is_working(table)
+    return
+  let work = work_of(table)
+  table.works = 0.001
+  if work.source != ""
+    table.works = max(table.works, number(work.at) / number(length(work.source)))
+  else
+    table.works = max(table.works, number(work.row - work.first_row) / number(max(work.end_row - work.first_row, 1)))
+  ui.soon = 1
+
+fn copy_line(work: CellWork, cells: [text])
+  let line: [text] = []
+  for k in work.first_column..work.end_column
+    push(line, quoted(cell(cells, k)))
+  push(work.lines, join(line, "\t"))
+  work.row += 1
+  if length(work.lines) >= 1000
+    # Putting a million lines together at once would take a while.
+    push(work.pieces, join(work.lines, "\n"))
+    work.lines = []
+
+fn end_copy(ui: Ui, table: Table)
+  let work = work_of(table)
+  if length(work.lines) > 0
+    push(work.pieces, join(work.lines, "\n"))
+  ui.copied = join(work.pieces, "\n")
   if ui.copied == ""
     # The clipboard would keep what was in it.
     ui.copied = "\n"
-
-fn empty_block(table: Table)
-  let block = block_in(table)
-  for i in block[0]..block[2]
-    for k in block[1]..block[3]
-      change_cell(table, i, k, "")
-
-# One cell goes into all of a block. More of them go to the right and down from its first cell, as far as the table goes, and
-# are marked then.
-fn paste_block(table: Table, count: int, columns: int)
-  let cells = do_cells_of_text(copied_text())
-  if length(cells) == 0
+  if work.task == CellTask.copy
+    stop_work(table)
+    table.works = 0.0
     return
-  let block = block_in(table)
-  if length(cells) == 1 and length(cells[0]) == 1
-    for i in block[0]..block[2]
-      for k in block[1]..block[3]
-        change_cell(table, i, k, cells[0][0])
+  work.task = CellTask.fill
+  work.row = work.first_row
+  work.lines = []
+  work.pieces = []
+  ui.soon = 1
+
+# With `start_rows`, the program also gives the rows that are copied, after those on the screen.
+fn ask_for_copies(table: Table, count: int, out: [int])
+  if not is_working(table)
     return
-  let last = block[1]
-  let last_row = min(block[0] + length(cells), count) - 1
-  for i in block[0]..last_row + 1
-    for k, each in cells[i - block[0]]
-      if block[1] + k < columns
-        change_cell(table, i, block[1] + k, each)
-        last = max(last, block[1] + k)
-  table.chosen = row_at(table, block[0])
-  table.column = block[1]
-  table.next_column = table.column
-  block_to(table, last_row, last)
+  let work = work_of(table)
+  if work.task != CellTask.copy and work.task != CellTask.cut
+    return
+  work.asked = clamp(min(work.end_row, count) - work.row, 0, work.each)
+  for i in 0..work.asked
+    push(out, work.row + i)
+  work.began = clock()
+
+# Whether this row was only for copying.
+fn takes_copy(table: Table, cells: [text]) -> bool
+  if not is_working(table)
+    return false
+  let work = work_of(table)
+  if work.asked == 0
+    return false
+  copy_line(work, cells)
+  work.asked -= 1
+  return true
+
+fn end_asked(ui: Ui, table: Table, count: int)
+  if not is_working(table)
+    return
+  let work = work_of(table)
+  if work.task != CellTask.copy and work.task != CellTask.cut
+    return
+  if work.asked > 0
+    stop("noice.table_row is missing for some rows before noice.end_rows")
+  # As many rows as fit into the time, whatever the program does for each.
+  let took = clock() - work.began
+  if took < work_time // 2
+    work.each = min(work.each * 2, 65536)
+  else if took > work_time
+    work.each = max(work.each // 2, 16)
+  if work.row >= min(work.end_row, count)
+    end_copy(ui, table)
+  else
+    show_work(ui, table)
 
 # What the mouse does: a click chooses a cell, Shift with a click and moving with the button down mark all cells up to there. The
 # table scrolls when the mouse leaves it with the button down.
@@ -212,9 +375,8 @@ fn cells_by_mouse(ui: Ui, table: Table, me: int, under: int, count: int, columns
   if row != place_in(table, table.chosen) or to != table.column or has_block(table)
     block_to(table, row, to)
 
-# What the keys do while no cell is changed. True when cells were changed: emptied, cut or pasted.
-fn cells_by_keys(ui: Ui, table: Table, rows: [[text]], columns: int, step: int, high: int, most: int, room: number) -> bool
-  let count = length(rows)
+# What the keys do while no cell is changed.
+fn cells_by_keys(ui: Ui, table: Table, count: int, columns: int, step: int, high: int, most: int, room: number)
   # The first letter already belongs to the text of a cell.
   ui.types = true
   let at = place_in(table, table.chosen)
@@ -258,16 +420,24 @@ fn cells_by_keys(ui: Ui, table: Table, rows: [[text]], columns: int, step: int, 
   else if not ui.shift and (ui.left or ui.right or ui.jump != 0)
     drop_block(table)
   if table.chosen < 0
-    return false
+    return
   if ui.next != 0 and not ui.ctrl and not ui.alt
     next_cell(ui, table, step, high, most, room, columns)
+  if is_working(table)
+    if ui.escape
+      # What is done already stays.
+      stop_work(table)
+      ui.escape = false
+    use_typed(ui)
+    return
   if ui.escape and has_block(table)
     drop_block(table)
     ui.escape = false
   if ui.key == "F2" or ui.ok
     table.begins = true
     ui.ok = false
-    return false
+    show_cell(table, place_in(table, table.chosen), table.column, step, high, most, room)
+    return
   let cuts = ui.ctrl and ui.key == "X" or ui.shift and ui.key == "Delete"
   if ui.ctrl and ui.key == "A"
     table.chosen = row_at(table, 0)
@@ -275,21 +445,22 @@ fn cells_by_keys(ui: Ui, table: Table, rows: [[text]], columns: int, step: int, 
     table.next_column = table.column
     block_to(table, count - 1, columns - 1)
   else if cuts or ui.ctrl and (ui.key == "C" or ui.key == "Insert")
-    copy_block(ui, table, rows)
     if cuts
-      empty_block(table)
+      begin_work(table, CellTask.cut, "")
+    else
+      begin_work(table, CellTask.copy, "")
     use_typed(ui)
   else if ui.ctrl and ui.key == "V" or ui.shift and ui.key == "Insert"
-    paste_block(table, count, columns)
+    begin_paste(table)
     use_typed(ui)
   else if ui.typed != "" and not ui.ctrl
     if ui.typed[0] == 8 or ui.typed[0] == 127
-      empty_block(table)
+      begin_work(table, CellTask.fill, "")
     else
+      show_cell(table, place_in(table, table.chosen), table.column, step, high, most, room)
       table.begins = true
       table.typed = ui.typed
       ui.typed = ""
-  return length(table.changes) > 0
 
 # Tab goes to the cell at the right and Shift+Tab to the one at the left. From the last and the first one they leave the table,
 # so nobody is caught in it.

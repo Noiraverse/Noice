@@ -1163,6 +1163,10 @@ fn cells_of_text(what: text) -> [[text]]
 #   edits        set it to let the person change cells, as in a spreadsheet: with a double click, Enter or just by typing.
 #                The names don't sort then. The person can also mark a block of cells, and copy, cut, paste and empty it. The
 #                table is true when cells were changed, and `changes` has them
+#   grows        true lets the person paste more rows than there are. `changes` has rows behind the last one then, and the
+#                program adds them
+#   left_out     how many pasted cells had no place in the table, in the frame in which pasting is done
+#   works        how far copying, pasting or emptying many cells is, from 0 to 1, or 0 when nothing of that goes on
 #   changes      the cells that changed in this frame, each with its `row`, `column` and new `text`. A row is its place in `rows`
 #   column       the column of the chosen cell, only with `edits`. `block` says which cells are marked
 #   right        the columns whose texts end at the right, such as those with numbers
@@ -1180,6 +1184,14 @@ fn cells_of_text(what: text) -> [[text]]
 #                into `draft` then than the cell shows, such as a formula
 record Table
   changes:[CellChange]
+  grows=false
+  left_out=0
+  works=0.0
+  work:CellWork
+  # What `marked` was made for: the chosen row and the rows of the block.
+  kept_block:[int]
+  # How many rows there are in this frame.
+  count=0
   right:[int]
   numbers=false
   # With `edits`: the last row of the marked block, as its place on the screen, and its last column. -1 when only one cell is
@@ -1291,13 +1303,12 @@ fn start_rows(ui: Ui, table: Table, names: [text], count: int) -> [int]
 
 # The same at a place of your own. `font` has to be `ui.font` too.
 fn pixel_rows(ui: Ui, font: Shapes, table: Table, names: [text], count: int, left: number, top: number, w: number, h: number) -> [int]
-  if table.edits
-    stop("noice.start_rows can't change cells yet. Use noice.table for a table with `edits`")
   table.lazy = true
   open_table(ui, font, table, names, [], count, left, top, w, h)
   let out: [int] = []
   for i in table.first_row..table.end_row
     push(out, i)
+  ask_for_copies(table, count, out)
   return out
 
 # One of the rows that `start_rows` asked for, in the same order. `strong` gives it thicker letters.

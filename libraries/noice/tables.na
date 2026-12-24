@@ -29,19 +29,25 @@ fn do_pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[tex
     put_row(ui, font, table, i, rows[which], strong, color)
   if not table.measured
     ui.soon = 1
-  if table.editing and not table.begins and table.chosen >= 0
-    let still = still_width(table)
-    start_clip(ui, left + 2.0 + still, table.rows_top, w - 12.0 - still, table.high)
-    let done = edit_cell(ui, font, table, table.me, left + 2.0 + column_left(table, table.column), row_top(table, font, find(table.order, table.chosen)) - 2.0, length(rows))
-    end_clip(ui)
-    keep_key(table, rows)
-    if done
-      push(table.changes, CellChange(row=table.chosen, column=table.column, text=table.draft))
-    return done
+  let done = cell_box(ui, font, table)
   keep_key(table, rows)
-  return table.opened
+  return done or table.opened
+
+# The text box over a cell, if there is one now. True when the person is done with it.
+fn cell_box(ui: Ui, font: Shapes, table: Table) -> bool
+  if not table.editing or table.begins or table.chosen < 0
+    return false
+  let still = still_width(table)
+  start_clip(ui, table.left + 2.0 + still, table.rows_top, table.w - 12.0 - still, table.high)
+  let done = edit_cell(ui, font, table, table.me, table.left + 2.0 + column_left(table, table.column), row_top(table, font, place_in(table, table.chosen)) - 2.0, table.count)
+  end_clip(ui)
+  if done
+    push(table.changes, CellChange(row=table.chosen, column=table.column, text=table.draft))
+  return done
 
 fn do_table_row(ui: Ui, table: Table, cells: [text], strong: bool, color: int)
+  if table.lazy and table.first_row >= table.end_row and takes_copy(table, cells)
+    return
   if not table.lazy or table.first_row >= table.end_row
     stop("noice.table_row comes once for each row that noice.start_rows gives")
   let font = font_of(ui)
@@ -51,6 +57,9 @@ fn do_table_row(ui: Ui, table: Table, cells: [text], strong: bool, color: int)
       table.needs[i] = max(need, min(width_of(font, cell(cells, i)) + 20.0, 300.0))
   else if not table.moved
     grow_columns(font, table, cells)
+  if table.begins and table.first_row == table.chosen
+    # What the text box begins with.
+    table.draft = cell(cells, table.column)
   put_row(ui, font, table, table.first_row, cells, strong, color)
   table.first_row += 1
 
@@ -63,11 +72,14 @@ fn do_end_rows(ui: Ui, table: Table) -> bool
     if not table.moved
       table.widths = []
     ui.soon = 1
-  return table.opened
+  end_asked(ui, table, table.count)
+  let done = cell_box(ui, font_of(ui), table)
+  return done or table.opened
 
 # Everything of a table but the texts in its rows.
 fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]], count: int, left: number, top: number, w: number, h: number)
   let me = put_widget(ui, a_table, "", left, top, w, h)
+  table.count = count
   table_after_move(ui, table)
   table.moves = ui.moves_for
   ui.moves_for = ""
@@ -194,8 +206,10 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
       table.shows = false
       show_cell(table, place_in(table, table.chosen), table.column, step, int(high), most, room)
     if ui.focus == me and count > 0 and not table.editing
-      out = cells_by_keys(ui, table, rows, length(names), step, int(high), most, room)
+      cells_by_keys(ui, table, count, length(names), step, int(high), most, room)
       show_column(table, room)
+    go_on_with_cells(ui, table, rows, count, length(names))
+    out = length(table.changes) > 0 or table.left_out > 0
     keep_block(table, count, length(names))
   else if ui.focus == me and count > 0 and not table.editing and table.head < 0
     let at = place_in(table, table.chosen)
@@ -242,7 +256,8 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
     table.fresh = true
     table.quick = table.typed != ""
     drop_block(table)
-    table.draft = cell(rows[table.chosen], table.column)
+    if not table.lazy
+      table.draft = cell(rows[table.chosen], table.column)
   let still = still_width(table)
   # Those that scroll sideways first, and then the ones that stay.
   for part in 0..2
@@ -307,6 +322,8 @@ fn row_at(table: Table, i: int) -> int
 
 fn place_in(table: Table, row: int) -> int
   if table.lazy
+    return row
+  if row >= 0 and row < length(table.order) and table.order[row] == row
     return row
   return find(table.order, row)
 

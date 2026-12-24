@@ -56,7 +56,7 @@ if noice.table(ui, prices, ["What", "Price"], rows)
     rows[each.row][each.column] = each.text
 ```
 
-The person marks a block of cells with the mouse, or with Shift and the arrows or a click. Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste it, also from and to Excel and LibreOffice, and Delete empties it. A single cell is pasted into all of the block. What doesn't fit into the table is left out, so add rows first if it should grow. All of this comes in `changes`. What is copied is what the cells show.
+The person marks a block of cells with the mouse, or with Shift and the arrows or a click. Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste it, also from and to Excel and LibreOffice, and Delete empties it. A single cell is pasted into all of the block. What doesn't fit into the table is left out, and `prices.left_out` says how many cells that were. With `grows=true`, the person can paste more rows than there are. `changes` then has rows behind the last one, and the program adds them first. All of this comes in `changes`. What is copied is what the cells show.
 
 `prices.begins` is true when the person begins to change a cell, and the program can put another text into `prices.draft` then, such as the formula behind a number. `prices.chosen` and `prices.column` are the chosen cell. `noice.block` gives the first row and column of the marked cells, and the row and column after the last, for example to show their sum:
 
@@ -70,6 +70,22 @@ app.said = f"Sum: {sum}"
 ```
 
 `noice.text_of_cells(rows)` makes the text that other programs understand on the clipboard, and `noice.cells_of_text(noice.copied_text())` reads it.
+
+Very long tables can be changed in the same way. The program keeps the changes wherever it has the rows. Before the loop, `sizes` is `noice.Table(edits=true, numbers=true)`, and `known` is an empty dictionary from numbers to texts:
+
+```
+for i in noice.start_rows(ui, sizes, ["Number", "Size"], 1000000)
+  let size = f"{i * 3}"
+  if contains(known, i)
+    size = known[i]
+  noice.table_row(ui, sizes, [f"{i}", size], false, -1)
+if noice.end_rows(ui, sizes)
+  for each in sizes.changes
+    if each.column == 1
+      known[each.row] = each.text
+```
+
+When the person copies a block, `start_rows` also asks for the rows in it that are not on the screen, some in each frame. Copying, pasting or emptying many cells goes on for several frames, so `changes` comes in parts, and the window can still be used. `sizes.works` goes from 0 to 1 meanwhile, for a progress bar, and is 0 otherwise. Escape stops it, and what was changed until then stays.
 
 ## Trees
 

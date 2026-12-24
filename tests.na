@@ -1994,6 +1994,76 @@ fn test_copying_and_pasting_cells()
   expect(rows[2] == ["3", "g", "", ""] and noice.copied_text() == "x\tx")
   noice.close_window(window)
 
+# A table of a million rows with two columns, where a cell is twice its row. `changed` has those that the person changed.
+record Long changed:{int: text} count=1000000 asked=0 parts=0 most=0.0
+
+fn use_long(table: noice.Table, long: Long, inputs: [noice.Input]) -> noice.Ui
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  ui.font = font
+  for input in inputs
+    noice.begin(ui, input)
+    for i in noice.pixel_rows(ui, font, table, ["", "A"], long.count, 0.0, 0.0, 400.0, 200.0)
+      long.asked += 1
+      let what = f"{i * 2}"
+      if contains(long.changed, i)
+        what = long.changed[i]
+      noice.table_row(ui, table, [f"{i}", what], false, -1)
+    long.most = max(long.most, table.works)
+    if noice.end_rows(ui, table)
+      long.parts += 1
+      for each in table.changes
+        long.changed[each.row] = copy(each.text)
+        long.count = max(long.count, each.row + 1)
+    noice.finish(ui)
+  return ui
+
+fn test_changing_a_long_table()
+  let table = cell_table()
+  let long = Long()
+  # The text box begins with the cell, also when the row was not on the screen.
+  use_long(table, long, [noice.Input(), noice.Input(under=true), noice.Input(key="F2"), noice.Input(typed="!"), noice.Input(ok=true), noice.Input()])
+  expect(long.changed[1] == "2!" and table.chosen == 2)
+  use_long(table, long, [noice.Input(jump=1, ctrl=true), noice.Input(jump=-1, ctrl=true), noice.Input(wheel=-50.0), noice.Input(key="F2"), noice.Input(), noice.Input(ok=true), noice.Input()])
+  expect(long.changed[0] == "0" and length(long.changed) == 2)
+
+fn test_copying_from_a_long_table()
+  let window = noice.open_window("Long", 400, 260, 0)
+  let table = cell_table()
+  let long = Long(count=20000)
+  use_long(table, long, [noice.Input(), noice.Input(jump=1, ctrl=true, shift=true), noice.Input(key="C", ctrl=true)])
+  expect(noice.block(table) == [0, 1, 20000, 2])
+  let waits: [noice.Input] = []
+  for i in 0..200
+    push(waits, noice.Input())
+  use_long(table, long, waits)
+  let copied = lines(noice.copied_text())
+  expect(length(copied) == 20000 and copied[0] == "0" and copied[19999] == "39998")
+  expect(long.most > 0.0 and table.works == 0.0 and long.parts == 0)
+  # Each row was asked for once, apart from those on the screen.
+  expect(long.asked < 20000 + 203 * 12)
+  # Behind the last row, there is no place, and `left_out` says it.
+  noice.copy_text("a\nb\nc")
+  use_long(table, long, [noice.Input(jump=1, ctrl=true), noice.Input(key="V", ctrl=true)])
+  expect(long.changed[19999] == "a" and length(long.changed) == 1 and long.count == 20000 and table.left_out == 2)
+  table.grows = true
+  table.several = true
+  use_long(table, long, [noice.Input(key="V", ctrl=true), noice.Input()])
+  expect(long.count == 20002 and long.changed[20001] == "c" and table.left_out == 0)
+  expect(noice.block(table) == [19999, 1, 20002, 2] and table.marked == [19999, 20000, 20001])
+  noice.close_window(window)
+
+fn test_escape_stops_long_work()
+  let window = noice.open_window("Long", 400, 260, 0)
+  let table = cell_table()
+  let long = Long()
+  noice.copy_text("before")
+  use_long(table, long, [noice.Input(), noice.Input(key="A", ctrl=true), noice.Input(key="C", ctrl=true), noice.Input(), noice.Input()])
+  expect(table.works > 0.0 and table.works < 1.0)
+  use_long(table, long, [noice.Input(escape=true), noice.Input()])
+  expect(table.works == 0.0 and noice.copied_text() == "before" and noice.block(table)[2] == 1000000)
+  noice.close_window(window)
+
 # Texts of these columns end at the right, 8 dots before the next one.
 fn letters_of_table(table: noice.Table, what: text) -> [number]
   let ui = noice.Ui()
