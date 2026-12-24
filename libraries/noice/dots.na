@@ -151,7 +151,18 @@ fn dots_area(x: int, y: int, w: int, h: int) -> bytes
 
 # A dot of the screen belongs to something when its middle does.
 fn near_dot(at: number) -> int
-  return int(round_up(at - 0.5))
+  return clamp(sure_int(round_up(at - 0.5)), -1000000000, 1000000000)
+
+# The same whole number as `int`. It stays below a million millions, because a program may draw something far outside the window, and
+# a place that can't be worked out, such as 0.0 / 0.0, gives 0.
+fn sure_int(n: number) -> int
+  if n > -1000000000000.0 and n < 1000000000000.0
+    return int(n)
+  if n >= 1000000000000.0
+    return 1000000000000
+  if n <= -1000000000000.0
+    return -1000000000000
+  return 0
 
 # Entry `i` of what `ui` drew, and the ones after it that go together with it. Gives back the next one.
 fn draw_next(window: Window, glass: Glass, ui: Ui, i: int, scale: number, left: number, top: number) -> int
@@ -358,21 +369,21 @@ fn draw_run(glass: Glass, part: Stamps, runs: [number], at: int, scale: number, 
   u += (number(x) + 0.5 - x_from) * across
   v += (number(y) + 0.5 - y_from) * down
   if abs(across - 1.0) < 0.001 and abs(down - 1.0) < 0.001
-    let from_x = clamp(int(u), 0, part.w - 1)
-    let from_y = clamp(int(v), 0, part.h - 1)
+    let from_x = clamp(sure_int(u), 0, part.w - 1)
+    let from_y = clamp(sure_int(v), 0, part.h - 1)
     wide = min(wide, part.w - from_x)
     y_end = min(y_end, y + part.h - from_y)
     for row in y..y_end
       paint_row(glass.dots, (row * glass.w + x) * 4, part.dots, ((from_y + row - y) * part.w + from_x) * 4, wide, color, much)
     return
-  let step = int(across * 65536.0)
-  let begin = int(u * 65536.0)
+  let step = sure_int(across * 65536.0)
+  let begin = sure_int(u * 65536.0)
   let known = -1
   for row in y..y_end
-    let from_y = clamp(int(v + number(row - y) * down), 0, part.h - 1)
+    let from_y = clamp(sure_int(v + number(row - y) * down), 0, part.h - 1)
     if across == 0.0
       # The straight side of a round box, which is the same all the way.
-      let dot = get_int32(part.dots, (from_y * part.w + clamp(int(u), 0, part.w - 1)) * 4)
+      let dot = get_int32(part.dots, (from_y * part.w + clamp(sure_int(u), 0, part.w - 1)) * 4)
       let solid = bit_and(dot // 16777216, 255)
       if solid == 255
         solid = 256
@@ -439,14 +450,14 @@ fn draw_across(glass: Glass, ax: number, ay: number, bx: number, by: number, cx:
     return
   let by_x = ((bu - au) * (cy - ay) - (cu - au) * (by - ay)) / area
   let by_y = ((cu - au) * (bx - ax) - (bu - au) * (cx - ax)) / area
-  let total = int(wide * 65536.0)
-  let step = int(by_x * wide * 65536.0)
+  let total = sure_int(wide * 65536.0)
+  let step = sure_int(by_x * wide * 65536.0)
   for row in y..y_end
     let x = get_int32(glass.spans, row * 8)
     let count = get_int32(glass.spans, row * 8 + 4) - x
     if count > 0
       let across = au + (number(x) + 0.5 - ax) * by_x + (number(row) + 0.5 - ay) * by_y
-      line_row(glass.dots, (row * glass.w + x) * 4, count, int(across * wide * 65536.0), step, total, color, much)
+      line_row(glass.dots, (row * glass.w + x) * 4, count, sure_int(across * wide * 65536.0), step, total, color, much)
 
 fn start_spans(glass: Glass, y: int, y_end: int)
   for row in y..y_end
@@ -471,7 +482,7 @@ fn note_edge(glass: Glass, ax: number, ay: number, bx: number, by: number, y: in
     return
   let slope = (x_to - x_from) / (y_to - y_from)
   for row in first..end
-    let x = clamp(int(x_from + (number(row) + 0.5 - y_from) * slope + 100000.5) - 100000, 0, glass.w)
+    let x = clamp(sure_int(x_from + (number(row) + 0.5 - y_from) * slope + 100000.5) - 100000, 0, glass.w)
     if x < get_int32(glass.spans, row * 8)
       put_int32(glass.spans, row * 8, x)
     if x > get_int32(glass.spans, row * 8 + 4)
@@ -516,7 +527,7 @@ fn draw_triangle(glass: Glass, corners: [number], at: int, scale: number, left: 
     let c = corners[at + 18 + k] - a
     let right = (b * (cy - ay) - c * (by - ay)) / area
     first[k] = a
-    by_x[k] = int(right * 16711680.0)
+    by_x[k] = sure_int(right * 16711680.0)
     by_y[k] = (c * (bx - ax) - b * (cx - ax)) / area
   for row in y..y_end
     let x = get_int32(glass.spans, row * 8)
@@ -524,8 +535,8 @@ fn draw_triangle(glass: Glass, corners: [number], at: int, scale: number, left: 
     if count > 0
       let far = number(x) + 0.5 - ax
       let down = number(row) + 0.5 - ay
-      let red = int((first[0] + down * by_y[0]) * 16711680.0 + far * number(by_x[0]))
-      let green = int((first[1] + down * by_y[1]) * 16711680.0 + far * number(by_x[1]))
-      let blue = int((first[2] + down * by_y[2]) * 16711680.0 + far * number(by_x[2]))
-      let alpha = int((first[3] + down * by_y[3]) * 16711680.0 + far * number(by_x[3]))
+      let red = sure_int((first[0] + down * by_y[0]) * 16711680.0 + far * number(by_x[0]))
+      let green = sure_int((first[1] + down * by_y[1]) * 16711680.0 + far * number(by_x[1]))
+      let blue = sure_int((first[2] + down * by_y[2]) * 16711680.0 + far * number(by_x[2]))
+      let alpha = sure_int((first[3] + down * by_y[3]) * 16711680.0 + far * number(by_x[3]))
       shade_row(glass.dots, (row * glass.w + x) * 4, count, red, by_x[0], green, by_x[1], blue, by_x[2], alpha, by_x[3])
