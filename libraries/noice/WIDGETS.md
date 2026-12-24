@@ -169,6 +169,20 @@ noice.step_next(ui, 1.0)
 app.red = noice.slider(ui, f"Red: {app.red}", app.red, 0.0, 255.0)
 ```
 
+`tall_slider` is a vertical slider, as in a mixer or an equalizer. Its lowest value is at the bottom, its name is below, and it takes the height that is left. In a row without sizes it is 48 wide, or as wide as its name:
+
+```
+noice.start_layout(ui, noice.page(ui, 10.0), [])
+noice.start_row(ui, [])
+app.volume = noice.tall_slider(ui, "Volume", app.volume, 0.0, 1.0)
+app.red = noice.tall_slider(ui, f"{round(app.red)}", app.red, -12.0, 12.0)
+noice.named(ui, "Bass")
+noice.end_row(ui)
+noice.end_layout(ui)
+```
+
+With `""` as the name, nothing is written below it. `named` says to scripts and screen readers what it is for then.
+
 `suggest` is a text box with a list of what the person could mean. It shows the items that have what was typed in them, those that begin with it first. Case and accents don't matter, so "ha noi" finds "Hà Nội":
 
 ```
@@ -320,6 +334,7 @@ Tab and Shift+Tab go from one widget to the next, and so do the up and down arro
 | Menu for a right click | Shift+F10 or the menu key opens it for the widget that has the keys |
 | Tabs | The left and right arrows, Home and End. Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PageDown and Ctrl+PageUp turn the page from any widget after the tabs, and go around at the ends |
 | Slider | The left and right arrows, Home and End for the ends, and PageUp and PageDown for a fifth of the way |
+| Vertical slider | The up and down arrows, and the others of a slider. The left and right arrows go to the widgets beside it |
 | Choice | The up and down arrows, Home, End, and the first letters of an item |
 | Dropdown | Enter, Space, F4 or Alt with the down arrow opens it. Home, End, PageUp, PageDown and the first letters of an item choose, also while it is closed |
 | Table | The arrows, PageUp, PageDown, Home, End, and the first letters of a row's first cell unless it comes from `start_rows`. The up arrow in the first row goes to the names over the columns: there, the left and right arrows choose a name, Enter or Space sorts by it, and the down arrow goes back to the rows |
@@ -328,7 +343,7 @@ Tab and Shift+Tab go from one widget to the next, and so do the up and down arro
 
 Letters that are typed within a second make one word, so "da" finds "Date" and not "Apple". The same letter again goes to the next item that begins with it. A widget that used a key empties `ui.key`, and `input.key` still has it.
 
-One thing differs from Windows, for games: a gamepad has no Tab, so the up and down arrows always lead out of a widget. They don't change a slider or a closed dropdown, and at the first and last item of a choice or a table they go on to the next widget.
+One thing differs from Windows, for games: a gamepad has no Tab, so the up and down arrows lead out of a widget, and the left and right arrows out of a vertical slider. They don't change a slider that isn't vertical or a closed dropdown, and at the first and last item of a choice or a table they go on to the next widget.
 
 The names of the keys, the mouse and gamepads are in [WINDOWS.md](WINDOWS.md#what-the-person-did).
 

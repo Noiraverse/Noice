@@ -1677,6 +1677,88 @@ fn test_slider_steps()
   let to = noice.slider(ui, "RED", 100.0, 0.0, 255.0)
   expect(to == 160.0)
 
+# One frame with two vertical sliders side by side, each from 0 to 100. Their way is 200 high, from 14 to 214.
+fn two_tall(ui: noice.Ui, font: noice.Shapes, values: [number], input: noice.Input)
+  noice.begin(ui, input)
+  values[0] = noice.pixel_tall_slider(ui, font, "", values[0], 0.0, 100.0, 10.0, 8.0, 40.0, 212.0)
+  values[1] = noice.pixel_tall_slider(ui, font, "", values[1], 0.0, 100.0, 60.0, 8.0, 40.0, 212.0)
+  noice.finish(ui)
+
+fn test_tall_slider_mouse()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let values = [50.0, 50.0]
+  two_tall(ui, font, values, noice.Input())
+  # A click beside the knob goes there, and up is more.
+  two_tall(ui, font, values, noice.Input(x=30.0, y=64.0, click=true, down=true))
+  expect(abs(values[0] - 75.0) < 0.001 and ui.focus == 0)
+  # It follows past its ends, also when the mouse is over the other one.
+  two_tall(ui, font, values, noice.Input(x=80.0, y=2.0, down=true))
+  expect(values[0] == 100.0 and values[1] == 50.0)
+  two_tall(ui, font, values, noice.Input(x=80.0, y=400.0, down=true))
+  expect(values[0] == 0.0)
+  two_tall(ui, font, values, noice.Input(x=80.0, y=100.0))
+  expect(values[0] == 0.0 and values[1] == 50.0)
+  # Taken at the edge of the knob, it doesn't jump, and then it moves as far as the mouse.
+  two_tall(ui, font, values, noice.Input(x=80.0, y=118.0, click=true, down=true))
+  expect(values[1] == 50.0)
+  two_tall(ui, font, values, noice.Input(x=80.0, y=118.0, down=true))
+  expect(values[1] == 50.0)
+  two_tall(ui, font, values, noice.Input(x=80.0, y=98.0, down=true))
+  expect(abs(values[1] - 60.0) < 0.001)
+
+fn test_tall_slider_keys()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let values = [50.0, 95.0]
+  two_tall(ui, font, values, noice.Input())
+  two_tall(ui, font, values, noice.Input(up=true, key="Up"))
+  expect(values[0] == 60.0 and ui.focus == 0 and ui.key == "")
+  two_tall(ui, font, values, noice.Input(under=true, shift=true, key="Down"))
+  expect(values[0] == 59.0)
+  two_tall(ui, font, values, noice.Input(right=true, key="Right"))
+  expect(values == [59.0, 95.0] and ui.focus == 1)
+  # At its end it stays, so holding the key doesn't change the one beside it.
+  for i in 0..3
+    two_tall(ui, font, values, noice.Input(up=true, key="Up"))
+  expect(values == [59.0, 100.0] and ui.focus == 1)
+  two_tall(ui, font, values, noice.Input(key="PageDown"))
+  expect(values[1] == 80.0)
+  two_tall(ui, font, values, noice.Input(jump=-1, key="Home"))
+  expect(values[1] == 0.0)
+  two_tall(ui, font, values, noice.Input(left=true, key="Left"))
+  expect(values == [59.0, 0.0] and ui.focus == 0)
+  # The program keeps what comes with Ctrl.
+  two_tall(ui, font, values, noice.Input(up=true, ctrl=true, key="Up"))
+  expect(values[0] == 59.0 and ui.key == "Up")
+
+fn test_tall_slider_steps_and_layout()
+  let ui = noice.Ui(tells=true)
+  ui.font = noice.pixel_letters("")
+  ui.w = 300
+  ui.h = 200
+  let value = 3.0
+  for input in [noice.Input(w=300, h=200), noice.Input(w=300, h=200, up=true)]
+    noice.begin(ui, input)
+    noice.start_layout(ui, noice.page(ui, 10.0), [])
+    noice.start_row(ui, [])
+    noice.step_next(ui, 1.0)
+    value = noice.tall_slider(ui, "Bass", value, 0.0, 10.0)
+    noice.start_off(ui, true)
+    noice.tall_slider(ui, "", 1.0, 0.0, 1.0)
+    noice.named(ui, "Gain")
+    noice.end_off(ui)
+    noice.end_row(ui)
+    noice.button(ui, "Below")
+    noice.end_layout(ui)
+    noice.finish(ui)
+  expect(value == 4.0)
+  # It gets the height that the button leaves, and says its name and its value.
+  let said = noice.describe(ui)
+  expect(contains(said, "slider \"Bass\" = \"4\" at 10,10 48x148, has the keys"))
+  expect(contains(said, "slider \"Gain\" = \"1\" at 64,10 48x148, off"))
+  expect(noice.pixel_tall_slider(ui, noice.pixel_letters(""), "A long name", 3.0, 3.0, 3.0, 0.0, 0.0, 4.0, 5.0) == 3.0)
+
 fn size_of_mesh(corners: [number]) -> number
   let out = 0.0
   let i = 0

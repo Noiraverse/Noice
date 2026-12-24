@@ -70,6 +70,34 @@ fn do_pixel_slider(ui: Ui, font: Shapes, what: text, value: number, low: number,
   box(ui, left + 2.0 + at * (w - 8.0), top + high_of_it - 8.0, 4.0, 6.0, ui.main)
   return out
 
+# How wide a slider from top to bottom is by itself, how high at least without its name, and how high its knob is.
+const tall_wide = 48.0
+const tall_least = 80.0
+const tall_knob = 12.0
+
+fn do_pixel_tall_slider(ui: Ui, font: Shapes, what: text, value: number, low: number, high: number, left: number, top: number, w: number, h: number) -> number
+  let me = put_widget(ui, a_slider, what, left, top, w, h)
+  let bottom = top + h - tall_knob / 2.0
+  if what != ""
+    bottom -= line_high(font) + 4.0
+    let shown = start_of(font, what, w)
+    put_text(ui, font, shown, floor(left + (w - width_of(font, shown)) / 2.0), top + h - line_high(font), 1.0, ui.front)
+  let long = max(bottom - top - tall_knob / 2.0, 1.0)
+  let out = slid_up(ui, me, value, low, high, bottom, long, tall_knob)
+  let line = ui.rim
+  if ui.focus == me
+    line = ui.main
+  else if ui.over == me
+    line = ui.quiet
+  let middle = floor(left + w / 2.0)
+  let knob = floor(bottom - way_along(out, low, high) * long)
+  let half = min(floor(w / 2.0), 16.0)
+  box(ui, middle - 1.0, bottom - long, 2.0, long, ui.edge)
+  box(ui, middle - 1.0, knob, 2.0, bottom - knob, ui.main)
+  frame(ui, middle - half, knob - tall_knob / 2.0, half * 2.0, tall_knob, line, ui.panel)
+  box(ui, middle - half + 4.0, knob - 1.0, half * 2.0 - 8.0, 2.0, ui.main)
+  return out
+
 fn do_pixel_edit(ui: Ui, font: Shapes, value: text, left: number, top: number, w: number) -> text
   let me = put_widget(ui, an_edit, "", left, top, w, box_high(font))
   return edit_in_box(ui, font, me, value, left, top, w)

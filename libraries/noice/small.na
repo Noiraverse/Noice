@@ -77,6 +77,16 @@ fn do_slider(ui: Ui, label: text, value: number, low: number, high: number) -> n
   outline(ui, me, left, top, w, h)
   return out
 
+fn do_tall_slider(ui: Ui, label: text, value: number, low: number, high: number) -> number
+  let font = font_of(ui)
+  let wide = min(max(tall_wide, width_of(font, label) + 8.0), 120.0)
+  let at = [0.0]
+  if length(ui.levels) == 0
+    stop("noice.tall_slider needs noice.start_layout before it. noice.pixel_tall_slider takes a place of your own")
+  else
+    at = spot_for(ui, wide, 0.0, ui.gap, false, true, wide, tall_least + line_high(font))
+  return pixel_tall_slider(ui, font, label, value, low, high, at[0], at[1], at[2], at[3])
+
 # What the mouse and the arrows did to a slider that goes from `left` over `w`.
 fn slid(ui: Ui, me: int, value: number, low: number, high: number, left: number, w: number) -> number
   let out = value
@@ -85,14 +95,48 @@ fn slid(ui: Ui, me: int, value: number, low: number, high: number, left: number,
   if ui.held == me
     out = low + part((ui.mouse_x - left) / w) * (high - low)
   if ui.focus == me and ui.left != ui.right
-    let way = (high - low) / 10.0
-    if ui.stepping > 0.0
-      way = ui.stepping
-    else if ui.shift
-      way /= 10.0
+    let way = arrow_way(ui, low, high)
     if ui.left
       way = -way
     out = between(out + way, low, high)
+  return slid_by_keys(ui, me, value, out, low, high)
+
+# The same for one that goes up from `bottom` over `h`. `thick` is how high its knob is. The left and right arrows go to
+# the widgets beside it, so that a gamepad finds the way out.
+fn slid_up(ui: Ui, me: int, value: number, low: number, high: number, bottom: number, h: number, thick: number) -> number
+  let out = value
+  let knob = bottom - way_along(value, low, high) * h
+  if ui.click and ui.over == me
+    ui.held = me
+    ui.grip = 0.0
+    if abs(ui.mouse_y - knob) <= thick / 2.0
+      # Taken where the mouse is, so it doesn't jump.
+      ui.grip = ui.mouse_y - knob
+  if ui.held == me
+    let to = bottom - ui.mouse_y + ui.grip
+    if abs(to - (bottom - knob)) > 0.01
+      out = low + part(to / h) * (high - low)
+  if ui.focus == me and not ui.ctrl and not ui.alt
+    if ui.step != 0
+      out = between(out - number(ui.step) * arrow_way(ui, low, high), low, high)
+      ui.step = 0
+      use_key(ui, false)
+    else if ui.left != ui.right
+      ui.step = pick_int(ui.right, 1, -1)
+      use_key(ui, false)
+  return slid_by_keys(ui, me, value, out, low, high)
+
+# How far an arrow goes.
+fn arrow_way(ui: Ui, low: number, high: number) -> number
+  if ui.stepping > 0.0
+    return ui.stepping
+  if ui.shift
+    return (high - low) / 100.0
+  return (high - low) / 10.0
+
+# What the other keys did, and the steps of `step_next`.
+fn slid_by_keys(ui: Ui, me: int, value: number, now: number, low: number, high: number) -> number
+  let out = now
   if ui.focus == me and not ui.ctrl and not ui.alt
     # Home and End go to the ends, and PageUp and PageDown a fifth of the way.
     if ui.jump != 0

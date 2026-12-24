@@ -245,6 +245,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `choice(ui, items: [text], chosen: int) -> int`: one of several items that can all be seen. Gives its number from 0
 - `dropdown(ui, items: [text], chosen: int) -> int`: one of several items in a list that opens. -1 is none
 - `slider(ui, label: text, value, low, high) -> number`: a number on a line
+- `tall_slider(ui, label: text, value, low, high) -> number`: a vertical one, as in a mixer, with its name below. It takes the height that is left
 - `step_next(ui, step)`: how far an arrow moves the next slider
 - `number_box(ui, what: text, value, low, high, step) -> number`: a number with - and +, which can also be typed
 - `notice(ui, what: text)`: a short message that goes away by itself, such as "Saved". Call it once
@@ -460,6 +461,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `pixel_tabs(ui, font, names: [text], chosen: int, left, top) -> int`: 26 high
 - `pixel_dropdown(ui, font, items: [text], chosen: int, left, top, w) -> int`: 26 high
 - `pixel_slider(ui, font, what: text, value, low, high, left, top, w) -> number`: 26 high
+- `pixel_tall_slider(ui, font, what: text, value, low, high, left, top, w, h) -> number`: a vertical one
 - `pixel_number(ui, font, what: text, value, low, high, step, left, top, w) -> number`: 26 high
 - `pixel_progress(ui, font, what: text, done, left, top, w)`: 26 high
 - `pixel_edit(ui, font, value: text, left, top, w) -> text`: 26 high. It has no hint

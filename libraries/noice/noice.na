@@ -712,6 +712,11 @@ fn pressed(ui: Ui, me: int) -> bool
 fn slider(ui: Ui, label: text, value: number, low: number, high: number) -> number
   return do_slider(ui, label, value, low, high)
 
+# The same from bottom to top, as in a mixer, with its name below. It gets the height that is left, and the up and down
+# arrows move it. The left and right arrows go to the widgets beside it.
+fn tall_slider(ui: Ui, label: text, value: number, low: number, high: number) -> number
+  return do_tall_slider(ui, label, value, low, high)
+
 # How far one press of an arrow moves the next slider, such as 1.0 for a number from 0 to 255. The mouse stops at these
 # steps too. Call it right before the slider, in every frame.
 fn step_next(ui: Ui, step: number)
@@ -983,6 +988,10 @@ fn pixel_button(ui: Ui, font: Shapes, what: text, look: Look, left: number, top:
 # A slider, 26 high, with its name in it. Gives the value back, with what the person changed.
 fn pixel_slider(ui: Ui, font: Shapes, what: text, value: number, low: number, high: number, left: number, top: number, w: number) -> number
   return do_pixel_slider(ui, font, what, value, low, high, left, top, w)
+
+# A slider from bottom to top, with its name below it. Without a name, all of the height is for the slider.
+fn pixel_tall_slider(ui: Ui, font: Shapes, what: text, value: number, low: number, high: number, left: number, top: number, w: number, h: number) -> number
+  return do_pixel_tall_slider(ui, font, what, value, low, high, left, top, w, h)
 
 # A text box, 26 high. Gives the text back, with what was typed. The mouse and Shift with the arrows select, Ctrl+A selects
 # all of it, Ctrl+C, X and V copy, cut and paste, and Ctrl+Z and Y go back and forward. Ctrl+Backspace takes a word away.
