@@ -1,4 +1,5 @@
 # Windows: opening one, waiting for what a person does, showing a frame, and their size, icon and pointer.
+use cards
 use dots
 use strips
 use fingers
@@ -319,18 +320,13 @@ fn as_app(take window: Window, w: int, h: int) -> Window
 
 fn do_open_app(title: text, w: int, h: int) -> Window
   let handle = new_window(title, w, h, to_fit)
-  return as_app(window_with(handle, sdl_create_renderer(handle, 0), w, h), w, h)
+  return as_app(window_with(handle, new_renderer(handle), w, h), w, h)
 
 fn do_open_quick(title: text, w: int, h: int) -> Window
   let handle = new_window(title, w, h, to_fit)
   if sdl_variable("SDL_RENDER_DRIVER") != ""
-    return as_app(window_with(handle, sdl_create_renderer(handle, 0), w, h), w, h)
-  # Or SDL3 would show what the processor drew with the graphics card.
-  sdl_set_hint("SDL_FRAMEBUFFER_ACCELERATION", "0")
-  let renderer = sdl_create_renderer_named(handle, "software")
-  if renderer == 0
-    renderer = sdl_create_renderer(handle, 0)
-  return as_app(window_with(handle, renderer, w, h), w, h)
+    return as_app(window_with(handle, new_renderer(handle), w, h), w, h)
+  return as_app(window_with(handle, plain_renderer(handle), w, h), w, h)
 
 fn do_next_frame(window: Window, ui: Ui, parts: [number]) -> bool
   if window.began

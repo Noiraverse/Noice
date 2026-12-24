@@ -1,0 +1,59 @@
+# Whether this computer has a graphics card that can draw. Without one, the system's OpenGL or Direct3D works on the processor
+# as well, but it does everything as a card would, and Noice's own way is several times faster.
+use noice
+use window
+
+library "user32.dll"
+  fn next_display(name: int, which: int32, about: bytes, flags: int32) -> int32 = "EnumDisplayDevicesA"
+
+# The one that SDL_RENDER_DRIVER names, or the processor without a card, or what SDL3 finds best.
+fn new_renderer(handle: int) -> int
+  let wish = sdl_variable("SDL_RENDER_DRIVER")
+  if wish == "software" or wish == "" and not has_card()
+    return plain_renderer(handle)
+  return sdl_create_renderer(handle, 0)
+
+fn plain_renderer(handle: int) -> int
+  # Or SDL3 would show what the processor drew with the graphics card.
+  sdl_set_hint("SDL_FRAMEBUFFER_ACCELERATION", "0")
+  let out = sdl_create_renderer_named(handle, "software")
+  if out == 0
+    return sdl_create_renderer(handle, 0)
+  return out
+
+fn has_card() -> bool
+  if platform() == "linux"
+    for file in ["/dev/nvidia0", "/dev/nvidiactl", "/dev/dxg", "/dev/mali0", "/dev/kgsl-3d0"]
+      if exists(file)
+        return true
+    let names = list_folder("/dev/dri") else []
+    for name in names
+      # What only shows pictures has no such file.
+      if starts_with(name, "renderD")
+        return true
+    return false
+  if platform() == "windows"
+    return has_windows_card()
+  return true
+
+# Windows has names for the ways to show a picture without a driver for a card: its basic one, those of virtual computers and
+# the one for Remote Desktop. With a card in the computer, that one is in the list too.
+fn has_windows_card() -> bool
+  let seen = 0
+  for i in 0..64
+    let about = bytes(424)
+    put_int32(about, 0, 424)
+    if next_display(0, i, about, 0) == 0
+      break
+    seen += 1
+    if get_byte(about, 36) != 0 and not (says_there(about, "Microsoft Basic") or says_there(about, "Microsoft Remote") or says_there(about, "Microsoft Hyper-V"))
+      return true
+  # An empty list says nothing.
+  return seen == 0
+
+# The name of a display begins at place 36.
+fn says_there(about: bytes, name: text) -> bool
+  for i in 0..length(name)
+    if get_byte(about, 36 + i) != name[i]
+      return false
+  return true

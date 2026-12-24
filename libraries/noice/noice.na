@@ -55,6 +55,7 @@ use models
 use poses
 use reset
 use areas
+use cards
 use dots
 use draw
 use frame
@@ -2473,7 +2474,7 @@ const resizable = 32
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   let handle = new_window(title, w, h, flags)
-  return window_with(handle, sdl_create_renderer(handle, 0), w, h)
+  return window_with(handle, new_renderer(handle), w, h)
 
 fn scale_of(window: Window) -> number
   if window.scale > 0.0
@@ -2569,9 +2570,8 @@ fn open_app(title: text, w: int, h: int) -> Window
   return do_open_app(title, w, h)
 
 # The same for a small program, such as a list of tasks or a form. The processor draws it, and the graphics card, which takes most
-# of the time and memory at the start, isn't used. Boxes, letters and widgets made of them look the same. Circles, lines and
-# turned pictures get rough edges, and a window as large as the screen takes more of the processor. macOS and Wayland can't do it,
-# so it is the same as `open_app` there.
+# of the time and memory at the start, isn't used. Everything looks the same, but turned pictures are slow, and a window as large as
+# the screen in which much moves takes more of the processor. macOS and Wayland can't do it, so it is the same as `open_app` there.
 fn open_quick(title: text, w: int, h: int) -> Window
   return do_open_quick(title, w, h)
 
