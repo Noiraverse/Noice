@@ -1,0 +1,174 @@
+# Runs commands, such as those that build or test a program, and shows what they say while they work. The commands stay for the
+# next time:
+#   noi run runner.na
+use noice
+
+# `job` is the number of the running program, or 0. `said` is what it printed, and `took` how long it worked, in milliseconds.
+# `stops` is true when the person stopped it.
+record Task name="" command="" folder="" job=0 said="" began=0 took=0 code=0 ran=false stops=false
+
+# As much of a long log as stays, in bytes.
+const most_said = 2000000
+
+fn main()
+  let window = noice.open_app("Runner", 860, 560)
+  let ui = noice.Ui()
+  ui.code_font = noice.code_letters(window, 13.0)
+  let settings = noice.open_settings(window, "Noice Runner")
+  let tasks = read_tasks(noice.setting(settings, "tasks", ""))
+  let list = noice.Table(parts=[0.0, 90.0], key=0, chosen=0)
+  let draft = Task()
+  let asks = -1
+  let files = noice.Files()
+  let finds = false
+  while noice.next_frame(window, ui, [0.0])
+    for task in tasks
+      listen(window, task)
+    noice.start_row(ui, [300.0, 0.0])
+    noice.start_column(ui, [0.0, 26.0])
+    let rows: [[text]] = []
+    list.colors_of = {}
+    for task in tasks
+      push(rows, [task.name, state_of(task)])
+      if task.ran and task.job == 0 and task.code != 0
+        list.colors_of[task.name] = noice.rgb(230, 90, 80)
+      if task.job != 0
+        ui.soon = 100
+    let starts = noice.table(ui, list, ["Command", "State"], rows)
+    let one = list.chosen
+    noice.start_row(ui, [])
+    if noice.button(ui, "Add")
+      draft = Task()
+      asks = length(tasks)
+    noice.start_off(ui, one < 0)
+    if noice.button(ui, "Change")
+      draft = copy(tasks[one])
+      asks = one
+    if noice.button(ui, "Remove")
+      noice.stop_program(window, tasks[one].job, false)
+      remove(tasks, one)
+      list.chosen = min(one, length(tasks) - 1)
+      one = list.chosen
+      noice.set_setting(settings, "tasks", written(tasks))
+    noice.end_off(ui)
+    noice.end_row(ui)
+    noice.end_column(ui)
+
+    noice.start_column(ui, [26.0, 0.0])
+    noice.start_row(ui, [])
+    if one >= 0
+      if tasks[one].job != 0
+        if noice.button(ui, "Stop")
+          tasks[one].stops = true
+          noice.stop_program(window, tasks[one].job, false)
+      else if noice.main_button(ui, "Run") or starts
+        launch(window, tasks[one])
+      noice.words_right(ui, tasks[one].command, ui.quiet)
+    noice.end_row(ui)
+    if one >= 0
+      noice.read_code(ui, tasks[one].said, "output.log")
+    else
+      noice.skip(ui)
+    noice.end_column(ui)
+    noice.end_row(ui)
+
+    if asks >= 0
+      noice.start_form(ui, "A command", 460.0, 0.0)
+      noice.start_row(ui, [])
+      noice.label(ui, "Name", 1.0)
+      draft.name = noice.edit(ui, draft.name, "Tests")
+      noice.end_row(ui)
+      noice.start_row(ui, [])
+      noice.label(ui, "Command", 1.0)
+      draft.command = noice.edit(ui, draft.command, "make test")
+      noice.end_row(ui)
+      noice.start_row(ui, [])
+      noice.label(ui, "Folder", 1.0)
+      draft.folder = noice.edit(ui, draft.folder, "Where it runs")
+      if noice.button(ui, "Choose")
+        finds = true
+      noice.end_row(ui)
+      noice.start_row(ui, [])
+      let same = false
+      for i, task in tasks
+        same = same or i != asks and task.name == draft.name
+      noice.start_off(ui, trim(draft.name) == "" or trim(draft.command) == "" or same)
+      let done = noice.main_button(ui, "OK")
+      noice.end_off(ui)
+      let leaves = noice.button(ui, "Cancel") or ui.escape and not finds
+      noice.end_row(ui)
+      noice.end_form(ui)
+      if finds
+        let answer = noice.ask_folder(ui, files, "The folder for the command")
+        if answer == 0
+          draft.folder = copy(files.file)
+        finds = answer < 0
+      if done and asks < length(tasks)
+        tasks[asks].name = copy(draft.name)
+        tasks[asks].command = copy(draft.command)
+        tasks[asks].folder = copy(draft.folder)
+      else if done
+        push(tasks, copy(draft))
+        list.chosen = asks
+      if done
+        noice.set_setting(settings, "tasks", written(tasks))
+      if done or leaves
+        asks = -1
+
+# The system's own way to run a line, so that everything works in it that works in a terminal.
+fn launch(window: noice.Window, task: Task)
+  let words = ["sh", "-c", task.command]
+  if platform() == "windows"
+    words = ["cmd", "/c", task.command]
+  task.said = ""
+  task.ran = true
+  task.stops = false
+  task.began = clock()
+  task.took = 0
+  task.code = 0
+  task.job = noice.start_program(window, words, task.folder) else problem
+    task.said = problem.message
+    task.code = 1
+    return
+
+fn listen(window: noice.Window, task: Task)
+  if task.job == 0
+    return
+  task.said += noice.program_text(window, task.job)
+  if length(task.said) > most_said
+    # The oldest lines go.
+    let from = length(task.said) - most_said // 2
+    while from < length(task.said) and task.said[from] != 10
+      from += 1
+    task.said = slice(task.said, from + 1, length(task.said))
+  task.took = (clock() - task.began) // 1000
+  if not noice.is_running(window, task.job)
+    task.code = noice.program_code(window, task.job)
+    task.job = 0
+
+fn state_of(task: Task) -> text
+  let time = noice.format_number(number(task.took) / 1000.0, 1) + " s"
+  if task.job != 0
+    return time
+  if not task.ran
+    return ""
+  if task.stops
+    return "stopped"
+  if task.code == 0
+    return "done " + time
+  return f"failed {task.code}"
+
+# A line for each: name, command and folder.
+fn written(tasks: [Task]) -> text
+  let out: [text] = []
+  for task in tasks
+    push(out, join([task.name, task.command, task.folder], "\t"))
+  return join(out, "\n")
+
+fn read_tasks(what: text) -> [Task]
+  let out: [Task] = []
+  for line in lines(what)
+    let parts = split(line, "\t")
+    if length(parts) == 3
+      push(out, Task(name=copy(parts[0]), command=copy(parts[1]), folder=copy(parts[2])))
+  return out

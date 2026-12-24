@@ -1,6 +1,7 @@
 # An icon next to the clock, with a menu. SDL3 tells what was chosen there only by calling the program, which Noira can't take.
 # But an entry that can have a check mark changes it by itself, so Noice looks for those marks and takes them away again.
 use act
+use jobs
 use noice
 use svg
 use tools
@@ -114,16 +115,20 @@ fn look_at_tray(tray: Tray) -> bool
       tray.picked = i
   return tray.picked >= 0
 
-# Waits for the next event, or for an entry of the menu, which SDL3 has no event for.
-fn wait_with_tray(tray: Tray, event: bytes, longest: int) -> bool
+# Waits for the next event, for an entry of the menu, which SDL3 has no event for, or for what another program says.
+fn wait_and_look(window: Window, event: bytes, longest: int) -> bool
+  let each = tray_wait
+  if has_jobs(window)
+    each = job_wait
   let until = clock() + longest * 1000
   while true
-    let left = tray_wait
+    let left = each
     if longest >= 0
       left = max((until - clock()) // 1000, 0)
-    if sdl_wait_event_timeout(event, min(left, tray_wait))
+    if sdl_wait_event_timeout(event, min(left, each))
       return true
-    if look_at_tray(tray) or left <= tray_wait and longest >= 0
+    let tray = window.tray
+    if hear_jobs(window) or tray and look_at_tray(tray) or left <= each and longest >= 0
       return false
 
 # Whether a frame has to come now for a choice that waits.

@@ -369,6 +369,12 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `copy_painting(window, painting: Painting) -> bool`: a picture to the clipboard, for other programs
 - `copied_painting(window) -> Painting or mistake`: a picture from the clipboard
 - `picture_copied(window) -> bool`: whether there is one, for every frame
+- `start_program(window, words: [text], folder: text) -> int or mistake`: another program that runs beside the app. Gives a number for the next ones
+- `start_talk(window, words: [text], folder: text) -> int or mistake`: the same for one that reads what the app sends
+- `program_text(window, job: int) -> text`: what it printed since the last call
+- `is_running(window, job: int) -> bool`, `program_code(window, job: int) -> int`: whether it still runs, and the number it ended with. 0 is good
+- `tell_program(window, job: int, what: text)`, `end_telling(window, job: int)`: sends it text, and says that nothing more comes
+- `stop_program(window, job: int, now: bool)`: asks it to end, or ends it at once
 - `tell_person(window, title: text, what: text) -> bool`: a message of the system, also while the person uses another program
 - `now() -> Moment`: the date and the time of day
 - `moment_of(when: int) -> Moment`: the same for a time from `file_time`

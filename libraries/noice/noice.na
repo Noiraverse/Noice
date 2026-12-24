@@ -2055,7 +2055,10 @@ fn words_right(ui: Ui, what: text, color: int)
   let font = font_of(ui)
   let least = width_of(font, what) + 1.0
   if length(ui.levels) > 0
-    least = min(least, max(ui.levels[length(ui.levels) - 1].w, 1.0))
+    let room = max(ui.levels[length(ui.levels) - 1].w, 1.0)
+    if least > room
+      # A line of its own would be too short too, so it stays where some of it can be read.
+      least = min(160.0, room)
   let at = spot_for(ui, 0.0, line_high(font), ui.gap, true, false, least, 0.0)
   let shown = start_of(font, what, at[2])
   put_line(ui, shown, floor(at[0] + at[2] - width_of(font, shown)), at, 1.0, color)
@@ -2153,6 +2156,8 @@ record Window
   h=0
   dropped=""
   drops=false
+  jobs:[Job]
+  last_job=0
   busy=false
   woke=false
   by_keys=false
@@ -2748,6 +2753,57 @@ fn setting(settings: Settings, name: text, otherwise: text) -> text
 # It can be called in every frame, because the same value again costs nothing.
 fn set_setting(settings: Settings, name: text, value: text)
   change_setting(settings, name, value)
+
+# Starts another program that runs while the app goes on, such as a tool that converts a film or a script. `words` are its name
+# and what comes after it, one by one, so nothing in them needs quotes. `folder` is the one it works in, or "" for the app's own.
+# Gives a number for the functions below. The window gives the app a frame when the program says something or ends:
+#   let job = noice.start_program(window, ["git", "log"], "") else problem
+#     ...
+#   app.said += noice.program_text(window, job)
+#   if not noice.is_running(window, job)
+#     app.done = noice.program_code(window, job) == 0
+# Closing the window stops the program too.
+fn start_program(window: Window, words: [text], folder: text) -> int or mistake
+  return try do_start_program(window, words, folder, false)
+
+# The same for a program that reads what the app sends it with `tell_program`, such as one that answers questions.
+fn start_talk(window: Window, words: [text], folder: text) -> int or mistake
+  return try do_start_program(window, words, folder, true)
+
+# What the program printed since the last time, with its mistakes in between. 16 MB wait at most, and then the program does.
+fn program_text(window: Window, job: int) -> text
+  return do_program_text(window, job)
+
+fn is_running(window: Window, job: int) -> bool
+  return do_is_running(window, job)
+
+# The number that it ended with: 0 when all went well, and below 0 as long as it runs or when it was stopped.
+fn program_code(window: Window, job: int) -> int
+  return do_program_code(window, job)
+
+# Sends text to a program from `start_talk`. Most of them wait for a "\n" at the end.
+fn tell_program(window: Window, job: int, what: text)
+  do_tell_program(window, job, what)
+
+# Says that nothing more comes. Many programs begin their work only then.
+fn end_telling(window: Window, job: int)
+  do_end_telling(window, job)
+
+# Asks the program to end. With `now`, the system ends it at once, whatever it is doing. Programs that it started itself can go on.
+fn stop_program(window: Window, job: int, now: bool)
+  do_stop_program(window, job, now)
+
+# A program that `start_program` started: what it said so far, a letter that isn't whole yet, and what waits for it.
+record Job
+  id=0
+  process=0
+  input=0
+  output=0
+  said=""
+  rest=""
+  sends=""
+  closes=false
+  code=-1
 
 # A folder of the user where the app can keep its own files. It is made when it isn't there yet.
 fn app_folder(app: text) -> text or mistake

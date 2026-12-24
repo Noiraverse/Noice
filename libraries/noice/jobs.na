@@ -1,0 +1,178 @@
+# Other programs that run while the app goes on. The window holds them, reads what they say, and gives the app a frame for it.
+use noice
+use gpu
+use files
+use desktop
+use sound
+use tags
+
+library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
+  fn sdl_get_process_output(process: int) -> int = "SDL_GetProcessOutput"
+  fn sdl_wait_process(process: int, block: bool, code: bytes) -> bool = "SDL_WaitProcess"
+  fn sdl_kill_process(process: int, force: bool) -> bool = "SDL_KillProcess"
+  fn sdl_get_io_status(io: int) -> int32 = "SDL_GetIOStatus"
+  fn sdl_write_bytes(io: int, from: bytes, size: int) -> int = "SDL_WriteIO"
+
+# How often it looks for something new, in milliseconds, how much it reads in one go and in one frame, and how much may wait for the app. After that,
+# the other program has to wait.
+const job_wait = 15
+const job_part = 65536
+const job_most = 1048576
+const most_waiting = 16777216
+
+fn do_start_program(window: Window, words: [text], folder: text, talks: bool) -> int or mistake
+  if length(words) == 0 or words[0] == ""
+    fail "there is no program to start"
+  if folder != "" and not is_folder(folder)
+    fail f"there is no folder {folder}"
+  let list = bytes(8 * length(words) + 8)
+  let kept: [int] = []
+  for i, word in words
+    push(kept, keep_text(word))
+    put_address(list, 8 * i, kept[i])
+  push(kept, keep(list))
+  let how = sdl_create_properties()
+  sdl_set_pointer_property(how, "SDL.process.create.args", kept[length(words)])
+  # 2 is a pipe to this program, and 1 is nothing at all, so that a program that reads doesn't wait for ever.
+  sdl_set_number_property(how, "SDL.process.create.stdin_option", pick_job(talks, 2, 1))
+  sdl_set_number_property(how, "SDL.process.create.stdout_option", 2)
+  sdl_set_boolean_property(how, "SDL.process.create.stderr_to_stdout", true)
+  if folder != ""
+    sdl_set_string_property(how, "SDL.process.create.working_directory", folder)
+  let process = sdl_create_process(how)
+  sdl_destroy_properties(how)
+  for each in kept
+    sdl_free(each)
+  if process == 0
+    fail f"can't start {words[0]}: {sdl_get_error()}"
+  window.last_job += 1
+  let job = Job(process=process, id=window.last_job, output=sdl_get_process_output(process))
+  if talks
+    job.input = sdl_get_process_input(process)
+  push(window.jobs, job)
+  return window.last_job
+
+fn pick_job(yes: bool, a: int, b: int) -> int
+  if yes
+    return a
+  return b
+
+fn job_place(window: Window, which: int) -> int
+  for i, job in window.jobs
+    if job.id == which
+      return i
+  return -1
+
+# Reads what the programs say and sends them what waits for them, without waiting itself. True when something is new.
+fn hear_jobs(window: Window) -> bool
+  let out = false
+  for i in 0..length(window.jobs)
+    if window.jobs[i].process != 0 and hear_job(window.jobs[i])
+      out = true
+  return out
+
+fn hear_job(job: Job) -> bool
+  send_job(job)
+  let new = false
+  # Asked before the last look at the output, because what comes after that belongs to a program that still ran.
+  let code = bytes(4)
+  let ended = sdl_wait_process(job.process, false, code)
+  let parts: [text] = []
+  let room = min(most_waiting - length(job.said), job_most)
+  let count = 1
+  if room > 0
+    let part = bytes(job_part)
+    while count > 0 and room > 0
+      count = sdl_read_io(job.output, part, job_part)
+      if count > 0
+        push(parts, text_in_bytes(part, count))
+        room -= count
+  if length(parts) > 0
+    let what = job.rest + join(parts, "")
+    let end = whole_letters(what)
+    job.rest = slice(what, end, length(what))
+    job.said += clean_letters(slice(what, 0, end))
+    new = end > 0
+  if ended and count <= 0
+    job.said += clean_letters(job.rest)
+    job.rest = ""
+    job.code = get_int32(code, 0)
+    end_job(job)
+    return true
+  return new
+
+fn clean_letters(what: text) -> text
+  if is_utf8(what) and not contains(what, from_bytes([0]))
+    return what
+  return letters_in(what)
+
+# The other program reads when it wants to, so what doesn't fit waits.
+fn send_job(job: Job)
+  while job.input != 0 and length(job.sends) > 0
+    let count = min(length(job.sends), job_part)
+    let done = sdl_write_io(job.input, slice(job.sends, 0, count), count)
+    if done > 0
+      job.sends = slice(job.sends, done, length(job.sends))
+    else if sdl_get_io_status(job.input) == 3
+      # It isn't ready.
+      return
+    else
+      job.sends = ""
+  if job.closes and job.input != 0
+    sdl_close_io(job.input)
+    job.input = 0
+
+fn end_job(job: Job)
+  sdl_destroy_process(job.process)
+  job.process = 0
+  job.input = 0
+  job.output = 0
+
+fn has_jobs(window: Window) -> bool
+  for job in window.jobs
+    if job.process != 0
+      return true
+  return false
+
+fn do_program_text(window: Window, which: int) -> text
+  let i = job_place(window, which)
+  if i < 0
+    return ""
+  let out = window.jobs[i].said
+  window.jobs[i].said = ""
+  return out
+
+fn do_is_running(window: Window, which: int) -> bool
+  let i = job_place(window, which)
+  return i >= 0 and window.jobs[i].process != 0
+
+fn do_program_code(window: Window, which: int) -> int
+  let i = job_place(window, which)
+  if i < 0
+    return -1
+  return window.jobs[i].code
+
+fn do_tell_program(window: Window, which: int, what: text)
+  let i = job_place(window, which)
+  if i >= 0 and window.jobs[i].input != 0 and not window.jobs[i].closes
+    window.jobs[i].sends += what
+    send_job(window.jobs[i])
+
+fn do_end_telling(window: Window, which: int)
+  let i = job_place(window, which)
+  if i >= 0
+    window.jobs[i].closes = true
+    send_job(window.jobs[i])
+
+fn do_stop_program(window: Window, which: int, now: bool)
+  let i = job_place(window, which)
+  if i >= 0 and window.jobs[i].process != 0
+    sdl_kill_process(window.jobs[i].process, now)
+
+# With the window, what it started ends too.
+fn end_jobs(window: Window)
+  for i in 0..length(window.jobs)
+    if window.jobs[i].process != 0
+      sdl_kill_process(window.jobs[i].process, false)
+      end_job(window.jobs[i])
+  window.jobs = []

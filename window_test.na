@@ -193,6 +193,7 @@ fn main()
   word_between_windows(t)
   cell_between_windows(t)
   many_speakers(t)
+  try other_programs(t)
   reset(t)
   quick(t)
   freed_early(t)
@@ -1217,6 +1218,56 @@ fn many_speakers(t: Test)
   same(t, "the window after 260 speakers", color_at(first, 5, 5), "1 2 3")
   noice.close_speaker(speaker)
   noice.close_window(first)
+
+# Other programs run beside the window: their text, their mistakes and their code come, letters stay whole, and nobody waits.
+fn other_programs(t: Test) or mistake
+  let window = noice.open_window("First", 200, 100, 0)
+  let input = noice.Input()
+  let line = "echo đỏ; echo bad >&2; sleep 0.3; echo end; exit 3"
+  let words = ["sh", "-c", line]
+  if platform() == "windows"
+    words = ["cmd", "/c", "echo one& echo bad>&2& ping -n 2 127.0.0.1 >nul& echo end& exit 3"]
+  let job = try noice.start_program(window, words, "")
+  let said = ""
+  let turns = 0
+  let start = clock()
+  while noice.is_running(window, job) and turns < 200
+    noice.must(noice.next_input(window, input, 1000))
+    said += noice.program_text(window, job)
+    turns += 1
+  said += noice.program_text(window, job)
+  same(t, "the code of another program", f"{noice.program_code(window, job)}", "3")
+  same(t, "that it didn't wait for its whole second", f"{turns > 1 and clock() - start < 8000000}", "true")
+  same(t, "what it said", f"{contains(said, "bad") and contains(said, "end")}", "true")
+  if platform() != "windows"
+    same(t, "the letters", said, "đỏ\nbad\nend\n")
+    # As much as doesn't fit into a pipe goes there and back.
+    let talk = try noice.start_talk(window, ["cat"], "")
+    let much = ""
+    for i in 0..15
+      much += "chữ " + much
+    noice.tell_program(window, talk, much)
+    noice.end_telling(window, talk)
+    let back = ""
+    turns = 0
+    while noice.is_running(window, talk) and turns < 2000
+      noice.must(noice.next_input(window, input, 1000))
+      back += noice.program_text(window, talk)
+      turns += 1
+    back += noice.program_text(window, talk)
+    same(t, "a long text there and back", f"{back == much} {length(back)}", f"true {length(much)}")
+    let long = try noice.start_program(window, ["sleep", "100"], "")
+    noice.stop_program(window, long, false)
+    turns = 0
+    while noice.is_running(window, long) and turns < 200
+      noice.must(noice.next_input(window, input, 20))
+      turns += 1
+    same(t, "a program that was stopped", f"{noice.program_code(window, long)}", "-15")
+  let kind = "none"
+  noice.start_program(window, ["noice-has-no-such-program"], "") else problem
+    kind = problem.message
+  same(t, "a program that isn't there", f"{contains(kind, "noice-has-no-such-program")}", "true")
+  noice.close_window(window)
 
 # A click into another window while a word isn't done. The word stays in its own box, and doesn't come once more in the other one.
 fn word_between_windows(t: Test)

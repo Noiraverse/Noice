@@ -211,6 +211,33 @@ A time that doesn't exist, such as 2:30 when the clock goes from 2 to 3, comes a
 
 ## Other programs
 
+A tool that takes a while, such as one that converts a film, tests a program or talks to a server, runs beside the app. `start_program` takes its name and what comes after it as a list, so spaces need no quotes, and the folder it works in, or `""`. The window stays alive meanwhile, and the app gets a frame whenever the program says something or ends:
+
+```
+if app.job == 0 and noice.button(ui, "Show the changes")
+  app.log = ""
+  app.job = noice.start_program(window, ["git", "log", "--oneline"], "") else problem
+    app.said = problem.message
+    return
+if app.job > 0
+  app.log += noice.program_text(window, app.job)
+  if noice.button(ui, "Stop")
+    noice.stop_program(window, app.job, false)
+  if not noice.is_running(window, app.job)
+    app.said = f"It ended with {noice.program_code(window, app.job)}"
+    app.job = 0
+noice.reader(ui, app.log)
+```
+
+- `program_text` gives what is new since the last call, with the mistakes that the program printed. Ask for it before `is_running`, so that the last lines aren't lost.
+- The code is 0 when all went well. On Linux it is below 0 when something stopped the program.
+- `start_program` fails when there is no such program. For a whole line as in a terminal, use `["sh", "-c", line]`, or `["cmd", "/c", line]` on Windows. Never put a text from a stranger into such a line.
+- `start_talk` is for a program that waits for input. `noice.tell_program(window, job, "1 + 2\n")` sends it some, and `noice.end_telling(window, job)` says that nothing more comes.
+- Closing the window asks the programs to end. What they started themselves can go on.
+- Noira has no threads, so an app with long work of its own can start itself once more, with a word that `args()` finds.
+
+[runner.na](https://github.com/Noiraverse/Noice/blob/main/runner.na) is a whole app with it.
+
 `noice.copy_text` and `noice.copied_text` use the clipboard, and `noice.open_link` opens a page in the browser or a new mail. It does nothing with other addresses. `noice.open_file("report.pdf")` opens a file or a folder with the program that the system has for it. That starts programs too, so don't give it a name that came from someone else.
 
 A picture can go to another program and come from one. On Linux, copying one needs `wl-copy` or `xclip` on the computer, and without them `copy_painting` is false:
