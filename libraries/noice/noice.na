@@ -287,7 +287,8 @@ record Ui
   notices:[Notice]
   notices_at:[number]
   notice_ids:[int]
-  notice_hit=""
+  notice_hit=0
+  notices_made=0
   notice_old=false
   notice_from=-1
   on_notice=false
@@ -1698,13 +1699,14 @@ fn edit(ui: Ui, value: text, hint: text) -> text
 fn notice(ui: Ui, what: text)
   add_notice(ui, what, "")
 
-# The same with a button, such as "Undo", for 8 seconds or more. `notice_pressed` tells when it was pressed.
-fn notice_with(ui: Ui, what: text, button: text)
-  add_notice(ui, what, button)
+# The same with a button, such as "Undo", for 8 seconds or more. It gives back a number for this message, and `notice_pressed`
+# gives the same one when its button was pressed. Keep it with what the button is for, because several can be there at once.
+fn notice_with(ui: Ui, what: text, button: text) -> int
+  return add_notice(ui, what, button)
 
-# Whether this button of a message was pressed. Ask in every frame, because the answer comes only once.
-fn notice_pressed(ui: Ui, button: text) -> bool
-  return do_notice_pressed(ui, button)
+# The number of the message whose button was pressed, or 0. Ask in every frame, because the answer comes only once.
+fn notice_pressed(ui: Ui) -> int
+  return do_notice_pressed(ui)
 
 # A text box that shows which of the `items` have what was typed in them, for a city or a name. The down and up arrows, Enter
 # or a click take one, and any other text stays as it was typed. Case and accents don't matter: "ha noi" finds "Hà Nội".
@@ -2357,6 +2359,8 @@ record Settings
   problem=""
   file=""
   values:{text:text}
+  # What this program set since the file was written last.
+  own:{text:text}
   changed=false
   changed_at=0
   ended=false

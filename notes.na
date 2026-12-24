@@ -8,8 +8,9 @@ use noice
 # `unsaved` stays true until its file is written. `time` is when the file was read or written last.
 record Note file="" value="" key="" unsaved=false time=0
 
-# `other` is the note whose file another program changed too, or -1. `gone` is the one that was deleted last.
-record App folder="notes" other=-1 notes:[Note] chosen=0 search="" light=false gone:Note said="" failed=false quits=false leaves=false added=false
+# `other` is the note whose file another program changed too, or -1. `gone` has the deleted ones, by the number
+# of the message with "Undo".
+record App folder="notes" other=-1 notes:[Note] chosen=0 search="" light=false gone:{int: Note} said="" failed=false quits=false leaves=false added=false
 
 fn main()
   let app = App()
@@ -104,13 +105,14 @@ fn delete(ui: noice.Ui, app: App)
   delete_file(app.folder + "/" + note.file)
   remove(app.notes, app.chosen)
   app.chosen = 0
-  noice.notice_with(ui, "Deleted: " + title_of(note.value), "Undo")
-  app.gone = note
+  let which = noice.notice_with(ui, "Deleted: " + title_of(note.value), "Undo")
+  app.gone[which] = note
 
-fn bring_back(app: App)
-  if not app.gone
+fn bring_back(app: App, which: int)
+  if not contains(app.gone, which)
     return
-  let note = copy(app.gone)
+  let note = copy(app.gone[which])
+  remove(app.gone, which)
   if is_taken(app, note.file)
     note.file = free_name(app)
   note.unsaved = true
@@ -191,8 +193,7 @@ fn menus(ui: noice.Ui, input: noice.Input, app: App)
     delete(ui, app)
   if chosen == 5 or ui.modal < 0 and input.ctrl and input.key == "Q"
     leave(app)
-  if noice.notice_pressed(ui, "Undo")
-    bring_back(app)
+  bring_back(app, noice.notice_pressed(ui))
   chosen = noice.menu(ui, "View", ["Light", "Dark"])
   if chosen >= 0
     app.light = chosen == 0

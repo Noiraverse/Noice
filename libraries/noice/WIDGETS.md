@@ -277,13 +277,16 @@ if noice.button(ui, "Save")
   save(app)
   noice.notice(ui, "Saved")
 if noice.button(ui, "Delete")
+  let which = noice.notice_with(ui, "Deleted " + app.name, "Undo")
+  app.deleted[which] = app.name
   app.name = ""
-  noice.notice_with(ui, "Deleted the name", "Undo")
-if noice.notice_pressed(ui, "Undo")
-  app.name = "Kim"
+let pressed = noice.notice_pressed(ui)
+if contains(app.deleted, pressed)
+  app.name = app.deleted[pressed]
+  remove(app.deleted, pressed)
 ```
 
-`notice_with` adds a button and stays for eight seconds or more. A way back after "Delete" is often better than a question before it. `notice_pressed` is true once after a click on the button, so ask for it in every frame, outside of the code that called `notice_with`. Tab reaches the button after the last widget. Three messages fit at the same time, and the same message again only stays longer. What the person has to know before going on belongs into a dialog.
+`notice_with` adds a button and stays for eight seconds or more. A way back after "Delete" is often better than a question before it. Two such messages can stand there at the same time, so each has a number of its own. Keep what was deleted under that number, as `app.deleted: {int: text}` does here, or "Undo" brings back the wrong thing. `notice_pressed` gives the number once after a click on the button and 0 otherwise, so ask for it in every frame, outside of the code that called `notice_with`. Tab reaches the button after the last widget. Three messages fit at the same time, and the same message without a button only stays longer when it comes again. What the person has to know before going on belongs into a dialog.
 
 In a loop of your own, `noice.finish` draws them, and `ui.font` has to be set. A script reaches the end of a message with `skip 5000`.
 

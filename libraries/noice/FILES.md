@@ -58,7 +58,7 @@ fn main()
     noice.set_setting(settings, "size", text(size))
 ```
 
-All values are texts. `set_setting` can stand in every frame, because the same value again does nothing. A change is saved half a second later, and what is left when the window closes. The file is `settings.txt` in a folder with the app's name, in `%APPDATA%` on Windows and `~/.local/share` on Linux. When it couldn't be read or saved, `settings.problem` says why, and the app goes on without it. Programs that a script tries begin without settings and save none.
+All values are texts. `set_setting` can stand in every frame, because the same value again does nothing. A change is saved half a second later, and what is left when the window closes. The file is `settings.txt` in a folder with the app's name, in `%APPDATA%` on Windows and `~/.local/share` on Linux. When it couldn't be read or saved, `settings.problem` says why, and the app goes on without it. Two copies of the app can be open: each saves only what it changed itself, and sees the other's values from then on. Programs that a script tries begin without settings and save none.
 
 `noice.app_folder("My notes")` gives that folder, for files that the app keeps by itself. `noice.open_settings_in(window, "settings.txt")` takes a file of your own, such as next to the program. Passwords don't belong into either, because every program of the person can read them.
 

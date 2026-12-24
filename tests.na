@@ -5750,12 +5750,14 @@ fn test_suggestions_and_the_mouse()
   offers_frame(ui, font, d, noice.Input(x=20.0, y=210.0))
   expect(ui.open == -1 and ui.focus == 1)
 
-record Told below=0 undone=0 kept=0
+record Told below=0 undone=0 kept=0 which=0
 
 fn told_frame(ui: noice.Ui, font: noice.Shapes, d: Told, input: noice.Input)
   noice.begin(ui, input)
-  if noice.notice_pressed(ui, "Undo")
+  let which = noice.notice_pressed(ui)
+  if which > 0
     d.undone += 1
+    d.which = which
   if noice.pixel_button(ui, font, "First", noice.Look(), 0.0, 0.0, 100.0)
     d.kept += 1
   # This one lies under the message.
@@ -5802,6 +5804,34 @@ fn test_messages_that_go_away()
   told_frame(ui, font, d, noice.Input(x=5.0, y=150.0, ok=true, key="Return"))
   told_frame(ui, font, d, noice.Input(x=5.0, y=150.0))
   expect(d.undone == 2 and ui.focus == 0 and d.kept == 0)
+
+# Each message knows its own button, also when two say the same.
+fn test_undo_of_two_messages()
+  for first in [true, false]
+    let ui = noice.Ui(w=400, h=300, tells=true)
+    let font = noice.pixel_letters("")
+    ui.font = font
+    let d = Told()
+    told_frame(ui, font, d, noice.Input())
+    let older = noice.notice_with(ui, "Deleted a note", "Undo")
+    let newer = noice.notice_with(ui, "Deleted a note", "Undo")
+    expect(older != newer and older > 0 and newer > 0)
+    told_frame(ui, font, d, noice.Input())
+    expect(length(ui.notices) == 2)
+    # The newest is at the bottom, and is drawn first.
+    let i = 0
+    if first
+      i = 4
+    let x = ui.notices_at[i] + ui.notices_at[i + 2] - 16.0
+    let y = ui.notices_at[i + 1] + 12.0
+    told_frame(ui, font, d, noice.Input(x=x, y=y))
+    told_frame(ui, font, d, noice.Input(x=x, y=y, click=true, down=true))
+    told_frame(ui, font, d, noice.Input(x=x, y=y))
+    told_frame(ui, font, d, noice.Input(x=x, y=y))
+    let right = newer
+    if first
+      right = older
+    expect(d.undone == 1 and d.which == right and length(ui.notices) == 1)
 
 fn grid_frame(ui: noice.Ui, names: [text], boxes: [[number]], h: number)
   for turn in 0..4

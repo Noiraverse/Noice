@@ -916,6 +916,21 @@ fn quick_paste(t: Test)
   same(t, "a block with Ctrl up at once", join(rows[0], ",") + ";" + join(rows[1], ","), "a,b;c,d")
   noice.close_window(window)
 
+# Two copies of a program are open, and each saves what it changed and nothing else.
+fn two_copies(t: Test, file: text)
+  delete_file(file)
+  let one = noice.open_quick("One", 300, 200)
+  let two = noice.open_quick("Two", 300, 200)
+  let first = noice.open_settings_in(one, file)
+  let second = noice.open_settings_in(two, file)
+  noice.set_setting(first, "size", "12")
+  noice.close_window(one)
+  noice.set_setting(second, "theme", "dark")
+  noice.close_window(two)
+  noice.set_setting(first, "late", "yes")
+  let all = read_file(file) else ""
+  same(t, "settings of two copies", text(contains(all, "\nsize = 12\n") and contains(all, "\ntheme = dark\n") and contains(all, "\nlate = yes\n")), "true")
+
 # What a program keeps for the next time, and where its window was.
 fn settings_stay(t: Test)
   let file = "build/settings_test.txt"
@@ -941,6 +956,7 @@ fn settings_stay(t: Test)
   same(t, "settings", text(kept == ["none", "411 322", odd, "411 322", odd, "411 322"]), "true")
   let all = read_file(file) else ""
   same(t, "the last settings", text(contains(all, "\ntimes = 2\n") and contains(all, "\nlate = 2\n")), "true")
+  two_copies(t, file)
   # A damaged file and a window that would be nowhere.
   write_file(file, "(window) = 90000 -5 200000 0 maybe\n(window\nlate = \\\n = x\nlate\n") else problem
     same(t, "a damaged file", problem.message, "")

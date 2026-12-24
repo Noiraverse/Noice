@@ -13,28 +13,31 @@ record Notice
   button=""
   # When it came, or -1 before it was first drawn.
   since=-1
+  # The number that `notice_with` gave back for it.
+  which=0
   # Whether a screen reader said it.
   told=false
 
 # So many can be seen at the same time. Older ones make room.
 const most_notices = 3
 
-fn add_notice(ui: Ui, what: text, button: text)
-  # The same one again only stays longer.
+fn add_notice(ui: Ui, what: text, button: text) -> int
+  # The same one again only stays longer. With a button, each stands for something of its own.
   for each in ui.notices
-    if each.what == what and each.button == button
+    if each.what == what and each.button == "" and button == ""
       each.since = -1
       each.told = false
-      return
-  push(ui.notices, Notice(what=copy(what), button=copy(button)))
+      return each.which
+  ui.notices_made += 1
+  push(ui.notices, Notice(what=copy(what), button=copy(button), which=ui.notices_made))
   if length(ui.notices) > most_notices
     remove(ui.notices, 0)
+  return ui.notices_made
 
-fn do_notice_pressed(ui: Ui, button: text) -> bool
-  if ui.notice_hit == "" or ui.notice_hit != button
-    return false
-  ui.notice_hit = ""
-  return true
+fn do_notice_pressed(ui: Ui) -> int
+  let out = ui.notice_hit
+  ui.notice_hit = 0
+  return out
 
 # How long it stays, in microseconds: long enough to read it, and longer when there's something to decide.
 fn stays_for(notice: Notice) -> int
@@ -58,9 +61,9 @@ fn cover_with_notices(ui: Ui)
 # At the end of a frame, over everything else. The newest one is at the bottom.
 fn draw_notices(ui: Ui)
   # What nobody asked for in a whole frame is forgotten.
-  if ui.notice_hit != "" and ui.notice_old
-    ui.notice_hit = ""
-  ui.notice_old = ui.notice_hit != ""
+  if ui.notice_hit != 0 and ui.notice_old
+    ui.notice_hit = 0
+  ui.notice_old = ui.notice_hit != 0
   empty(ui.notices_at)
   let on_button = ui.focus >= 0 and ui.focus < length(ui.last_ids) and find(ui.notice_ids, ui.last_ids[ui.focus]) >= 0
   if not on_button and ui.focus >= 0 and ui.focus < length(ui.ids)
@@ -97,12 +100,12 @@ fn draw_notices(ui: Ui)
     if next == 0 or left < next
       next = left
     let top = one_notice(ui, font, each, bottom)
-    if ui.notice_hit != "" and not ui.notice_old
+    if ui.notice_hit == each.which and not ui.notice_old
       remove(ui.notices, i)
     bottom = top - 6.0
     i -= 1
   end_top(ui)
-  if ui.notice_hit != "" and not ui.notice_old or on_button and length(ui.notice_ids) == 0
+  if ui.notice_hit != 0 and not ui.notice_old or on_button and length(ui.notice_ids) == 0
     # The keys go back to where they were.
     ui.focus = max(place_of_id(ui, ui.notice_from), 0)
     ui.soon = 1
@@ -138,7 +141,11 @@ fn one_notice(ui: Ui, font: Shapes, notice: Notice, bottom: number) -> number
   ui.tells = tells
   if notice.button != ""
     let me = ui.count
+    # Each "Undo" is a widget of its own, also when another message takes its place.
+    let scope = ui.scope
+    ui.scope = key_of_text(notice.which, "notice")
     if do_pixel_button(ui, font, notice.button, Look(), x + w - beside + 8.0, y + floor((h - box_high(font)) / 2.0), beside - 12.0)
-      ui.notice_hit = copy(notice.button)
+      ui.notice_hit = notice.which
+    ui.scope = scope
     push(ui.notice_ids, ui.ids[me])
   return y

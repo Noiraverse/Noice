@@ -55,10 +55,15 @@ fn settings_in(window: Window, file: text) -> Settings
   return out
 
 fn load_settings(settings: Settings) or mistake
-  for line in split(replace(try read_file(settings.file), "\r\n", "\n"), "\n")
+  settings.values = try settings_on_disk(settings.file)
+
+fn settings_on_disk(file: text) -> {text: text} or mistake
+  let out: {text: text} = {}
+  for line in split(replace(try read_file(file), "\r\n", "\n"), "\n")
     let at = find(line, " = ")
     if at > 0 and not starts_with(line, "#")
-      settings.values[plain_again(slice(line, 0, at))] = plain_again(slice(line, at + 3, length(line)))
+      out[plain_again(slice(line, 0, at))] = plain_again(slice(line, at + 3, length(line)))
+  return out
 
 fn written_settings(settings: Settings) -> text
   let out = ["# What the program keeps for the next time."]
@@ -100,6 +105,7 @@ fn change_setting(settings: Settings, name: text, value: text)
   if contains(settings.values, name) and settings.values[name] == value
     return
   settings.values[name] = value
+  settings.own[name] = value
   settings.changed = true
   settings.changed_at = clock()
   if settings.ended
@@ -110,8 +116,18 @@ fn write_settings(settings: Settings)
   if settings.file == ""
     return
   settings.problem = ""
+  if exists(settings.file)
+    # A second copy of the program may have saved something since, so only what this one changed is new.
+    let there = settings_on_disk(settings.file) else problem
+      settings.problem = problem.message
+      return
+    for name, value in settings.own
+      there[name] = value
+    settings.values = there
   save_whole(settings.file, written_settings(settings)) else problem
     settings.problem = problem.message
+    return
+  settings.own = {}
 
 # Once a frame: saves what changed half a second ago or earlier, so a slider doesn't write a file for each step.
 fn watch_settings(window: Window)
