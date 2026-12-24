@@ -136,6 +136,10 @@ fn add_letter(ui: Ui, left: number, top: number, right: number, bottom: number, 
 fn end_letters(ui: Ui, from: int, picture: int, color: int)
   if length(ui.clip) > 0
     cut_letters(ui, from)
+  note_letters(ui, from, picture, color)
+
+# The same for those that need no cutting.
+fn note_letters(ui: Ui, from: int, picture: int, color: int)
   let count = (length(ui.runs) - from) // 8
   if count == 0
     return

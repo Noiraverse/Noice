@@ -9,6 +9,7 @@ use gif
 use glide
 use icons
 use rich
+use rounds
 use moves
 use secret
 use settings
@@ -610,12 +611,18 @@ fn polygon(ui: Ui, points: [number], color: int)
   fill(ui, points, color)
 
 fn circle(ui: Ui, x: number, y: number, radius: number, color: int)
+  if is_round_drawn(ui, x - radius, y - radius, radius * 2.0, radius * 2.0, radius, 0.0, color)
+    return
   let points: [number] = []
   add_arc(ui, points, x, y, radius, 0.0, 6.2831855)
   fill(ui, points, color)
 
 # The line of a circle. `radius` goes to the middle of the line.
 fn circle_line(ui: Ui, x: number, y: number, radius: number, thick: number, color: int)
+  # A line thinner than a dot is one dot wide and paler.
+  let outer = radius + max(thick, one_dot(ui)) / 2.0
+  if thick > 0.0 and is_round_drawn(ui, x - outer, y - outer, outer * 2.0, outer * 2.0, outer, thick, color)
+    return
   let points: [number] = []
   add_arc(ui, points, x, y, radius, 0.0, 6.2831855)
   stroke(ui, points, true, thick, color)
@@ -627,11 +634,16 @@ fn arc(ui: Ui, x: number, y: number, radius: number, from: number, to: number, t
   stroke(ui, points, false, thick, color)
 
 fn round_box(ui: Ui, left: number, top: number, w: number, h: number, radius: number, color: int)
+  if is_round_drawn(ui, left, top, w, h, clamp(radius, 0.0, min(w, h) / 2.0), 0.0, color)
+    return
   fill(ui, round_points(ui, left, top, w, h, radius), color)
 
 # The line of a round box, inside of the same place.
 fn round_frame(ui: Ui, left: number, top: number, w: number, h: number, radius: number, thick: number, color: int)
   let half = thick / 2.0
+  let inner = clamp(radius - half, 0.0, (min(w, h) - thick) / 2.0)
+  if inner > half and thick >= one_dot(ui) and is_round_drawn(ui, left, top, w, h, inner + half, thick, color)
+    return
   stroke(ui, round_points(ui, left + half, top + half, w - thick, h - thick, radius - half), true, thick, color)
 
 # A box that goes from one color at the top to another at the bottom.

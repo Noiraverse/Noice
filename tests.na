@@ -837,6 +837,70 @@ fn test_cut_shapes()
   for i in 0..length(ui.corners) // 8
     expect(ui.corners[i * 8] <= 50.001 and ui.corners[i * 8 + 1] <= 50.001)
 
+# A circle comes from the picture of the letters, and looks as round as one of triangles.
+fn test_rounds_from_the_letters()
+  let window = noice.open_window("Round", 200, 120, 0)
+  let brown = noice.rgb(200, 120, 40)
+  let ui = noice.Ui()
+  let input = noice.Input()
+  expect(noice.next_input(window, input, 1))
+  let plain: [int] = []
+  for round in 0..2
+    if round == 1
+      ui.font = noice.system_letters(window, 20.0)
+    for again in 0..2
+      noice.begin(ui, input)
+      noice.circle(ui, 30.0, 30.0, 20.0, brown)
+      noice.circle(ui, 80.3, 30.6, 9.3, brown)
+      noice.circle_line(ui, 120.0, 30.0, 15.0, 3.0, brown)
+      noice.round_box(ui, 10.0, 60.0, 80.0, 40.0, 8.0, brown)
+      noice.round_frame(ui, 100.0, 60.0, 80.0, 40.0, 8.0, 2.0, brown)
+      noice.start_clip(ui, 150.0, 10.0, 30.0, 20.0)
+      noice.circle(ui, 160.0, 30.0, 18.0, brown)
+      noice.end_clip(ui)
+      noice.finish(ui)
+      expect((length(ui.corners) == 0) == (round == 1))
+      noice.clear(window, 0)
+      noice.draw_boxes(window, ui)
+      if again == 1
+        try noice.save_window(window, "build/round.png")
+      noice.show(window)
+    let seen = try noice.load_painting(window, "build/round.png")
+    for y in 0..seen.h
+      for x in 0..seen.w
+        let red = noice.dot_at(seen, x, y) // 65536 % 256
+        if round == 0
+          push(plain, red)
+        else if abs(red - plain[y * seen.w + x]) > 50
+          # A quarter of the color is what an edge between two dots can be off.
+          print(f"{x} {y}: {red} instead of {plain[y * seen.w + x]}")
+          expect(false)
+    noice.free_painting(window, seen)
+  noice.close_window(window)
+
+# In a window that begins at the right, a cut circle keeps the half that can be seen.
+fn test_rounds_from_the_right()
+  let window = noice.open_window("Round", 200, 120, 0)
+  let ui = noice.Ui()
+  ui.font = noice.system_letters(window, 20.0)
+  let input = noice.Input()
+  expect(noice.next_input(window, input, 1))
+  let plain: [number] = []
+  noice.begin(ui, input)
+  noice.circle(ui, 30.0, 30.0, 20.0, 255)
+  noice.finish(ui)
+  plain = copy(ui.runs)
+  ui.from_right = true
+  for i in 0..2
+    noice.begin(ui, input)
+    noice.circle(ui, 30.0, 30.0, 20.0, 255)
+    noice.finish(ui)
+  expect(length(ui.runs) == 32)
+  # The left quarter is the right one now, with its edge outside.
+  expect(ui.runs[0] == 200.0 - plain[2] and ui.runs[2] == 200.0 - plain[0])
+  expect(ui.runs[4] == plain[6] and ui.runs[6] == plain[4])
+  noice.close_window(window)
+
 # How large a filled shape is: that of its triangles, with half of what fades out.
 fn test_circle_size()
   let ui = noice.Ui()

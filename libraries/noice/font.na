@@ -1,6 +1,7 @@
 # Smooth letters from .ttf and .otf files. It reads the outline of a letter, and works out how much of each dot is inside of it.
 # The letters go into one large picture, each only once for each size.
 use reset
+use rounds
 use noice
 use tools
 use letters
@@ -59,6 +60,8 @@ record Font
   full=false
   frame=0
   letters:{int: Letter}
+  # The quarters of circles in the picture, by their radius and the thickness of their line.
+  rounds:{int: Quarter}
   known:{int: int}
   steps:Outlines
   colors=0
@@ -784,12 +787,8 @@ fn fit_sign(ui: Ui, font: Font, which: int, quarters: int)
   else
     draw_sign(ui, font, font.others[sign.from], sign, quarters)
 
-# `y` is where the letters stand. Each letter begins at a whole dot, because everything else looks blurred.
-fn write_font(ui: Ui, font: Font, what: text, left: number, y: number, size: number, color: int)
-  if ui.marks
-    mark_text(ui, font, what, left, y, size, color)
-    return
-  let scale = 1.0 / one_dot(ui)
+# Starts again with an empty picture when something didn't fit into the last one.
+fn renew_font(ui: Ui, font: Font)
   if font.full and font.frame != ui.frame
     font.full = false
     if contains(ui.grown, font.texture)
@@ -799,12 +798,21 @@ fn write_font(ui: Ui, font: Font, what: text, left: number, y: number, size: num
       font.texture = grown
       font.side = font.wanted
     font.letters = {}
+    font.rounds = {}
     for sign in font.signs
       sign.quarters = -1
     font.x = 0
     font.y = 0
     font.row = 0
   font.frame = ui.frame
+
+# `y` is where the letters stand. Each letter begins at a whole dot, because everything else looks blurred.
+fn write_font(ui: Ui, font: Font, what: text, left: number, y: number, size: number, color: int)
+  if ui.marks
+    mark_text(ui, font, what, left, y, size, color)
+    return
+  let scale = 1.0 / one_dot(ui)
+  renew_font(ui, font)
   let quarters = clamp(int(size * scale * 4.0 + 0.5), 1, 65535)
   if is_laid(font, what)
     write_laid(ui, font, what, left, y, size, color, quarters)
