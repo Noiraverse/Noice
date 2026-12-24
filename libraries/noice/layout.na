@@ -63,8 +63,8 @@ record Level
   named=0.0
   second=0.0
   paired=false
-  # For each later label in it whether a box to fill in comes right after it, and where that would begin.
-  leads:[bool]
+  # For each later label in it how wide the box to fill in is that comes right after it, or 0, and where that would begin.
+  leads:[number]
   led=-1.0
   # How many widgets it has, and whether the next one is a box alone with its label, which takes the room that is left.
   count=0
@@ -105,7 +105,7 @@ record Room
   flat=0.0
   column=0.0
   alone=false
-  leads:[bool]
+  leads:[number]
   foot=-1
   foot_high=0.0
   # Of a column with sizes: how high its rows were that went into a second line, and 0 for all others.
@@ -276,7 +276,7 @@ fn measure(ui: Ui, level: Level)
     if room.alone != single
       room.alone = single
       ui.unsettled = true
-    if room.leads != level.leads
+    if not is_same(room.leads, level.leads)
       room.leads = copy(level.leads)
       ui.unsettled = true
     # No gap after the last one.
@@ -336,12 +336,12 @@ fn set_column(ui: Ui, room: Room, name: number, column: number)
   room.column = column
 
 # For a widget that the person fills in: whether it comes right after the label at the start of its row.
-fn after_label(ui: Ui)
+fn after_label(ui: Ui, wide: number)
   if length(ui.levels) == 0
     return
   let level = ui.levels[length(ui.levels) - 1]
   if level.led == level.at
-    level.leads[length(level.leads) - 1] = true
+    level.leads[length(level.leads) - 1] = wide
   if level.named > 0.0 and level.line == 0 and level.at == level.second
     level.paired = true
     level.grows = level.room < length(ui.rooms) and ui.rooms[level.room].alone
@@ -353,12 +353,11 @@ fn label_wide(ui: Ui, wide: number) -> number
     return wide
   if level.at > 0.0 or level.line > 0
     let which = length(level.leads)
-    push(level.leads, false)
+    push(level.leads, 0.0)
     if level.at > 0.0 and (not level.given or level.each_h > 0.0) and level.room < length(ui.rooms)
       # It goes into the next line together with its box.
       let leads = ui.rooms[level.room].leads
-      let both = wide + ui.gap + 160.0
-      if which < length(leads) and leads[which] and both > level.w - level.at + 0.5
+      if which < length(leads) and leads[which] > 0.0 and wide + ui.gap + leads[which] > level.w - level.at + 0.5
         next_line(ui, level)
     return wide
   level.named = wide
@@ -658,7 +657,7 @@ fn find_place(ui: Ui, w: number, h: number, gap: number) -> [number]
 
 # The place of a text box with one line. In a row without sizes, it takes what the others leave, and several of them share that.
 fn place_for_text(ui: Ui) -> [number]
-  after_label(ui)
+  after_label(ui, 160.0)
   let high = box_high(font_of(ui))
   if length(ui.levels) > 0
     let level = ui.levels[length(ui.levels) - 1]

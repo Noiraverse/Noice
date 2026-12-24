@@ -26,8 +26,9 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_raise_window(window: int) -> bool = "SDL_RaiseWindow"
 
 # `picked` is the entry that was chosen since the program asked the last time, or -1. `failed` is true where the system has no
-# place for such icons.
-record Tray handle=0 menu=0 entries:[int] items:[text] file="" tip="" picked=-1 failed=false
+# place for such icons. `held` counts the frames for which a choice waits while somebody types into a cell or a number box, and
+# `asks` whether the next frame should come at once for it.
+record Tray handle=0 menu=0 entries:[int] items:[text] file="" tip="" picked=-1 failed=false held=0 asks=false
 
 const can_check = 2
 
@@ -85,8 +86,15 @@ fn do_tray_menu(window: Window, file: text, tip: text, items: [text]) -> int
         else
           push(tray.entries, sdl_add_tray_entry(tray.menu, -1, item, can_check))
       tray.items = copy(items)
+  if tray.picked >= 0 and length(window.editing) > 0 and tray.held < 2
+    # What is in the box goes to the program first, as before a click: one frame ends the box, and in the next one the program
+    # has its text.
+    tray.held += 1
+    tray.asks = true
+    return -1
   let out = tray.picked
   tray.picked = -1
+  tray.held = 0
   return out
 
 # Whether both menus have as many entries, with the lines between them at the same places.
@@ -117,6 +125,15 @@ fn wait_with_tray(tray: Tray, event: bytes, longest: int) -> bool
       return true
     if look_at_tray(tray) or left <= tray_wait and longest >= 0
       return false
+
+# Whether a frame has to come now for a choice that waits.
+fn tray_goes_on(window: Window, input: Input) -> bool
+  let tray = window.tray
+  if not tray or not tray.asks
+    return false
+  tray.asks = false
+  input.leaves = tray.held == 1
+  return true
 
 fn close_tray(window: Window)
   let tray = window.tray

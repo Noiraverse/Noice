@@ -238,6 +238,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 
 - `button(ui, label: text) -> bool`: true when it was pressed
 - `main_button(ui, label: text) -> bool`: the same in the main color. Enter presses it in a dialog
+- `high_next(ui, high)`: how high the next button is at least, for fingers
 - `icon(ui, file: text) -> text`: an icon from a .svg file as a letter, for the text of any widget: `noice.icon(ui, "save.svg") + " Save"`
 - `label(ui, what: text, size)`: a line of text. `size` is 1.0, or 2.0 for a heading
 - `words(ui, what: text, color: int)`: text that breaks into lines, such as with the color `ui.front` or `ui.quiet`
@@ -482,7 +483,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `pixel_letters(more: text) -> Shapes`: small letters made of squares, which look the same everywhere. `more` has shapes of your own, or ""
 - `add_font(font, file: text) or mistake`: another file for letters that the font lacks
 - `system_font() -> text`: the file of the system's font, or ""
-- `write(ui, font, what: text, left, top, size, color: int)`: text at a place of your own, in any font
+- `write(ui, font, what: text, left, top, size, color: int)`: text at a place of your own, in any font. A size of 1.0 is as large as the font, and 2.0 twice that
 - `width_of(font, what: text) -> number`: how wide it is
 - `start_of(font, what: text, room) -> text`: the start of a text and "..." when it is too long
 - `end_of(font, what: text, room) -> text`: "..." and the end of it

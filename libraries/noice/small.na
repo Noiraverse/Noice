@@ -61,7 +61,7 @@ fn edited(ui: Ui, me: int, value: text) -> text
 
 fn do_slider(ui: Ui, label: text, value: number, low: number, high: number) -> number
   if length(ui.levels) > 0
-    after_label(ui)
+    after_label(ui, 160.0)
     let at = find_place(ui, 160.0, box_high(font_of(ui)), ui.gap)
     return pixel_slider(ui, font_of(ui), label, value, low, high, at[0], at[1], at[2])
   let w = 80.0

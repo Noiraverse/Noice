@@ -235,6 +235,9 @@ record Ui
   # Whether that waited for a frame already, because no text area came after it.
   found_late=false
   tabs_for=-1
+  # The button that `high_next` is for, and its height.
+  high_for=-1
+  high=0.0
   lines_id=-1
   lines_for=-1
   # Whether the text box at work is for a password, the one that `eye_next` is for, and the lasting number of the one that
@@ -1015,9 +1018,10 @@ fn frame(ui: Ui, left: number, top: number, w: number, h: number, color: int, in
 
 # What a pixel button looks like and whether it works. `icon` is the number of a shape, or 0 for
 # none, which puts the text in the middle. A `main` button is filled.
-record Look icon=0 main=false off=false
+# `high` makes it higher than its name needs.
+record Look icon=0 main=false off=false high=0.0
 
-# 26 high. Its frame is lighter while it has the focus or the mouse is over it.
+# 26 high, and 16 more for each further line of its name. Its frame is lighter while it has the focus or the mouse is over it.
 fn pixel_button(ui: Ui, font: Shapes, what: text, look: Look, left: number, top: number, w: number) -> bool
   return do_pixel_button(ui, font, what, look, left, top, w)
 
@@ -1305,12 +1309,15 @@ fn cells_of_text(what: text) -> [[text]]
 #   sorts        true in the frame in which the person chose another order. Only for `start_rows`
 #   begins, draft   `begins` is true in the frame in which the person begins to change a cell. The program can put another text
 #                into `draft` then than the cell shows, such as a formula
+#   dropped      a text that the person was typing into a cell when the program took the row away or gave it other texts, in that
+#                frame, or ""
 #   undo         with `edits`: true lets the person take back changed cells with Ctrl+Z, and do them again with Ctrl+Y. Each is one
 #                more change in `changes`. Only for `noice.table`, not with `start_rows`
 record Table
   # The place of the whole table, for what comes after it.
   whole:[number]
   changes:[CellChange]
+  dropped=""
   locked:[int]
   grows=false
   undo=false
@@ -1645,6 +1652,11 @@ fn next_place(ui: Ui, w: number, h: number) -> [number]
 fn skip(ui: Ui)
   find_place(ui, 1.0, 1.0, ui.gap)
 
+# How high the next button is at least, right before it: about 44 for fingers on a screen, or more for the keys of a till.
+fn high_next(ui: Ui, high: number)
+  ui.high_for = ui.count
+  ui.high = high
+
 # The button that Enter is most often meant for.
 fn main_button(ui: Ui, label: text) -> bool
   return laid_button(ui, label, Look(main=true))
@@ -1858,7 +1870,7 @@ record Dates order="ymd" sign="-" sunday=false months:[text] days:[text] first="
 #
 #   app.born = noice.date(ui, app.born, noice.Dates(order="dmy", sign="/"))
 fn date(ui: Ui, value: text, dates: Dates) -> text
-  after_label(ui)
+  after_label(ui, 160.0)
   let at = find_place(ui, 160.0, box_high(font_of(ui)), ui.gap)
   return date_box(ui, font_of(ui), value, dates, at[0], at[1], at[2])
 
@@ -1907,8 +1919,9 @@ record Times seconds=false half=false am="AM" pm="PM" step=5 first="" last="" hi
 #
 #   app.starts = noice.time(ui, app.starts, noice.Times())
 fn time(ui: Ui, value: text, times: Times) -> text
-  after_label(ui)
-  let at = find_place(ui, 160.0, box_high(font_of(ui)), ui.gap)
+  let wide = time_wide(font_of(ui), times)
+  after_label(ui, wide)
+  let at = find_place(ui, wide, box_high(font_of(ui)), ui.gap)
   return time_box(ui, font_of(ui), value, times, at[0], at[1], at[2])
 
 fn pixel_time(ui: Ui, font: Shapes, value: text, times: Times, left: number, top: number, w: number) -> text
@@ -1928,7 +1941,7 @@ fn eye_next(ui: Ui)
 
 # A text box with several lines, as large as its part.
 fn area(ui: Ui, value: text) -> text
-  after_label(ui)
+  after_label(ui, 160.0)
   let at = find_place(ui, 0.0, 0.0, ui.gap)
   return pixel_area(ui, font_of(ui), value, at[0], at[1], at[2], at[3])
 
@@ -1937,7 +1950,7 @@ fn area(ui: Ui, value: text) -> text
 # there are no colors but those of `ui.word_colors`. Enter keeps the distance from the left, and Tab and Shift+Tab move the
 # lines that are marked. The letters are those of `ui.code_font`, or else of `ui.font`.
 fn code(ui: Ui, value: text, language: text) -> text
-  after_label(ui)
+  after_label(ui, 160.0)
   let at = find_place(ui, 0.0, 0.0, ui.gap)
   return text_area(ui, code_font_of(ui), value, language_name(language), at[0], at[1], at[2], at[3])
 
@@ -1964,17 +1977,17 @@ fn tabs(ui: Ui, names: [text], chosen: int) -> int
   return pixel_tabs(ui, font, names, chosen, at[0], at[1])
 
 fn number_box(ui: Ui, what: text, value: number, low: number, high: number, step: number) -> number
-  after_label(ui)
+  after_label(ui, 160.0)
   let at = find_place(ui, 160.0, box_high(font_of(ui)), ui.gap)
   return pixel_number(ui, font_of(ui), what, value, low, high, step, at[0], at[1], at[2])
 
 fn dropdown(ui: Ui, items: [text], chosen: int) -> int
-  after_label(ui)
+  after_label(ui, 160.0)
   let at = find_place(ui, 160.0, box_high(font_of(ui)), ui.gap)
   return pixel_dropdown(ui, font_of(ui), items, chosen, at[0], at[1], at[2])
 
 fn progress(ui: Ui, what: text, done: number)
-  after_label(ui)
+  after_label(ui, 160.0)
   let at = find_place(ui, 160.0, box_high(font_of(ui)), ui.gap)
   pixel_progress(ui, font_of(ui), what, done, at[0], at[1], at[2])
 
@@ -2613,7 +2626,7 @@ fn format_number(x: number, digits: int) -> text
   return do_format_number(x, digits)
 
 # Money as an int in cents. A `number` has only 7 digits that are right, so 1234567.89 in one is a few cents off.
-# `read_cents` takes what a person types: "1234.5", "1,234.50" and "1.234,50" are all 123450. A comma or point with three
+# `read_cents` takes what a person types: "1234.5", "1,234.50", "1.234,50" and "1 234,50 €" are all 123450. A comma or point with three
 # digits after it is between thousands. `format_cents` writes 123450 as "1,234.50".
 fn read_cents(what: text) -> int or mistake
   return try do_read_cents(what)

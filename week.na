@@ -1,0 +1,349 @@
+# A calendar for the week. A drag over free time makes something new, a drag on something moves it, and one at its lower edge
+# makes it longer. A double click or Enter opens it, and Alt with the arrows moves what was clicked last:
+#   noi run week.na [FILE]
+use noice
+
+# `start` and `end` are minutes after midnight. `side` and `sides` say which part of the day's width it gets.
+record Event id=0 day="" start=0 end=0 color=0 title="" side=0 sides=1
+
+# What the mouse is doing: nothing, or making, moving or stretching the event `held`. `at` is how far under the start of the event
+# the mouse took it, and `moved` whether it left its place, so that a click changes nothing.
+record App
+  file=""
+  events:[Event]
+  next=1
+  # The one that was just made, which "Cancel" takes away again.
+  fresh=0
+  monday=""
+  # What was deleted last, for "Undo".
+  lost:[Event]
+  notice=0
+  does=""
+  held=-1
+  at=0
+  moved=false
+  said=""
+
+const hour_high = 44.0
+const names_wide = 48.0
+const step = 15
+const day_long = 1440
+
+fn main()
+  let words = args()
+  let app = App(file="week.txt", monday=monday_of(noice.today()))
+  if length(words) > 0
+    app.file = words[0]
+  if exists(app.file)
+    read_events(app) else problem
+      app.said = problem.message
+  let window = noice.open_app("Week", 900, 640)
+  let ui = noice.Ui()
+  let draft = Event()
+  let opens = false
+  let starts = ""
+  let ends = ""
+  while noice.next_frame(window, ui, [26.0, 38.0, 0.0])
+    noice.start_row(ui, [])
+    if noice.button(ui, "Before")
+      app.monday = noice.add_days(app.monday, -7)
+    if noice.button(ui, "Today")
+      app.monday = monday_of(noice.today())
+    if noice.button(ui, "After")
+      app.monday = noice.add_days(app.monday, 7)
+    noice.label(ui, noice.written_date(app.monday, noice.Dates(order="dmy", sign=".")), 1.0)
+    noice.words_right(ui, app.said, ui.quiet)
+    noice.end_row(ui)
+
+    let head = noice.next_place(ui, 0.0, 0.0)
+    noice.open_next(ui, 8.0 * hour_high - 10.0)
+    if app.does != ""
+      noice.pull_next(ui)
+    noice.start_list(ui)
+    let place = noice.next_place(ui, 0.0, 24.0 * hour_high)
+    draw_hours(ui, app, place)
+    let open = the_week(ui, app, place)
+    noice.end_list(ui)
+    # The place in the list says how wide the days are, because its bar takes some of the room.
+    name_days(ui, app, place[0], head[1] + 12.0, place[2])
+    if app.notice > 0 and noice.notice_pressed(ui) == app.notice
+      for each in app.lost
+        push(app.events, copy(each))
+      app.notice = 0
+      save(app)
+    if open >= 0
+      draft = copy(app.events[open])
+      starts = clock_text(draft.start)
+      ends = clock_text(draft.end % day_long)
+      opens = true
+      noice.focus_next(ui)
+    if opens
+      noice.start_form(ui, "Event", 320.0, 0.0)
+      draft.title = noice.edit(ui, draft.title, "What is it?")
+      draft.day = noice.date(ui, draft.day, noice.Dates())
+      noice.start_row(ui, [])
+      noice.label(ui, "From", 1.0)
+      starts = noice.time(ui, starts, noice.Times(step=step))
+      noice.label(ui, "to", 1.0)
+      ends = noice.time(ui, ends, noice.Times(step=step))
+      noice.end_row(ui)
+      draft.color = noice.choice(ui, ["Work", "Home", "Friends"], draft.color)
+      noice.start_row(ui, [])
+      noice.start_off(ui, draft.day == "" or end_of(ends) <= minutes_of(starts))
+      let done = noice.main_button(ui, "OK")
+      noice.end_off(ui)
+      let leaves = noice.button(ui, "Cancel") or ui.escape
+      let goes = noice.button(ui, "Delete")
+      noice.end_row(ui)
+      noice.end_form(ui)
+      if done
+        draft.start = minutes_of(starts)
+        draft.end = end_of(ends)
+        for i in 0..length(app.events)
+          if app.events[i].id == draft.id
+            app.events[i] = copy(draft)
+      if goes
+        remove_event(ui, app, draft.id)
+      if done
+        save(app)
+      if leaves and draft.id == app.fresh
+        remove(app.events, place_of(app, draft.id))
+      if done or goes or leaves
+        app.fresh = 0
+        opens = false
+
+fn name_days(ui: noice.Ui, app: App, left: number, top: number, room: number)
+  let wide = (room - names_wide) / 7.0
+  for i, name in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    let day = noice.add_days(app.monday, i)
+    let which = int(slice(day, 8, 10)) else 0
+    let color = ui.quiet
+    if day == noice.today()
+      color = ui.front
+    noice.draw_text(ui, f"{name} {which}", left + names_wide + number(i) * wide + 6.0, top, 1.0, color)
+
+# The lines behind the events.
+fn draw_hours(ui: noice.Ui, app: App, place: [number])
+  let wide = (place[2] - names_wide) / 7.0
+  for i in 0..7
+    let left = place[0] + names_wide + number(i) * wide
+    if noice.add_days(app.monday, i) == noice.today()
+      noice.box(ui, left, place[1], wide, place[3], noice.faded(ui.main, 0.06))
+    noice.box(ui, left, place[1], 1.0, place[3], ui.raised)
+  for hour in 0..24
+    let top = place[1] + number(hour) * hour_high
+    noice.box(ui, place[0] + names_wide, top, place[2] - names_wide, 1.0, ui.raised)
+    if hour > 0
+      noice.draw_text(ui, clock_text(hour * 60), place[0], top - 8.0, 1.0, ui.quiet)
+
+# The events and what the mouse does with them. Gives the place of the one to open, or -1.
+fn the_week(ui: noice.Ui, app: App, place: [number]) -> int
+  let wide = (place[2] - names_wide) / 7.0
+  let day = clamp(int((ui.mouse_x - place[0] - names_wide) / wide), 0, 6)
+  let minute = clamp(int((ui.mouse_y - place[1]) / hour_high * 60.0), 0, day_long - 1)
+  let out = -1
+  let ground = noice.place(ui, place[0] + names_wide, place[1], place[2] - names_wide, place[3])
+  noice.named(ui, "Free time")
+  lay_out(app)
+  let focused = -1
+  for i in 0..length(app.events)
+    let each = app.events[i]
+    let column = noice.days_between(app.monday, each.day)
+    if column < 0 or column > 6
+      continue
+    let part = (wide - 6.0) / number(each.sides)
+    let left = place[0] + names_wide + number(column) * wide + 3.0 + number(each.side) * part
+    let top = place[1] + number(each.start) / 60.0 * hour_high + 1.0
+    let high = max(number(each.end - each.start) / 60.0 * hour_high - 2.0, 10.0)
+    noice.set_name(ui, f"event {each.id}")
+    let me = noice.place(ui, left, top, part - 2.0, high)
+    let color = noice.chart_color(ui, each.color)
+    noice.round_box(ui, left, top, part - 2.0, high, 4.0, noice.mixed(ui.back, color, 0.35))
+    noice.box(ui, left, top + 2.0, 3.0, high - 4.0, color)
+    if ui.focus == me
+      noice.round_frame(ui, left, top, part - 2.0, high, 4.0, 2.0, ui.main)
+      focused = i
+    noice.start_clip(ui, left, top, part - 4.0, high)
+    let title = copy(each.title)
+    if title == ""
+      title = "No name"
+    noice.draw_text(ui, title, left + 8.0, top + 2.0, 1.0, ui.front)
+    if high > 34.0
+      noice.draw_text(ui, f"{clock_text(each.start)} - {clock_text(each.end)}", left + 8.0, top + 18.0, 1.0, ui.quiet)
+    noice.end_clip(ui)
+    let edge = ui.mouse_y > top + high - 7.0
+    if ui.over == me and app.does == ""
+      ui.pointer = noice.Pointer.hand
+      if edge
+        ui.pointer = noice.Pointer.high
+      if ui.click
+        app.held = each.id
+        app.moved = false
+        app.at = minute - each.start
+        app.does = "moves"
+        if edge
+          app.does = "stretches"
+        if ui.clicks == 2
+          app.does = ""
+          out = i
+    if ui.focus == me and ui.key == "Return"
+      out = i
+  if ui.click and ui.over == ground
+    let start = minute // step * step
+    push(app.events, Event(id=app.next, day=noice.add_days(app.monday, day), start=start, end=start + step))
+    app.held = app.next
+    app.fresh = app.next
+    app.next += 1
+    app.does = "makes"
+    app.moved = false
+  if app.does != ""
+    let which = place_of(app, app.held)
+    let it = app.events[which]
+    if app.does == "moves"
+      let start = clamp((minute - app.at + step // 2) // step * step, 0, day_long - (it.end - it.start))
+      let there = noice.add_days(app.monday, day)
+      if start != it.start or there != it.day
+        app.moved = true
+        it.end += start - it.start
+        it.start = start
+        it.day = there
+    else
+      let end = clamp((minute + step) // step * step, it.start + step, day_long)
+      if end != it.end
+        app.moved = true
+        it.end = end
+    if not ui.down
+      if app.does == "makes" and not app.moved
+        # Only a click, which makes nothing.
+        remove(app.events, which)
+      else if app.does == "makes"
+        out = which
+      if app.moved
+        save(app)
+      app.does = ""
+  else if focused >= 0 and out < 0
+    let it = app.events[focused]
+    if ui.key == "Delete"
+      remove_event(ui, app, it.id)
+    else if ui.alt and contains(["Up", "Down", "Left", "Right"], ui.key)
+      let by = 0
+      if ui.key == "Up"
+        by = max(-step, -it.start)
+      else if ui.key == "Down"
+        by = min(step, day_long - it.end)
+      else if ui.key == "Left"
+        it.day = noice.add_days(it.day, -1)
+      else
+        it.day = noice.add_days(it.day, 1)
+      it.start += by
+      it.end += by
+      save(app)
+  # Where the time is now.
+  let today = noice.days_between(app.monday, noice.today())
+  if today >= 0 and today < 7
+    let now = noice.now()
+    let y = place[1] + number(now.hour * 60 + now.minute) / 60.0 * hour_high
+    noice.box(ui, place[0] + names_wide + number(today) * wide, y, wide, 2.0, noice.rgb(230, 80, 80))
+  return out
+
+# Events at the same time share the width of their day.
+fn lay_out(app: App)
+  app.events = sort_events(take app.events)
+  let first = 0
+  let end = 0
+  let day = ""
+  let ends: [int] = []
+  for i in 0..length(app.events)
+    let start = app.events[i].start
+    if app.events[i].day != day or start >= end
+      share(app, first, i, length(ends))
+      first = i
+      ends = []
+      end = 0
+      day = copy(app.events[i].day)
+    let side = 0
+    while side < length(ends) and ends[side] > start
+      side += 1
+    if side == length(ends)
+      push(ends, 0)
+    ends[side] = app.events[i].end
+    app.events[i].side = side
+    end = max(end, app.events[i].end)
+  share(app, first, length(app.events), length(ends))
+
+fn share(app: App, from: int, to: int, sides: int)
+  for i in from..to
+    app.events[i].sides = max(sides, 1)
+
+fn sort_events(take events: [Event]) -> [Event]
+  let keys: [text] = []
+  for i, each in events
+    push(keys, f"{each.day} {10000 + each.start} {100000 + each.id} {i}")
+  sort(keys)
+  let out: [Event] = []
+  for key in keys
+    let parts = split(key, " ")
+    let i = int(parts[3]) else 0
+    push(out, copy(events[i]))
+  return out
+
+fn place_of(app: App, id: int) -> int
+  for i, each in app.events
+    if each.id == id
+      return i
+  return -1
+
+fn remove_event(ui: noice.Ui, app: App, id: int)
+  let which = place_of(app, id)
+  if which < 0
+    return
+  app.lost = [copy(app.events[which])]
+  remove(app.events, which)
+  app.notice = noice.notice_with(ui, "The event was deleted", "Undo")
+  save(app)
+
+fn monday_of(day: text) -> text
+  return noice.add_days(day, 1 - noice.weekday_of(day))
+
+fn clock_text(minutes: int) -> text
+  let rest = minutes % 60
+  let out = f"{minutes // 60}:"
+  if minutes < 600
+    out = "0" + out
+  if rest < 10
+    out += "0"
+  return out + f"{rest}"
+
+fn minutes_of(what: text) -> int
+  if length(what) < 5
+    return -1
+  let hours = int(slice(what, 0, 2)) else 0
+  let rest = int(slice(what, 3, 5)) else 0
+  return hours * 60 + rest
+
+# Midnight is the end of a day there.
+fn end_of(what: text) -> int
+  let out = minutes_of(what)
+  if out == 0
+    return day_long
+  return out
+
+# One line for each event: the day, both times in minutes, the color and the title.
+fn save(app: App)
+  let out = ""
+  for each in app.events
+    out += f"{each.day}\t{each.start}\t{each.end}\t{each.color}\t{each.title}\n"
+  app.said = "Saved"
+  noice.save_text(app.file, out) else problem
+    app.said = problem.message
+
+fn read_events(app: App) or mistake
+  for line in lines(try read_file(app.file))
+    let parts = split(line, "\t")
+    if length(parts) == 5
+      let each = Event(id=app.next, day=copy(parts[0]), title=copy(parts[4]))
+      each.start = try int(parts[1])
+      each.end = try int(parts[2])
+      each.color = try int(parts[3])
+      push(app.events, each)
+      app.next += 1

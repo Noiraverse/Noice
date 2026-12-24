@@ -44,7 +44,7 @@ fn say_widget(ui: Ui, kind: int, name: text, left: number, top: number, w: numbe
     off = true
   let called = copy(name)
   let count = length(ui.said)
-  if called == "" and count > 0 and ui.said[count - 1].kind < 0 and not ui.said[count - 1].inner
+  if called == "" and kind != a_place and count > 0 and ui.said[count - 1].kind < 0 and not ui.said[count - 1].inner
     # A text box has no name. The text right before it, above it or at its left, usually says what it is for.
     let last = ui.said[count - 1]
     let above = last.top < top and last.top + last.h > top - 16.0 and last.left < left + w and last.left + last.w > left
@@ -128,6 +128,9 @@ fn say_text(ui: Ui, what: text, left: number, top: number, w: number, h: number)
     let whole = last.kind == a_button or last.kind == a_slider or last.kind == a_check or last.kind == an_edit or last.kind == a_password or last.kind == a_date or last.kind == a_time or last.kind == an_area or last.kind == a_number or last.kind == a_dropdown or last.kind == a_menu or last.kind == an_item or last.kind == a_fold
     if whole and inner
       return
+    if last.kind == a_place and inner and last.name == ""
+      # A drawing is called by the first text in it, unless the program says its name.
+      ui.said[i].name = copy(what)
   push(ui.said, Said(kind=-1, name=copy(what), left=left, top=top, w=w, h=h, widget=ui.count, inner=inner, front=ui.dialog >= 0))
 
 # The text that was just written is an item of an open menu or dropdown. `how` is "chosen" for the one that Enter takes,

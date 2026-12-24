@@ -142,6 +142,8 @@ if app.drags
 noice.box(ui, 420.0 + clamp(app.at, 0.0, 196.0), 240.0, 4.0, 100.0, ui.main)
 ```
 
+Scripts and screen readers call it by the first text that is drawn in it. `noice.named(ui, "Volume")` right after `place` gives it another name.
+
 `noice.pressed(ui, me)` is true for a click on it, and for Enter while it has the keys, which is when `ui.focus == me`. It is true when the button goes down. For something that opens with a click and moves when it is dragged, wait until the button comes up, and see whether the mouse moved:
 
 ```

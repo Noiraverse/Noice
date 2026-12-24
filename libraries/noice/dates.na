@@ -780,6 +780,11 @@ fn draw_dial(ui: Ui, font: Shapes, me: int, times: Times, left: number, top: num
   end_top(ui)
   ui.tells = tells
 
+# Two of them with their labels fit where one box for a text does.
+fn time_wide(font: Shapes, times: Times) -> number
+  let longest = shown_time(times, 23 * 3600 + 59 * 60 + 59)
+  return ceiling(max(width_of(font, longest) + 60.0, 100.0))
+
 fn time_box(ui: Ui, font: Shapes, value: text, times: Times, left: number, top: number, w: number) -> text
   let high = box_high(font)
   let me = put_widget(ui, a_time, "", left, top, w, high)

@@ -81,8 +81,15 @@ fn do_end_list(ui: Ui)
 
 fn laid_button(ui: Ui, label: text, look: Look) -> bool
   let font = font_of(ui)
-  let at = find_place(ui, width_of(font, label) + 24.0, box_high(font), ui.gap)
-  return pixel_button(ui, font, label, look, at[0], at[1], at[2])
+  let wide = 0.0
+  for row in split(label, "\n")
+    wide = max(wide, width_of(font, row))
+  let shaped = copy(look)
+  if ui.high_for == ui.count
+    shaped.high = ui.high
+    ui.high_for = -1
+  let at = find_place(ui, wide + 24.0, button_high(font, label, shaped), ui.gap)
+  return pixel_button(ui, font, label, shaped, at[0], at[1], at[2])
 
 fn do_words(ui: Ui, what: text, color: int)
   let font = font_of(ui)

@@ -95,10 +95,12 @@ fn do_format_cents(cents: int) -> text
   return out
 
 fn do_read_cents(what: text) -> int or mistake
-  let left = trim(what)
+  # A sign for the money can be on either side, also between the minus and the number.
+  # Excel and LibreOffice write other spaces, which stay together.
+  let left = without_money(replace(replace(what, from_bytes([194, 160]), " "), from_bytes([226, 128, 175]), " "))
   let below = starts_with(left, "-")
-  if below
-    left = trim(slice(left, 1, length(left)))
+  if below or starts_with(left, "+")
+    left = without_money(slice(left, 1, length(left)))
   let whole = left
   let rest = ""
   # The last comma or point begins the cents, when there are fewer than three digits after it.
@@ -115,7 +117,11 @@ fn do_read_cents(what: text) -> int or mistake
   else if last >= 0
     between = left[last]
   let groups = [whole]
-  if between == 44
+  if contains(whole, " ") and (last < 0 or length(rest) > 0)
+    between = 32
+  if between == 32
+    groups = split(whole, " ")
+  else if between == 44
     groups = split(whole, ",")
   else if between == 46
     groups = split(whole, ".")
@@ -139,6 +145,15 @@ fn do_read_cents(what: text) -> int or mistake
     out = out * 10 + c - 48
   if below
     return -out
+  return out
+
+fn without_money(what: text) -> text
+  let out = trim(what)
+  for sign in ["$", "€", "£", "¥", "₫", "đ", "₹", "₩", "zł", "kr", "EUR", "USD", "VND"]
+    if starts_with(out, sign)
+      return trim(slice(out, length(sign), length(out)))
+    if ends_with(out, sign)
+      return trim(slice(out, 0, length(out) - length(sign)))
   return out
 
 fn not_money(what: text) -> text

@@ -122,9 +122,20 @@ let tax = (sum * 19 + 50) // 100
 noice.words_right(ui, f"Total {noice.format_cents(sum + tax)}", ui.front)
 ```
 
-`read_cents` takes "1234.5", "1,234.50" and "1.234,50", and fails for anything that isn't an amount. A comma or point with three digits after it is between thousands. Adding 50 before `// 100` rounds to the nearest cent.
+`read_cents` takes "1234.5", "1,234.50", "1.234,50" and "1 234,50 €", and fails for anything that isn't an amount. A comma or point with three digits after it is between thousands. Adding 50 before `// 100` rounds to the nearest cent.
 
-A new line or a tab is a space in a button, a menu and a table. `label` gives each line of a text its own, and `words` also breaks long ones.
+A new line or a tab is a space in a menu and a table. `button` and `label` give each line of a text a line of its own, and `words` also breaks long ones.
+
+`high_next` makes the next button higher, for fingers on a screen or for the keys of a till. 44 is a good height for a finger. Call it before each such button:
+
+```
+noice.start_grid(ui, [0.0, 0.0, 0.0])
+for name in ["Coffee\n2.50", "Tea\n2.20", "Cake\n3.80"]
+  noice.high_next(ui, 60.0)
+  if noice.button(ui, name)
+    app.said = name
+noice.end_grid(ui)
+```
 
 In a menu, a line with `-` counts too when the program looks at which item was chosen.
 

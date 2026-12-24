@@ -179,6 +179,8 @@ fn note_time(window: Window)
   window.last_at = now
 
 fn wait_for_input(window: Window, input: Input, longest: int) -> bool
+  if tray_goes_on(window, input)
+    return true
   if window.script
     return step_of_first(window, window.script, input, longest)
   let e = window.event

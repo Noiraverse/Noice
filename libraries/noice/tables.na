@@ -72,6 +72,8 @@ fn still_open(table: Table, names: [text], rows: [[text]], count: int) -> bool
 
 # Without a change.
 fn close_cell(table: Table)
+  if table.draft != cell(table.open_row, table.column)
+    table.dropped = table.draft
   table.editing = false
   table.fresh = false
   table.typed = ""
@@ -169,6 +171,7 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
     if table.chosen >= 0
       move_with_keys(ui, table.moves, table.chosen, ui.step, count)
     ui.step = 0
+  table.dropped = ""
   if table.editing and not still_open(table, names, rows, count)
     close_cell(table)
     ui.focus = me

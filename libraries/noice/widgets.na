@@ -16,10 +16,18 @@ use tree
 use who
 use write
 
+# As high as its name needs, or as `look` says when that's more.
+fn button_high(font: Shapes, what: text, look: Look) -> number
+  let high = box_high(font)
+  if contains(what, "\n")
+    high += line_high(font) * number(length(split(what, "\n")) - 1)
+  return max(high, look.high)
+
 fn do_pixel_button(ui: Ui, font: Shapes, what: text, look: Look, left: number, top: number, w: number) -> bool
   if look.main and ui.focus == ui.count
     ui.idle = false
-  let me = put_widget(ui, a_button, what, left, top, w, box_high(font))
+  let high = button_high(font, what, look)
+  let me = put_widget(ui, a_button, what, left, top, w, high)
   if look.off
     say_off(ui)
   if hidden(ui)
@@ -38,13 +46,19 @@ fn do_pixel_button(ui: Ui, font: Shapes, what: text, look: Look, left: number, t
     line = ui.quiet
     if ui.focus == me and not look.main
       line = ui.main
-  frame(ui, left, top, w, box_high(font), line, inside)
-  if look.icon == 0
+  frame(ui, left, top, w, high, line, inside)
+  # Where the first line of the name begins.
+  let first = top + 6.0 + floor((high - button_high(font, what, Look())) / 2.0)
+  if contains(what, "\n")
+    for i, row in split(what, "\n")
+      let shown = start_of(font, row, max(w - 6.0, 0.0))
+      put_text(ui, font, shown, floor(left + (w - width_of(font, shown)) / 2.0), first + number(i) * line_high(font), 1.0, color)
+  else if look.icon == 0
     let shown = start_of(font, what, max(w - 6.0, 0.0))
-    put_text(ui, font, shown, floor(left + (w - width_of(font, shown)) / 2.0), top + 6.0, 1.0, color)
+    put_text(ui, font, shown, floor(left + (w - width_of(font, shown)) / 2.0), first, 1.0, color)
   else
-    shape(ui, font, look.icon, left + 10.0, top + 8.0 + floor(taller(font) / 2.0), 1.0, color)
-    put_text(ui, font, what, left + 28.0, top + 6.0, 1.0, color)
+    shape(ui, font, look.icon, left + 10.0, first + 2.0 + floor(taller(font) / 2.0), 1.0, color)
+    put_text(ui, font, what, left + 28.0, first, 1.0, color)
   if look.main and not look.off and enter_for_main(ui, me)
     # Enter in a text box of a dialog presses its main button.
     ui.ok = false
