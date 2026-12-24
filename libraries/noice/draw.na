@@ -8,6 +8,7 @@ use paper
 use preview
 use reset
 use shapes
+use strips
 use shrink
 use tools
 use turned
@@ -104,6 +105,7 @@ fn draw_again(window: Window)
     ui.boxes = copy(last.boxes)
     ui.colors = copy(last.colors)
     ui.corners = copy(last.corners)
+    ui.strips = copy(last.strips)
     ui.runs = copy(last.runs)
     ui.inks = copy(last.inks)
     ui.pictures = copy(last.pictures)
@@ -160,6 +162,26 @@ fn draw_all(window: Window, ui: Ui)
           at = 0
         letter_corners(window.corners, at, ui.runs, from, paint)
         from += 8
+        at += 4
+      continue
+    if color == striped
+      let there = picture_for(window, ui.pictures[int(ui.boxes[i * 4 + 2])])
+      if there == 0
+        continue
+      if held != 0 and held != there and at > 0
+        hand_held(window, held, at)
+        at = 0
+      held = there
+      let which = int(ui.boxes[i * 4 + 3])
+      let paint = ink(ui.inks[which])
+      let row = row_of(ui.inks[which + 1])
+      let first = int(ui.boxes[i * 4])
+      for n in first..first + int(ui.boxes[i * 4 + 1])
+        if at == 6000
+          hand_held(window, held, at)
+          at = 0
+        for k in 0..4
+          letter_corner(window.corners, at + k, ui.strips[n * 8 + k * 2], ui.strips[n * 8 + k * 2 + 1], paint, row[k // 2], row[2])
         at += 4
       continue
     if color >= 16777216 and not window.mixes

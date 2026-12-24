@@ -2,6 +2,7 @@
 # with 8 numbers for each corner: x, y, red, green, blue, alpha, and the place on a picture from 0 to 1. SDL3 wants them in
 # this order. Between the boxes of a `Ui`, a color of `drawn` stands for some of them. The first of its four numbers is
 # where they start, the second how many corners there are, and the third which of `ui.pictures` is on them, or -1.
+use strips
 use board
 use noice
 use paper
@@ -277,6 +278,8 @@ fn stroke(ui: Ui, given: [number], closed: bool, thick: number, color: int)
   if ui.marks
     mark_shape(ui, line_mark, given, closed, thick, color)
     return
+  if length(given) == 4 and is_line_drawn(ui, given[0], given[1], given[2], given[3], thick, color)
+    return
   # Sharp corners reach 3 times as far.
   let sight = sight_of(ui, given, (thick + one_dot(ui) * 2.0) * 1.5)
   if sight == out_of_sight
@@ -290,6 +293,8 @@ fn stroke(ui: Ui, given: [number], closed: bool, thick: number, color: int)
   if length(twice) > 0
     split_sharp(points, ways, twice)
     count = length(points) // 2
+  if sight == all_there and are_strips_drawn(ui, points, ways, closed, thick, color)
+    return
   let paint = ink(color)
   let dot = one_dot(ui)
   # What is thinner than a dot gets paler instead.

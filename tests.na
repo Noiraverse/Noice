@@ -878,6 +878,47 @@ fn test_rounds_from_the_letters()
     noice.free_painting(window, seen)
   noice.close_window(window)
 
+# Lines from a row of dots look like those from triangles, also thin, thick, cut and on a board.
+fn test_lines_from_the_letters()
+  let window = noice.open_window("Lines", 200, 120, 0)
+  let brown = noice.rgb(200, 120, 40)
+  let ui = noice.Ui()
+  let input = noice.Input()
+  expect(noice.next_input(window, input, 1))
+  let plain: [int] = []
+  for round in 0..2
+    if round == 1
+      ui.font = noice.system_letters(window, 20.0)
+    for again in 0..2
+      noice.begin(ui, input)
+      noice.line(ui, 10.0, 10.0, 90.0, 10.0, 1.0, brown)
+      noice.line(ui, 10.3, 20.0, 90.0, 41.7, 2.0, brown)
+      noice.line(ui, 100.0, 10.0, 120.0, 50.0, 7.5, brown)
+      noice.line(ui, 10.0, 50.0, 90.0, 45.0, 0.3, brown)
+      noice.lines_through(ui, [130.0, 10.0, 150.0, 40.0, 170.0, 12.0, 190.0, 40.0], false, 3.0, brown)
+      expect((length(ui.strips) > 0) == (round == 1))
+      noice.start_clip(ui, 20.0, 70.0, 30.0, 30.0)
+      noice.line(ui, 10.0, 60.0, 90.0, 110.0, 4.0, brown)
+      noice.end_clip(ui)
+      noice.finish(ui)
+      noice.clear(window, 0)
+      noice.draw_boxes(window, ui)
+      if again == 1
+        try noice.save_window(window, "build/lines.png")
+      noice.show(window)
+    let seen = try noice.load_painting(window, "build/lines.png")
+    for y in 0..seen.h
+      for x in 0..seen.w
+        let red = noice.dot_at(seen, x, y) // 65536 % 256
+        if round == 0
+          push(plain, red)
+        else if abs(red - plain[y * seen.w + x]) > 100
+          # Only the outermost dot of a sharp corner is further off than an edge between two dots.
+          print(f"{x} {y}: {red} instead of {plain[y * seen.w + x]}")
+          expect(false)
+    noice.free_painting(window, seen)
+  noice.close_window(window)
+
 # In a window that begins at the right, a cut circle keeps the half that can be seen.
 fn test_rounds_from_the_right()
   let window = noice.open_window("Round", 200, 120, 0)

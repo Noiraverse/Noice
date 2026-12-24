@@ -63,10 +63,10 @@ fn do_end_board(ui: Ui, board: Board)
   pop(ui.boards)
   end_clip(ui)
   for i in board.boxes..length(ui.colors)
-    if ui.colors[i] != lettered and ui.colors[i] != drawn
+    if ui.colors[i] < drawn or ui.colors[i] >= pictured
       off_board(board, ui.boxes, i * 4)
   for i in board.top_boxes..length(ui.top_colors)
-    if ui.top_colors[i] != lettered and ui.top_colors[i] != drawn
+    if ui.top_colors[i] < drawn or ui.top_colors[i] >= pictured
       off_board(board, ui.top_boxes, i * 4)
   for i in board.runs // 8..length(ui.runs) // 8
     let k = i * 8
@@ -127,6 +127,17 @@ fn corners_off_boards(ui: Ui, from: int)
       corners[i + 1] = corners[i + 1] * zoom + top
       i += 8
   ui.corners = corners
+
+# The same for the pieces of lines, which are only places.
+fn strips_off_boards(ui: Ui, from: int)
+  for k in 0..length(ui.boards)
+    let board = ui.boards[length(ui.boards) - 1 - k]
+    let zoom = board[0]
+    let left = board[1]
+    let top = board[2]
+    for i in from // 2..length(ui.strips) // 2
+      ui.strips[i * 2] = ui.strips[i * 2] * zoom + left
+      ui.strips[i * 2 + 1] = ui.strips[i * 2 + 1] * zoom + top
 
 # A left, top, width and height on the board, as they are in the window, and back.
 fn off_board(board: Board, area: [number], at: int)

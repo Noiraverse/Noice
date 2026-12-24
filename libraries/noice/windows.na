@@ -1,4 +1,5 @@
 # Windows: opening one, waiting for what a person does, showing a frame, and their size, icon and pointer.
+use strips
 use fingers
 use act
 use draw
@@ -368,7 +369,7 @@ fn do_next_frame(window: Window, ui: Ui, parts: [number]) -> bool
 
 # What the last frame of `next_frame` drew: everything in `ui` that drawing reads. A new list for something to draw belongs here,
 # into `keep_drawn` and into `is_shown`, or what is in it stands still.
-record Drawn boxes:[number] colors:[int] corners:[number] runs:[number] inks:[int] pictures:[int] back=0 scale=0.0
+record Drawn boxes:[number] colors:[int] corners:[number] strips:[number] runs:[number] inks:[int] pictures:[int] back=0 scale=0.0
 
 # Whether the window shows all of this frame already. Then nothing has to be drawn, which saves the battery. A program that
 # hardly waits has to draw, because waiting for the screen is what holds it back. What shaders draw isn't in `ui`, so nobody
@@ -391,7 +392,7 @@ fn shows_already(window: Window, ui: Ui, back: int) -> bool
   if last
     if length(ui.colors) != length(last.colors) or last.back != back or last.scale != scale_of(window)
       return false
-    if ui.colors != last.colors or ui.boxes != last.boxes or ui.corners != last.corners or ui.runs != last.runs or ui.inks != last.inks or ui.pictures != last.pictures
+    if ui.colors != last.colors or ui.boxes != last.boxes or ui.corners != last.corners or ui.strips != last.strips or ui.runs != last.runs or ui.inks != last.inks or ui.pictures != last.pictures
       return false
     return true
   return false
@@ -402,9 +403,9 @@ fn keep_drawn(window: Window, ui: Ui, back: int)
     return
   for i, color in ui.colors
     # What is on a picture can change without anything else. And what nobody knows here is drawn each time.
-    if color >= drawn and color != lettered and (color != drawn or ui.boxes[i * 4 + 2] >= 0.0)
+    if color >= drawn and color != lettered and color != striped and (color != drawn or ui.boxes[i * 4 + 2] >= 0.0)
       return
-  window.last = Drawn(boxes=copy(ui.boxes), colors=copy(ui.colors), corners=copy(ui.corners), runs=copy(ui.runs), inks=copy(ui.inks), pictures=copy(ui.pictures), back=back, scale=scale_of(window))
+  window.last = Drawn(boxes=copy(ui.boxes), colors=copy(ui.colors), corners=copy(ui.corners), strips=copy(ui.strips), runs=copy(ui.runs), inks=copy(ui.inks), pictures=copy(ui.pictures), back=back, scale=scale_of(window))
 
 fn do_start_page(ui: Ui, parts: [number])
   let at = page(ui, 10.0)

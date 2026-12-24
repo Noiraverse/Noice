@@ -5,6 +5,7 @@ use noice
 use shrink
 use tools
 use shapes
+use strips
 use font
 use letters
 use files
@@ -984,6 +985,14 @@ fn boxes_over(window: Window, ui: Ui)
     let needs = window.white
     if color >= pictured
       needs = texture_of(ui.pictures[color - pictured])
+    if color == striped
+      if count > 0
+        draw_over(window, what, count, texture)
+        count = 0
+      strips_over(window, ui, i)
+      texture = window.white
+      written = false
+      continue
     if color == lettered
       needs = texture_of(picture_for(window, ui.pictures[int(ui.boxes[i * 4 + 2])]))
       if texture == window.white
@@ -1071,6 +1080,19 @@ fn corners_over(window: Window, ui: Ui, i: int)
     sdl_push_gpu_vertex_uniform_data(window.commands, 0, what, shapes_size)
     sdl_draw_gpu_primitives(window.pass, count, 1, 0, 0)
     first += count
+
+# The same for the pieces of lines.
+fn strips_over(window: Window, ui: Ui, i: int)
+  let which = int(ui.boxes[i * 4 + 3])
+  let paint = ink(ui.inks[which])
+  let row = row_of(ui.inks[which + 1])
+  let one = Ui()
+  let first = int(ui.boxes[i * 4])
+  for n in first..first + int(ui.boxes[i * 4 + 1])
+    for k in [0, 1, 2, 2, 1, 3]
+      add_corner(one, ui.strips[n * 8 + k * 2], ui.strips[n * 8 + k * 2 + 1], paint, 1.0, row[k // 2], row[2])
+  note_shape(one, 0, ui.pictures[int(ui.boxes[i * 4 + 2])])
+  corners_over(window, one, 0)
 
 # The pipeline of one of Noice's own shaders, or 0.
 fn own_pipeline(window: Window, source: text) -> int

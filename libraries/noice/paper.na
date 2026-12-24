@@ -808,7 +808,7 @@ fn add_paper_page(paper: Paper, ui: Ui)
         let c = ui.corners
         use_color(paper, s, rgb(int(c[at + 2] * 255.0), int(c[at + 3] * 255.0), int(c[at + 4] * 255.0)), false)
         push(s.out, point_text(c[at], c[at + 1]) + " m " + point_text(c[at + 8], c[at + 9]) + " l " + point_text(c[at + 16], c[at + 17]) + " l f")
-    else if color != lettered and w > 0.0 and h > 0.0 and alpha_of(color) > 0.0
+    else if color < drawn and w > 0.0 and h > 0.0 and alpha_of(color) > 0.0
       use_color(paper, s, color, false)
       push(s.out, point_text(left, top) + " " + point_text(w, h) + " re f")
   push(paper.pages, join(s.out, "\n"))

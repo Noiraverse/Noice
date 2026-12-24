@@ -10,6 +10,7 @@ use glide
 use icons
 use rich
 use rounds
+use strips
 use moves
 use secret
 use settings
@@ -464,6 +465,7 @@ record Ui
   # Triangles and the pictures on them, as shapes.na has them, and new letters for the picture of a font. `frame` counts.
   scale=0.0
   corners:[number]
+  strips:[number]
   pictures:[int]
   fresh:[Dots]
   frame=0
@@ -596,6 +598,8 @@ fn mixed(a: int, b: int, way: number) -> int
 # Shapes with smooth edges. Like boxes, they are drawn in the order in which they were added, and `start_clip` cuts them.
 
 fn line(ui: Ui, x: number, y: number, to_x: number, to_y: number, thick: number, color: int)
+  if is_line_drawn(ui, x, y, to_x, to_y, thick, color)
+    return
   stroke(ui, [x, y, to_x, to_y], false, thick, color)
 
 # A line through many points, which are x and y in turn. `closed` goes back to the first one.
