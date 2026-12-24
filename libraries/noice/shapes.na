@@ -2,6 +2,7 @@
 # with 8 numbers for each corner: x, y, red, green, blue, alpha, and the place on a picture from 0 to 1. SDL3 wants them in
 # this order. Between the boxes of a `Ui`, a color of `drawn` stands for some of them. The first of its four numbers is
 # where they start, the second how many corners there are, and the third which of `ui.pictures` is on them, or -1.
+use board
 use noice
 use tools
 use window
@@ -44,9 +45,15 @@ fn add_corner(ui: Ui, x: number, y: number, ink: [number], much: number, u: numb
 fn end_shape(ui: Ui, from: int, picture: int)
   if length(ui.clip) > 0
     cut_shape(ui, from)
+  note_shape(ui, from, picture)
+
+# The same for one that needs no cutting.
+fn note_shape(ui: Ui, from: int, picture: int)
   let count = (length(ui.corners) - from) // 8
   if count == 0
     return
+  if length(ui.boards) > 0
+    corners_off_boards(ui, from)
   let which = -1
   if picture != 0
     which = find(ui.pictures, picture)
@@ -64,6 +71,34 @@ fn end_shape(ui: Ui, from: int, picture: int)
   push(ui.boxes, number(which))
   push(ui.boxes, 0.0)
   push(ui.colors, drawn)
+
+const out_of_sight = 0
+const partly_there = 1
+const all_there = 2
+
+# How much of these points can be seen in the last clip, with this much around them.
+fn sight_of(ui: Ui, points: [number], more: number) -> int
+  let at = length(ui.clip) - 4
+  if at < 0 or length(points) < 2
+    return all_there
+  let left = points[0]
+  let top = points[1]
+  let right = left
+  let bottom = top
+  for i in 1..length(points) // 2
+    left = min(left, points[i * 2])
+    right = max(right, points[i * 2])
+    top = min(top, points[i * 2 + 1])
+    bottom = max(bottom, points[i * 2 + 1])
+  left -= more
+  top -= more
+  right += more
+  bottom += more
+  if right < ui.clip[at] or left > ui.clip[at + 2] or bottom < ui.clip[at + 1] or top > ui.clip[at + 3]
+    return out_of_sight
+  if left >= ui.clip[at] and right <= ui.clip[at + 2] and top >= ui.clip[at + 1] and bottom <= ui.clip[at + 3]
+    return all_there
+  return partly_there
 
 # Cuts off what is outside of the last clip.
 fn cut_shape(ui: Ui, from: int)
@@ -203,6 +238,9 @@ fn add_strip(ui: Ui, points: [number], ways: [number], i: int, j: int, ink: [num
 
 # A filled shape without dents. Its edge fades out over one dot.
 fn fill(ui: Ui, given: [number], color: int)
+  let sight = sight_of(ui, given, one_dot(ui) * 2.0)
+  if sight == out_of_sight
+    return
   let points = different(given, true)
   let count = length(points) // 2
   if count < 3
@@ -222,10 +260,16 @@ fn fill(ui: Ui, given: [number], color: int)
       add_corner(ui, points[k * 2] - ways[k * 2] * half, points[k * 2 + 1] - ways[k * 2 + 1] * half, paint, 1.0, 0.0, 0.0)
   for i in 0..count
     add_strip(ui, points, ways, i, (i + 1) % count, paint, -half, 1.0, half, 0.0)
-  end_shape(ui, from, 0)
+  if sight == partly_there
+    cut_shape(ui, from)
+  note_shape(ui, from, 0)
 
 # A line through all points.
 fn stroke(ui: Ui, given: [number], closed: bool, thick: number, color: int)
+  # Sharp corners reach 3 times as far.
+  let sight = sight_of(ui, given, (thick + one_dot(ui) * 2.0) * 1.5)
+  if sight == out_of_sight
+    return
   let points = different(given, closed)
   let count = length(points) // 2
   if count < 2
@@ -252,7 +296,9 @@ fn stroke(ui: Ui, given: [number], closed: bool, thick: number, color: int)
     if inner > 0.0
       add_strip(ui, points, ways, i, j, paint, -inner, 1.0, inner, 1.0)
     add_strip(ui, points, ways, i, j, paint, inner, 1.0, outer, 0.0)
-  end_shape(ui, from, 0)
+  if sight == partly_there
+    cut_shape(ui, from)
+  note_shape(ui, from, 0)
 
 # Points on a circle, from one angle to another. 0 is at the right, and a quarter turn is at the bottom.
 fn add_arc(ui: Ui, points: [number], x: number, y: number, radius: number, from: number, to: number)

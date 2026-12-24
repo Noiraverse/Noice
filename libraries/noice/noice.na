@@ -749,7 +749,6 @@ record Board
   first=0
   boxes=0
   top_boxes=0
-  corners=0
   runs=0
   said=0
   scale=0.0

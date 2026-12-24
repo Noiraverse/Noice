@@ -27,7 +27,6 @@ fn do_start_board(ui: Ui, board: Board, left: number, top: number, w: number, h:
   board.first = ui.count
   board.boxes = length(ui.colors)
   board.top_boxes = length(ui.top_colors)
-  board.corners = length(ui.corners)
   board.runs = length(ui.runs)
   board.said = length(ui.said)
   board.scale = ui.scale
@@ -57,9 +56,6 @@ fn do_end_board(ui: Ui, board: Board)
   for i in board.top_boxes..length(ui.top_colors)
     if ui.top_colors[i] != lettered and ui.top_colors[i] != drawn
       off_board(board, ui.top_boxes, i * 4)
-  for i in board.corners // 8..length(ui.corners) // 8
-    ui.corners[i * 8] = ui.corners[i * 8] * board.zoom + board.left
-    ui.corners[i * 8 + 1] = ui.corners[i * 8 + 1] * board.zoom + board.top
   for i in board.runs // 8..length(ui.runs) // 8
     let k = i * 8
     ui.runs[k] = ui.runs[k] * board.zoom + board.left
@@ -90,6 +86,21 @@ fn do_end_board(ui: Ui, board: Board)
       ui.soon = 1
     ui.turns = true
   ui.turns = ui.turns or board.turns
+
+# The corners of a new shape, right after they were made. Later, they would come from the memory again.
+fn corners_off_boards(ui: Ui, from: int)
+  let corners = take ui.corners
+  for k in 0..length(ui.boards)
+    let board = ui.boards[length(ui.boards) - 1 - k]
+    let zoom = board[0]
+    let left = board[1]
+    let top = board[2]
+    let i = from
+    while i < length(corners)
+      corners[i] = corners[i] * zoom + left
+      corners[i + 1] = corners[i + 1] * zoom + top
+      i += 8
+  ui.corners = corners
 
 # A left, top, width and height on the board, as they are in the window, and back.
 fn off_board(board: Board, area: [number], at: int)
