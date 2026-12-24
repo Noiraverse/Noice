@@ -17,7 +17,7 @@ const other_file = 2
 const to_quit = 3
 
 fn main()
-  let window = noice.open_window("Paint", 760, 480, 32)
+  let window = noice.open_window("Paint", 760, 480, noice.resizable)
   noice.set_smallest(window, 480, 340)
   let ui = noice.Ui()
   ui.font = noice.pixel_letters("")

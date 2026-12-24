@@ -7,7 +7,7 @@ use noice
 record Page shelf=0 books=true papers=false said="Right click on the table" sound=true quits=false asks=-1
 
 fn main()
-  let window = noice.open_window("Noice files", 480, 300, 32)
+  let window = noice.open_window("Noice files", 480, 300, noice.resizable)
   let font = noice.pixel_letters("")
   let speaker = noice.open_speaker()
   let tick = noice.make_sound(beep())

@@ -10,11 +10,18 @@ use shaders
 # `parts` has a part for each material, and the last one is for sides without a material.
 record Gltf buffers:[text] accessors:[int] views:[int] nodes:[int] meshes:[int] parts:[ModelPart] steps=0
 
-# How many bytes a number of each kind has, from 5120 on: signed and unsigned with 1 and 2, then 4, and a float.
+# The kinds of numbers in a file.
+const signed_byte = 5120
+const plain_byte = 5121
+const signed_short = 5122
+const plain_short = 5123
+const float_kind = 5126
+
+# How many bytes a number of each kind has.
 fn bytes_each(kind: int) -> int
-  if kind == 5120 or kind == 5121
+  if kind == signed_byte or kind == plain_byte
     return 1
-  if kind == 5122 or kind == 5123
+  if kind == signed_short or kind == plain_short
     return 2
   return 4
 
@@ -188,7 +195,7 @@ fn numbers_at(json: Json, model: Gltf, which: int, each: int) -> [number] or mis
   if which < 0 or which >= length(model.accessors)
     fail "this file names numbers that aren't there"
   let accessor = model.accessors[which]
-  let kind = int_of(json, inside_of(json, accessor, "componentType"), 5126)
+  let kind = int_of(json, inside_of(json, accessor, "componentType"), float_kind)
   let count = int_of(json, inside_of(json, accessor, "count"), 0)
   let sparse = inside_of(json, accessor, "sparse")
   if sparse >= 0
@@ -208,7 +215,7 @@ fn numbers_at(json: Json, model: Gltf, which: int, each: int) -> [number] or mis
 fn most_of(json: Json, accessor: int, kind: int) -> number
   if text_of(json, inside_of(json, accessor, "normalized")) != "true"
     return 1.0
-  return number([127, 255, 32767, 65535, 1, 1, 1][clamp(kind - 5120, 0, 6)])
+  return number([127, 255, 32767, 65535, 1, 1, 1][clamp(kind - signed_byte, 0, 6)])
 
 # Only some of these numbers are in the file, with their places. The others are 0, or come from somewhere else.
 fn sparse_numbers(json: Json, model: Gltf, accessor: int, sparse: int, kind: int, count: int, each: int) -> [number] or mistake
@@ -229,7 +236,7 @@ fn sparse_numbers(json: Json, model: Gltf, accessor: int, sparse: int, kind: int
     out = filled(count * each, 0.0)
   let some = int_of(json, inside_of(json, sparse, "count"), 0)
   let places = inside_of(json, sparse, "indices")
-  let place_kind = int_of(json, inside_of(json, places, "componentType"), 5123)
+  let place_kind = int_of(json, inside_of(json, places, "componentType"), plain_short)
   let place_from = int_of(json, inside_of(json, places, "byteOffset"), 0)
   let place_view = try view_of(json, model, int_of(json, inside_of(json, places, "bufferView"), -1))
   let news = inside_of(json, sparse, "values")
@@ -254,15 +261,15 @@ fn add_plain(out: [number], source: text, start: int, step: int, count: int, eac
   for i in 0..count
     for k in 0..each
       let at = start + i * step + k * wide
-      if kind == 5126
+      if kind == float_kind
         for b in 0..4
           put_byte(four, b, source[at + b])
         push(out, get_number(four, 0))
       else
         let n = low_first(source, at, wide)
-        if kind == 5120 and n > 127
+        if kind == signed_byte and n > 127
           n -= 256
-        else if kind == 5122 and n > 32767
+        else if kind == signed_short and n > 32767
           n -= 65536
         push(out, number(n) / most)
 
@@ -347,7 +354,7 @@ fn order_at(json: Json, model: Gltf, which: int, count: int) -> [int] or mistake
   if which >= length(model.accessors)
     fail "this file names numbers that aren't there"
   let accessor = model.accessors[which]
-  let wide = bytes_each(int_of(json, inside_of(json, accessor, "componentType"), 5123))
+  let wide = bytes_each(int_of(json, inside_of(json, accessor, "componentType"), plain_short))
   let view = try view_of(json, model, int_of(json, inside_of(json, accessor, "bufferView"), -1))
   let all = int_of(json, inside_of(json, accessor, "count"), 0)
   let from = int_of(json, inside_of(json, accessor, "byteOffset"), 0)

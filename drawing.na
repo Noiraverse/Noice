@@ -8,7 +8,7 @@ use noice
 record Page value=0.65 name="Đường về nhà" on=true pick=0
 
 fn main()
-  let window = noice.open_window("Noice drawing", 480, 300, 32)
+  let window = noice.open_window("Noice drawing", 480, 300, noice.resizable)
   noice.fit_window(window, 480, 300)
   let font = letters_for(window)
   let cat = noice.load_picture(window, "samples/cat.png", 64, 64) else 0

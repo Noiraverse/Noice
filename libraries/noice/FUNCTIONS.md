@@ -16,7 +16,7 @@ This is a whole program with a window, one widget and smooth letters. All exampl
 use noice
 
 fn main()
-  let window = noice.open_window("My app", 640, 400, 32)
+  let window = noice.open_window("My app", 640, 400, noice.resizable)
   let font = noice.system_letters(window, 13.0)
   let ui = noice.Ui()
   ui.font = font
@@ -754,7 +754,7 @@ In each frame, `noice.next_input` for the first window waits for all of them, an
 
 ```
 if noice.button(ui, "Tools") and not noice.is_open(tools)
-  tools = noice.open_window("Tools", 200, 160, 32)
+  tools = noice.open_window("Tools", 200, 160, noice.resizable)
 if noice.other_input(window, tools, tools_input)
   noice.fit_window(tools, 200, 160)
   noice.begin(tools_ui, tools_input)
@@ -836,7 +836,7 @@ This is a whole program. It shows a model with the materials from its file, and 
 use noice
 
 fn main()
-  let window = noice.open_shader_window("My model", 640, 400, 32)
+  let window = noice.open_shader_window("My model", 640, 400, noice.resizable)
   let ui = noice.Ui()
   let model = noice.load_model(window, "samples/tree.obj") else problem
     print(problem.message)
@@ -863,7 +863,7 @@ Many models can move: they walk, wave or open a door. `model.moves` is a list of
 use noice
 
 fn main()
-  let window = noice.open_shader_window("A worm", 640, 400, 32)
+  let window = noice.open_shader_window("A worm", 640, 400, noice.resizable)
   let ui = noice.Ui()
   let worm = noice.load_model(window, "samples/worm.glb") else problem
     print(problem.message)

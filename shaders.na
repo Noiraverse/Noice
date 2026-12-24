@@ -33,7 +33,7 @@ fn main()
   let desk = Desk(file=first_file())
   let scene = Scene()
   # 32 lets the person change the size of the window.
-  let window = noice.open_shader_window("Noice shaders", 640, 360, 32)
+  let window = noice.open_shader_window("Noice shaders", 640, 360, noice.resizable)
   let font = noice.pixel_letters("")
   let ui = noice.Ui(follow=false)
   let input = noice.Input(x=-1.0, y=-1.0)

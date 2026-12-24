@@ -5,6 +5,38 @@ use reset
 use tools
 use who
 
+# The kinds of SDL's events. From `first_of_windows` to `key_down`, they are about the window itself.
+const quit_event = 256
+const first_of_windows = 512
+const mouse_left = 525
+const keys_came = 526
+const keys_left = 527
+const close_event = 528
+const key_down = 768
+const key_up = 769
+const letters_composing = 770
+const letters_typed = 771
+const mouse_moved = 1024
+const mouse_down = 1025
+const mouse_up = 1026
+const wheel_turned = 1027
+const stick_moved = 1616
+const pad_down = 1617
+const pad_up = 1618
+const pad_found = 1619
+const pad_lost = 1620
+const file_dropped = 4096
+const targets_reset = 8192
+const card_lost = 8194
+
+# SDL's bits for the keys that are held with another one. `any_command` is Ctrl, the left Alt and Cmd.
+const any_shift = 3
+const any_ctrl = 192
+const right_alt = 512
+const any_alt = 768
+const num_lock = 4096
+const any_command = 3520
+
 # What Noice uses of SDL3, which has to be next to the program or where the system keeps its libraries. An `int` is an
 # address, and 0 is none.
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
@@ -99,15 +131,15 @@ fn says_letters(how: text) -> bool
 
 # The number of the window that an event is for. 0 is for those that aren't for one, such as from gamepads.
 fn window_of(e: bytes, kind: int) -> int
-  if kind >= 512 and kind < 768 or kind >= 768 and kind <= 771 or kind >= 1024 and kind <= 1027 or kind >= 4096 and kind <= 4100 or kind >= 8192 and kind <= 8194
+  if kind >= first_of_windows and kind < key_down or kind >= key_down and kind <= letters_typed or kind >= mouse_moved and kind <= wheel_turned or kind >= file_dropped and kind <= 4100 or kind >= targets_reset and kind <= card_lost
     return get_int32(e, 16)
   return 0
 
 # The text in an event. SDL3 only keeps it until the next event.
 fn said_in(e: bytes, kind: int) -> text
-  if kind == 770 or kind == 771
+  if kind == letters_composing or kind == letters_typed
     return get_text(e, 24)
-  if kind == 4096
+  if kind == file_dropped
     return get_text(e, 40)
   return ""
 
@@ -125,7 +157,7 @@ fn keep_event(window: Window, kind: int)
 # Puts the event of the window into `input`.
 fn look_at(window: Window, input: Input, said: text) -> Next
   let e = window.event
-  if input.composing != "" and window.typed_in and get_int32(e, 0) == 1025
+  if input.composing != "" and window.typed_in and get_int32(e, 0) == mouse_down
     # A click ends it, and what is there already goes into the text box before the click does anything.
     input.typed += input.composing
     input.composing = ""
@@ -135,15 +167,15 @@ fn look_at(window: Window, input: Input, said: text) -> Next
     sdl_start_text_input(window.handle)
     window.secret = false
     return Next.once_more
-  if get_int32(e, 0) == 1025 and input.typed != ""
+  if get_int32(e, 0) == mouse_down and input.typed != ""
     # What was typed goes into its text box before a click takes the keys away from it.
     return Next.once_more
   sdl_convert_event_to_render_coordinates(window.renderer, e)
   let kind = get_int32(e, 0)
-  if kind >= 512 and kind < 768 or kind >= 8192 and kind <= 8194
+  if kind >= first_of_windows and kind < key_down or kind >= targets_reset and kind <= card_lost
     # The window was uncovered, got another size or the like, so its picture may be gone.
     window.last = none
-  if kind == 256 or kind == 528
+  if kind == quit_event or kind == close_event
     return Next.closed
   if take(window, input, kind, said)
     return Next.frame
@@ -173,7 +205,7 @@ fn put_beside(window: Window, first: int)
 # True when the next event has to wait for the next frame.
 fn take(window: Window, input: Input, kind: int, said: text) -> bool
   let e = window.event
-  if kind == 768
+  if kind == key_down
     let held = get_byte(e, 32) + get_byte(e, 33) * 256
     note_held(input, held)
     let which = get_int32(e, 24)
@@ -184,21 +216,21 @@ fn take(window: Window, input: Input, kind: int, said: text) -> bool
     input.again = get_byte(e, 37) == 1
     if input.key != ""
       input.keys[which] = input.key
-    if which >= 89 and which <= 99 and bit_and(held, 4096) == 0 and platform() != "mac"
+    if which >= 89 and which <= 99 and bit_and(held, num_lock) == 0 and platform() != "mac"
       # Without Num Lock, the number block moves the cursor. SDL leaves that to the program.
       which = [77, 81, 78, 80, 93, 79, 74, 82, 75, 73, 76][which - 89]
       input.key = sdl_get_key_name(sdl_get_key_from_scancode(which, held, true))
     # Not with Ctrl, the left Alt or Cmd.
-    if window.by_keys and bit_and(held, 3520) == 0
+    if window.by_keys and bit_and(held, any_command) == 0
       input.typed += letter(sdl_get_key_from_scancode(get_int32(e, 24), held, false))
     return take_key(input, which, held)
-  if kind == 769
+  if kind == key_up
     note_held(input, get_byte(e, 32) + get_byte(e, 33) * 256)
     let_up(input, get_int32(e, 24))
-  else if kind == 771
+  else if kind == letters_typed
     input.typed += said
     input.composing = ""
-  else if kind == 770
+  else if kind == letters_composing
     input.composing = said
     # It counts letters, and says -1 when it doesn't know.
     let count = get_int32(e, 32)
@@ -208,23 +240,23 @@ fn take(window: Window, input: Input, kind: int, said: text) -> bool
       while count > 0 and input.composed < length(input.composing)
         input.composed += first_end(slice(input.composing, input.composed, length(input.composing)))
         count -= 1
-  else if kind == 1024
+  else if kind == mouse_moved
     input.outside = false
     input.x = get_number(e, 28)
     input.y = get_number(e, 32)
     note_place(input)
-  else if kind == 1025 or kind == 1026
+  else if kind == mouse_down or kind == mouse_up
     input.outside = false
     input.x = get_number(e, 28)
     input.y = get_number(e, 32)
     note_place(input)
-    return take_button(input, get_byte(e, 24), kind == 1025, get_byte(e, 26))
-  else if kind == 1027
+    return take_button(input, get_byte(e, 24), kind == mouse_down, get_byte(e, 26))
+  else if kind == wheel_turned
     input.wheel_x += get_number(e, 24)
     input.wheel += get_number(e, 28)
-  else if kind == 1616
+  else if kind == stick_moved
     take_stick(input, get_byte(e, 20), get_byte(e, 24) + get_byte(e, 25) * 256)
-  else if kind == 1617
+  else if kind == pad_down
     let button = get_byte(e, 20)
     input.ok = button == 0
     input.escape = button == 1
@@ -236,28 +268,28 @@ fn take(window: Window, input: Input, kind: int, said: text) -> bool
       input.key = "Pad " + pad_names()[button]
       input.keys[1000 + button] = input.key
     return true
-  else if kind == 1618
+  else if kind == pad_up
     let_up(input, 1000 + get_byte(e, 20))
-  else if kind == 1620
+  else if kind == pad_lost
     for i in 0..length(pad_names())
       let_up(input, 1000 + i)
     for axis in 0..6
       take_stick(input, axis, 0)
-  else if kind == 1619
+  else if kind == pad_found
     sdl_open_gamepad(get_int32(e, 16))
-  else if kind == 4096
+  else if kind == file_dropped
     window.dropped = said
     return true
-  else if kind >= 8192 and kind <= 8194 and window.device == 0
+  else if kind >= targets_reset and kind <= card_lost and window.device == 0
     # The first only empties what the program drew into. After the last one, there is no card any more.
-    renew(window, kind == 8194)
+    renew(window, kind == card_lost)
     window.was_reset = true
     return true
-  else if kind == 525
+  else if kind == mouse_left
     input.outside = true
-  else if kind == 526
+  else if kind == keys_came
     window.woke = true
-  else if kind == 527
+  else if kind == keys_left
     # Another window gets to know when these come up.
     input.keys = {}
     note_held(input, 0)
@@ -311,9 +343,9 @@ fn pad_names() -> [text]
 
 # The right Alt key types letters on many keyboards, and Windows says that Ctrl is down with it.
 fn note_held(input: Input, held: int)
-  input.shift = bit_and(held, 3) != 0
-  input.alt = bit_and(held, 768) != 0
-  input.ctrl = bit_and(held, 192) != 0 and bit_and(held, 512) == 0
+  input.shift = bit_and(held, any_shift) != 0
+  input.alt = bit_and(held, any_alt) != 0
+  input.ctrl = bit_and(held, any_ctrl) != 0 and bit_and(held, right_alt) == 0
 
 fn let_up(input: Input, which: int)
   if contains(input.keys, which)
@@ -414,7 +446,7 @@ fn take_key(input: Input, key: int, held: int) -> bool
   if input.key == "V" and (input.ctrl or bit_and(held, 3072) != 0 and sdl_get_platform() == "macOS")
     input.typed += clipboard()
     return false
-  if key == 73 and bit_and(held, 3) != 0
+  if key == 73 and bit_and(held, any_shift) != 0
     input.typed += clipboard()
     return false
   input.ok = key == 40 or key == 88
@@ -430,7 +462,7 @@ fn take_key(input: Input, key: int, held: int) -> bool
     input.jump = 1
   if key == 43
     input.next = 1
-    if bit_and(held, 3) != 0
+    if bit_and(held, any_shift) != 0
       input.next = -1
   return true
 

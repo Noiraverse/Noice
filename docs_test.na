@@ -130,7 +130,7 @@ fn before() -> text
   push(out, "  print(file)")
   push(out, "")
   push(out, "fn main()")
-  push(out, "  let window = noice.open_shader_window(\"Examples\", 640, 400, 32)")
+  push(out, "  let window = noice.open_shader_window(\"Examples\", 640, 400, noice.resizable)")
   push(out, "  let app = App()")
   push(out, "  let ui = noice.Ui()")
   push(out, "  let font = noice.pixel_letters(\"\")")

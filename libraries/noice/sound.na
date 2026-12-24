@@ -4,6 +4,10 @@ use gpu
 use window
 use vorbis
 
+# How SDL writes the numbers of a sound: with 16 bits, or as floats with 32.
+const short_waves = 32784
+const float_waves = 33056
+
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_open_audio_device(which: int32, how: int) -> int32 = "SDL_OpenAudioDevice"
   fn sdl_close_audio_device(device: int32) = "SDL_CloseAudioDevice"
@@ -216,7 +220,7 @@ fn fade_voice(voice: Voice, from: number, to: number, again: bool, ends: bool)
     put_number(waves, i * 4, get_number(waves, i * 4) * much / gain)
   sdl_clear_audio_stream(stream)
   let plain = copy(out)
-  put_int32(plain, 0, 33056)
+  put_int32(plain, 0, float_waves)
   put_int32(plain, 8, max(int(number(rate) / voice.pitch + 0.5), 1))
   if length(waves) > 0
     sdl_set_audio_stream_format(stream, plain, 0)
@@ -239,7 +243,7 @@ fn as_waves(how: bytes, what: bytes, count: int) -> bytes
   if count == 0
     return out
   let plain = copy(how)
-  put_int32(plain, 0, 33056)
+  put_int32(plain, 0, float_waves)
   let place = bytes(8)
   let size = bytes(4)
   if sdl_convert_audio_samples(how, what, count * (get_int32(how, 0) % 256 // 8), plain, place, size)
@@ -292,7 +296,7 @@ fn room_for_sound(speaker: Speaker, sound: Sound, volume: number) -> number
 # The highest of its numbers. Of a long sound, some pieces are enough.
 fn loudness_of(data: int, size: int, how: bytes) -> number
   let form = get_int32(how, 0)
-  if form != 32784 and form != 33056
+  if form != short_waves and form != float_waves
     return 1.0
   let most = 0.0
   let pieces = 1
@@ -303,7 +307,7 @@ fn loudness_of(data: int, size: int, how: bytes) -> number
   let what = bytes(piece)
   for i in 0..pieces
     sdl_memcpy_from(what, data + (size - piece) // max(pieces - 1, 1) * i // 8 * 8, piece)
-    if form == 33056
+    if form == float_waves
       for k in 0..piece // 4
         most = max(most, abs(get_number(what, k * 4)))
     else
@@ -358,7 +362,7 @@ fn load_ogg(file: text) -> Sound or mistake
     fail "can't read the sound " + file + ": " + problem.message
   let how = bytes(12)
   # 16 bits with a sign.
-  put_int32(how, 0, 32784)
+  put_int32(how, 0, short_waves)
   put_int32(how, 4, about[0])
   put_int32(how, 8, about[1])
   let size = about[0] * about[2] * 2
@@ -370,7 +374,7 @@ fn do_make_sound(waves: [number]) -> Sound
   if length(waves) == 0
     return Sound()
   let how = bytes(12)
-  put_int32(how, 0, 33056)
+  put_int32(how, 0, float_waves)
   put_int32(how, 4, 1)
   put_int32(how, 8, 44100)
   let what = bytes(length(waves) * 4)

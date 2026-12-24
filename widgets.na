@@ -6,7 +6,7 @@ use noice
 record Page tab=0 name="" notes="Several lines go in here.\n\nThe mouse, Shift and the arrows select, and Ctrl+Z takes back what you did." full=false sound=true size=1 color=0 lives=3.0 volume=0.4 paint=4959976 offset=0.0 pressed=-1 asks=false said="Nothing yet"
 
 fn main()
-  let window = noice.open_window("Noice widgets", 480, 300, 32)
+  let window = noice.open_window("Noice widgets", 480, 300, noice.resizable)
   let font = noice.pixel_letters("")
   let ui = noice.Ui()
   let input = noice.Input(x=-1.0, y=-1.0)

@@ -13,6 +13,11 @@ use sound
 use window
 use letters
 
+# The parts of SDL.
+const for_sound = 16
+const for_video = 32
+const for_gamepads = 8192
+
 fn window_with(handle: int, renderer: int, w: int, h: int) -> Window
   let out = Window(handle=handle, renderer=renderer, w=w, h=h, event=bytes(128), corners=bytes(192000))
   ready(out)
@@ -39,7 +44,7 @@ fn new_window(title: text, w: int, h: int, flags: int) -> int
       shown = bit_or(flags, 8)
     else if environment("SDL_VIDEO_DRIVER") == ""
       sdl_set_hint("SDL_VIDEO_DRIVER", "offscreen")
-  must(sdl_init(8224))
+  must(sdl_init(for_video + for_gamepads))
   let size = first_size(w, h)
   if is_plain(title)
     # Tools that look for a window by its title only know it in the old way.
@@ -226,7 +231,7 @@ fn as_app(take window: Window, w: int, h: int) -> Window
   return window
 
 fn do_open_quick(title: text, w: int, h: int) -> Window
-  let handle = new_window(title, w, h, 32)
+  let handle = new_window(title, w, h, resizable)
   if sdl_variable("SDL_RENDER_DRIVER") != ""
     return as_app(window_with(handle, sdl_create_renderer(handle, 0), w, h), w, h)
   # Or SDL3 would show what the processor drew with the graphics card.
@@ -464,8 +469,8 @@ fn do_close_window(window: Window)
   window.handle = 0
   window.renderer = 0
   # Not all of SDL3, because sounds go on without a window. Each window asked for video and gamepads once.
-  while count_windows() == 0 and sdl_was_init(32) != 0
-    sdl_quit_part(8224)
+  while count_windows() == 0 and sdl_was_init(for_video) != 0
+    sdl_quit_part(for_video + for_gamepads)
 
 fn count_windows() -> int
   let count = bytes(4)
@@ -504,7 +509,7 @@ fn do_fit_window(window: Window, w: int, h: int)
 # When someone sets another scale while the program runs, the window grows or shrinks with what is in it, as far as the screen
 # allows. The system may have done so already. A window that fills the screen stays as it is.
 fn keep_room(window: Window)
-  if platform() == "windows" and bit_and(sdl_get_window_flags(window.handle), 32) != 0
+  if platform() == "windows" and bit_and(sdl_get_window_flags(window.handle), resizable) != 0
     # SDL gives a window that people can resize the size that Windows wants for it, maybe a frame earlier.
     return
   let area = bytes(16)

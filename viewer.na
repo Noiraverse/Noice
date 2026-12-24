@@ -14,7 +14,7 @@ fn load(window: noice.Window, app: App) -> noice.Model
     return noice.Model()
 
 fn main()
-  let window = noice.open_shader_window("Viewer", 800, 500, 32)
+  let window = noice.open_shader_window("Viewer", 800, 500, noice.resizable)
   let ui = noice.Ui()
   let app = App()
   if length(args()) > 0

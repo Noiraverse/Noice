@@ -5,7 +5,7 @@ record Menu clicks=0 volume=0.5 level=1
 
 fn main()
   # 32 lets the person change the size of the window. It draws 320 by 180, and everything gets larger with the window.
-  let window = noice.open_window("Noice", 320, 180, 32)
+  let window = noice.open_window("Noice", 320, 180, noice.resizable)
   let ui = noice.Ui()
   let input = noice.Input(x=-1.0, y=-1.0)
   let menu = Menu()
