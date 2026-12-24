@@ -366,6 +366,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `copied_text() -> text`: from the clipboard
 - `copy_painting(window, painting: Painting) -> bool`: a picture to the clipboard, for other programs
 - `copied_painting(window) -> Painting or mistake`: a picture from the clipboard
+- `picture_copied(window) -> bool`: whether there is one, for every frame
 - `tell_person(window, title: text, what: text) -> bool`: a message of the system, also while the person uses another program
 - `now() -> Moment`: the date and the time of day
 - `moment_of(when: int) -> Moment`: the same for a time from `file_time`

@@ -221,4 +221,6 @@ if pasted.w > 0
   app.said = f"{pasted.w} by {pasted.h} dots"
 ```
 
-`noice.tell_person(window, "Export", "The film is ready.")` shows a message of the system, which the person also sees while they use another program. Keep it for the end of something long, and use `noice.notice` for all that happens in front of them. Linux needs `notify-send` for it. When it can't be shown, it is false.
+`copied_painting` fetches the whole picture, so call it when the person pastes. `noice.picture_copied(window)` only says whether there is one, and is quick enough for every frame. On Linux with X11, another program gets a second to hand its picture or text over. When a very large one takes longer, SDL3 gives up and the clipboard is empty afterwards.
+
+`noice.tell_person(window, "Export", "The film is ready.")` shows a message of the system, which the person also sees while they use another program. Keep it for the end of something long, and use `noice.notice` for all that happens in front of them. Linux needs `notify-send` for it. It has the title of the window as its program, and as its own title when that is empty. It is false when the system has no way to show it, but true says only that the system got it.

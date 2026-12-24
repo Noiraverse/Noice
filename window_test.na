@@ -932,7 +932,7 @@ fn left_button(window: noice.Window, kind: int, x: number, y: number)
 fn seen_there(window: noice.Window, art: noice.Painting) -> text
   let back = noice.copied_painting(window) else problem
     return ""
-  let out = f"{back.w} {back.h} {back.dots == art.dots}"
+  let out = f"{back.w} {back.h} {back.dots == art.dots and noice.picture_copied(window)}"
   noice.free_painting(window, back)
   return out
 
@@ -942,7 +942,7 @@ fn pictures_between_programs(window: noice.Window, t: Test)
   let none_there = false
   let nothing = noice.copied_painting(window) else problem
     none_there = contains(problem.message, "there is no picture on the clipboard")
-    same(t, "a text is no picture", text(none_there), "true")
+    same(t, "a text is no picture", f"{none_there} {noice.picture_copied(window)}", "true false")
     let art = noice.new_painting(window, 3, 2)
     noice.fill_painting(art, noice.rgb(10, 20, 30))
     noice.set_dot(art, 2, 1, noice.faded(noice.rgb(200, 0, 0), 0.5))

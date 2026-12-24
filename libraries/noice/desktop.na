@@ -4,11 +4,13 @@ use draw
 use files
 use gpu
 use noice
+use tags
 use tools
 use window
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_get_clipboard_data(kind: text, size: bytes) -> int = "SDL_GetClipboardData"
+  fn sdl_has_clipboard_data(kind: text) -> bool = "SDL_HasClipboardData"
   fn sdl_io_from_memory(data: int, size: int) -> int = "SDL_IOFromConstMem"
   fn sdl_load_surface_from(io: int, close: bool) -> int = "SDL_LoadSurface_IO"
   fn sdl_free_at(which: int) = "SDL_free"
@@ -35,6 +37,14 @@ library "shell32.dll"
 
 # The kinds that SDL3 can read by itself, and that every program puts there.
 const picture_kinds = "image/png image/bmp"
+
+fn do_picture_copied(window: Window) -> bool
+  if window.script and length(window.copied) > 0
+    return true
+  for kind in split(picture_kinds, " ")
+    if sdl_has_clipboard_data(kind)
+      return true
+  return false
 
 fn do_copied_painting(window: Window) -> Painting or mistake
   if window.script and length(window.copied) > 0
@@ -109,23 +119,18 @@ fn copy_for_windows(window: Window, painting: Painting) -> bool
   put_byte(all, 55, 255)
   put_int32(all, 56, 1934772034)
   put_int32(all, 108, 4)
-  # The lowest line comes first, and blue is where red is here.
-  for y in 0..painting.h
-    let from = (painting.h - 1 - y) * line
-    let to = 124 + y * line
-    for x in 0..painting.w
-      let at = from + x * 4
-      let there = to + x * 4
-      put_byte(all, there, get_byte(painting.dots, at + 2))
-      put_byte(all, there + 1, get_byte(painting.dots, at + 1))
-      put_byte(all, there + 2, get_byte(painting.dots, at))
-      put_byte(all, there + 3, get_byte(painting.dots, at + 3))
+  put_turned(all, 124, painting.dots, line, painting.h)
   let memory = shared_memory(all, 124 + count)
   if memory == 0
     return false
-  if not open_clipboard(own)
-    global_free(memory)
-    return false
+  # Another program can have it open for a moment.
+  let tries = 5
+  while not open_clipboard(own)
+    tries -= 1
+    if tries == 0
+      global_free(memory)
+      return false
+    sdl_delay(10)
   empty_clipboard()
   # 17 is CF_DIBV5. The memory belongs to Windows after that.
   let out = set_clipboard_data(17, memory) != 0
@@ -133,6 +138,18 @@ fn copy_for_windows(window: Window, painting: Painting) -> bool
     global_free(memory)
   close_clipboard()
   return out
+
+# The lowest line comes first, and blue is where red is here. Whole dots at once, because large pictures have millions.
+fn put_turned(to: bytes, start: int, dots: bytes, line: int, lines: int)
+  for y in 0..lines
+    let at = (lines - 1 - y) * line
+    let there = start + y * line
+    let end = at + line
+    while at < end
+      let dot = get_int32(dots, at)
+      put_int32(to, there, bit_and(dot, -16711936) + bit_and(dot, 255) * 65536 + bit_and(dot // 65536, 255))
+      at += 4
+      there += 4
 
 fn shared_memory(all: bytes, size: int) -> int
   let out = global_alloc(2, size)
@@ -149,12 +166,32 @@ fn shared_memory(all: bytes, size: int) -> int
 fn do_tell_person(window: Window, title: text, what: text) -> bool
   if window.handle == 0 or window.script
     return window.script != none
+  let app = sdl_get_window_title(window.handle)
+  let head = letters_in(title)
+  if trim(head) == ""
+    # The system shows nothing without one.
+    head = app
   if platform() == "windows"
-    return tell_on_windows(window, title, what)
+    return tell_on_windows(window, head, letters_in(what))
   # Some systems read tags such as <b> in the text.
-  let plain = replace(replace(replace(what, "&", "&amp;"), "<", "&lt;"), ">", "&gt;")
-  let done = run("sh", ["-c", "command -v notify-send > /dev/null || exit 1; notify-send \"$@\" > /dev/null 2>&1 &", "sh", "--", replace(title, from_bytes([0]), ""), replace(plain, from_bytes([0]), "")]) else 1
+  let plain = replace(replace(replace(letters_in(what), "&", "&amp;"), "<", "&lt;"), ">", "&gt;")
+  let done = run("sh", ["-c", "command -v notify-send > /dev/null || exit 1; notify-send \"$@\" > /dev/null 2>&1 &", "sh", "-a", app, "--", head, plain]) else 1
   return done == 0
+
+# What isn't UTF-8 is read as an old program wrote it, with one byte for each letter. The system refuses it otherwise.
+fn letters_in(what: text) -> text
+  let old = not is_utf8(what)
+  let out: [int] = []
+  for i in 0..length(what)
+    let byte = what[i]
+    if byte == 0
+      continue
+    if old and byte >= 128
+      push(out, 192 + byte // 64)
+      push(out, 128 + byte % 64)
+    else
+      push(out, byte)
+  return from_bytes(out)
 
 # Windows takes messages from icons next to the clock, so there is one for as long as the message can be seen.
 fn tell_on_windows(window: Window, title: text, what: text) -> bool

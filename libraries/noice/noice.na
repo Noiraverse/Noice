@@ -2777,6 +2777,10 @@ fn copied_text() -> text
 fn copied_painting(window: Window) -> Painting or mistake
   return try do_copied_painting(window)
 
+# Whether there is one, without fetching it. That is quick enough for every frame, such as to turn "Paste" off.
+fn picture_copied(window: Window) -> bool
+  return do_picture_copied(window)
+
 # Puts a picture on the clipboard, for other programs. Linux needs `wl-copy` or `xclip` for it, and without them this is false.
 fn copy_painting(window: Window, painting: Painting) -> bool
   return do_copy_painting(window, painting)
