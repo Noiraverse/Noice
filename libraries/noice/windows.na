@@ -179,7 +179,7 @@ fn note_time(window: Window)
 
 fn wait_for_input(window: Window, input: Input, longest: int) -> bool
   if window.script
-    return next_step(window, window.script, input, longest)
+    return step_of_first(window, window.script, input, longest)
   let e = window.event
   let wait = longest
   if window.soon > 0
@@ -234,9 +234,6 @@ fn do_other_input(first: Window, window: Window, input: Input) -> bool
     put_beside(window, first.handle)
   window.turn += 1
   window.soon = 0
-  if first.script and window.script
-    # A script only moves the clock of the first one.
-    window.script.skipped = first.script.skipped
   input.w = window.w
   input.h = window.h
   input.scale = scale_of(window)
@@ -257,6 +254,8 @@ fn do_other_input(first: Window, window: Window, input: Input) -> bool
     window.settling = false
     return true
   note_time(window)
+  if first.script
+    return step_beside(window, first, first.script, input)
   let own = sdl_get_window_id(window.handle)
   let i = 0
   while i < length(first.later)

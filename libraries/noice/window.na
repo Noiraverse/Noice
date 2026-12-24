@@ -118,6 +118,7 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_get_window_borders_size(window: int, top: bytes, left: bytes, bottom: bytes, right: bytes) -> bool = "SDL_GetWindowBordersSize"
   fn sdl_get_display_for_window(window: int) -> int32 = "SDL_GetDisplayForWindow"
   fn sdl_get_window_id(window: int) -> int32 = "SDL_GetWindowID"
+  fn sdl_get_window_title(window: int) -> text = "SDL_GetWindowTitle"
   fn sdl_get_windows(count: bytes) -> int = "SDL_GetWindows"
   fn sdl_destroy_window(window: int) = "SDL_DestroyWindow"
   fn sdl_get_default_cursor() -> int = "SDL_GetDefaultCursor"
@@ -236,6 +237,28 @@ fn look_at(window: Window, input: Input, said: text) -> Next
 # What to do after an event: look at the next one, draw a frame first, draw one and look at the same event again, or end.
 enum Next more frame once_more closed
 
+# Puts a window at this place, or further down to the right when another one begins there, so that both can be seen.
+fn put_free(window: Window, x: int, y: int)
+  let count = bytes(4)
+  let all = sdl_get_windows(count)
+  let left = bytes(4)
+  let top = bytes(4)
+  let which = bytes(8)
+  let off = 0
+  let i = 0
+  while all != 0 and i < get_int32(count, 0) and off < 300
+    sdl_memcpy_from(which, all + i * 8, 8)
+    i += 1
+    let other = get_int32(which, 0) + get_int32(which, 4) * 4294967296
+    if get_int32(which, 0) < 0
+      other += 4294967296
+    if other != window.handle and sdl_get_window_position(other, left, top) and abs(get_int32(left, 0) - x - off) < 20 and abs(get_int32(top, 0) - y - off) < 20
+      off += 30
+      i = 0
+  if all != 0
+    sdl_free(all)
+  sdl_set_window_position(window.handle, x + off, y + off)
+
 # Puts a new window beside the first one, on the right or else on the left.
 fn put_beside(window: Window, first: int)
   let spot = [bytes(4), bytes(4), bytes(4), bytes(4), bytes(4), bytes(4)]
@@ -252,9 +275,9 @@ fn put_beside(window: Window, first: int)
     x = get_int32(spot[0], 0) - w - borders
     if x < get_int32(area, 0)
       # Or a little lower, so that both can be seen.
-      sdl_set_window_position(window.handle, get_int32(spot[0], 0) + 40, get_int32(spot[1], 0) + 40)
+      put_free(window, get_int32(spot[0], 0) + 40, get_int32(spot[1], 0) + 40)
       return
-  sdl_set_window_position(window.handle, x, get_int32(spot[1], 0))
+  put_free(window, x, get_int32(spot[1], 0))
 
 # True when the next event has to wait for the next frame.
 fn take(window: Window, input: Input, kind: int, said: text) -> bool

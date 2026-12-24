@@ -189,6 +189,41 @@ Call `tray_menu` in every frame. It gives the number of the item that was chosen
 
 A window of `open_window` starts with 2 dots of the screen for each of its own, and with more where the person set a larger scale. With `noice.fit_window`, everything has the size that the person chose in the settings of the system, and letters and shapes are sharp there. `noice.set_smallest(window, 400, 240)`, once before the loop, keeps the person from making such a window too small for its widgets. `noice.fill_window` is for pixel art: it makes everything larger by a whole number.
 
+## Long work
+
+All of a program happens in one row, so the window stands still while something takes long. Do a few milliseconds of it in each frame, and keep how far it is. `window.wait = 0` lets the next frame come right away, and this doesn't make the work slower:
+
+```
+use noice
+
+record Search files:[text] at=0 found:[text]
+
+fn work(search: Search)
+  let until = clock() + 8000
+  while search.at < length(search.files) and clock() < until
+    let what = read_file(search.files[search.at]) else ""
+    if contains(what, "noice")
+      push(search.found, search.files[search.at])
+    search.at += 1
+
+fn main()
+  let window = noice.open_app("Find", 480, 320)
+  let ui = noice.Ui()
+  let search = Search(files=["one.txt", "two.txt"])
+  while noice.next_frame(window, ui, [])
+    work(search)
+    let busy = search.at < length(search.files)
+    window.wait = 500
+    if busy
+      window.wait = 0
+      noice.progress(ui, "Searching", number(search.at) / number(length(search.files)))
+    noice.label(ui, f"{length(search.found)} files", 1.0)
+    if busy and noice.button(ui, "Stop")
+      search.at = length(search.files)
+```
+
+One step that takes long by itself, such as reading a file of a gigabyte, still stops the window for that time.
+
 ## Several windows
 
 A program can have several windows. Each needs a `Ui`, letters and an `Input` of its own, and pictures belong to the window that they were loaded for. Before the loop:
@@ -200,7 +235,7 @@ tools_ui.font = noice.pixel_letters("")
 let tools_input = noice.Input()
 ```
 
-In each frame, `noice.next_input` for the first window waits for all of them, and `noice.other_input` says what happened in another one. It is false when that one isn't open or when the person closed it. A new window goes beside the first one. When the person closes the first one, `next_input` is false, as always:
+In each frame, `noice.next_input` for the first window waits for all of them, and `noice.other_input` says what happened in another one. It is false when that one isn't open or when the person closed it. A new window goes beside the first one, and a bit further when another one is there already. When the person closes the first one, `next_input` is false, as always:
 
 ```
 if noice.button(ui, "Tools") and not noice.is_open(tools)

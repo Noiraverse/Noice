@@ -198,7 +198,7 @@ noice.end_off(ui)
 noice.end_layout(ui)
 ```
 
-An arrow moves a slider by a tenth of its way, and by a hundredth with Shift. For whole numbers, call `noice.step_next` right before the slider. The mouse stops at these steps too:
+A slider only shows its name, so a number has to be in that: `f"Volume: {int(app.volume * 100.0)}%"`. An arrow moves a slider by a tenth of its way, and by a hundredth with Shift. For whole numbers, call `noice.step_next` right before the slider. The mouse stops at these steps too:
 
 ```
 noice.step_next(ui, 1.0)
