@@ -32,6 +32,8 @@ noice.end_row(ui)
 noice.end_layout(ui)
 ```
 
+With the mouse, a button, a box to tick and a link count when the person lets go over them. Moving away first takes it back, so nothing is lost after a press on the wrong button. Items, menus, tabs and tables count when the mouse goes down, and so do keys.
+
 With `[]`, tables, lists, text areas and charts share what is left after that, also when buttons come below them. In a row without sizes, a text box takes the room that the others leave, and what doesn't fit goes into the next line. When rows begin with a label and a box to fill in, the boxes stand under each other and get at most 320 wide. A page that is still too small for its window scrolls. This is a window with menus, a list at the left, a text box that fills the rest, and a line at the bottom:
 
 ```

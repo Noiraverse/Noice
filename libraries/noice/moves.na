@@ -390,6 +390,9 @@ fn begin_moves(ui: Ui)
     return
   if abs(ui.mouse_x - all.x) + abs(ui.mouse_y - all.y) > 4.0
     all.on = true
+    # Letting go drops it, and presses no button on it.
+    ui.pressing = -1
+    ui.let_go = -1
   if all.on
     find_target(ui, all)
     ui.pointer = Pointer.move

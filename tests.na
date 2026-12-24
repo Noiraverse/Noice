@@ -26,9 +26,12 @@ fn main()
 
   # The button is from 130, 20 to 190, 34. The slider is from 120, 50 to 200, 58. The list starts at 120, 64.
   frame(t, ui, noice.Input(x=160.0, y=27.0, click=true, down=true))
-  same(t, "a click presses the button", state(t, ui), "2 0.6 0 0")
   frame(t, ui, noice.Input(x=160.0, y=27.0, down=true))
-  same(t, "holding it doesn't press again", state(t, ui), "2 0.6 0 0")
+  same(t, "holding the mouse doesn't press yet", state(t, ui), "1 0.6 0 0")
+  frame(t, ui, noice.Input(x=160.0, y=27.0))
+  same(t, "letting go presses the button", state(t, ui), "2 0.6 0 0")
+  frame(t, ui, noice.Input(x=160.0, y=27.0))
+  same(t, "that it presses only once", state(t, ui), "2 0.6 0 0")
   frame(t, ui, noice.Input(x=140.0, y=54.0, click=true, down=true))
   same(t, "a click sets the slider", state(t, ui), "2 0.25 0 1")
   frame(t, ui, noice.Input(x=500.0, y=27.0, down=true))
@@ -7460,3 +7463,113 @@ fn test_a_list_that_changes_stays_where_it_is()
   for i in 0..50
     push(same, "Delete")
   expect(list_page(ui, same, 1, 0.0) == 240.0)
+
+record Task name="Delete" done=0 ticked=false folded=false off=false
+
+fn task_frame(ui: noice.Ui, input: noice.Input, d: Task)
+  noice.begin(ui, input)
+  noice.start_layout(ui, [0.0, 0.0, 300.0, 300.0], [])
+  noice.start_off(ui, d.off)
+  if noice.button(ui, d.name)
+    d.done += 1
+  noice.end_off(ui)
+  d.ticked = noice.check(ui, "Loud", d.ticked)
+  d.folded = noice.fold(ui, "More", d.folded)
+  noice.end_layout(ui)
+  noice.finish(ui)
+
+# The mouse goes down at one height, moves to another and comes up there.
+fn press_and_let_go(ui: noice.Ui, input: noice.Input, d: Task, from: number, to: number)
+  input.x = 10.0
+  input.y = from
+  input.down = true
+  input.click = true
+  task_frame(ui, input, d)
+  input.click = false
+  input.y = to
+  task_frame(ui, input, d)
+  input.down = false
+  task_frame(ui, input, d)
+  task_frame(ui, input, d)
+
+fn test_a_button_waits_until_the_mouse_lets_go()
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  let input = noice.Input(w=300, h=300)
+  let d = Task()
+  task_frame(ui, input, d)
+  # Away from it and back, and away for good.
+  input.x = 10.0
+  input.y = 10.0
+  input.down = true
+  input.click = true
+  task_frame(ui, input, d)
+  input.click = false
+  input.y = 200.0
+  task_frame(ui, input, d)
+  input.y = 10.0
+  task_frame(ui, input, d)
+  expect(d.done == 0)
+  input.down = false
+  task_frame(ui, input, d)
+  task_frame(ui, input, d)
+  expect(d.done == 1)
+  press_and_let_go(ui, input, d, 10.0, 200.0)
+  expect(d.done == 1)
+  # It began somewhere else.
+  press_and_let_go(ui, input, d, 200.0, 10.0)
+  let tick = ui.last[5] + 5.0
+  press_and_let_go(ui, input, d, tick, 10.0)
+  expect(d.done == 1 and not d.ticked)
+  press_and_let_go(ui, input, d, tick, tick)
+  expect(d.ticked)
+  # Down and up within one frame, and two clicks where nobody saw the first one end.
+  input.y = 10.0
+  input.click = true
+  task_frame(ui, input, d)
+  expect(d.done == 2)
+  input.down = true
+  task_frame(ui, input, d)
+  task_frame(ui, input, d)
+  input.click = false
+  input.down = false
+  task_frame(ui, input, d)
+  task_frame(ui, input, d)
+  expect(d.done == 4)
+  # Keys count at once, and a row that opens too.
+  ui.focus = 0
+  task_frame(ui, noice.Input(ok=true, x=290.0, y=290.0), d)
+  expect(d.done == 5)
+  input.y = ui.last[9] + 5.0
+  input.down = true
+  input.click = true
+  task_frame(ui, input, d)
+  expect(d.folded)
+
+fn test_a_button_that_changed_isnt_pressed()
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  let input = noice.Input(x=10.0, y=10.0, w=300, h=300)
+  let d = Task(name="Stop 1")
+  for change in 0..3
+    d.name = "Stop 1"
+    d.off = false
+    input.click = false
+    input.down = false
+    task_frame(ui, input, d)
+    input.click = true
+    input.down = true
+    task_frame(ui, input, d)
+    input.click = false
+    if change == 0
+      d.name = "Start"
+    else if change == 1
+      d.off = true
+    else
+      d.name = "Stop 2"
+    task_frame(ui, input, d)
+    input.down = false
+    task_frame(ui, input, d)
+    task_frame(ui, input, d)
+  # Only the last one is still the same button.
+  expect(d.done == 1)

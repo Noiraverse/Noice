@@ -65,6 +65,8 @@ fn start_known(ui: Ui)
       ui.idle = false
   ui.was_over = ui.over
   ui.was_held = ui.held
+  ui.was_pressing = ui.pressing
+  ui.was_let_go = ui.let_go
   ui.was_open = ui.open
   ui.was_typing = ui.typing
   ui.was_tip = ui.tip
@@ -132,6 +134,14 @@ fn meet(ui: Ui, kind: int, what: text, left: number, top: number, w: number, h: 
     if ui.held == me and renamed and ui.last_softs[from] != soft
       ui.held = lost
       ui.guess_held = me
+    ui.pressing = follow(ui.pressing, ui.was_pressing, from, me)
+    ui.let_go = follow(ui.let_go, ui.was_let_go, from, me)
+    if renamed and ui.last_softs[from] != soft
+      # It says something else now, such as "Start" after "Stop", so it isn't what the person pressed.
+      if ui.pressing == me
+        ui.pressing = lost
+      if ui.let_go == me
+        ui.let_go = lost
     ui.open = follow(ui.open, ui.was_open, from, me)
     ui.typing = follow(ui.typing, ui.was_typing, from, me)
     ui.tip = follow(ui.tip, ui.was_tip, from, me)
@@ -238,6 +248,8 @@ fn end_known(ui: Ui)
       ui.focus = ui.was_focus
   if ui.held == lost
     ui.held = ui.guess_held
+  if ui.pressing == lost
+    ui.pressing = -1
   if ui.over == lost
     ui.over = -1
   if ui.open == lost
@@ -274,6 +286,24 @@ fn keep_known(ui: Ui)
 fn drop_all(items: [int])
   while length(items) > 0
     pop(items)
+
+# Whether the mouse chose this widget. Buttons, boxes to tick and links wait until it comes up, and all others don't.
+fn is_clicked(ui: Ui, me: int) -> bool
+  let kind = ui.kinds[me] % 32
+  if kind != a_button and kind != a_check and kind != a_link
+    return ui.click and ui.over == me
+  let out = ui.let_go == me and ui.over == me
+  if ui.click and ui.over == me
+    if ui.down and not ui.quick
+      ui.pressing = me
+    else
+      # It came down and up within one frame.
+      out = true
+  return out
+
+# Whether the mouse is down on this button now, for how it looks.
+fn is_pushed(ui: Ui, me: int) -> bool
+  return ui.over == me and ui.down and (ui.click or ui.pressing == me)
 
 fn can_press(kind: int) -> bool
   return kind == a_button or kind == a_check or kind == an_item or kind == a_place or kind == a_link

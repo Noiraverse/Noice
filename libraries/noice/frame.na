@@ -108,6 +108,11 @@ fn do_begin(ui: Ui, input: Input)
     ui.step += 1
   if input.up
     ui.step -= 1
+  ui.quick = input.brief
+  ui.let_go = -1
+  if not input.down or input.click
+    ui.let_go = ui.pressing
+    ui.pressing = -1
   if not input.down and not input.click
     ui.held = -1
     ui.bar = -1
@@ -257,7 +262,7 @@ fn do_start_off(ui: Ui, off: bool)
   if not off or ui.awake
     return
   # They don't get to know what the person did.
-  ui.awake = Awake(click=ui.click, ok=ui.ok, space=ui.space, left=ui.left, right=ui.right, step=ui.step, typed=ui.typed, key=ui.key, focus=ui.focus, over=ui.over, held=ui.held, front=ui.front, main=ui.main, raised=ui.raised, on_main=ui.on_main, rim=ui.rim, depth=length(ui.offs))
+  ui.awake = Awake(click=ui.click, ok=ui.ok, space=ui.space, left=ui.left, right=ui.right, step=ui.step, typed=ui.typed, key=ui.key, focus=ui.focus, over=ui.over, held=ui.held, let_go=ui.let_go, front=ui.front, main=ui.main, raised=ui.raised, on_main=ui.on_main, rim=ui.rim, depth=length(ui.offs))
   ui.click = false
   ui.ok = false
   ui.space = false
@@ -269,6 +274,7 @@ fn do_start_off(ui: Ui, off: bool)
   ui.focus = -1
   ui.over = -1
   ui.held = -1
+  ui.let_go = -1
   ui.front = ui.quiet
   ui.main = ui.edge
   ui.rim = ui.edge
@@ -299,6 +305,8 @@ fn do_end_off(ui: Ui)
       ui.over = was.over
     if ui.held < 0
       ui.held = was.held
+    if ui.let_go < 0
+      ui.let_go = was.let_go
     ui.front = was.front
     ui.main = was.main
     ui.raised = was.raised
@@ -318,6 +326,7 @@ record Awake
   focus=0
   over=0
   held=0
+  let_go=0
   front=0
   main=0
   raised=0

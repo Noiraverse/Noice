@@ -47,6 +47,8 @@ fn do_pixel_button(ui: Ui, font: Shapes, what: text, look: Look, left: number, t
     line = ui.quiet
     if ui.focus == me and not look.main
       line = ui.main
+  if not look.main and not look.off and is_pushed(ui, me)
+    inside = ui.edge
   frame(ui, left, top, w, high, line, inside)
   # Where the first line of the name begins.
   let first = top + 6.0 + floor((high - button_high(font, what, Look())) / 2.0)

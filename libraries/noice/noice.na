@@ -187,6 +187,11 @@ record Ui
   focus=0
   over=-1
   held=-1
+  # The button that the mouse went down on, and the one where it came up in this frame.
+  # `quick` says that a click of a script ends in the frame in which it begins.
+  pressing=-1
+  let_go=-1
+  quick=false
   count=0
   step=0
   places:[number]
@@ -461,6 +466,8 @@ record Ui
   was_focus=-1
   was_over=-1
   was_held=-1
+  was_pressing=-1
+  was_let_go=-1
   was_open=-1
   was_typing=-1
   was_tip=-1
@@ -768,19 +775,20 @@ fn set_name(ui: Ui, name: text)
 fn inside(area: [number], x: number, y: number) -> bool
   return x >= area[0] and x < area[0] + area[2] and y >= area[1] and y < area[1] + area[3]
 
-# Whether it was pressed in this frame.
+# Whether it was pressed. With the mouse, that is when the person lets go over it, so moving away first takes it back.
 fn button(ui: Ui, label: text) -> bool
   return do_button(ui, label)
 
 fn pressed(ui: Ui, me: int) -> bool
   let asked = ui.press_now == me and me >= ui.modal and not ui.covered
-  let out = ui.click and ui.over == me or (ui.ok or ui.space) and ui.focus == me or asked
+  let clicked = is_clicked(ui, me)
+  let out = clicked or (ui.ok or ui.space) and ui.focus == me or asked
   ui.did_press = ui.did_press or out
   if asked
     # Once, and as with a key: a menu that it opens has its first item chosen.
     ui.press_now = -1
     ui.asked_now = true
-  else if out and not ui.click
+  else if out and not clicked
     use_key(ui, false)
   return out
 
