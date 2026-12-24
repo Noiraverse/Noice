@@ -10,6 +10,7 @@ use who
 use widgets
 use windows
 use write
+use rich
 
 fn do_start_form(ui: Ui, title: text, wide: number, high: number)
   let need = 0.0
@@ -41,9 +42,10 @@ fn do_start_list(ui: Ui)
   let me = ui.areas
   let tall = get(ui.tall, me, 0.0)
   let offset = get(ui.lists, me, 0.0)
-  offset += scroll_for_move(ui, at[0], at[1], at[2], at[3])
   if ui.stays and get(ui.at_ends, me, true)
     offset = max(tall - at[3], 0.0)
+  offset += scroll_for_move(ui, at[0], at[1], at[2], at[3])
+  offset += scroll_for_mark(ui, me, at[1], at[3])
   offset = start_scroll(ui, offset, at[0], at[1], at[2], at[3], tall)
   ui.lists[me] = offset
   if ui.stays

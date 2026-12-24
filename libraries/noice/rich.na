@@ -62,8 +62,9 @@ record Rich
   panes_used=0
 
 # The texts of a frame in their order, and what is marked in them: from byte `from` of the text `first` up to byte `to` of the
-# text `last`. `marking` is while the mouse is held.
-record Riches all:[Rich] next=0 first=-1 from=0 last=-1 to=0 marking=false
+# text `last`. `marking` is while the mouse is held. `pressed` is after a click at `x` and `y`, where nothing else was, and a text
+# that the mouse reaches from there is marked too.
+record Riches all:[Rich] next=0 first=-1 from=0 last=-1 to=0 marking=false pressed=false x=0.0 y=0.0
 
 # A line that isn't broken, because its letters stand in another order.
 const is_whole = 32
@@ -185,8 +186,12 @@ fn copy_rich(ui: Ui)
   if ui.click
     all.first = -1
     all.marking = false
+    all.pressed = ui.over < 0 and not ui.covered
+    all.x = ui.mouse_x
+    all.y = ui.mouse_y
   if not ui.down
     all.marking = false
+    all.pressed = false
   if all.first < 0 or not ui.ctrl or ui.key != "C" or ui.typing >= 0 and ui.typing == ui.focus and ui.cursor != ui.mark
     return
   let out = marked_words(ui)
@@ -1014,12 +1019,15 @@ fn show_rich(ui: Ui, kept: Rich, left: number, top: number) -> text
     if pressed(ui, widget)
       out = copy(address)
   if not seen
+    # The mouse can be below the list, where it goes on.
+    mark_up_to(ui, all, kept, me, top)
     copy_buttons(ui, kept, font, left, top)
     return out
   if free and on_link < 0 and ui.over < 0
     ui.pointer = Pointer.text
     if ui.click
-      let at = place_in_rich(ui, kept)
+      all.pressed = false
+      let at = place_in_rich(ui, kept, ui.mouse_x, ui.mouse_y)
       all.first = me
       all.last = me
       all.from = at
@@ -1036,10 +1044,14 @@ fn show_rich(ui: Ui, kept: Rich, left: number, top: number) -> text
             all.to = kept.blocks[i * 6 + 1]
             break
         all.marking = false
-  if all.marking and ui.down and all.first >= 0 and all.first < length(all.all) and kept.area == all.all[all.first].area
-    if ui.mouse_y >= top and ui.mouse_y < top + kept.high or me == all.first
-      all.last = me
-      all.to = place_in_rich(ui, kept)
+  if free and all.pressed and not all.marking and not ui.click and ui.held < 0 and ui.bar < 0 and is_near_text(ui, all.x, all.y)
+    # It began between two texts or beside them.
+    all.first = me
+    all.last = me
+    all.from = place_in_rich(ui, kept, all.x, all.y)
+    all.to = all.from
+    all.marking = true
+  mark_up_to(ui, all, kept, me, top)
   let marked = marked_part(all, me, length(kept.plain))
   if all.first >= 0 and all.first < length(all.all) and kept.area != all.all[all.first].area
     marked = [0, 0]
@@ -1067,6 +1079,36 @@ fn copy_buttons(ui: Ui, kept: Rich, font: Shapes, left: number, top: number)
   for i, each in kept.codes
     if copy_button(ui, font, left + kept.code_places[i * 2], top + kept.code_places[i * 2 + 1])
       ui.copied = copy(each)
+
+fn mark_up_to(ui: Ui, all: Riches, kept: Rich, me: int, top: number)
+  if all.marking and ui.down and all.first >= 0 and all.first < length(all.all) and kept.area == all.all[all.first].area
+    if ui.mouse_y >= top and ui.mouse_y < top + kept.high or me == all.first
+      all.last = me
+      all.to = place_in_rich(ui, kept, ui.mouse_x, ui.mouse_y)
+
+# Whether the mouse was pressed in the list that comes now, and not on something that moves.
+fn is_near_text(ui: Ui, x: number, y: number) -> bool
+  if ui.moves and ui.moves.name != ""
+    return false
+  let cut = length(ui.clip) - 4
+  if cut < 0
+    return true
+  return x >= ui.clip[cut] and x < ui.clip[cut + 2] and y >= ui.clip[cut + 1] and y < ui.clip[cut + 3]
+
+# How far a list goes on in this frame, because the person marks a text and the mouse is above or below the list.
+fn scroll_for_mark(ui: Ui, me: int, top: number, h: number) -> number
+  if not ui.riches
+    return 0.0
+  let all = riches_of(ui)
+  if not all.marking or not ui.down or all.first < 0 or all.first >= length(all.all) or all.all[all.first].area != me
+    return 0.0
+  if ui.mouse_y < top
+    ui.soon = 16
+    return -8.0
+  if ui.mouse_y > top + h
+    ui.soon = 16
+    return 8.0
+  return 0.0
 
 fn word_end(what: text, from: int) -> int
   let i = from
@@ -1180,10 +1222,10 @@ fn draw_piece(ui: Ui, kept: Rich, k: int, left: number, top: number, lit: int)
   if bit_and(look, is_crossed) != 0
     box(ui, x, floor(foot - 4.0 * size), wide, 1.0, color)
 
-# The byte of the text without signs that is nearest to the mouse.
-fn place_in_rich(ui: Ui, kept: Rich) -> int
-  let x = ui.mouse_x - kept.left
-  let y = ui.mouse_y - kept.top
+# The byte of the text without signs that is nearest to this place.
+fn place_in_rich(ui: Ui, kept: Rich, at_x: number, at_y: number) -> int
+  let x = at_x - kept.left
+  let y = at_y - kept.top
   let best = -1
   let far = 0.0
   for i in 0..length(kept.words)

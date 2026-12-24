@@ -4505,7 +4505,7 @@ fn test_things_move_into_another_order()
     expect(ui.soon > 0)
   board(ui, input, "release 100,482", d)
   board(ui, input, "", d)
-  expect(chosen_row(d) > 20 and d.rows[chosen_row(d)] == ["Row 1"])
+  expect(chosen_row(d) > 14 and d.rows[chosen_row(d)] == ["Row 1"])
   # Not while it is sorted.
   sort_rows(d)
   board(ui, input, "", d)
@@ -4789,3 +4789,37 @@ fn test_a_time_box()
   expect(contains(noice.describe(ui), "time box = \"9:15 AM\""))
   trips(ui, input, ["key F4", "key Right", "key Right", "key Up"], t, dates, half)
   expect(t.at == "21:15" and contains(noice.describe(ui), "text \"Half of the day\" = \"PM\"") and contains(noice.describe(ui), "text \"Hours\" = \"9\""))
+
+fn test_marking_from_between_texts_and_over_the_edge()
+  let ui = noice.Ui(tells=true)
+  ui.font = noice.pixel_letters("")
+  let input = noice.Input(w=300, h=200)
+  let texts: [text] = []
+  for i in 0..30
+    push(texts, f"Text {i}.")
+  for step in ["", "", "press 12,31", "move 30,40", "move 200,65", "release 200,65", "", "press 12,45", "move 60,60", "move 60,195", "wait", "release 60,195"]
+    let count = 1
+    if step == "wait"
+      count = 30
+      step = ""
+    else
+      noice.act(ui, input, step)
+    for i in 0..count
+      noice.begin(ui, input)
+      noice.start_layout(ui, noice.page(ui, 10.0), [0.0, 20.0])
+      noice.stay_next(ui)
+      noice.start_list(ui)
+      for each in texts
+        noice.rich(ui, each)
+      noice.end_list(ui)
+      noice.label(ui, "Below", 1.0)
+      noice.end_layout(ui)
+      noice.finish(ui)
+      input.click = false
+    if step == "" and count == 1
+      ui.lists[0] = 0.0
+      ui.at_ends[0] = false
+    if step == "release 200,65"
+      expect(noice.rich_marked(ui) == "Text 1.\n\nText 2.")
+  expect(starts_with(noice.rich_marked(ui), "Text 1.\n\nText 2."))
+  expect(contains(noice.rich_marked(ui), "Text 14."))

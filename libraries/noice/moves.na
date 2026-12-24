@@ -19,7 +19,11 @@ record Move from_list=0 from=-1 to_list=0 to=-1
 #   name, list, i    what the mouse holds, or "". `x` and `y` are where it was pressed, and `on` says whether it moved since
 #   to_list, to      where it would go now, or -1 for nowhere. It is counted with the thing itself still in there
 #   ended            what was moved, until `moved` tells it. `told` has the name of the one that was told, for a table
-#   ghost            the boxes of the thing, which follow the mouse
+#   edge             the top of the list at whose edge the mouse is, since `edge_count` frames
+#   grab_x, w        where the mouse holds the thing, from its left and top, and how large it is
+#   ghost            its boxes as they were when it was last seen whole, from its left and top. For letters, which of
+#                    `ghost_runs` are the first, how many there are, and their picture and color. They follow the mouse, also when
+#                    the list with the thing scrolls on
 record Moves
   names:[text]
   spots:[number]
@@ -37,9 +41,16 @@ record Moves
   ended_at=0
   told:Move
   told_name=""
-  scrolled=0
+  edge=-1.0
+  edge_frame=0
+  edge_count=0
+  grab_x=0.0
+  grab_y=0.0
+  w=0.0
+  h=0.0
   ghost:[number]
   ghost_colors:[int]
+  ghost_runs:[number]
 
 # How far outside of a list something still falls into it.
 const near_list = 40.0
@@ -163,23 +174,23 @@ fn move_spot(ui: Ui, name: text, list: int, i: int, at: [number], across: bool, 
     all.i = i
     all.x = ui.mouse_x
     all.y = ui.mouse_y
+    all.grab_x = ui.mouse_x - at[0]
+    all.grab_y = ui.mouse_y - at[1]
+    all.w = 0.0
     all.on = false
     if ui.riches
       # The mouse can't mark a text at the same time.
       ui.riches.marking = false
       ui.riches.first = -1
-  if all.name == "" or all.name != name or all.list != list or all.i != i or not all.on
+  if all.name == "" or all.name != name or all.list != list or all.i != i
     return
-  # A copy of what it looks like goes with the mouse, and it's pale where it was.
-  all.ghost = []
-  all.ghost_colors = []
-  push(all.ghost_colors, faded(ui.back, 0.15))
-  push(all.ghost, left + ui.mouse_x - all.x)
-  push(all.ghost, top + ui.mouse_y - all.y)
-  push(all.ghost, w)
-  push(all.ghost, h)
-  keep_ghost(ui, all, colors, runs, ui.mouse_x - all.x, ui.mouse_y - all.y)
-  box(ui, left, top, w, h, faded(ui.back, 0.4))
+  if all.w <= 0.0 or w >= at[2] and h >= at[3]
+    all.w = at[2]
+    all.h = at[3]
+    keep_ghost(ui, all, colors, runs, at[0], at[1])
+  if all.on
+    # It's pale where it was.
+    box(ui, left, top, w, h, faded(ui.back, 0.4))
 
 # Whether pressing this widget does nothing that dragging would disturb.
 fn is_only_shown(ui: Ui, which: int) -> bool
@@ -189,6 +200,9 @@ fn is_only_shown(ui: Ui, which: int) -> bool
   return kind == a_place or kind == an_item or kind == a_chart
 
 fn keep_ghost(ui: Ui, all: Moves, colors: int, runs: int, x: number, y: number)
+  all.ghost = []
+  all.ghost_colors = []
+  all.ghost_runs = []
   # Letters can have been added to those of the thing before it.
   for n in max(colors - 1, 0)..length(ui.colors)
     let color = ui.colors[n]
@@ -199,27 +213,44 @@ fn keep_ghost(ui: Ui, all: Moves, colors: int, runs: int, x: number, y: number)
       let end = int(a) + int(b)
       if first >= end
         continue
-      let new = length(ui.runs) // 8
-      for k in first..end
-        for part in 0..8
-          let value = ui.runs[k * 8 + part]
-          if part == 0 or part == 2
-            value += x
-          if part == 1 or part == 3
-            value += y
-          push(ui.runs, value)
-      push(all.ghost, number(new))
+      push(all.ghost, number(length(all.ghost_runs) // 8))
       push(all.ghost, number(end - first))
-      push(all.ghost, ui.boxes[n * 4 + 2])
-      push(all.ghost, ui.boxes[n * 4 + 3])
+      push(all.ghost, 0.0)
+      push(all.ghost, 0.0)
+      push(all.ghost_colors, lettered)
+      push(all.ghost_colors, ui.pictures[int(ui.boxes[n * 4 + 2])])
+      push(all.ghost_colors, ui.inks[int(ui.boxes[n * 4 + 3])])
+      for k in first * 8..end * 8
+        let value = ui.runs[k]
+        if k % 8 == 0 or k % 8 == 2
+          value -= x
+        if k % 8 == 1 or k % 8 == 3
+          value -= y
+        push(all.ghost_runs, value)
     else if n >= colors and color < drawn
-      push(all.ghost, a + x)
-      push(all.ghost, b + y)
+      push(all.ghost, a - x)
+      push(all.ghost, b - y)
       push(all.ghost, ui.boxes[n * 4 + 2])
       push(all.ghost, ui.boxes[n * 4 + 3])
-    else
+      push(all.ghost_colors, color)
+      push(all.ghost_colors, 0)
+      push(all.ghost_colors, 0)
+
+fn show_ghost(ui: Ui, all: Moves)
+  let x = floor(ui.mouse_x - all.grab_x)
+  let y = floor(ui.mouse_y - all.grab_y)
+  box(ui, x, y, all.w, all.h, faded(ui.back, 0.9))
+  for n in 0..length(all.ghost_colors) // 3
+    let color = all.ghost_colors[n * 3]
+    if color != lettered
+      box(ui, all.ghost[n * 4] + x, all.ghost[n * 4 + 1] + y, all.ghost[n * 4 + 2], all.ghost[n * 4 + 3], color)
       continue
-    push(all.ghost_colors, color)
+    let from = length(ui.runs)
+    let first = int(all.ghost[n * 4])
+    let runs = all.ghost_runs
+    for k in first..first + int(all.ghost[n * 4 + 1])
+      add_letter(ui, runs[k * 8] + x, runs[k * 8 + 1] + y, runs[k * 8 + 2] + x, runs[k * 8 + 3] + y, runs[k * 8 + 4], runs[k * 8 + 5], runs[k * 8 + 6], runs[k * 8 + 7])
+    end_letters(ui, from, all.ghost_colors[n * 3 + 1], all.ghost_colors[n * 3 + 2])
 
 # From `begin`, with what was there in the last frame.
 fn begin_moves(ui: Ui)
@@ -230,8 +261,6 @@ fn begin_moves(ui: Ui)
   all.last = take all.spots
   all.spots = old
   empty(all.spots)
-  all.ghost = []
-  all.ghost_colors = []
   if all.ended_name != ""
     all.ended_at += 1
     if all.ended_at > 2
@@ -313,10 +342,7 @@ fn show_moves(ui: Ui)
   start_top(ui)
   if all.to >= 0
     show_target(ui, all)
-  for n, color in all.ghost_colors
-    for part in 0..4
-      push(ui.boxes, all.ghost[n * 4 + part])
-    push(ui.colors, color)
+  show_ghost(ui, all)
   end_top(ui)
 
 fn show_target(ui: Ui, all: Moves)
@@ -362,11 +388,19 @@ fn scroll_for_move(ui: Ui, left: number, top: number, w: number, h: number) -> n
   let all = moves_of(ui)
   if all.name == "" or not all.on or ui.mouse_x < left or ui.mouse_x >= left + w
     return 0.0
-  if abs(ui.mouse_y - top - 6.0) < 18.0
-    return -8.0
-  if abs(ui.mouse_y - top - h + 6.0) < 18.0
-    return 8.0
-  return 0.0
+  let upper = abs(ui.mouse_y - top - 6.0) < 18.0
+  if not upper and abs(ui.mouse_y - top - h + 6.0) >= 18.0
+    return 0.0
+  if all.edge != top or all.edge_frame < ui.frame - 1
+    all.edge = top
+    all.edge_count = 0
+  if all.edge_frame != ui.frame
+    all.edge_frame = ui.frame
+    all.edge_count += 1
+  if all.edge_count < 15
+    # It may only be on its way to another list.
+    return 0.0
+  return pick(upper, -8.0, 8.0)
 
 fn moved_now(ui: Ui, name: text) -> Move
   if not ui.moves
