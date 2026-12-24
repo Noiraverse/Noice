@@ -1277,6 +1277,7 @@ fn cells_of_text(what: text) -> [[text]]
 #                program adds them
 #   left_out     how many pasted cells had no place in the table, in the frame in which pasting is done
 #   works        how far copying, pasting or emptying many cells is, from 0 to 1, or 0 when nothing of that goes on
+#   locked       with `edits`: the columns that the person can't change, such as one with sums: `locked=[3]`
 #   changes      the cells that changed in this frame, each with its `row`, `column` and new `text`. A row is its place in `rows`
 #   column       the column of the chosen cell, only with `edits`. `block` says which cells are marked
 #   right        the columns whose texts end at the right, such as those with numbers
@@ -1297,6 +1298,7 @@ record Table
   # The place of the whole table, for what comes after it.
   whole:[number]
   changes:[CellChange]
+  locked:[int]
   grows=false
   left_out=0
   works=0.0
@@ -2006,7 +2008,10 @@ fn ask(ui: Ui, title: text, what: text, buttons: [text]) -> int
 # One line that ends at the right edge of its part, such as a number at the end of a row.
 fn words_right(ui: Ui, what: text, color: int)
   let font = font_of(ui)
-  let at = find_place(ui, 0.0, line_high(font), ui.gap)
+  let least = width_of(font, what) + 1.0
+  if length(ui.levels) > 0
+    least = min(least, max(ui.levels[length(ui.levels) - 1].w, 1.0))
+  let at = spot_for(ui, 0.0, line_high(font), ui.gap, true, false, least, 0.0)
   let shown = start_of(font, what, at[2])
   put_line(ui, shown, floor(at[0] + at[2] - width_of(font, shown)), at, 1.0, color)
 
@@ -2556,6 +2561,15 @@ fn every(window: Window, seconds: number) -> bool
 # `number` has 7 digits that are right. For a large int, such as an amount in cents, there is `format_int`.
 fn format_number(x: number, digits: int) -> text
   return do_format_number(x, digits)
+
+# Money as an int in cents. A `number` has only 7 digits that are right, so 1234567.89 in one is a few cents off.
+# `read_cents` takes what a person types: "1234.5", "1,234.50" and "1.234,50" are all 123450. A comma or point with three
+# digits after it is between thousands. `format_cents` writes 123450 as "1,234.50".
+fn read_cents(what: text) -> int or mistake
+  return try do_read_cents(what)
+
+fn format_cents(cents: int) -> text
+  return do_format_cents(cents)
 
 # An int with a comma after each three digits: "1,234,567".
 fn format_int(n: int) -> text

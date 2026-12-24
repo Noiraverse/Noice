@@ -84,6 +84,66 @@ fn do_format_int(n: int) -> text
     whole = slice(whole, 0, length(whole) - 3)
   return sign_of + whole + out
 
+fn do_format_cents(cents: int) -> text
+  let much = abs(cents)
+  let rest = text(much % 100)
+  if length(rest) < 2
+    rest = "0" + rest
+  let out = format_int(much // 100) + "." + rest
+  if cents < 0
+    return "-" + out
+  return out
+
+fn do_read_cents(what: text) -> int or mistake
+  let left = trim(what)
+  let below = starts_with(left, "-")
+  if below
+    left = trim(slice(left, 1, length(left)))
+  let whole = left
+  let rest = ""
+  # The last comma or point begins the cents, when there are fewer than three digits after it.
+  let last = -1
+  for i in 0..length(left)
+    if left[i] == 44 or left[i] == 46
+      last = i
+  let between = 0
+  if last >= 0 and length(left) - last <= 3
+    whole = slice(left, 0, last)
+    rest = slice(left, last + 1, length(left))
+    # That one can't be between thousands too: "1,234,56".
+    between = 90 - left[last]
+  else if last >= 0
+    between = left[last]
+  let groups = [whole]
+  if between == 44
+    groups = split(whole, ",")
+  else if between == 46
+    groups = split(whole, ".")
+  if length(groups) > 1
+    if length(groups[0]) == 0 or length(groups[0]) > 3 or groups[0][0] == 48
+      fail not_money(what)
+    for i in 1..length(groups)
+      if length(groups[i]) != 3
+        fail not_money(what)
+  let digits = join(groups, "")
+  if length(digits) + length(rest) == 0 or length(digits) > 15
+    fail not_money(what)
+  while length(rest) < 2
+    rest += "0"
+  let out = 0
+  digits += rest
+  for i in 0..length(digits)
+    let c = digits[i]
+    if c < 48 or c > 57
+      fail not_money(what)
+    out = out * 10 + c - 48
+  if below
+    return -out
+  return out
+
+fn not_money(what: text) -> text
+  return f"\"{what}\" isn't an amount of money, such as 1234.50"
+
 fn do_format_size(count: int) -> text
   if count < 1024
     return f"{count} B"

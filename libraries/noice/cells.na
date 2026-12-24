@@ -129,6 +129,8 @@ fn quote_end(what: text, from: int) -> int
   return -1
 
 fn change_cell(table: Table, row: int, column: int, what: text)
+  if contains(table.locked, column)
+    return
   push(table.changes, CellChange(row=row_at(table, row), column=column, text=what))
 
 # Copying, filling or pasting many cells takes several frames, so that the window goes on meanwhile.
@@ -227,6 +229,9 @@ fn go_on_with_cells(ui: Ui, table: Table, rows: [[text]], count: int, columns: i
       for k, each in line
         if work.first_column + k >= columns or work.row >= count and not table.grows
           work.lost += 1
+        else if contains(table.locked, work.first_column + k)
+          # Whole rows can be pasted with their sums in them.
+          work.far_column = max(work.far_column, work.first_column + k)
         else
           # New rows are at the end, also when the others are sorted.
           let row = work.row
@@ -346,7 +351,7 @@ fn cells_by_mouse(ui: Ui, table: Table, me: int, under: int, count: int, columns
     if ui.right_click and has_block(table) and under >= block[0] and under < block[2] and column >= block[1] and column < block[3]
       # A menu for the block.
       return
-    table.begins = ui.click and ui.clicks == 2
+    table.begins = ui.click and ui.clicks == 2 and not contains(table.locked, column)
     table.pointed = table.begins
     table.chosen = row_at(table, under)
     table.column = column
@@ -383,7 +388,7 @@ fn cells_by_mouse(ui: Ui, table: Table, me: int, under: int, count: int, columns
 # What the keys do while no cell is changed.
 fn cells_by_keys(ui: Ui, table: Table, count: int, columns: int, step: int, high: int, most: int, room: number)
   # The first letter already belongs to the text of a cell.
-  ui.types = true
+  ui.types = not contains(table.locked, table.column)
   let at = place_in(table, table.chosen)
   let row = at
   let column = table.column
@@ -438,6 +443,10 @@ fn cells_by_keys(ui: Ui, table: Table, count: int, columns: int, step: int, high
   if ui.escape and has_block(table)
     drop_block(table)
     ui.escape = false
+  let locked = contains(table.locked, table.column)
+  if locked and (ui.key == "F2" or ui.ok)
+    ui.ok = false
+    return
   if ui.key == "F2" or ui.ok
     table.begins = true
     ui.ok = false
@@ -461,6 +470,8 @@ fn cells_by_keys(ui: Ui, table: Table, count: int, columns: int, step: int, high
   else if (ui.typed != "" or ui.composing != "") and not ui.ctrl
     if ui.typed != "" and (ui.typed[0] == 8 or ui.typed[0] == 127)
       begin_work(table, CellTask.fill, "")
+    else if locked
+      use_typed(ui)
     else
       show_cell(table, place_in(table, table.chosen), table.column, step, high, most, room)
       # An input method can still work on the first letters. They are in the text box from now on.

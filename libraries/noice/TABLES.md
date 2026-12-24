@@ -33,7 +33,7 @@ These are all fields that a program uses. They are written into `noice.Table(...
 | `key=-1` | The column that says which row is which, so that the chosen row stays the same when `rows` change |
 | `strong`, `colors`, `strong_of`, `colors_of` | Rows with thicker letters or another color, by their place or by the text in `key` |
 | `top=0`, `still=0` | So many first rows stay above the others, and so many first columns at the left |
-| `edits=false`, `changes`, `column`, `begins`, `draft`, `grows=false`, `left_out`, `works` | [Cells that can be changed](#cells-that-can-be-changed) |
+| `edits=false`, `locked=[]`, `changes`, `column`, `begins`, `draft`, `grows=false`, `left_out`, `works` | [Cells that can be changed](#cells-that-can-be-changed) |
 | `offset`, `aside` | How far it is scrolled down and to the side, in dots |
 
 Numbers are sorted as numbers, so "cell 2" comes before "cell 10", 900 KB before 2 MB, and "950" before "1,000". Empty cells are always last. With `noice.Table(several=true)`, Ctrl, Shift and Ctrl+A mark several rows, and `table.marked` has their places in `rows`, the smallest first. Remove rows from the last one up, and empty the list then:
@@ -80,7 +80,7 @@ The two values after the cells are whether the letters are thicker, and another 
 
 ## Cells that can be changed
 
-With `noice.Table(edits=true)`, the person can change the cells, as in a spreadsheet: with a double click, Enter, F2, or just by typing. The table is true when cells were changed, and `changes` has all of them. `still=1` keeps the first column in place when the others scroll sideways, and `numbers=true` puts numbers at the right. Here, `prices` is `noice.Table(edits=true, still=1, numbers=true)`, made once before the loop:
+With `noice.Table(edits=true)`, the person can change the cells, as in a spreadsheet: with a double click, Enter, F2, or just by typing. The table is true when cells were changed, and `changes` has all of them. `still=1` keeps the first column in place when the others scroll sideways, and `numbers=true` puts numbers at the right. `locked=[2]` keeps column 2 as it is, such as one with sums that the program works out. Here, `prices` is `noice.Table(edits=true, still=1, numbers=true)`, made once before the loop:
 
 ```
 if noice.table(ui, prices, ["What", "Price"], rows)

@@ -1,0 +1,205 @@
+# Writes invoices: customers, items that add up, and a PDF for each. All of them are kept in one file.
+use noice
+
+record Invoice name="" address="" made="" due="" tax="19" paid=false items:[[text]]
+
+record App file="invoices.txt" all:[Invoice] said="" gone:[Invoice] gone_at=0 notice=-1 saved="" adds=false
+
+fn main()
+  let window = noice.open_app("Invoices", 900, 600)
+  let ui = noice.Ui()
+  let app = App()
+  if length(args()) > 0
+    app.file = args()[0]
+  let list = noice.Table(parts=[50.0, 0.0, 110.0], right=[2])
+  let items = noice.Table(parts=[0.0, 70.0, 100.0, 110.0], right=[1, 2, 3], locked=[3], edits=true, grows=true)
+  let side = 320.0
+  read_all(app)
+  while noice.next_frame(window, ui, [])
+    noice.start_row(ui, [side, 0.0])
+    noice.start_column(ui, [26.0, 0.0, 16.0])
+    noice.start_row(ui, [])
+    if noice.button(ui, "New invoice") or ui.ctrl and ui.key == "N"
+      push(app.all, new_invoice())
+      list.chosen = length(app.all) - 1
+    noice.start_off(ui, list.chosen < 0)
+    if noice.button(ui, "Delete")
+      app.gone = [copy(app.all[list.chosen])]
+      app.gone_at = list.chosen
+      remove(app.all, list.chosen)
+      list.chosen = -1
+      app.notice = noice.notice_with(ui, "Invoice deleted", "Undo")
+    noice.end_off(ui)
+    noice.end_row(ui)
+    let rows: [[text]] = []
+    for i, each in app.all
+      push(rows, [text(i + 1), each.name, noice.format_cents(total_of(each))])
+    noice.table(ui, list, ["No.", "Customer", "Total"], rows)
+    noice.label(ui, app.said, 1.0)
+    noice.end_column(ui)
+    noice.start_column(ui, [])
+    if list.chosen >= 0
+      page(window, ui, app, app.all[list.chosen], items, list.chosen + 1)
+    else
+      noice.words(ui, "Choose an invoice on the left, or make a new one.", ui.quiet)
+    noice.end_column(ui)
+    noice.end_row(ui)
+    if app.notice >= 0 and noice.notice_pressed(ui) == app.notice and length(app.gone) > 0
+      insert(app.all, app.gone_at, copy(app.gone[0]))
+      app.gone = []
+      list.chosen = app.gone_at
+    if noice.every(window, 1.0) or window.closes
+      save(app)
+  save(app)
+
+fn new_invoice() -> Invoice
+  let today = noice.today()
+  return Invoice(made=today, due=noice.add_days(today, 14), items=[["", "1", ""]])
+
+fn page(window: noice.Window, ui: noice.Ui, app: App, it: Invoice, items: noice.Table, which: int)
+  noice.label(ui, f"Invoice {which}", 2.0)
+  let known: [text] = []
+  for i, each in app.all
+    if i != which - 1 and each.name != "" and not contains(known, each.name)
+      push(known, each.name)
+  noice.start_row(ui, [])
+  noice.label(ui, "Customer", 1.0)
+  let before = copy(it.name)
+  it.name = noice.suggest(ui, it.name, "Name", known)
+  noice.end_row(ui)
+  if it.name != before and it.address == ""
+    for each in app.all
+      if each.name == it.name and each.address != ""
+        it.address = copy(each.address)
+  noice.start_row(ui, [])
+  noice.label(ui, "Address", 1.0)
+  it.address = noice.edit(ui, it.address, "Street, city")
+  noice.end_row(ui)
+  noice.start_row(ui, [])
+  noice.label(ui, "Date", 1.0)
+  it.made = noice.date(ui, it.made, noice.Dates())
+  noice.label(ui, "Due", 1.0)
+  noice.wrong_next(ui, noice.days_between(it.made, it.due) < 0)
+  it.due = noice.date(ui, it.due, noice.Dates(first=it.made))
+  noice.end_row(ui)
+  let rows: [[text]] = []
+  for each in it.items
+    push(rows, [each[0], each[1], each[2], noice.format_cents(row_total(each))])
+  if app.adds
+    # The person goes on in the new row.
+    noice.focus_next(ui)
+    app.adds = false
+  if noice.table(ui, items, ["What", "Count", "Price", "Total"], rows)
+    for each in items.changes
+      while each.row >= length(it.items)
+        push(it.items, ["", "1", ""])
+      it.items[each.row][each.column] = each.text
+  noice.start_row(ui, [])
+  if noice.button(ui, "Add item")
+    push(it.items, ["", "1", ""])
+    items.chosen = length(it.items) - 1
+    items.column = 0
+    app.adds = true
+  noice.start_off(ui, items.chosen < 0 or items.chosen >= length(it.items))
+  if noice.button(ui, "Remove item")
+    remove(it.items, items.chosen)
+    items.chosen = min(items.chosen, length(it.items) - 1)
+  noice.end_off(ui)
+  noice.label(ui, "Tax %", 1.0)
+  it.tax = noice.edit(ui, it.tax, "0")
+  it.paid = noice.check(ui, "Paid", it.paid)
+  noice.end_row(ui)
+  noice.start_row(ui, [])
+  noice.start_off(ui, it.name == "" or total_of(it) == 0)
+  if noice.main_button(ui, "Make a PDF")
+    app.said = "Saved as " + pdf_name(which)
+    print_it(window, ui, it, which) else problem
+      app.said = problem.message
+  noice.end_off(ui)
+  noice.words_right(ui, f"Total {noice.format_cents(total_of(it))}", ui.front)
+  noice.end_row(ui)
+
+# All money is in cents, so that nothing gets lost. Counts and taxes are hundredths too, such as 1.5 hours and 7.25%.
+fn cents(what: text) -> int
+  return noice.read_cents(what) else 0
+
+fn row_total(row: [text]) -> int
+  return (cents(row[1]) * cents(row[2]) + 50) // 100
+
+fn sum_of(it: Invoice) -> int
+  let out = 0
+  for each in it.items
+    out += row_total(each)
+  return out
+
+fn tax_of(it: Invoice) -> int
+  return (sum_of(it) * cents(it.tax) + 5000) // 10000
+
+fn total_of(it: Invoice) -> int
+  return sum_of(it) + tax_of(it)
+
+fn pdf_name(which: int) -> text
+  return f"invoice-{which}.pdf"
+
+fn print_it(window: noice.Window, ui: noice.Ui, it: Invoice, which: int) or mistake
+  let paper = noice.new_paper(ui, "a4")
+  paper.title = f"Invoice {which}"
+  let sheet = noice.Ui()
+  let table = noice.Table(parts=[0.0, 80.0, 100.0, 100.0], right=[1, 2, 3])
+  let rows: [[text]] = []
+  for each in it.items
+    push(rows, [each[0], each[1], noice.format_cents(cents(each[2])), noice.format_cents(row_total(each))])
+  let row = 0
+  let done = false
+  while not done
+    let end = row
+    while noice.fill_page(paper, sheet, [])
+      if row == 0
+        noice.label(sheet, f"Invoice {which}", 2.0)
+        noice.words(sheet, it.name + "\n" + it.address, sheet.front)
+        noice.words_right(sheet, f"Date {it.made}, to be paid by {it.due}", sheet.front)
+      end = min(row + noice.rows_left(sheet, table), length(rows))
+      noice.table(sheet, table, ["What", "Count", "Price", "Total"], slice(rows, row, end))
+      if end == length(rows)
+        noice.words_right(sheet, f"Sum {noice.format_cents(sum_of(it))}", sheet.front)
+        noice.words_right(sheet, f"{it.tax}% tax {noice.format_cents(tax_of(it))}", sheet.front)
+        noice.words_right(sheet, f"Total {noice.format_cents(total_of(it))}", sheet.front)
+    row = end
+    done = row >= length(rows)
+  try noice.save_pdf(window, paper, pdf_name(which))
+  noice.open_file(pdf_name(which))
+
+# One line for each invoice and for each item, with tabs in between.
+fn plain(what: text) -> text
+  return replace(replace(what, "\t", " "), "\n", " ")
+
+fn written(app: App) -> text
+  let out: [text] = []
+  for it in app.all
+    push(out, join(["invoice", plain(it.name), plain(it.address), it.made, it.due, plain(it.tax), text(it.paid)], "\t"))
+    for each in it.items
+      push(out, join(["item", plain(each[0]), plain(each[1]), plain(each[2])], "\t"))
+  return join(out, "\n")
+
+fn save(app: App)
+  let now = written(app)
+  if now == app.saved
+    return
+  noice.save_text(app.file, now) else problem
+    app.said = problem.message
+    return
+  app.saved = now
+
+fn read_all(app: App)
+  if not exists(app.file)
+    return
+  let what = read_file(app.file) else problem
+    app.said = problem.message
+    return
+  for line in lines(what)
+    let parts = split(line, "\t")
+    if parts[0] == "invoice" and length(parts) == 7
+      push(app.all, Invoice(name=parts[1], address=parts[2], made=parts[3], due=parts[4], tax=parts[5], paid=parts[6] == "true"))
+    else if parts[0] == "item" and length(parts) == 4 and length(app.all) > 0
+      push(app.all[length(app.all) - 1].items, [parts[1], parts[2], parts[3]])
+  app.saved = written(app)

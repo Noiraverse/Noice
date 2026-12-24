@@ -113,6 +113,17 @@ noice.end_layout(ui)
 
 `noice.text_width(ui, "Visitors", 1.0)` says how wide that is. `format_int(1234567)` is "1,234,567", `format_number(1234.5, 2)` is "1,234.50", and `format_size(1536)` is "1.5 KB".
 
+A `number` has only 7 digits that are right, so 1,234,567.89 in one is some cents off. Keep money as an int in cents:
+
+```
+let price = noice.read_cents("411,522.63") else 0
+let sum = 3 * price
+let tax = (sum * 19 + 50) // 100
+noice.words_right(ui, f"Total {noice.format_cents(sum + tax)}", ui.front)
+```
+
+`read_cents` takes "1234.5", "1,234.50" and "1.234,50", and fails for anything that isn't an amount. A comma or point with three digits after it is between thousands. Adding 50 before `// 100` rounds to the nearest cent.
+
 A new line or a tab is a space in a button, a menu and a table. `label` gives each line of a text its own, and `words` also breaks long ones.
 
 In a menu, a line with `-` counts too when the program looks at which item was chosen.

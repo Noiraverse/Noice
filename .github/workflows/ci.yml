@@ -94,6 +94,7 @@ jobs:
           for file in $(grep -l "^fn test_" docs_[0-9]*.na); do build/noira.exe test "$file"; done
       - run: build/noira.exe build editor.na --window --out build/editor.exe
       - run: build/noira.exe build writer.na --window --out build/writer.exe
+      - run: build/noira.exe build invoices.na --window --out build/invoices.exe
       - run: build/noira.exe build viewer.na --window --out build/viewer.exe
       - run: build/noira.exe build paint.na --window --out build/paint.exe
       - run: build/noira.exe build counter.na --window --out build/counter.exe

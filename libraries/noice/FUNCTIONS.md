@@ -387,6 +387,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `room_left(ui) -> number`: how much height is left under the last widget
 - `save_pdf(window, paper: Paper, file: text) or mistake`: writes the pages into a file
 - `format_number(x, digits: int) -> text`: 1234.5 as "1,234.50"
+- `read_cents(what: text) -> int or mistake`, `format_cents(cents: int) -> text`: money as an int, exact to the cent. "1,234.50" and "1.234,50" are both 123450
 - `format_int(n: int) -> text`: 1234567 as "1,234,567"
 - `format_size(count: int) -> text`: 1536 as "1.5 KB"
 
