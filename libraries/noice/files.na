@@ -235,6 +235,8 @@ fn is_device(name: text) -> bool
   let start = lower(trim(split(name, ".")[0]))
   if start == "con" or start == "prn" or start == "aux" or start == "nul" or start == "conin$" or start == "conout$"
     return true
+  # Windows takes the small 1, 2 and 3 as well.
+  start = replace(replace(replace(start, "¹", "1"), "²", "2"), "³", "3")
   return length(start) == 4 and (starts_with(start, "com") or starts_with(start, "lpt")) and start[3] >= 48 and start[3] <= 57
 
 # Reads the size of a PNG or BMP from its first bytes, and refuses one that would fill the memory. Reading a .jpg checks that by itself.

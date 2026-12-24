@@ -2604,7 +2604,7 @@ fn test_steps_by_line()
 fn test_files_of_a_model()
   create_folder("build/models")
   create_folder("build/models/textures")
-  for where in ["../two.obj", "/etc/passwd", "C:/x.bin", "\\\\pc\\x", "%2e%2e/two.obj", "a/../../two.obj", "..\\two.obj", "nul", "a/COM1.bin", ".. /two.obj", "a./two.obj", "... /x"]
+  for where in ["../two.obj", "/etc/passwd", "C:/x.bin", "\\\\pc\\x", "%2e%2e/two.obj", "a/../../two.obj", "..\\two.obj", "nul", "a/COM1.bin", "a/COM².bin", ".. /two.obj", "a./two.obj", "... /x"]
     let named = replace(where, "\\", "\\\\")
     try write_file("build/models/bad.gltf", "{\"buffers\": [{\"uri\": \"" + named + "\"}]}")
     let said = ""
