@@ -5,7 +5,8 @@ use noice
 
 record Page name="" file="" value="" saved=""
 
-record App pages:[Page] at=0 find="" with="" finds=false said="" opens=false saves=false asks=false leaves=false made=0
+# With `types`, the text gets the keys in the next frame, as for a new or an opened file.
+record App pages:[Page] at=0 find="" with="" finds=false said="" opens=false saves=false asks=false leaves=false made=0 types=false
 
 fn main()
   let window = noice.open_app("Editor", 760, 520)
@@ -73,6 +74,9 @@ fn main()
       noice.end_row(ui)
     if next and app.find != ""
       find_next(ui, app, page)
+    if app.types and ui.modal < 0
+      app.types = false
+      noice.focus_next(ui)
     noice.history_next(ui, page.name)
     page.value = noice.code(ui, page.value, name_of(page))
     let place = noice.cursor_place(ui)
@@ -144,6 +148,7 @@ fn page_named(app: App) -> Page
 fn new_page(app: App)
   push(app.pages, page_named(app))
   app.at = length(app.pages) - 1
+  app.types = true
 
 fn open_page(app: App, file: text)
   let value = read_file(file) else problem
@@ -155,6 +160,7 @@ fn open_page(app: App, file: text)
   page.saved = value
   push(app.pages, page)
   app.at = length(app.pages) - 1
+  app.types = true
 
 fn save_page(app: App, page: Page)
   noice.save_text(page.file, page.value) else problem
