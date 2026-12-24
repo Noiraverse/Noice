@@ -18,10 +18,9 @@ const across_strip = 8
 
 # `ways` says for each point how far to go to be 1 away from the line. False when it has to be drawn as triangles.
 fn are_strips_drawn(ui: Ui, points: [number], ways: [number], closed: bool, thick: number, color: int) -> bool
-  if ui.font
-    if ui.font.smooth
-      return are_strips_added(ui, ui.font.smooth, points, ways, closed, thick, color)
-  return false
+  if ui.by_corners
+    return false
+  return are_strips_added(ui, shape_font(ui), points, ways, closed, thick, color)
 
 fn are_strips_added(ui: Ui, font: Font, points: [number], ways: [number], closed: bool, thick: number, color: int) -> bool
   let row = strip_row(ui, font, thick / one_dot(ui))
@@ -43,12 +42,9 @@ fn are_strips_added(ui: Ui, font: Font, points: [number], ways: [number], closed
 
 # The same for one straight line, which needs no lists.
 fn is_line_drawn(ui: Ui, x: number, y: number, to_x: number, to_y: number, thick: number, color: int) -> bool
-  if ui.marks or thick <= 0.0
+  if ui.marks or ui.by_corners or thick <= 0.0
     return false
-  if ui.font
-    if ui.font.smooth
-      return is_line_added(ui, ui.font.smooth, x, y, to_x, to_y, thick, color)
-  return false
+  return is_line_added(ui, shape_font(ui), x, y, to_x, to_y, thick, color)
 
 fn is_line_added(ui: Ui, font: Font, x: number, y: number, to_x: number, to_y: number, thick: number, color: int) -> bool
   let long = hypot(to_x - x, to_y - y)
@@ -150,7 +146,7 @@ fn strip_row(ui: Ui, font: Font, thick: number) -> int
     for i in 0..n
       let alpha = clamp(half - abs(half - number(i) / number(across_strip)), 0.0, 1.0)
       put_int32(dots, i * 4, 16777215 + int(alpha * 255.0 + 0.5) * 16777216)
-    push(ui.fresh, Dots(texture=font.texture, x=place.x, y=place.y, w=n, h=1, dots=dots))
+    into_font(ui, font, Dots(texture=font.texture, x=place.x, y=place.y, w=n, h=1, dots=dots))
     font.rounds[key] = Quarter(x=place.x, y=place.y)
   let row = font.rounds[key]
   return ((font.side * 4096 + row.x) * 4096 + row.y) * 1024 + eighths + across_strip

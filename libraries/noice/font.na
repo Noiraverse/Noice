@@ -52,6 +52,9 @@ record Font
   long=false
   texture=0
   side=512
+  # For shapes without a font, see `shape_font`. `drawn_in` is the frame in which something came into its picture.
+  apart=false
+  drawn_in=-1
   missed=0
   wanted=0
   x=0
@@ -734,13 +737,22 @@ fn has_room(ui: Ui, font: Font, sign: Sign, w: int, h: int) -> bool
     let white = bytes(16)
     for i in 0..4
       put_int32(white, i * 4, 4294967295)
-    push(ui.fresh, Dots(texture=font.texture, x=0, y=0, w=2, h=2, dots=white))
+    into_font(ui, font, Dots(texture=font.texture, x=0, y=0, w=2, h=2, dots=white))
     font.x = 2
   if font.x + w > font.side
     font.x = 0
     font.y += font.row
     font.row = 0
   if font.y + h > font.side or w > font.side
+    if font.apart
+      # What was drawn so far in this frame keeps its own picture.
+      font.side = min(font.side * 2, sheet)
+      font.rounds = {}
+      font.x = 0
+      font.y = 0
+      font.row = 0
+      font.drawn_in = -1
+      return has_room(ui, font, sign, w, h)
     font.full = true
     # Another frame, also when nobody moves the mouse.
     ui.soon = 1

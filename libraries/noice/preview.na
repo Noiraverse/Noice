@@ -106,7 +106,8 @@ fn grant_wishes(window: Window, ui: Ui)
   if not window.lost and window.handle != 0
     scale = scale_of(window)
   for i in 0..length(ui.pictures)
-    if ui.pictures[i] > wished_from
+    # The numbers of pixel letters can be further below.
+    if ui.pictures[i] > wished_from or ui.pictures[i] <= wished_from - length(ui.wished)
       continue
     let at = wished_from - ui.pictures[i]
     let there = 0

@@ -419,6 +419,9 @@ record Ui
   runs:[number]
   inks:[int]
   sheets:{int: Sheet}
+  # Holds round shapes and lines when `font` has no smooth letters. With `by_corners`, they are triangles, as tests want them.
+  round_font:Font
+  by_corners=false
   # Smooth letters whose picture is full, how wide it has to be, the larger ones that take their place, and the smaller ones
   # that go. See font.na.
   full:[int]

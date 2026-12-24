@@ -418,7 +418,7 @@ fn moves_over(t: Test)
     let begun = clock()
     noice.next_input(window, input, 1)
     noice.clear(window, noice.rgb(20, 60, 40))
-    noice.begin(ui, noice.Input())
+    noice.begin(ui, noice.Input(scale=input.scale))
     for i in 0..11200
       noice.box(ui, number(i % 160) * 2.5, 150.0 + number(i // 160) * 2.0, 2.0, 1.5, noice.faded(noice.rgb(i % 256, 120, 200), 0.3))
     noice.picture(ui, canvas.picture, 10.0, 10.0, 40.0, 30.0)

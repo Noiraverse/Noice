@@ -23,11 +23,45 @@ const most_rounds = 300
 fn is_round_drawn(ui: Ui, left: number, top: number, w: number, h: number, radius: number, thick: number, color: int) -> bool
   if ui.marks
     return false
+  if ui.by_corners
+    return false
+  return are_pieces_drawn(ui, shape_font(ui), left, top, w, h, radius, thick, color)
+
+# The font whose picture holds the round shapes and the rows of lines. Without smooth letters in `ui.font`, they get a picture of
+# their own. Its number is below 0, as for pixel letters, so every window that draws the `Ui` makes one from `ui.sheets`.
+fn shape_font(ui: Ui) -> Font
   if ui.font
     if ui.font.smooth
-      return are_pieces_drawn(ui, ui.font.smooth, left, top, w, h, radius, thick, color)
-  # Pixel letters have a picture that never changes.
-  return false
+      return ui.font.smooth
+  if not ui.round_font
+    ui.round_font = Font(apart=true, side=256)
+  return must_have(ui.round_font)
+
+fn must_have(font: Font) -> Font
+  return font
+
+# Puts something new into the picture of a font.
+fn into_font(ui: Ui, font: Font, take dots: Dots)
+  if not font.apart
+    push(ui.fresh, dots)
+    return
+  let before = -font.texture
+  if font.drawn_in != ui.frame
+    # What is in a window by now doesn't change, so it gets a new number. Those of pixel letters are far smaller.
+    let room = Sheet(frame=ui.frame, w=font.side, h=font.side, dots=bytes(font.side * font.side * 4))
+    if contains(ui.sheets, before) and ui.sheets[before].w == font.side and dots.x + dots.y > 0
+      room.dots = copy(ui.sheets[before].dots)
+    else
+      for i in 0..font.side * font.side
+        put_int32(room.dots, i * 4, 16777215)
+    font.drawn_in = ui.frame
+    before = 4503599627370496 + clock()
+    font.texture = -before
+    ui.sheets[before] = room
+  let to = ui.sheets[before]
+  for y in 0..dots.h
+    for x in 0..dots.w
+      put_int32(to.dots, ((dots.y + y) * to.w + dots.x + x) * 4, get_int32(dots.dots, (y * dots.w + x) * 4))
 
 fn are_pieces_drawn(ui: Ui, font: Font, left: number, top: number, w: number, h: number, radius: number, thick: number, color: int) -> bool
   let scale = 1.0 / one_dot(ui)
@@ -204,6 +238,6 @@ fn round_key(ui: Ui, font: Font, r: number, thick: number) -> int
       if thick > 0.0
         alpha = min(alpha, clamp(far - much + line + 0.5, 0.0, 1.0))
       put_int32(dots, (y * n + x) * 4, 16777215 + int(alpha * 255.0 + 0.5) * 16777216)
-  push(ui.fresh, Dots(texture=font.texture, x=place.x, y=place.y, w=n, h=n, dots=dots))
+  into_font(ui, font, Dots(texture=font.texture, x=place.x, y=place.y, w=n, h=n, dots=dots))
   font.rounds[key] = Quarter(x=place.x, y=place.y, finer=finer, much=much)
   return key

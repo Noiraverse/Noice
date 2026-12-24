@@ -807,7 +807,7 @@ fn test_colors()
   expect(noice.mixed(red, 0, 0.0) == red)
 
 fn test_shapes_and_boxes_stay_in_order()
-  let ui = noice.Ui()
+  let ui = noice.Ui(by_corners=true)
   noice.begin(ui, noice.Input())
   noice.circle(ui, 50.0, 50.0, 10.0, 1)
   noice.line(ui, 0.0, 0.0, 9.0, 9.0, 2.0, 2)
@@ -825,7 +825,7 @@ fn test_shapes_and_boxes_stay_in_order()
   expect(length(ui.corners) == count)
 
 fn test_cut_shapes()
-  let ui = noice.Ui()
+  let ui = noice.Ui(by_corners=true)
   noice.begin(ui, noice.Input())
   noice.start_clip(ui, 0.0, 0.0, 50.0, 50.0)
   noice.circle(ui, 50.0, 50.0, 20.0, 1)
@@ -843,12 +843,16 @@ fn test_rounds_from_the_letters()
   let brown = noice.rgb(200, 120, 40)
   let ui = noice.Ui()
   let input = noice.Input()
+  ui.by_corners = true
   expect(noice.next_input(window, input, 1))
   # Circles that are larger than this on the screen are drawn as triangles.
   let radius = min(20.0, 45.0 / input.scale)
   let plain: [int] = []
-  for round in 0..2
+  for round in 0..3
     if round == 1
+      # Without a font, they have a picture of their own.
+      ui.by_corners = false
+    if round == 2
       ui.font = noice.system_letters(window, 20.0)
     for again in 0..2
       noice.begin(ui, input)
@@ -861,7 +865,7 @@ fn test_rounds_from_the_letters()
       noice.circle(ui, 160.0, 30.0, min(18.0, radius), brown)
       noice.end_clip(ui)
       noice.finish(ui)
-      expect((length(ui.corners) == 0) == (round == 1))
+      expect((length(ui.corners) == 0) == (round > 0))
       noice.clear(window, 0)
       noice.draw_boxes(window, ui)
       if again == 1
@@ -880,16 +884,49 @@ fn test_rounds_from_the_letters()
     noice.free_painting(window, seen)
   noice.close_window(window)
 
+fn four_rounds(window: noice.Window, ui: noice.Ui, color: int) or mistake
+  noice.clear(window, 0)
+  noice.draw_boxes(window, ui)
+  try noice.save_window(window, "build/two.png")
+  let seen = try noice.load_painting(window, "build/two.png")
+  for i in 0..4
+    expect(noice.dot_at(seen, (25 + i * 48) * seen.w // 200, seen.h // 2) % 16777216 == color)
+  noice.free_painting(window, seen)
+  noice.show(window)
+
+# Without a font, the picture of the round shapes belongs to the `Ui`, so two windows can draw it, also when more shapes come.
+fn test_rounds_in_two_windows()
+  let ui = noice.Ui()
+  let input = noice.Input()
+  let one = noice.open_window("One", 200, 120, 0)
+  let two = noice.open_window("Two", 200, 120, 0)
+  let color = noice.rgb(200, 120, 40)
+  for frame in 0..40
+    expect(noice.next_input(one, input, 1))
+    noice.begin(ui, input)
+    for i in 0..4
+      # Enough new ones to fill the picture.
+      noice.circle(ui, 25.0 + number(i) * 48.0, 60.0, 3.0 + number((frame * 4 + i) % 80) * 0.25, color)
+    noice.finish(ui)
+    try four_rounds(one, ui, color)
+    try four_rounds(two, ui, color)
+  noice.close_window(two)
+  noice.close_window(one)
+
 # Very small ones have as much color as from triangles, and a text that is broken twice has its lines both times.
 fn test_small_rounds_and_kept_lines()
   let window = noice.open_window("Small", 200, 120, 0)
   let font = noice.system_letters(window, 20.0)
   let ui = noice.Ui()
+  ui.by_corners = true
   let input = noice.Input()
   expect(noice.next_input(window, input, 1))
   let sums: [int] = []
-  for round in 0..2
+  for round in 0..3
     if round == 1
+      # Without a font, they have a picture of their own.
+      ui.by_corners = false
+    if round == 2
       ui.font = noice.system_letters(window, 20.0)
     for again in 0..2
       noice.begin(ui, input)
@@ -898,7 +935,7 @@ fn test_small_rounds_and_kept_lines()
         noice.circle(ui, 10.0 + number(i % 10) * 18.3, 10.0 + number(i // 10) * 11.7, (0.2 + number(i % 8) * 0.1) * dot, 16711680)
         noice.round_box(ui, 10.0 + number(i % 10) * 18.3, 65.0 + number(i // 10) * 11.7, 6.0, 5.0, (0.2 + number(i % 8) * 0.1) * dot, 16711680)
       noice.finish(ui)
-      expect((length(ui.corners) == 0) == (round == 1))
+      expect((length(ui.corners) == 0) == (round > 0))
       noice.clear(window, 0)
       noice.draw_boxes(window, ui)
       if again == 1
@@ -910,8 +947,8 @@ fn test_small_rounds_and_kept_lines()
       sum += noice.dot_at(seen, i % seen.w, i // seen.w) // 65536 % 256
     push(sums, sum)
     noice.free_painting(window, seen)
-  if abs(sums[0] - sums[1]) * 20 > sums[0]
-    print(f"{sums[0]} {sums[1]}")
+  if abs(sums[0] - sums[1]) * 20 > sums[0] or abs(sums[0] - sums[2]) * 20 > sums[0]
+    print(f"{sums[0]} {sums[1]} {sums[2]}")
     expect(false)
   let what = "Some words that break into lines"
   let narrow = noice.wrapped(font, what, 80.0)
@@ -925,11 +962,15 @@ fn test_lines_from_the_letters()
   let window = noice.open_window("Lines", 200, 120, 0)
   let brown = noice.rgb(200, 120, 40)
   let ui = noice.Ui()
+  ui.by_corners = true
   let input = noice.Input()
   expect(noice.next_input(window, input, 1))
   let plain: [int] = []
-  for round in 0..2
+  for round in 0..3
     if round == 1
+      # Without a font, they have a picture of their own.
+      ui.by_corners = false
+    if round == 2
       ui.font = noice.system_letters(window, 20.0)
     for again in 0..2
       noice.begin(ui, input)
@@ -938,7 +979,7 @@ fn test_lines_from_the_letters()
       noice.line(ui, 100.0, 10.0, 120.0, 50.0, 7.5, brown)
       noice.line(ui, 10.0, 50.0, 90.0, 45.0, 0.3, brown)
       noice.lines_through(ui, [130.0, 10.0, 150.0, 40.0, 170.0, 12.0, 190.0, 40.0], false, 3.0, brown)
-      expect((length(ui.strips) > 0) == (round == 1))
+      expect((length(ui.strips) > 0) == (round > 0))
       noice.start_clip(ui, 20.0, 70.0, 30.0, 30.0)
       noice.line(ui, 10.0, 60.0, 90.0, 110.0, 4.0, brown)
       noice.end_clip(ui)
@@ -1463,7 +1504,7 @@ fn test_table()
 
 # A ring has no gap where it begins, wherever it is.
 fn test_closed_rings()
-  let ui = noice.Ui()
+  let ui = noice.Ui(by_corners=true)
   for i in 0..60
     noice.begin(ui, noice.Input(scale=1.0))
     let x = 320.0 + number(i) * 1.7
@@ -1761,7 +1802,7 @@ fn test_charts()
 
 # A line that turns back in a sharp corner stays as thick as it is.
 fn test_sharp_lines()
-  let ui = noice.Ui()
+  let ui = noice.Ui(by_corners=true)
   noice.begin(ui, noice.Input(scale=1.0))
   noice.lines_through(ui, [10.0, 10.0, 12.0, 110.0, 14.0, 10.0], false, 4.0, 1)
   let area = 0.0

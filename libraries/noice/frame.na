@@ -83,7 +83,11 @@ fn do_begin(ui: Ui, input: Input)
   ui.packing = -1
   # What is dragged is drawn a second time from the lists.
   ui.packs = ui.whole_rounds and not ui.moves and not ui.marks
-  if length(ui.sheets) > 8
+  if ui.round_font
+    let key = -ui.round_font.texture
+    if contains(ui.sheets, key)
+      ui.sheets[key].frame = ui.frame
+  if length(ui.sheets) > 4
     drop_sheets(ui)
   while length(ui.inks) > 0
     pop(ui.inks)
