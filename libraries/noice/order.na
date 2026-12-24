@@ -94,12 +94,13 @@ fn needs_order(what: text) -> bool
         return true
   return false
 
-# How deep each sign is: even from left to right, and odd from right to left. The first letter says which way the text goes.
-fn depths_of(codes: [int]) -> [int]
+# How deep each sign is: even from left to right, and odd from right to left. `way` is 1 when the
+# text goes from right to left, 0 when it doesn't, and -1 when its first letter says that.
+fn depths_of(codes: [int], way: int) -> [int]
   let kinds: [int] = []
   # Where the signs are that count here.
   let seen: [int] = []
-  let base = -1
+  let base = way
   for i, code in codes
     let kind = about(code, about_order)
     push(kinds, kind)

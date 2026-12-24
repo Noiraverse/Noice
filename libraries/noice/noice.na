@@ -1285,7 +1285,7 @@ fn put_text(ui: Ui, font: Shapes, what: text, left: number, top: number, size: n
 fn width_of(font: Shapes, what: text) -> number
   if font.smooth
     let smooth = font.smooth
-    if needs_order(what)
+    if is_laid(smooth, what)
       return laid(smooth, what).wide * font.size
     let wide = 0.0
     let before = -1
@@ -1334,6 +1334,8 @@ fn bytes_at(what: text, i: int) -> int
     while more > 0
       out += more
       more = hung_at(what, i + out)
+      if more == 0 and is_joined(what, i + out)
+        more = 3
   if i + out < length(what) and what[i + out] >= 226 and what[i] != 10
     return joined_end(what, i, i + out) - i
   return out
@@ -1487,17 +1489,20 @@ fn pixel_edit(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
   let room = w - 24.0
   if ui.focus != me
     # The end of a path says more than its start.
-    put_text(ui, font, end_of(font, out, room), x, top + 6.0, 1.0, ui.front)
+    let there = end_of(font, out, room)
+    put_text(ui, font, there, x + aside_of(font, out, width_of(font, there), room), top + 6.0, 1.0, ui.front)
     return out
   let shown = with_composing(ui, me, out)
-  let most = max(0.0, width_of(font, shown) - room)
+  let wide = width_of(font, shown)
+  let most = max(0.0, wide - room)
+  x += aside_of(font, shown, wide, room)
   if ui.aside < 0.0
     ui.aside = most
   point_at(ui, me, shown, nearest(font, shown, ui.mouse_x - x + ui.aside))
   let cursor = cursor_in(font, shown, ui.cursor)
   ui.aside = clamp(clamp(ui.aside, cursor - room, cursor), 0.0, most)
-  start_clip(ui, x - 1.0, top + 3.0, room + 5.0, 20.0 + taller(font))
-  write_edited(ui, font, shown, 0, x - ui.aside, top + 6.0, left, w)
+  start_clip(ui, left + 9.0, top + 3.0, room + 5.0, 20.0 + taller(font))
+  write_edited(ui, font, shown, 0, x - ui.aside, top + 6.0, left, w, room)
   end_clip(ui)
   end_composing(ui)
   use_key(ui, true)
@@ -1515,19 +1520,21 @@ fn line_color(ui: Ui, me: int) -> int
 
 # One line of the text box with the focus: what is selected, the letters and the cursor. `start` is where the line begins in
 # the whole text.
-fn write_edited(ui: Ui, font: Shapes, line: text, start: int, x: number, y: number, left: number, w: number)
+fn write_edited(ui: Ui, font: Shapes, line: text, start: int, x: number, y: number, left: number, w: number, room: number)
   let end = start + length(line)
-  mark_line(ui, font, line, start, min(ui.cursor, ui.mark), max(ui.cursor, ui.mark), x, y, ui.edge)
-  put_tabbed(ui, font, line, x, y, ui.front)
+  mark_line(ui, font, line, start, min(ui.cursor, ui.mark), max(ui.cursor, ui.mark), x, y, room, ui.edge)
+  put_tabbed(ui, font, line, x, y, room, ui.front)
   if ui.cursor < start or ui.cursor > end
     return
-  let at = x + cursor_on(font, line, ui.cursor - start)
+  let at = x + cursor_on(font, line, ui.cursor - start, room)
+  # Spaces at the end of a line from right to left can be outside at the left.
+  at = max(at, left + 9.0)
   ui.line = [left, y - 1.0, w, 2.0 + line_high(font), at]
   if length(ui.parked) > 0
     # A line under the letters that aren't done yet. An input method shows its own window below them.
     let from = clamp(ui.composing_from - start, 0, length(line))
     let to = clamp(ui.composing_from - start + length(ui.composing), 0, length(line))
-    let under = marked_on(font, line, from, to)
+    let under = marked_on(font, line, from, to, room)
     for i in 0..length(under) // 2
       box(ui, x + under[i * 2], y + line_high(font) - 1.0, under[i * 2 + 1], 1.0, ui.front)
       ui.line[4] = x + under[0]
@@ -1586,7 +1593,8 @@ fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
   if ui.focus == me
     let cursor = ui.cursor
     let row = line_of(starts, cursor)
-    let across = cursor_on(font, line_at(out, starts, row), cursor - starts[row])
+    go_as(font, out, paragraph_at(out, starts, row))
+    let across = cursor_on(font, line_at(out, starts, row), cursor - starts[row], room)
     let step = ui.step
     ui.step = 0
     if ui.key == "PageDown"
@@ -1601,7 +1609,10 @@ fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
       ui.column = across
       if to == row
         across = number(sign(step)) * 1000000.0
-      cursor_to(ui, starts[to] + nearest_on(font, line_at(out, starts, to), across))
+        if from_right(font)
+          across = -across
+      go_as(font, out, paragraph_at(out, starts, to))
+      cursor_to(ui, starts[to] + nearest_on(font, line_at(out, starts, to), across, room))
       ui.column_at = ui.cursor
     else if ui.key != "" or ui.typed != ""
       ui.column_at = -1
@@ -1612,7 +1623,8 @@ fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
       cursor_to(ui, to)
     if ui.bar != me
       let under = clamp(int(floor((ui.mouse_y - y + offset) / each_high)), 0, length(starts) - 1)
-      point_at(ui, me, out, starts[under] + nearest_on(font, line_at(out, starts, under), ui.mouse_x - x))
+      go_as(font, out, paragraph_at(out, starts, under))
+      point_at(ui, me, out, starts[under] + nearest_on(font, line_at(out, starts, under), ui.mouse_x - x, room))
     # Keys, typing and selecting past an edge bring the cursor into view. The wheel can go away from it.
     if ui.typed != "" or ui.key != "" or ui.composing != "" or ui.held == me
       let at = number(line_of(starts, ui.cursor)) * each_high
@@ -1623,13 +1635,16 @@ fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
   let first = int(offset / each_high)
   for i in first..min(length(starts), first + int(high / each_high) + 2)
     let line_y = y + number(i) * each_high - offset
+    if i == first or out[starts[i] - 1] == 10
+      go_as(font, out, paragraph_at(out, starts, i))
     if ui.focus == me
-      write_edited(ui, font, line_at(out, starts, i), starts[i], x, line_y, left, w)
+      write_edited(ui, font, line_at(out, starts, i), starts[i], x, line_y, left, w, room)
     else
       let line = line_at(out, starts, i)
       if length(kept.marks) > 0
-        mark_line(ui, font, line, starts[i], kept.marks[0], kept.marks[1], x, line_y, faded(ui.main, 0.35))
-      put_tabbed(ui, font, line, x, line_y, ui.front)
+        mark_line(ui, font, line, starts[i], kept.marks[0], kept.marks[1], x, line_y, room, faded(ui.main, 0.35))
+      put_tabbed(ui, font, line, x, line_y, room, ui.front)
+  any_way(font)
   end_clip(ui)
   end_composing(ui)
   if ui.focus == me
@@ -3316,11 +3331,11 @@ fn words(ui: Ui, what: text, color: int)
       at[3] = number(length(lines)) * line_high(font)
       level.cross = max(level.cross, at[3])
       level.line_need = max(level.line_need, at[3])
-    write_rows(ui, font, lines, at, color)
+    write_rows(ui, font, what, lines, at, color)
     return
   let rows = wrapped(font, what, room)
   let at = find_place(ui, 0.0, number(length(rows)) * line_high(font), ui.gap)
-  write_rows(ui, font, rows, at, color)
+  write_rows(ui, font, what, rows, at, color)
 
 # Text in the font of `ui.font`, or in the pixel letters without one, at a place of your own. `size` is 1.0 for the usual size,
 # and 2.0 for a title. In a layout, `words` and `label` find their own place.
@@ -3470,16 +3485,15 @@ fn put_line(ui: Ui, what: text, left: number, at: [number], size: number, color:
       told = -1
   push(level.late, Late(what=copy(what), left=left, top=at[1], size=size, color=color, told=told))
 
-fn write_rows(ui: Ui, font: Shapes, rows: [text], at: [number], color: int)
+fn write_rows(ui: Ui, font: Shapes, what: text, rows: [text], at: [number], color: int)
   if length(rows) == 1
-    put_line(ui, rows[0], at[0], at, 1.0, color)
+    let left = at[0]
+    if font.smooth and goes_back(what, 0)
+      left += max(at[2] - width_of(font, rows[0]), 0.0)
+    put_line(ui, rows[0], left, at, 1.0, color)
     return
   let most = max(int((at[3] + 2.0) / line_high(font)), 1)
-  for i in 0..min(length(rows), most)
-    let row = rows[i]
-    if i == most - 1 and i < length(rows) - 1
-      row = start_of(font, row + " " + rows[i + 1], at[2])
-    put_text(ui, font, row, at[0], at[1] + 1.0 + number(i) * line_high(font), 1.0, color)
+  write_wrapped(ui, font, what, rows, most, at[0], at[1] + 1.0, at[2], color)
 
 # A text box. `hint` is shown while it is empty.
 fn edit(ui: Ui, value: text, hint: text) -> text
@@ -3489,7 +3503,8 @@ fn edit(ui: Ui, value: text, hint: text) -> text
   let out = pixel_edit(ui, font, value, at[0], at[1], at[2])
   say_name(ui, hint)
   if out == ""
-    put_text(ui, font, start_of(font, hint, at[2] - 24.0), at[0] + 12.0, at[1] + 6.0, 1.0, ui.quiet)
+    let there = start_of(font, hint, at[2] - 24.0)
+    put_text(ui, font, there, at[0] + 12.0 + aside_of(font, hint, width_of(font, there), at[2] - 24.0), at[1] + 6.0, 1.0, ui.quiet)
   return out
 
 # A text box with several lines, as large as its part.
@@ -3650,8 +3665,7 @@ fn tip(ui: Ui, font: Shapes, what: text)
     y = max(0.0, floor(ui.mouse_y) - high - 4.0)
   start_top(ui)
   frame(ui, x, y, wide, high, ui.quiet, ui.back)
-  for i, row in rows
-    put_text(ui, font, row, x + 8.0, y + 6.0 + number(i) * line_high(font), 1.0, ui.front)
+  write_wrapped(ui, font, what, rows, length(rows), x + 8.0, y + 6.0, wide - 16.0, ui.front)
   end_top(ui)
 
 # Starts a part of the window that scrolls. What is in it goes from `top` minus what this gives back, is `inside` high
@@ -3733,10 +3747,8 @@ fn pixel_ask(ui: Ui, font: Shapes, title: text, what: text, buttons: [text]) -> 
     more = (6.0 + box_high(font)) * number(length(buttons) - 1)
   let rows = wrapped(font, what, room)
   let at = start_dialog(ui, font, title, room + 32.0, 48.0 + taller(font) + box_high(font) + number(length(rows)) * line_high(font) + more)
-  let y = at[1]
-  for row in rows
-    put_text(ui, font, row, at[0], y, 1.0, ui.quiet)
-    y += line_high(font)
+  write_wrapped(ui, font, what, rows, length(rows), at[0], at[1], room, ui.quiet)
+  let y = at[1] + number(length(rows)) * line_high(font)
   let x = at[0] + room - all
   if under
     x = at[0]

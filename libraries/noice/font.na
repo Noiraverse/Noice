@@ -30,9 +30,11 @@ use cff
 #                           `far` is how much further its letters are there in an .otf file. `io` is that file while a text is drawn,
 #                           because opening it takes longer than all the rest of a letter
 #   texture, side           the picture with the letters, how wide and high it is, and where the next one goes in there
+#   way                     1 while a line from right to left is written, 0 for one from left to right, and -1 when its first
+#                           letter says that
 #   full                    whether a letter didn't fit any more. The next frame starts over with an empty picture, which is
 #                           twice as wide and high until that is `sheet`
-record Font data="" em=1000 outlines=0 places=0 names=0 widths=0 width_count=0 glyphs=0 long=false texture=0 side=1024 x=0 y=0 row=0 full=false frame=0 letters:{int: Letter} known:{int: int} steps:Outlines colors=0 palette=0 strikes=0 pictures=0 changes=0 shifts=0 defines=0 rules:{text: Rules} laid:{text: Laid} pieces:{text: int} signs:[Sign] known_signs:{int: int} quick:[int] groups:[text] group_of:{text: int} others:[Font] tried:{text: int} added:[text] language="" old_pairs=0 kerns=0 pair_parts:[int] close:[number] pairs:{int: number} file="" far=0 io=0
+record Font data="" em=1000 outlines=0 places=0 names=0 widths=0 width_count=0 glyphs=0 long=false texture=0 side=1024 x=0 y=0 row=0 full=false frame=0 letters:{int: Letter} known:{int: int} steps:Outlines colors=0 palette=0 strikes=0 pictures=0 changes=0 shifts=0 defines=0 rules:{text: Rules} laid:{text: Laid} way=-1 pieces:{text: int} signs:[Sign] known_signs:{int: int} quick:[int] groups:[text] group_of:{text: int} others:[Font] tried:{text: int} added:[text] language="" old_pairs=0 kerns=0 pair_parts:[int] close:[number] pairs:{int: number} file="" far=0 io=0
 
 # A letter in the picture. `left` and `top` are from where the line and the letter start, in dots.
 record Letter x=0 y=0 w=0 h=0 left=0 top=0
@@ -690,7 +692,7 @@ fn write_font(ui: Ui, font: Font, what: text, left: number, y: number, size: num
     font.row = 0
   font.frame = ui.frame
   let quarters = clamp(int(size * scale * 4.0 + 0.5), 1, 65535)
-  if needs_order(what)
+  if is_laid(font, what)
     write_laid(ui, font, what, left, y, size, color, quarters)
     return
   let first = length(ui.runs)

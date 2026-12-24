@@ -47,13 +47,22 @@ fn script_of(code: int) -> int
     return lao
   return 0
 
+# Whether a text isn't simply one letter after the other. In a line from right to left, no text is.
+fn is_laid(font: Font, what: text) -> bool
+  return font.way == 1 or needs_order(what)
+
 fn laid(font: Font, what: text) -> Laid
-  if contains(font.laid, what)
-    return font.laid[what]
+  if font.way < 0
+    return laid_as(font, what, what)
+  return laid_as(font, what, f"{font.way}{what}")
+
+fn laid_as(font: Font, what: text, name: text) -> Laid
+  if contains(font.laid, name)
+    return font.laid[name]
   if length(font.laid) > 5000
     font.laid = {}
-  font.laid[what] = lay_out(font, what)
-  return font.laid[what]
+  font.laid[name] = lay_out(font, what)
+  return font.laid[name]
 
 fn lay_out(font: Font, what: text) -> Laid
   let out = Laid()
@@ -69,7 +78,7 @@ fn lay_out(font: Font, what: text) -> Laid
   out.froms = filled(length(out.starts), 0.0)
   out.tos = filled(length(out.starts), 0.0)
   push(out.starts, length(what))
-  text_of.depths = depths_of(text_of.codes)
+  text_of.depths = depths_of(text_of.codes, font.way)
   # Parts of one depth, from left to right as they are shown.
   let begins: [int] = []
   let depths: [int] = []
@@ -121,7 +130,8 @@ fn lay_letters(font: Font, all: Laying, out: Laid, from: int, to: int, back: boo
       low -= 1
     while high < to and all.of[high] == all.of[i]
       high += 1
-    let which = all.codes[low]
+    # Tabs and new lines are as wide as a space.
+    let which = max(all.codes[low], 32)
     if back
       which = mirrored(which)[0]
     if high - low > 1
@@ -417,7 +427,7 @@ fn write_laid(ui: Ui, font: Font, what: text, left: number, y: number, size: num
 # Where the cursor is before byte `i` of a line.
 fn cursor_in(font: Shapes, what: text, i: int) -> number
   let smooth = font.smooth
-  if smooth and needs_order(what)
+  if smooth and is_laid(smooth, what)
     let row = laid(smooth, what)
     let last = length(row.starts) - 1
     for k in 0..last
@@ -431,7 +441,7 @@ fn cursor_in(font: Shapes, what: text, i: int) -> number
 # The parts of a line that are marked from byte `from` to `to`: where each begins, and how wide it is.
 fn marked_in(font: Shapes, what: text, from: int, to: int) -> [number]
   let smooth = font.smooth
-  if not smooth or not needs_order(what)
+  if not smooth or not is_laid(smooth, what)
     return [width_of(font, slice(what, 0, from)), width_of(font, slice(what, from, to))]
   let out: [number] = []
   let row = laid(smooth, what)

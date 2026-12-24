@@ -41,10 +41,21 @@ fn hung_at(what: text, i: int) -> int
     return 3
   return 2
 
+# Whether a letter of India at `i` is joined to the one before it, by the sign that takes the vowel away from that one. In those
+# of Punjab, Tamil Nadu and Karnataka, people see two letters there.
+fn is_joined(what: text, i: int) -> bool
+  if i < 6 or i + 2 >= length(what) or what[i] != 224 or what[i - 3] != 224 or what[i - 1] != 141
+    return false
+  let part = what[i - 2]
+  if not contains([165, 167, 171, 173, 177, 181], part)
+    return false
+  let which = (what[i + 1] % 2) * 64 + what[i + 2] - 128
+  return what[i + 1] // 2 == part // 2 and (which >= 21 and which < 58 or which >= 88 and which < 96)
+
 # The start of the letter that `at` is in or behind, together with its accents.
 fn whole_letter(what: text, at: int) -> int
   let i = at
-  while i > 0 and i < length(what) and (what[i] >= 128 and what[i] < 192 or is_accent(what, i) or hung_at(what, i) > 0 and what[i - 1] >= 128)
+  while i > 0 and i < length(what) and (what[i] >= 128 and what[i] < 192 or is_accent(what, i) or (hung_at(what, i) > 0 or is_joined(what, i)) and what[i - 1] >= 128)
     i -= 1
   return joined_start(what, i)
 

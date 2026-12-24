@@ -2679,10 +2679,9 @@ fn test_from_right_to_left()
   expect(abs(noice.width_of(font, "אבג12") - noice.width_of(font, "אבג") - one * 2.0) < 0.01)
   # In a text box, a click at the right end goes to the start, and the left arrow goes on.
   let value = "שלום"
-  let wide = noice.width_of(font, value)
   let edit = noice.Ui()
   for i in 0..2
-    noice.begin(edit, noice.Input(x=10.0 + wide - 1.0, y=12.0, click=i == 1, down=i == 1, clicks=1))
+    noice.begin(edit, noice.Input(x=185.0, y=12.0, click=i == 1, down=i == 1, clicks=1))
     noice.pixel_edit(edit, font, value, 0.0, 0.0, 200.0)
     noice.finish(edit)
   expect(edit.cursor == 0)
@@ -3444,6 +3443,79 @@ fn test_clicks_among_numbers()
         push(xs, ui.line[4])
       expect(abs(xs[3] - xs[1]) < 0.6)
   noice.close_window(window)
+
+# A paragraph goes the way that its first letter says, on all of its lines. Those from right to left begin at the right edge.
+fn test_ways_of_paragraphs()
+  let window = noice.open_app("Ways", 400, 300)
+  let font = noice.system_letters(window, 20.0)
+  let what = "שלום עולם Hello there, my friend (again) and once more.\nabc שלום עולם אחת שתיים שלוש ארבע\nשלום\tab"
+  let ui = noice.Ui()
+  let starts: [int] = []
+  let from = 0
+  for row in noice.wrapped(font, what, 180.0)
+    push(starts, from)
+    from += length(row) + 1
+  # The cursor at the start of each line, and a click there.
+  for start in starts
+    let xs: [number] = []
+    for turn in 0..3
+      let input = noice.Input(w=400, h=300)
+      if turn == 2
+        input.click = true
+        input.x = xs[1]
+        input.y = ui.line[1] + 5.0
+      noice.begin(ui, input)
+      if turn == 1
+        ui.cursor = start
+        ui.mark = start
+      noice.pixel_area(ui, font, what, 0.0, 0.0, 208.0, 280.0)
+      noice.finish(ui)
+      push(xs, ui.line[4])
+    expect(ui.cursor == start and abs(xs[2] - xs[1]) < 0.6)
+    let first = what[start]
+    if start < 80 and (start == 0 or first == 72 or first == 97 and what[start - 1] == 32)
+      # In the first paragraph. An English word at the start of a line is at the right too, so its first letter isn't at the left.
+      expect(xs[1] > 60.0)
+    if what[start] == 97 and what[start - 1] == 10
+      expect(abs(xs[1] - 10.0) < 0.01)
+    if first == 215 and start > 0 and what[start - 1] == 10
+      expect(abs(xs[1] - 190.0) < 0.01)
+  expect(font.smooth and font.smooth.way == -1)
+  # In a text box and in `words` too.
+  let edit = noice.Ui()
+  noice.begin(edit, noice.Input(w=400, h=300))
+  noice.pixel_edit(edit, font, "שלום", 0.0, 0.0, 200.0)
+  noice.finish(edit)
+  noice.begin(edit, noice.Input(w=400, h=300))
+  edit.cursor = 0
+  noice.pixel_edit(edit, font, "שלום", 0.0, 0.0, 200.0)
+  noice.finish(edit)
+  expect(abs(edit.line[4] - 186.0) < 0.01)
+  noice.close_window(window)
+
+# Letters of Hindi that are joined are one for the cursor. Those of Tamil aren't.
+fn test_joined_letters_of_india()
+  let what = "क्षत्रिय"
+  let places = [0]
+  let i = 0
+  while i < length(what)
+    i += noice.bytes_at(what, i)
+    push(places, i)
+  expect(places == [0, 9, 21, 24])
+  let window = noice.open_app("India", 300, 100)
+  let font = noice.system_letters(window, 20.0)
+  let ui = noice.Ui()
+  noice.begin(ui, noice.Input())
+  noice.pixel_edit(ui, font, what, 0.0, 0.0, 200.0)
+  noice.finish(ui)
+  expect(ui.cursor == 24)
+  for place in [21, 9, 0]
+    noice.begin(ui, noice.Input(left=true, key="Left"))
+    noice.pixel_edit(ui, font, what, 0.0, 0.0, 200.0)
+    noice.finish(ui)
+    expect(ui.cursor == place)
+  noice.close_window(window)
+  expect(noice.bytes_at("க்ஷ", 0) == 6)
 
 # What a program that works out something with Enter does with the keys: "7" is the first button.
 fn keys_left(ui: noice.Ui, font: noice.Shapes, input: noice.Input, main: bool, presses: [int], value: text) -> text
