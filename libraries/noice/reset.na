@@ -1,6 +1,7 @@
 # What a window does after the graphics card was reset, for example by a new driver. Everything on the card is gone then, but
 # programs still hold the numbers of their pictures. So each number stays the same, and `window.renewed` has the picture that
 # it stands for now. Windows for shaders have `restart_card` instead.
+use dots
 use noice
 use font
 use gpu
@@ -64,6 +65,7 @@ fn put_letters(window: Window, picture: int, dots: Dots)
   put_int32(area, 12, dots.h)
   if not sdl_update_texture(picture, area, dots.dots, dots.w * 4)
     failed(window)
+  letters_changed(window, picture, dots)
 
 fn plain_picture(window: Window, w: int, h: int, canvas: bool) -> int
   let how = 0
@@ -144,7 +146,7 @@ fn park_letters(window: Window)
   for number in old
     let picture = real(window, number)
     if picture != 0
-      sdl_destroy_texture(picture)
+      end_texture(window, picture)
     window.renewed[number] = 0
     window.sources[number].parked = true
 
@@ -173,8 +175,9 @@ fn made_again(window: Window, source: Source) -> int
 fn renew(window: Window, no_card: bool)
   window.failing = 0
   window.last = none
+  drop_glass(window)
   if not no_card and window.trial != 0
-    sdl_destroy_texture(window.trial)
+    end_texture(window, window.trial)
   window.trial = 0
   # These load again by themselves.
   drop_previews(window)
@@ -195,7 +198,7 @@ fn renew(window: Window, no_card: bool)
   # The next frame makes these again.
   for key, picture in window.sheets
     if not no_card
-      sdl_destroy_texture(real(window, picture))
+      end_texture(window, real(window, picture))
     remove(window.sources, picture)
     if contains(window.renewed, picture)
       remove(window.renewed, picture)
@@ -210,7 +213,7 @@ fn renew(window: Window, no_card: bool)
     let picture = made_again(window, window.sources[number])
     # A picture that still has its first address keeps it, or a new one could get the same number.
     if not no_card and before != number and before != 0
-      sdl_destroy_texture(before)
+      end_texture(window, before)
     window.renewed[number] = picture
 
 # On a locked screen, SDL3 doesn't notice that the card is gone. So after a second of mistakes, the window gets a new way to
@@ -231,7 +234,7 @@ fn end_picture(window: Window, number: int)
   if contains(window.smaller, number)
     remove(window.smaller, number)
   if picture != 0
-    sdl_destroy_texture(picture)
+    end_texture(window, picture)
   if contains(window.renewed, number)
     remove(window.renewed, number)
   if contains(window.sources, number)
@@ -257,7 +260,7 @@ fn free_gone(window: Window)
       let texture = texture_of(each.picture)
       if contains(window.moving, each.picture)
         remove(window.moving, each.picture)
-      sdl_destroy_texture(each.picture)
+      end_texture(window, each.picture)
       let at = find(window.shared, texture)
       if at >= 0
         remove(window.shared, at)

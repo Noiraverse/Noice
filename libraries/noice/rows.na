@@ -1,0 +1,130 @@
+# The loops over the dots of one row, for drawing with the processor. Everything else in dots.na happens once for a letter or a
+# row, and these run for each dot, so they only have what they need. `at` and `start` are places in the bytes, and a dot has 4.
+
+fn paint_plain(to: bytes, at: int, count: int, color: int)
+  for i in 0..count
+    put_int32(to, at + i * 4, color)
+
+# A color over what is there. `much` goes from 0 to 256.
+fn blend_row(to: bytes, at: int, count: int, color: int, much: int)
+  if much >= 256
+    paint_plain(to, at, count, color)
+    return
+  if much <= 0
+    return
+  let c_rb = bit_and(color, 16711935) * much
+  let c_g = bit_and(color, 65280) * much
+  let rest = 256 - much
+  for i in 0..count
+    let d = get_int32(to, at + i * 4)
+    let rb = bit_and((bit_and(d, 16711935) * rest + c_rb + 8388736) // 256, 16711935)
+    let g = bit_and((bit_and(d, 65280) * rest + c_g + 32768) // 256, 65280)
+    put_int32(to, at + i * 4, rb + g)
+
+fn copy_row(to: bytes, at: int, from: bytes, start: int, count: int)
+  for i in 0..count
+    put_int32(to, at + i * 4, get_int32(from, start + i * 4))
+
+# A picture over what is there. Its colors have their alpha in them already.
+fn mix_row(to: bytes, at: int, from: bytes, start: int, count: int)
+  for i in 0..count
+    let s = get_int32(from, start + i * 4)
+    let a = bit_and(s // 16777216, 255)
+    # So that nothing of what was there is left at 255.
+    let left = 256 - a - a // 128
+    if left == 0
+      put_int32(to, at + i * 4, s)
+    else if left < 256
+      let d = get_int32(to, at + i * 4)
+      let rb = bit_and((bit_and(d, 16711935) * left + 8388736) // 256, 16711935)
+      let g = bit_and((bit_and(d, 65280) * left + 32768) // 256, 65280)
+      put_int32(to, at + i * 4, bit_and(s, 16777215) + rb + g)
+
+# The same with only a part of it, from 0 to 256.
+fn mix_thin_row(to: bytes, at: int, from: bytes, start: int, count: int, much: int)
+  for i in 0..count
+    let s = get_int32(from, start + i * 4)
+    let a = bit_and(s // 16777216, 255)
+    let left = 256 - (a + a // 128) * much // 256
+    if left < 256
+      let d = get_int32(to, at + i * 4)
+      let rb = bit_and((bit_and(d, 16711935) * left + 8388736) // 256, 16711935) + bit_and(bit_and(s, 16711935) * much // 256, 16711935)
+      let g = bit_and((bit_and(d, 65280) * left + 32768) // 256, 65280) + bit_and(bit_and(s, 65280) * much // 256, 65280)
+      put_int32(to, at + i * 4, rb + g)
+
+# A color where the picture is, which only says how much of it.
+fn color_row(to: bytes, at: int, from: bytes, start: int, count: int, color: int)
+  let c_rb = bit_and(color, 16711935)
+  let c_g = bit_and(color, 65280)
+  for i in 0..count
+    let much = bit_and(get_int32(from, start + i * 4) // 16777216, 255)
+    let a = much + much // 128
+    if a == 256
+      put_int32(to, at + i * 4, color)
+    else if a > 0
+      let d = get_int32(to, at + i * 4)
+      let rb = bit_and((bit_and(d, 16711935) * (256 - a) + c_rb * a + 8388736) // 256, 16711935)
+      let g = bit_and((bit_and(d, 65280) * (256 - a) + c_g * a + 32768) // 256, 65280)
+      put_int32(to, at + i * 4, rb + g)
+
+fn color_thin_row(to: bytes, at: int, from: bytes, start: int, count: int, color: int, much: int)
+  let c_rb = bit_and(color, 16711935)
+  let c_g = bit_and(color, 65280)
+  for i in 0..count
+    let a = bit_and(get_int32(from, start + i * 4) // 16777216, 255) * much // 255
+    if a > 0
+      let d = get_int32(to, at + i * 4)
+      let rb = bit_and((bit_and(d, 16711935) * (256 - a) + c_rb * a + 8388736) // 256, 16711935)
+      let g = bit_and((bit_and(d, 65280) * (256 - a) + c_g * a + 32768) // 256, 65280)
+      put_int32(to, at + i * 4, rb + g)
+
+# A row of a picture with another size. `first` is the row's first dot, and `place` and `step` count in 65536ths of a dot.
+fn pick_row(to: bytes, from: bytes, first: int, place: int, step: int, count: int, last: int)
+  for i in 0..count
+    let x = min(max((place + i * step) // 65536, 0), last)
+    put_int32(to, i * 4, get_int32(from, (first + x) * 4))
+
+# A line. `place` says how far across it the first dot is, in 65536ths of a dot, and `total` how thick the line is with both of
+# its soft edges, which are one dot each.
+fn line_row(to: bytes, at: int, count: int, place: int, step: int, total: int, color: int, much: int)
+  let c_rb = bit_and(color, 16711935)
+  let c_g = bit_and(color, 65280)
+  for i in 0..count
+    let p = place + i * step
+    let a = min(min(p, total - p), 65536) // 256 * much // 256
+    if a > 0
+      let d = get_int32(to, at + i * 4)
+      let rb = bit_and((bit_and(d, 16711935) * (256 - a) + c_rb * a + 8388736) // 256, 16711935)
+      let g = bit_and((bit_and(d, 65280) * (256 - a) + c_g * a + 32768) // 256, 65280)
+      put_int32(to, at + i * 4, rb + g)
+
+# Colors that change along the row, each in 65536ths of what a byte has.
+fn shade_row(to: bytes, at: int, count: int, red: int, by_red: int, green: int, by_green: int, blue: int, by_blue: int, alpha: int, by_alpha: int)
+  for i in 0..count
+    let much = min(max((alpha + i * by_alpha + 32768) // 65536, 0), 255)
+    let a = much + much // 128
+    if a > 0
+      let d = get_int32(to, at + i * 4)
+      let r = min(max((red + i * by_red + 32768) // 65536, 0), 255)
+      let g = min(max((green + i * by_green + 32768) // 65536, 0), 255)
+      let b = min(max((blue + i * by_blue + 32768) // 65536, 0), 255)
+      let rb = bit_and((bit_and(d, 16711935) * (256 - a) + (r * 65536 + b) * a + 8388736) // 256, 16711935)
+      let green_part = bit_and((bit_and(d, 65280) * (256 - a) + g * 256 * a + 32768) // 256, 65280)
+      put_int32(to, at + i * 4, rb + green_part)
+
+# Red, green, blue and alpha with a byte each, as Noice makes letters, with the alpha put into the colors and blue first.
+fn clear_row(to: bytes, at: int, from: bytes, start: int, count: int)
+  for i in 0..count
+    let s = get_int32(from, start + i * 4)
+    let a = bit_and(s // 16777216, 255)
+    let m = a + a // 128
+    let r = bit_and(s, 255) * m // 256
+    let g = bit_and(s // 256, 255) * m // 256
+    let b = bit_and(s // 65536, 255) * m // 256
+    put_int32(to, at + i * 4, a * 16777216 + r * 65536 + g * 256 + b)
+
+fn is_solid(dots: bytes) -> bool
+  for i in 0..length(dots) // 4
+    if get_byte(dots, i * 4 + 3) != 255
+      return false
+  return true

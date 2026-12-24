@@ -1,4 +1,5 @@
 # Drawing on a window: boxes, pictures and their corners, canvases, paintings, and saving them.
+use dots
 use files
 use gif
 use gpu
@@ -28,6 +29,8 @@ fn to_renderer(window: Window)
     worked(window, sdl_set_render_draw_color_float(window.renderer, shade(window.back, 65536), shade(window.back, 256), shade(window.back, 1), 1.0))
     worked(window, sdl_render_clear(window.renderer))
   window.back = -1
+  if window.glass
+    window.glass.good = false
   window.behind = true
   # Until `keep_drawn` says otherwise, nobody knows what is on the screen.
   window.last = none
@@ -92,7 +95,10 @@ fn do_draw_boxes(window: Window, ui: Ui)
     window.back = -1
     window.skips = true
     return
-  draw_all(window, ui)
+  if is_own(window)
+    draw_own(window, ui)
+  else
+    draw_all(window, ui)
   if begins
     keep_drawn(window, ui, back)
 
@@ -110,7 +116,10 @@ fn draw_again(window: Window)
     ui.inks = copy(last.inks)
     ui.pictures = copy(last.pictures)
     window.back = last.back
-    draw_all(window, ui)
+    if is_own(window)
+      draw_own(window, ui)
+    else
+      draw_all(window, ui)
 
 # Boxes and letters go to the card together, because each change between them would be another call for it. The first dot of
 # every picture of letters is white, and that's what a box shows of it.
@@ -460,6 +469,7 @@ fn do_start_canvas(window: Window, canvas: Canvas, view: View, back: int)
     canvas_pass(window, canvas, view, color)
     return
   to_renderer(window)
+  forget_look(window, real(window, canvas.picture))
   window.before = [window.w, window.h]
   worked(window, sdl_set_render_target(window.renderer, real(window, canvas.picture)))
   if color >= 0

@@ -1,0 +1,531 @@
+# Drawing with the processor, for a window without a graphics card. SDL3 draws letters and pictures as triangles there, which takes
+# many times as long as copying their rows. So Noice makes the picture of the whole window itself and hands it over once. What
+# this file doesn't know, SDL3 still draws, and then the picture comes back from it.
+use draw
+use font
+use gpu
+use letters
+use noice
+use reset
+use rows
+use shapes
+use shrink
+use strips
+use tools
+use window
+use windows
+
+library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
+  fn sdl_blit_surface(from: int, part: bytes, onto: int, place: bytes) -> bool = "SDL_BlitSurface"
+  fn sdl_set_surface_blend_mode(surface: int, how: int32) -> bool = "SDL_SetSurfaceBlendMode"
+  fn sdl_get_window_surface(window: int) -> int = "SDL_GetWindowSurface"
+
+# How SDL3 calls a dot of 4 bytes with blue first: without alpha, and with it.
+const plain_dots = 370546692
+const clear_dots = 372645892
+
+# The picture of a window: its dots, with 4 bytes for each as in a color of Noice, and the same as a surface for SDL3.
+# `good` is true while the window shows this picture and nothing else. `parts` has the pictures for the
+# letters, by their address, and `looks` all others as surfaces. `row` is for a row of a picture that gets
+# another size, `spans` for where a shape begins and ends in each row, and the last two for SDL3.
+record Glass w=0 h=0 dots:bytes surface=0 good=false parts:{int: Stamps} looks:{int: Copied} row:bytes spans:bytes place:bytes from:bytes
+
+# A picture of letters. In each dot, the color has the alpha in it already.
+record Stamps w=0 h=0 dots:bytes
+
+# A picture, and its dots once it was drawn with another size.
+record Copied w=0 h=0 surface=0 dots:bytes
+
+# Whether this frame can be drawn here: not into a canvas, and only when what is in the window is known.
+fn is_own(window: Window) -> bool
+  if not window.by_processor or length(window.before) > 0 or window.on_trial or window.trial != 0 or window.lost
+    return false
+  if window.back >= 0
+    return true
+  if window.glass
+    return window.glass.good
+  return false
+
+fn draw_own(window: Window, ui: Ui)
+  hand_letters(window, ui)
+  window.picks = []
+  let size = size_of(window)
+  if not window.glass
+    window.glass = Glass()
+  if window.glass
+    let glass = window.glass
+    if glass.w != size[0] or glass.h != size[1]
+      # What was drawn over in this frame went with the old size.
+      if window.back < 0 or not made_glass(window, glass, size[0], size[1])
+        draw_all(window, ui)
+        return
+    let scale = scale_of(window)
+    let left = 0
+    let top = 0
+    if window.scale <= 0.0
+      # SDL3 puts it into the middle, with black around it.
+      left = (glass.w - int(number(window.w) * scale + 0.5)) // 2
+      top = (glass.h - int(number(window.h) * scale + 0.5)) // 2
+    if window.back >= 0
+      paint_plain(glass.dots, 0, glass.w * glass.h, window.back % 16777216)
+      window.last = none
+    window.back = -1
+    window.behind = true
+    glass.good = false
+    let next = 0
+    while next < length(ui.colors)
+      next = draw_next(window, glass, ui, next, scale, number(left), number(top))
+    show_glass(window, glass)
+
+fn made_glass(window: Window, glass: Glass, w: int, h: int) -> bool
+  end_glass(glass)
+  glass.dots = bytes(w * h * 4)
+  glass.surface = sdl_create_surface_from(w, h, plain_dots, glass.dots, w * 4)
+  sdl_set_surface_blend_mode(glass.surface, 0)
+  glass.row = bytes(w * 4)
+  glass.spans = bytes(h * 8)
+  glass.place = bytes(16)
+  glass.from = bytes(16)
+  glass.w = w
+  glass.h = h
+  return glass.surface != 0
+
+fn end_glass(glass: Glass)
+  if glass.surface != 0
+    sdl_destroy_surface(glass.surface)
+  glass.surface = 0
+  glass.w = 0
+  glass.h = 0
+  glass.good = false
+
+# When the window closes, or when SDL3 gets a new way to draw.
+fn drop_glass(window: Window)
+  if window.glass
+    let glass = window.glass
+    end_glass(glass)
+    for picture, look in glass.looks
+      sdl_destroy_surface(look.surface)
+    glass.looks = {}
+    glass.parts = {}
+  window.glass = none
+
+# This picture changed or ends, so its dots have to be read again.
+fn forget_look(window: Window, picture: int)
+  if window.glass
+    let glass = window.glass
+    if contains(glass.looks, picture)
+      sdl_destroy_surface(glass.looks[picture].surface)
+      remove(glass.looks, picture)
+    if contains(glass.parts, picture)
+      remove(glass.parts, picture)
+
+fn end_texture(window: Window, picture: int)
+  forget_look(window, picture)
+  sdl_destroy_texture(picture)
+
+# SDL3's own drawing with the processor goes into the same surface of the window, and so its `show` shows this one.
+fn show_glass(window: Window, glass: Glass)
+  sdl_flush_renderer(window.renderer)
+  let onto = sdl_get_window_surface(window.handle)
+  if not worked(window, onto != 0)
+    return
+  let all = dots_area(0, 0, glass.w, glass.h)
+  glass.good = worked(window, sdl_blit_surface(glass.surface, all, onto, all))
+
+# Reads back what SDL3 drew.
+fn read_glass(window: Window, glass: Glass)
+  let seen = sdl_render_read_pixels(window.renderer, 0)
+  if not worked(window, seen != 0)
+    return
+  sdl_set_surface_blend_mode(seen, 0)
+  sdl_blit_surface(seen, dots_area(0, 0, glass.w, glass.h), glass.surface, dots_area(0, 0, glass.w, glass.h))
+  sdl_destroy_surface(seen)
+
+fn dots_area(x: int, y: int, w: int, h: int) -> bytes
+  let out = bytes(16)
+  put_int32(out, 0, x)
+  put_int32(out, 4, y)
+  put_int32(out, 8, w)
+  put_int32(out, 12, h)
+  return out
+
+# A dot of the screen belongs to something when its middle does.
+fn near_dot(at: number) -> int
+  return int(round_up(at - 0.5))
+
+# Entry `i` of what `ui` drew, and the ones after it that go together with it. Gives back the next one.
+fn draw_next(window: Window, glass: Glass, ui: Ui, i: int, scale: number, left: number, top: number) -> int
+  let color = ui.colors[i]
+  if color >= pictured
+    let there = picked(window, ui, color - pictured, ui.boxes[i * 4 + 2], ui.boxes[i * 4 + 3])
+    if there != 0
+      let x = near_dot(ui.boxes[i * 4] * scale + left)
+      let y = near_dot(ui.boxes[i * 4 + 1] * scale + top)
+      let x_end = near_dot((ui.boxes[i * 4] + ui.boxes[i * 4 + 2]) * scale + left)
+      let y_end = near_dot((ui.boxes[i * 4 + 1] + ui.boxes[i * 4 + 3]) * scale + top)
+      draw_look(window, glass, there, x, y, x_end - x, y_end - y)
+    return i + 1
+  if color == lettered
+    let there = picture_for(window, ui.pictures[int(ui.boxes[i * 4 + 2])])
+    if there != 0
+      let part = part_of(window, glass, ui.pictures[int(ui.boxes[i * 4 + 2])], there)
+      let first = int(ui.boxes[i * 4])
+      let paint = ui.inks[int(ui.boxes[i * 4 + 3])]
+      let much = int(alpha_of(paint) * 256.0 + 0.5)
+      for n in first..first + int(ui.boxes[i * 4 + 1])
+        draw_run(glass, part, ui.runs, n * 8, scale, left, top, paint % 16777216, much)
+    return i + 1
+  if color == striped
+    let which = int(ui.boxes[i * 4 + 3])
+    let paint = ui.inks[which]
+    # The dots of the row, of which there are `across_strip` for each dot of the screen, and one of those is for the soft edges.
+    let wide = number(ui.inks[which + 1] % 1024) / number(across_strip)
+    let first = int(ui.boxes[i * 4])
+    for n in first..first + int(ui.boxes[i * 4 + 1])
+      draw_strip(glass, ui.strips, n * 8, scale, left, top, wide, paint % 16777216, int(alpha_of(paint) * 256.0 + 0.5))
+    return i + 1
+  if color == drawn
+    if ui.boxes[i * 4 + 2] >= 0.0
+      # A turned picture, or a part of one. All of these that follow go together, because reading the window takes time.
+      show_glass(window, glass)
+      let n = i
+      while n < length(ui.colors) and ui.colors[n] == drawn
+        draw_corners(window, ui, n)
+        n += 1
+      glass.good = false
+      read_glass(window, glass)
+      return n
+    let first = int(ui.boxes[i * 4])
+    for n in 0..int(ui.boxes[i * 4 + 1]) // 3
+      draw_triangle(glass, ui.corners, (first + n * 3) * 8, scale, left, top)
+    return i + 1
+  let x = max(near_dot(ui.boxes[i * 4] * scale + left), 0)
+  let y = max(near_dot(ui.boxes[i * 4 + 1] * scale + top), 0)
+  let wide = min(near_dot((ui.boxes[i * 4] + ui.boxes[i * 4 + 2]) * scale + left), glass.w) - x
+  let y_end = min(near_dot((ui.boxes[i * 4 + 1] + ui.boxes[i * 4 + 3]) * scale + top), glass.h)
+  if wide <= 0
+    return i + 1
+  if color < 16777216
+    for row in y..y_end
+      paint_plain(glass.dots, (row * glass.w + x) * 4, wide, color)
+  else
+    let much = int(alpha_of(color) * 256.0 + 0.5)
+    for row in y..y_end
+      blend_row(glass.dots, (row * glass.w + x) * 4, wide, color % 16777216, much)
+  return i + 1
+
+# A whole picture with this place and size in dots.
+fn draw_look(window: Window, glass: Glass, picture: int, x: int, y: int, w: int, h: int)
+  if w <= 0 or h <= 0
+    return
+  if not contains(glass.looks, picture)
+    glass.looks[picture] = read_look(window, picture)
+  let look = glass.looks[picture]
+  if look.surface == 0
+    return
+  if look.w == w and look.h == h
+    put_int32(glass.place, 0, x)
+    put_int32(glass.place, 4, y)
+    put_int32(glass.place, 8, w)
+    put_int32(glass.place, 12, h)
+    put_int32(glass.from, 8, w)
+    put_int32(glass.from, 12, h)
+    sdl_blit_surface(look.surface, glass.from, glass.surface, glass.place)
+    return
+  # SDL3 gets the colors of see-through pictures wrong when they need another size.
+  if length(look.dots) == 0
+    look.dots = surface_dots(look.surface, look.w, look.h)
+  let first = max(x, 0)
+  let wide = min(x + w, glass.w) - first
+  if wide <= 0
+    return
+  let step = look.w * 65536 // w
+  let known = -1
+  for row in max(y, 0)..min(y + h, glass.h)
+    let from = ((row - y) * 2 + 1) * look.h // (h * 2)
+    if from != known
+      known = from
+      pick_row(glass.row, look.dots, from * look.w, step // 2 + (first - x) * step, step, wide, look.w - 1)
+    mix_row(glass.dots, (row * glass.w + first) * 4, glass.row, 0, wide)
+
+# The dots of a picture of SDL3, with the alpha in the colors.
+fn read_look(window: Window, picture: int) -> Copied
+  let size = size_of_texture(picture)
+  let out = Copied(w=size[0], h=size[1])
+  let to = plain_picture(window, out.w, out.h, true)
+  if to == 0
+    return out
+  let before = sdl_get_render_target(window.renderer)
+  sdl_set_render_target(window.renderer, to)
+  sdl_set_render_draw_color_float(window.renderer, 0.0, 0.0, 0.0, 0.0)
+  sdl_render_clear(window.renderer)
+  let place = bytes(16)
+  put_number(place, 8, number(out.w))
+  put_number(place, 12, number(out.h))
+  let mode = bytes(4)
+  sdl_get_texture_blend_mode(picture, mode)
+  sdl_set_texture_blend_mode(picture, 0)
+  sdl_render_texture(window.renderer, picture, 0, place)
+  sdl_set_texture_blend_mode(picture, get_int32(mode, 0))
+  let seen = sdl_render_read_pixels(window.renderer, 0)
+  sdl_set_render_target(window.renderer, before)
+  sdl_destroy_texture(to)
+  if seen == 0
+    return out
+  out.surface = sdl_convert_surface(seen, clear_dots)
+  sdl_destroy_surface(seen)
+  if out.surface == 0
+    return out
+  if get_int32(mode, 0) == 1
+    sdl_premultiply_surface_alpha(out.surface, false)
+  # One without see-through dots is only copied, which is faster.
+  if is_solid(surface_dots(out.surface, out.w, out.h))
+    sdl_set_surface_blend_mode(out.surface, 0)
+  else
+    sdl_set_surface_blend_mode(out.surface, 16)
+  return out
+
+# The dots of a surface, with no gaps between the rows.
+fn surface_dots(surface: int, w: int, h: int) -> bytes
+  let about = bytes(32)
+  sdl_memcpy_from(about, surface, 32)
+  let wide = get_int32(about, 16)
+  let from = address_in(about, 24)
+  let out = bytes(w * h * 4)
+  if wide == w * 4
+    sdl_memcpy_from(out, from, w * h * 4)
+    return out
+  let row = bytes(w * 4)
+  for y in 0..h
+    sdl_memcpy_from(row, from + y * wide, w * 4)
+    copy_row(out, y * w * 4, row, 0, w)
+  return out
+
+# The picture of the letters with this number, which SDL3 knows as `there`. Noice still has all letters that it put into it.
+fn part_of(window: Window, glass: Glass, which: int, there: int) -> Stamps
+  if contains(glass.parts, there)
+    return glass.parts[there]
+  let part = Stamps()
+  if which >= 0 and contains(window.sources, which) and length(window.sources[which].letters) > 0
+    let source = window.sources[which]
+    part.w = source.w
+    part.h = source.h
+    part.dots = bytes(part.w * part.h * 4)
+    for dots in source.letters
+      put_part(part, dots)
+  else
+    let look = read_look(window, there)
+    part.w = look.w
+    part.h = look.h
+    if look.surface != 0
+      part.dots = surface_dots(look.surface, look.w, look.h)
+      sdl_destroy_surface(look.surface)
+    else
+      part.dots = bytes(part.w * part.h * 4)
+  glass.parts[there] = part
+  return part
+
+# New letters in a picture that SDL3 knows as `picture`.
+fn letters_changed(window: Window, picture: int, dots: Dots)
+  if window.glass
+    let glass = window.glass
+    if contains(glass.parts, picture)
+      put_part(glass.parts[picture], dots)
+    if contains(glass.looks, picture)
+      forget_look(window, picture)
+
+fn put_part(part: Stamps, dots: Dots)
+  for y in 0..min(dots.h, part.h - dots.y)
+    clear_row(part.dots, ((dots.y + y) * part.w + dots.x) * 4, dots.dots, y * dots.w * 4, min(dots.w, part.w - dots.x))
+
+# A letter, or a piece of a round shape: the 8 numbers from `at` on in `runs`. `much` is how solid the color is, up to 256.
+fn draw_run(glass: Glass, part: Stamps, runs: [number], at: int, scale: number, left: number, top: number, color: int, much: int)
+  let x_from = runs[at] * scale + left
+  let y_from = runs[at + 1] * scale + top
+  let x_to = runs[at + 2] * scale + left
+  let y_to = runs[at + 3] * scale + top
+  let x = max(near_dot(x_from), 0)
+  let y = max(near_dot(y_from), 0)
+  let wide = min(near_dot(x_to), glass.w) - x
+  let y_end = min(near_dot(y_to), glass.h)
+  if wide <= 0 or y >= y_end
+    return
+  let u = runs[at + 4] * number(part.w)
+  let v = runs[at + 5] * number(part.h)
+  let across = (runs[at + 6] * number(part.w) - u) / (x_to - x_from)
+  let down = (runs[at + 7] * number(part.h) - v) / (y_to - y_from)
+  # The middle of the first dot, on the picture.
+  u += (number(x) + 0.5 - x_from) * across
+  v += (number(y) + 0.5 - y_from) * down
+  if abs(across - 1.0) < 0.001 and abs(down - 1.0) < 0.001
+    let from_x = clamp(int(u), 0, part.w - 1)
+    let from_y = clamp(int(v), 0, part.h - 1)
+    wide = min(wide, part.w - from_x)
+    y_end = min(y_end, y + part.h - from_y)
+    for row in y..y_end
+      paint_row(glass.dots, (row * glass.w + x) * 4, part.dots, ((from_y + row - y) * part.w + from_x) * 4, wide, color, much)
+    return
+  let step = int(across * 65536.0)
+  let begin = int(u * 65536.0)
+  let known = -1
+  for row in y..y_end
+    let from_y = clamp(int(v + number(row - y) * down), 0, part.h - 1)
+    if across == 0.0
+      # The straight side of a round box, which is the same all the way.
+      let dot = get_int32(part.dots, (from_y * part.w + clamp(int(u), 0, part.w - 1)) * 4)
+      let solid = bit_and(dot // 16777216, 255)
+      if solid == 255
+        solid = 256
+      blend_row(glass.dots, (row * glass.w + x) * 4, wide, color, solid * much // 256)
+      continue
+    if from_y != known
+      known = from_y
+      pick_row(glass.row, part.dots, from_y * part.w, begin, step, wide, part.w - 1)
+    paint_row(glass.dots, (row * glass.w + x) * 4, glass.row, 0, wide, color, much)
+
+# White is also the color of what has colors of its own, such as emoji.
+fn paint_row(to: bytes, at: int, from: bytes, start: int, count: int, color: int, much: int)
+  if color == 16777215
+    if much == 256
+      mix_row(to, at, from, start, count)
+    else
+      mix_thin_row(to, at, from, start, count, much)
+  else if much == 256
+    color_row(to, at, from, start, count, color)
+  else
+    color_thin_row(to, at, from, start, count, color, much)
+
+# A piece of a line: the 8 numbers from `at` on in `strips`. `wide` is how thick it is with both soft edges, in dots.
+fn draw_strip(glass: Glass, strips: [number], at: int, scale: number, left: number, top: number, wide: number, color: int, much: int)
+  let ax = strips[at] * scale + left
+  let ay = strips[at + 1] * scale + top
+  let bx = strips[at + 2] * scale + left
+  let by = strips[at + 3] * scale + top
+  let cx = strips[at + 4] * scale + left
+  let cy = strips[at + 5] * scale + top
+  let dx = strips[at + 6] * scale + left
+  let dy = strips[at + 7] * scale + top
+  if abs(cx - ax - dx + bx) < 0.01 and abs(cy - ay - dy + by) < 0.01
+    # Both ends are cut straight, so one plane says how far across the line a dot is.
+    let y = max(near_dot(min(min(ay, by), min(cy, dy))), 0)
+    let y_end = min(near_dot(max(max(ay, by), max(cy, dy))), glass.h)
+    if y >= y_end
+      return
+    start_spans(glass, y, y_end)
+    note_edge(glass, ax, ay, bx, by, y, y_end)
+    note_edge(glass, bx, by, dx, dy, y, y_end)
+    note_edge(glass, dx, dy, cx, cy, y, y_end)
+    note_edge(glass, cx, cy, ax, ay, y, y_end)
+    draw_across(glass, ax, ay, bx, by, cx, cy, 0.0, 0.0, 1.0, y, y_end, wide, color, much)
+    return
+  strip_half(glass, ax, ay, bx, by, cx, cy, 0.0, 0.0, 1.0, wide, color, much)
+  strip_half(glass, cx, cy, bx, by, dx, dy, 1.0, 0.0, 1.0, wide, color, much)
+
+fn strip_half(glass: Glass, ax: number, ay: number, bx: number, by: number, cx: number, cy: number, au: number, bu: number, cu: number, wide: number, color: int, much: int)
+  let y = max(near_dot(min(min(ay, by), cy)), 0)
+  let y_end = min(near_dot(max(max(ay, by), cy)), glass.h)
+  if y >= y_end
+    return
+  start_spans(glass, y, y_end)
+  note_edge(glass, ax, ay, bx, by, y, y_end)
+  note_edge(glass, bx, by, cx, cy, y, y_end)
+  note_edge(glass, cx, cy, ax, ay, y, y_end)
+  draw_across(glass, ax, ay, bx, by, cx, cy, au, bu, cu, y, y_end, wide, color, much)
+
+# Fills the spans with a line. The last letter of `au` stands for how far across it a corner is, from 0 to 1.
+fn draw_across(glass: Glass, ax: number, ay: number, bx: number, by: number, cx: number, cy: number, au: number, bu: number, cu: number, y: int, y_end: int, wide: number, color: int, much: int)
+  let area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
+  if abs(area) < 0.0001
+    return
+  let by_x = ((bu - au) * (cy - ay) - (cu - au) * (by - ay)) / area
+  let by_y = ((cu - au) * (bx - ax) - (bu - au) * (cx - ax)) / area
+  let total = int(wide * 65536.0)
+  let step = int(by_x * wide * 65536.0)
+  for row in y..y_end
+    let x = get_int32(glass.spans, row * 8)
+    let count = get_int32(glass.spans, row * 8 + 4) - x
+    if count > 0
+      let across = au + (number(x) + 0.5 - ax) * by_x + (number(row) + 0.5 - ay) * by_y
+      line_row(glass.dots, (row * glass.w + x) * 4, count, int(across * wide * 65536.0), step, total, color, much)
+
+fn start_spans(glass: Glass, y: int, y_end: int)
+  for row in y..y_end
+    put_int32(glass.spans, row * 8, glass.w)
+    put_int32(glass.spans, row * 8 + 4, 0)
+
+# Widens the rows from `y` to `y_end` so that they reach this edge of a shape without dents. Two shapes with the same edge get
+# the same places for it, so no dot is left out between them or drawn twice.
+fn note_edge(glass: Glass, ax: number, ay: number, bx: number, by: number, y: int, y_end: int)
+  let x_from = ax
+  let y_from = ay
+  let x_to = bx
+  let y_to = by
+  if ay > by
+    x_from = bx
+    y_from = by
+    x_to = ax
+    y_to = ay
+  let first = max(near_dot(y_from), y)
+  let end = min(near_dot(y_to), y_end)
+  if first >= end
+    return
+  let slope = (x_to - x_from) / (y_to - y_from)
+  for row in first..end
+    let x = clamp(int(x_from + (number(row) + 0.5 - y_from) * slope + 100000.5) - 100000, 0, glass.w)
+    if x < get_int32(glass.spans, row * 8)
+      put_int32(glass.spans, row * 8, x)
+    if x > get_int32(glass.spans, row * 8 + 4)
+      put_int32(glass.spans, row * 8 + 4, x)
+
+# Three corners with 8 numbers each, from `at` on, which have colors of their own.
+fn draw_triangle(glass: Glass, corners: [number], at: int, scale: number, left: number, top: number)
+  let ax = corners[at] * scale + left
+  let ay = corners[at + 1] * scale + top
+  let bx = corners[at + 8] * scale + left
+  let by = corners[at + 9] * scale + top
+  let cx = corners[at + 16] * scale + left
+  let cy = corners[at + 17] * scale + top
+  let y = max(near_dot(min(min(ay, by), cy)), 0)
+  let y_end = min(near_dot(max(max(ay, by), cy)), glass.h)
+  let area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
+  if y >= y_end or abs(area) < 0.0001
+    return
+  start_spans(glass, y, y_end)
+  note_edge(glass, ax, ay, bx, by, y, y_end)
+  note_edge(glass, bx, by, cx, cy, y, y_end)
+  note_edge(glass, cx, cy, ax, ay, y, y_end)
+  let same = true
+  for k in at + 2..at + 6
+    same = same and corners[k] == corners[k + 8] and corners[k] == corners[k + 16]
+  if same
+    let color = 0
+    for k in at + 2..at + 5
+      color = color * 256 + int(corners[k] * 255.0 + 0.5)
+    let much = int(corners[at + 5] * 256.0 + 0.5)
+    for row in y..y_end
+      let x = get_int32(glass.spans, row * 8)
+      blend_row(glass.dots, (row * glass.w + x) * 4, get_int32(glass.spans, row * 8 + 4) - x, color, much)
+    return
+  # Red, green, blue and alpha: what each is in the corner of the window, and how much more to the right and further down.
+  let first = [0.0, 0.0, 0.0, 0.0]
+  let by_x = [0, 0, 0, 0]
+  let by_y = [0.0, 0.0, 0.0, 0.0]
+  for k in 0..4
+    let a = corners[at + 2 + k]
+    let b = corners[at + 10 + k] - a
+    let c = corners[at + 18 + k] - a
+    let right = (b * (cy - ay) - c * (by - ay)) / area
+    first[k] = a
+    by_x[k] = int(right * 16711680.0)
+    by_y[k] = (c * (bx - ax) - b * (cx - ax)) / area
+  for row in y..y_end
+    let x = get_int32(glass.spans, row * 8)
+    let count = get_int32(glass.spans, row * 8 + 4) - x
+    if count > 0
+      let far = number(x) + 0.5 - ax
+      let down = number(row) + 0.5 - ay
+      let red = int((first[0] + down * by_y[0]) * 16711680.0 + far * number(by_x[0]))
+      let green = int((first[1] + down * by_y[1]) * 16711680.0 + far * number(by_x[1]))
+      let blue = int((first[2] + down * by_y[2]) * 16711680.0 + far * number(by_x[2]))
+      let alpha = int((first[3] + down * by_y[3]) * 16711680.0 + far * number(by_x[3]))
+      shade_row(glass.dots, (row * glass.w + x) * 4, count, red, by_x[0], green, by_x[1], blue, by_x[2], alpha, by_x[3])

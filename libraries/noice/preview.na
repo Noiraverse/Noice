@@ -1,4 +1,5 @@
 # Photos as small pictures and whole ones, which load a little in each frame, so that the program goes on meanwhile.
+use dots
 use fingers
 use svg
 use files
@@ -126,7 +127,7 @@ fn grant_wishes(window: Window, ui: Ui)
 
 fn begin_preview(window: Window, all: Previews, one: Preview, key: text, file: text, w: int, h: int)
   all.loads = ""
-  drop_begun(all)
+  drop_begun(window, all)
   let size = size_of_picture(file) else [0, 0]
   if size[0] < 1 or size[1] < 1
     one.picture = -1
@@ -201,7 +202,7 @@ fn hand_rows(window: Window, all: Previews, jpeg: Jpeg, until: int) -> bool
   # SDL3 says where the dots are, because a card can't be given a part of `bytes`.
   let borrowed = sdl_create_surface_from(all.w, all.h, 376840196, jpeg.out, all.w * 4)
   if borrowed == 0
-    drop_begun(all)
+    drop_begun(window, all)
     return true
   let about = bytes(32)
   sdl_memcpy_from(about, borrowed, 32)
@@ -215,16 +216,16 @@ fn hand_rows(window: Window, all: Previews, jpeg: Jpeg, until: int) -> bool
     put_int32(area, 8, all.w)
     put_int32(area, 12, rows)
     if not sdl_update_texture_from(all.picture, area, dots + all.row * all.w * 4, all.w * 4)
-      drop_begun(all)
+      drop_begun(window, all)
       return true
     all.row += rows
     if clock() >= until
       return all.row == all.h
   return true
 
-fn drop_begun(all: Previews)
+fn drop_begun(window: Window, all: Previews)
   if all.picture != 0
-    sdl_destroy_texture(all.picture)
+    end_texture(window, all.picture)
     all.picture = 0
 
 # Whole pictures are large, so they go as soon as the program doesn't ask for them.
@@ -279,7 +280,7 @@ fn drop_unseen(window: Window, all: Previews)
 
 fn drop_previews(window: Window)
   if window.previews
-    drop_begun(window.previews)
+    drop_begun(window, window.previews)
   if window.previews
     for key, one in window.previews.all
       if one.picture > 0

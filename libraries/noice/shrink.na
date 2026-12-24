@@ -1,6 +1,7 @@
 # Large pictures that are drawn small. Without this, a card takes one dot of the picture for each dot of the screen and skips the
 # others, so thin lines vanish. A picture gets copies at a half, a quarter and so on when it is first drawn that small. All of
 # them together need a third of its memory. Windows for shaders don't have this.
+use dots
 use gpu
 use draw
 use noice
@@ -32,12 +33,12 @@ fn drop_smaller(window: Window, number: int)
     return
   let one = window.smaller[number]
   if one.whole != 0
-    sdl_destroy_texture(one.whole)
+    end_texture(window, one.whole)
   for copy in one.copies
     if copy != 0
-      sdl_destroy_texture(copy)
+      end_texture(window, copy)
   if one.fit != 0
-    sdl_destroy_texture(one.fit)
+    end_texture(window, one.fit)
   one.whole = 0
   one.fit = 0
   one.copies = []
@@ -53,7 +54,7 @@ fn renew_smaller(window: Window, number: int, there: int, part: [int])
     drop_smaller(window, number)
     return
   if one.fit != 0
-    sdl_destroy_texture(one.fit)
+    end_texture(window, one.fit)
     one.fit = 0
   let solid = one.solid or not has_alpha(size[2])
   let from = there
@@ -69,7 +70,7 @@ fn renew_smaller(window: Window, number: int, there: int, part: [int])
     from = plain_picture(window, around[2], around[3], true)
     if from == 0 or not part_copied(window, there, from, around, [0, 0, around[2], around[3]], 1)
       if from != 0
-        sdl_destroy_texture(from)
+        end_texture(window, from)
       drop_smaller(window, number)
       return
     if one.whole != 0
@@ -96,7 +97,7 @@ fn renew_smaller(window: Window, number: int, there: int, part: [int])
       put_number(place, 12, end_y - number(top) - get_number(place, 4))
     drawn_into(window, from, copy, place, to, 0)
     if i == 0 and not solid
-      sdl_destroy_texture(from)
+      end_texture(window, from)
     from = copy
     left = 0
     top = 0
@@ -186,7 +187,7 @@ fn shrunk(window: Window, number: int, there: int, wide: number, high: number) -
     let now = size_of_texture(one.fit)
     if now[0] == w and now[1] == h
       return one.fit
-    sdl_destroy_texture(one.fit)
+    end_texture(window, one.fit)
     one.fit = 0
   let from = nearest_copy(window, one, there, share)
   one.fit = copied_to(window, from, w, h, from == there and not one.solid)
@@ -237,7 +238,7 @@ fn next_copy(window: Window, one: Smaller, there: int, solid: bool) -> int
   if whole == 0
     return 0
   let out = copied_to(window, whole, (size[0] + 1) // 2, (size[1] + 1) // 2, false)
-  sdl_destroy_texture(whole)
+  end_texture(window, whole)
   return out
 
 # A copy with this size. With `multiplies`, its colors are multiplied by their alpha.
@@ -264,7 +265,7 @@ fn copied_to(window: Window, from: int, w: int, h: int, multiplies: bool) -> int
   sdl_set_render_target(window.renderer, before)
   sdl_set_texture_blend_mode(from, get_int32(mode, 0))
   if not fine
-    sdl_destroy_texture(out)
+    end_texture(window, out)
     return 0
   return out
 

@@ -54,6 +54,7 @@ use models
 use poses
 use reset
 use areas
+use dots
 use draw
 use frame
 use places
@@ -2449,6 +2450,8 @@ record Window
   paper=-1
   # Whether the processor draws the window, what the last frame of `next_frame` drew, and when it was shown.
   by_processor=false
+  # The picture of the window that Noice draws itself then.
+  glass:Glass
   last:Drawn
   shown_at=0
   # The smaller copies of pictures, by their numbers.
@@ -3081,7 +3084,7 @@ fn clear(window: Window, back: int)
   window.editing = []
   # Shaders cover all of it, so a window for them waits until something else is drawn. One beside the first waits too, because
   # `draw_boxes` may find that nothing changed.
-  if window.device == 0 and window.beside == 0
+  if window.device == 0 and window.beside == 0 and not window.by_processor
     to_renderer(window)
 
 fn draw_boxes(window: Window, ui: Ui)
