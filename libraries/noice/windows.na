@@ -556,6 +556,7 @@ fn put_on_screen(window: Window)
     script.frames += 1
     if window.device == 0 and script.frames % 20 == 0
       # Reading a dot waits for the driver, or the frames of a long script pile up in the memory.
+      draw_held(window)
       let dot = bytes(16)
       put_int32(dot, 8, 1)
       put_int32(dot, 12, 1)
@@ -580,11 +581,14 @@ fn put_on_screen(window: Window)
   if window.back >= 0
     # Nothing was drawn since `clear`.
     to_renderer(window)
+  let straight = is_held_shown(window)
   if window.card
     window.card.begun = false
+    if not straight
+      window.card.shown = size_of(window)
   if window.trial != 0
     sdl_set_render_target(window.renderer, 0)
-  if window.trial != 0 or not is_shown_in_parts(window)
+  if not straight and (window.trial != 0 or not is_shown_in_parts(window))
     worked(window, sdl_render_present(window.renderer))
   wait_for_turn(window)
   if not window.fails

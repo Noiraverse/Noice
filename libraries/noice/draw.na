@@ -26,6 +26,7 @@ fn to_renderer(window: Window)
     draw_again(window)
   if window.on_trial and window.device == 0 and length(window.before) == 0
     onto_trial(window)
+  draw_held(window)
   if window.card
     window.card.begun = false
   if window.back >= 0

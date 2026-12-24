@@ -16,8 +16,11 @@ use windows
 
 # `through` stands for the window in the functions of gpu.na, and only knows the card. `begun` says that the picture `onto` is all
 # that this frame has so far. `waits` says that SDL3 has work for the card that it hasn't handed over. After `fails`, SDL3 does it
-# all.
-record Card through:Window onto=0 size:[int] begun=false waits=false fails=false
+# all. `held` is what goes straight onto the window in `show`, and `shown` the size of the last frame that SDL3 itself has shown.
+record Card through:Window onto=0 size:[int] begun=false waits=false fails=false held:Held shown:[int]
+
+# The boxes of a frame, with commands that send them to the card but don't draw them yet. `back` is the color behind them or -1.
+record Held commands=0 batch:Batch start=0 area:[number] back=0
 
 # So much work in one frame, and so many frames like that within ten seconds, are enough for a window to move here: `some_frames`
 # when nothing happens for a moment, and `many_frames` when something always does. A small program never moves, because this way
@@ -179,12 +182,23 @@ fn to_card(window: Window) -> int
     window.renderer = new_renderer(window.handle)
     must(window.renderer != 0)
     return came_back
+  # SDL3's renderer waits for each frame before it begins the next one. With two on the way, neither side waits for the other.
+  must(sdl_set_gpu_allowed_frames_in_flight(device, 2))
+  through.form = sdl_get_gpu_swapchain_texture_format(device, window.handle)
+  # Without it, all goes through the picture.
+  let straight = stream_pipeline(through)
+  through.form = 4
+  if through.stream
+    through.stream.straight = straight
   window.by_processor = false
   window.card = Card(through=through)
   return moved_there
 
 # After SDL3's renderer is gone.
 fn end_card(card: Card)
+  if card.held
+    sdl_submit_gpu_command_buffer(card.held.commands)
+    card.held = none
   if card.through
     end_device(card.through)
 
@@ -206,6 +220,8 @@ fn is_drawn_by_card(window: Window, ui: Ui) -> bool
   let card = window.card
   if card.fails or window.on_trial or window.trial != 0 or length(window.before) > 0 or window.behind and not card.begun or not card.begun and window.back < 0
     return false
+  if card.held
+    into_picture(window, card)
   hand_letters(window, ui)
   let size = size_of(window)
   if card.onto == 0 or card.size[0] != size[0] or card.size[1] != size[1]
@@ -237,42 +253,108 @@ fn is_drawn_through(window: Window, ui: Ui, card: Card, through: Window) -> bool
     put_int32(dot, 12, 1)
     sdl_destroy_surface(sdl_render_read_dot(window.renderer, dot))
     card.waits = false
-  if length(batch.draws) > 0 and not send_stream(through, batch.at, ui)
-    return false
   let commands = sdl_acquire_gpu_command_buffer(through.device)
   if commands == 0
     return false
-  through.commands = commands
-  let color = bytes(64)
-  put_address(color, 0, texture_of(card.onto))
-  if window.back >= 0
-    put_number(color, 16, shade(window.back, 65536))
-    put_number(color, 20, shade(window.back, 256))
-    put_number(color, 24, shade(window.back, 1))
-    put_number(color, 28, 1.0)
-    put_int32(color, 32, 1)
-  through.pipeline = 0
-  through.pass = sdl_begin_flat_pass(commands, color, 1, 0)
-  if through.pass != 0
-    if length(batch.draws) > 0
-      let area = area_of(window)
-      let w = number(size[0])
-      let h = number(size[1])
-      let left = area[0]
-      let top = area[1]
-      draw_batch(through, batch, start, [area[2] / number(window.w) * 2.0 / w, area[3] / number(window.h) * -2.0 / h, left * 2.0 / w - 1.0, 1.0 - top * 2.0 / h])
-    sdl_end_gpu_render_pass(through.pass)
-  let good = sdl_submit_gpu_command_buffer(commands) and through.pass != 0
-  through.commands = 0
-  through.pass = 0
-  if not good
+  if length(batch.draws) > 0 and not is_stream_in(through, batch.at, ui, commands)
+    sdl_submit_gpu_command_buffer(commands)
+    return false
+  let area = area_of(window)
+  let w = number(size[0])
+  let h = number(size[1])
+  let left = area[0]
+  let top = area[1]
+  let held = Held(commands=commands, batch=batch, start=start, back=window.back)
+  held.area = [area[2] / number(window.w) * 2.0 / w, area[3] / number(window.h) * -2.0 / h, left * 2.0 / w - 1.0, 1.0 - top * 2.0 / h]
+  if not card.begun and card.shown == size and pipeline_of(through, true) != 0 and not window.behind
+    # Most frames have nothing else, so this can go onto the window without any copy.
+    card.held = held
+  else if not is_held_drawn(through, held, texture_of(card.onto), pipeline_of(through, false))
     return false
   window.back = -1
   window.behind = true
   window.last = none
-  card.begun = true
-  show_drawn(window, card)
+  if not card.held
+    card.begun = true
+    show_drawn(window, card)
   return true
+
+fn draw_held(window: Window)
+  if window.card
+    into_picture(window, window.card)
+
+fn pipeline_of(through: Window, straight: bool) -> int
+  if through.stream
+    if straight
+      return through.stream.straight
+    return through.stream.pipeline
+  return 0
+
+# Something else follows in this frame, or wants to read it.
+fn into_picture(window: Window, card: Card)
+  let held = take card.held
+  let through = card.through
+  card.held = none
+  if held
+    if through
+      if is_held_drawn(through, held, texture_of(card.onto), pipeline_of(through, false))
+        card.begun = true
+        show_drawn(window, card)
+      else
+        card.fails = true
+
+# In `show`. False when SDL3 has to do it.
+fn is_held_shown(window: Window) -> bool
+  if window.card
+    let held = take window.card.held
+    let through = window.card.through
+    window.card.held = none
+    if held
+      if through
+        put_held(window, window.card, through, held)
+        return true
+  return false
+
+fn put_held(window: Window, card: Card, through: Window, held: Held)
+  let got = bytes(8)
+  let w = bytes(4)
+  let h = bytes(4)
+  let good = sdl_wait_and_acquire_gpu_swapchain_texture(held.commands, window.handle, got, w, h)
+  let onto = address_in(got, 0)
+  if onto == 0
+    # A window that is hidden in the taskbar has nothing to draw into.
+    good = sdl_submit_gpu_command_buffer(held.commands) and good
+  else
+    good = is_held_drawn(through, held, onto, pipeline_of(through, true))
+    if get_int32(w, 0) != card.size[0] or get_int32(h, 0) != card.size[1]
+      # SDL3's own picture of the window has to get the new size too.
+      card.shown = []
+  if not good
+    card.fails = true
+  worked(window, good)
+
+# Draws what was held into a texture of the card.
+fn is_held_drawn(through: Window, held: Held, onto: int, pipeline: int) -> bool
+  through.commands = held.commands
+  let color = bytes(64)
+  put_address(color, 0, onto)
+  if held.back >= 0
+    put_number(color, 16, shade(held.back, 65536))
+    put_number(color, 20, shade(held.back, 256))
+    put_number(color, 24, shade(held.back, 1))
+    put_number(color, 28, 1.0)
+    put_int32(color, 32, 1)
+  through.pipeline = 0
+  through.pass = sdl_begin_flat_pass(held.commands, color, 1, 0)
+  if through.pass != 0
+    if held.batch
+      if length(held.batch.draws) > 0
+        draw_batch(through, held.batch, held.start, held.area, pipeline)
+    sdl_end_gpu_render_pass(through.pass)
+  let good = sdl_submit_gpu_command_buffer(held.commands) and through.pass != 0
+  through.commands = 0
+  through.pass = 0
+  return good
 
 # The picture covers all that SDL3 has for this frame so far.
 fn show_drawn(window: Window, card: Card)

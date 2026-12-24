@@ -21,6 +21,8 @@ const whole_picture = 1342177280
 # What stays on the card between frames. `size` is that of both buffers.
 record Stream
   pipeline=0
+  # The same for the colors of the window, in the order that the screen wants.
+  straight=0
   buffer=0
   through=0
   size=0
@@ -51,16 +53,16 @@ fn draw_records(window: Window, ui: Ui, area: [number])
   if window.stream
     start = fill_stream(window, ui, window.stream, batch, window.white)
   if length(batch.draws) > 0 and send_stream(window, batch.at, ui)
-    draw_batch(window, batch, start, area)
+    draw_batch(window, batch, start, area, pipeline_of(window, false))
 
-fn draw_batch(window: Window, batch: Batch, start: int, area: [number])
+fn draw_batch(window: Window, batch: Batch, start: int, area: [number], pipeline: int)
   if not window.stream
     return
   let stream = window.stream
   let known = bytes(32)
   for i in 0..4
     put_number(known, i * 4, area[i])
-  use_pipeline(window, stream.pipeline)
+  use_pipeline(window, pipeline)
   let lists = bytes(8)
   put_address(lists, 0, stream.buffer)
   sdl_bind_gpu_vertex_storage_buffers(window.pass, 0, lists, 1)
@@ -92,23 +94,29 @@ fn is_stream_there(window: Window) -> bool
     return has_pipeline(window, window.stream)
   return false
 
+# For the form of colors that `window` has at the moment.
+fn stream_pipeline(window: Window) -> int
+  let out = 0
+  let source = embed("records.hlsl")
+  let corners = compiled(window, replace(source, "VALUES)", "b0, space1)"), "vs", "vs_5_1")
+  let dots = compiled(window, replace(source, "VALUES)", "b0, space3)"), "ps", "ps_5_1")
+  if corners.mistakes + dots.mistakes != ""
+    stop(corners.mistakes + dots.mistakes)
+  let first = on_card(window.device, corners, 0, 0, 1)
+  let second = on_card(window.device, dots, 1, 1, 0)
+  if first != 0 and second != 0
+    out = pipeline(window, first, second, false, true)
+  if first != 0
+    sdl_release_gpu_shader(window.device, first)
+  if second != 0
+    sdl_release_gpu_shader(window.device, second)
+  let_go(corners)
+  let_go(dots)
+  return out
+
 fn has_pipeline(window: Window, stream: Stream) -> bool
   if stream.pipeline == 0
-    let source = embed("records.hlsl")
-    let corners = compiled(window, replace(source, "VALUES)", "b0, space1)"), "vs", "vs_5_1")
-    let dots = compiled(window, replace(source, "VALUES)", "b0, space3)"), "ps", "ps_5_1")
-    if corners.mistakes + dots.mistakes != ""
-      stop(corners.mistakes + dots.mistakes)
-    let first = on_card(window.device, corners, 0, 0, 1)
-    let second = on_card(window.device, dots, 1, 1, 0)
-    if first != 0 and second != 0
-      stream.pipeline = pipeline(window, first, second, false, true)
-    if first != 0
-      sdl_release_gpu_shader(window.device, first)
-    if second != 0
-      sdl_release_gpu_shader(window.device, second)
-    let_go(corners)
-    let_go(dots)
+    stream.pipeline = stream_pipeline(window)
     # Every dot as it is, and only up to the edge of the picture.
     let how = bytes(52)
     for i in 3..6
@@ -306,11 +314,16 @@ fn change_picture(batch: Batch, texture: int, how: int)
 
 # Hands over the first `size` bytes, and then the records of `ui`. What the card still draws keeps what was there before.
 fn send_stream(window: Window, size: int, ui: Ui) -> bool
+  let commands = sdl_acquire_gpu_command_buffer(window.device)
+  return worked(window, commands != 0) and is_stream_in(window, size, ui, commands) and worked(window, sdl_submit_gpu_command_buffer(commands))
+
+# Only puts it into the commands.
+fn is_stream_in(window: Window, size: int, ui: Ui, commands: int) -> bool
   if window.stream
-    return are_sent(window, window.stream, size, ui)
+    return is_put_in(window, window.stream, size, ui, commands)
   return false
 
-fn are_sent(window: Window, stream: Stream, lists: int, ui: Ui) -> bool
+fn is_put_in(window: Window, stream: Stream, lists: int, ui: Ui, commands: int) -> bool
   let size = lists + ui.packed_end
   if stream.size < size
     drop_buffers(window, stream)
@@ -329,8 +342,8 @@ fn are_sent(window: Window, stream: Stream, lists: int, ui: Ui) -> bool
   if ui.packed_end > 0
     sdl_memcpy(place + lists, ui.packed, ui.packed_end)
   sdl_unmap_gpu_transfer_buffer(window.device, stream.through)
-  let commands = send(window, stream.through, stream.buffer, size, true)
-  return commands != 0 and worked(window, sdl_submit_gpu_command_buffer(commands))
+  put_into(commands, stream.through, stream.buffer, size, true)
+  return true
 
 fn drop_buffers(window: Window, stream: Stream)
   if stream.buffer != 0
@@ -347,6 +360,8 @@ fn drop_stream(window: Window)
     drop_buffers(window, stream)
     if stream.pipeline != 0
       sdl_release_gpu_graphics_pipeline(window.device, stream.pipeline)
+    if stream.straight != 0
+      sdl_release_gpu_graphics_pipeline(window.device, stream.straight)
     for each in [stream.hard, stream.soft]
       if each != 0
         sdl_release_gpu_sampler(window.device, each)
