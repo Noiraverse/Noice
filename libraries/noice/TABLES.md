@@ -160,7 +160,22 @@ for folder in disk.asks
   noice.sort_entries(disk, folder)
 ```
 
-`empty_folder` throws away what is in a folder and asks again if it is open. So after a program changed files in `path`, `noice.empty_folder(disk, noice.find_entry(disk, path))` shows them, and other folders stay open. `find_entry` gives -1 for what isn't in the tree yet. `sort_entries` puts a folder in order, or the top with -1: folders first, and "Part 2" before "Part 10". `open_folder(disk, folder, true)` opens one, `open_all(disk, false)` closes all, and `show_entry` chooses an entry, opens what is around it and scrolls there. `remove_entry` removes one with everything in it. The numbers of the others stay the same, and a number never comes again. When everything changes, make a new `noice.Tree()`. A tree that reads the same folders again and again for hours grows with each of them. `noice.Tree(reuses=true)` doesn't, because a new entry gets the number of a removed one. What the program keeps by number has to be put at that number then, and not at the end of a list.
+When something changed, `update_folder` says what is in a folder now, or at the top with -1. A name with `/` at its end is a folder. What was there before keeps its number, open folders in it stay open, and the chosen entry and the place on the screen stay too:
+
+```
+let disk = noice.Tree()
+let samples = noice.add_folder(disk, -1, "samples")
+let inside = noice.read_folder("samples") else []
+let now: [text] = []
+for each in inside
+  if each.folder
+    push(now, each.name + "/")
+  else
+    push(now, each.name)
+noice.update_folder(disk, samples, now)
+```
+
+It takes the order of the names, and gives back their numbers. Something with a new name is another entry, unless the program changes `disk.names[i]` before. `noice.find_entry(disk, "samples/pets")` finds the number of a path. It gives -1 for what isn't in the tree yet, and that is also the top, so look at it first when the path could be missing. `empty_folder` throws away what is in a folder and asks again if it is open. `sort_entries` puts a folder in order, or the top with -1: folders first, and "Part 2" before "Part 10". `open_folder(disk, folder, true)` opens one, `open_all(disk, false)` closes all, and `show_entry` chooses an entry, opens what is around it and scrolls there. `remove_entry` removes one with everything in it. The numbers of the others stay the same, and a number never comes again. When everything changes, make a new `noice.Tree()`. A tree that reads the same folders again and again for hours grows with each of them. `noice.Tree(reuses=true)` doesn't, because a new entry gets the number of a removed one. What the program keeps by number has to be put at that number then, and not at the end of a list.
 
 With `noice.Tree(several=true)`, Ctrl, Shift and Ctrl+A mark several, and `marked` has their numbers. Entries in a closed folder are never marked, so nothing happens to one that nobody sees:
 

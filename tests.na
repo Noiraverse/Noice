@@ -6265,3 +6265,71 @@ fn test_a_link_that_leads_nowhere()
     if each.name == "broken"
       found = each.link and not each.folder
   expect(found)
+
+fn test_update_folder()
+  let ui = noice.Ui()
+  let input = noice.Input()
+  let tree = noice.Tree(several=true)
+  pets(tree)
+  tree_frame(ui, input, tree)
+  noice.open_all(tree, true)
+  tree_frame(ui, input, tree)
+  expect(tree_names(tree) == "Pets Cats Tom Kit Dogs Notes")
+  # The same again changes nothing, and numbers stay.
+  expect(noice.update_folder(tree, 0, ["Cats/", "Dogs/"]) == [1, 2])
+  tree.chosen = 5
+  tree_frame(ui, input, tree)
+  expect(tree_names(tree) == "Pets Cats Tom Kit Dogs Notes" and tree.opened[1] and tree.chosen == 5)
+  # Another order, one new, one gone, and Cats stays open with what is in it.
+  let numbers = noice.update_folder(tree, 0, ["Birds/", "Cats/", "a.txt"])
+  tree_frame(ui, input, tree)
+  expect(numbers == [6, 1, 7])
+  expect(tree_names(tree) == "Pets Birds Cats Tom Kit a.txt Notes")
+  expect(tree.folder[6] and not tree.opened[6] and not tree.folder[7] and tree.gone[2] and tree.chosen == 5)
+  # The chosen one goes, and the next one that is left is chosen.
+  tree.chosen = 4
+  tree_frame(ui, input, tree)
+  noice.update_folder(tree, 1, ["Kit"])
+  tree_frame(ui, input, tree)
+  expect(tree.chosen == 5 and tree.marked == [5])
+  # A file that is a folder now is another entry, and so is the same name for the second time.
+  numbers = noice.update_folder(tree, 1, ["Kit/", "Tom", "Tom"])
+  tree_frame(ui, input, tree)
+  expect(length(numbers) == 3 and not contains(numbers, 5) and numbers[1] != numbers[2] and tree.folder[numbers[0]])
+  expect(tree_names(tree) == "Pets Birds Cats Kit Tom Tom a.txt Notes")
+  expect(noice.update_folder(tree, 1, ["Kit/", "Tom", "Tom"])[0] == numbers[0])
+  # The top, everything gone, and a folder that isn't there any more.
+  noice.update_folder(tree, -1, ["Notes", "Pets/"])
+  tree_frame(ui, input, tree)
+  expect(tree_names(tree) == "Notes Pets Birds Cats Kit Tom Tom a.txt")
+  noice.update_folder(tree, 0, [])
+  tree_frame(ui, input, tree)
+  expect(tree_names(tree) == "Notes Pets" and tree.first[0] == -1 and tree.last[0] == -1)
+  expect(noice.update_folder(tree, 1, ["x"]) == [])
+  noice.add_entry(tree, 0, "new")
+  noice.update_folder(tree, -1, [])
+  tree_frame(ui, input, tree)
+  expect(tree_names(tree) == "" and tree.chosen == -1)
+
+# What can be seen stays at its place, and with `reuses` the tree doesn't grow.
+fn test_update_folder_stays_in_place()
+  let ui = noice.Ui()
+  let input = noice.Input()
+  let tree = noice.Tree(reuses=true)
+  let names: [text] = []
+  for i in 0..1000
+    push(names, f"{i}")
+  noice.update_folder(tree, -1, names)
+  tree_frame(ui, input, tree)
+  tree.at = 500 * 22 + 7
+  tree_frame(ui, input, tree)
+  expect(tree.names[tree.rows[tree.at // 22]] == "500")
+  for round in 1..101
+    let now: [text] = []
+    for i in round..1000
+      push(now, f"{i}")
+    push(now, f"new {round}")
+    noice.update_folder(tree, -1, now)
+    tree_frame(ui, input, tree)
+    expect(tree.names[tree.rows[tree.at // 22]] == "500" and tree.at % 22 == 7)
+  expect(length(tree.names) < 1010)

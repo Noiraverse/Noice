@@ -1163,6 +1163,14 @@ fn empty_folder(tree: Tree, which: int)
     drop_inside(tree, which)
     want(tree, which)
 
+# Says what is in a folder now, or at the top with -1, in this order. A name with "/" at its end is a folder. What was there under
+# the same name stays, with its number, its color and all that is in it, and an open folder stays open. The others are removed
+# and new ones come in. Gives back the numbers of all of them.
+#
+#   noice.update_folder(tree, pets, ["old ones/", "cat.png", "dog.png"])
+fn update_folder(tree: Tree, which: int, names: [text]) -> [int]
+  return do_update_folder(tree, which, names)
+
 # Opens or closes a folder, as a click does.
 fn open_folder(tree: Tree, which: int, open: bool)
   if not is_entry(tree, which) or not tree.folder[which] or tree.opened[which] == open

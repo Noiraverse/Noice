@@ -282,19 +282,12 @@ fn sort_inside(tree: Tree, above: int)
     i = tree.next[i]
   sort(folders, by=words)
   sort(others, by=words)
-  let last = -1
-  for each in others
-    push(folders, copy(each))
+  let all: [int] = []
   for each in folders
-    tree.before[each.which] = last
-    tree.next[each.which] = -1
-    if last >= 0
-      tree.next[last] = each.which
-    else
-      set_first(tree, above, each.which)
-    last = each.which
-  set_last(tree, above, last)
-  tree.stale = true
+    push(all, each.which)
+  for each in others
+    push(all, each.which)
+  link_all(tree, above, all)
 
 fn say_tree(ui: Ui, tree: Tree, first: int, end: int)
   let out = f"{format_int(length(tree.rows))} rows"
@@ -317,6 +310,56 @@ fn do_remove_entry(tree: Tree, which: int)
   drop_inside(tree, which)
   unlink(tree, which)
   drop_one(tree, which)
+
+fn do_update_folder(tree: Tree, which: int, names: [text]) -> [int]
+  let out: [int] = []
+  if which >= 0 and not (is_entry(tree, which) and tree.folder[which])
+    # It went meanwhile.
+    return out
+  let old: {text: int} = {}
+  let i = first_in(tree, which)
+  while i >= 0
+    old[tree.names[i] + pick_text(tree.folder[i], "/", "")] = i
+    i = tree.next[i]
+  for name in names
+    let known = get(old, name, -1)
+    push(out, known)
+    if known >= 0
+      # The same name once more is another entry.
+      old[name] = -1
+  i = first_in(tree, which)
+  let gone: [int] = []
+  let stays: {int: bool} = {}
+  for each in out
+    stays[each] = true
+  while i >= 0
+    if not get(stays, i, false)
+      push(gone, i)
+    i = tree.next[i]
+  for each in gone
+    do_remove_entry(tree, each)
+  for k, name in names
+    if out[k] < 0
+      let folder = ends_with(name, "/")
+      out[k] = put_entry(tree, which, slice(name, 0, length(name) - pick_int(folder, 1, 0)), folder)
+  link_all(tree, which, out)
+  return out
+
+# Links what is in a folder in this order.
+fn link_all(tree: Tree, above: int, all: [int])
+  let last = -1
+  for each in all
+    tree.before[each] = last
+    tree.next[each] = -1
+    if last >= 0
+      tree.next[last] = each
+    else
+      set_first(tree, above, each)
+    last = each
+  if last < 0
+    set_first(tree, above, -1)
+  set_last(tree, above, last)
+  tree.stale = true
 
 fn do_pixel_tree(ui: Ui, font: Shapes, tree: Tree, left: number, top: number, w: number, h: number) -> bool
   let me = put_widget(ui, a_tree, "", left, top, w, h)

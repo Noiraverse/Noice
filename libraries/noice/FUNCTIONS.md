@@ -287,6 +287,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `add_folder(tree: Tree, above: int, name: text) -> int`: a folder in the folder `above`, or at the top with -1. Gives its number
 - `add_entry(tree: Tree, above: int, name: text) -> int`: the same for something else
 - `remove_entry(tree: Tree, which: int)`: also removes what is in it
+- `update_folder(tree: Tree, which: int, names: [text]) -> [int]`: says what is in it now, such as `["old ones/", "cat.png"]`. What was there stays, and open folders stay open
 - `empty_folder(tree: Tree, which: int)`: removes what is in it, and asks for it again
 - `open_folder(tree: Tree, which: int, open: bool)`: opens or closes it
 - `open_all(tree: Tree, open: bool)`: the same for all folders
