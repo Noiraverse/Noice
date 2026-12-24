@@ -1238,6 +1238,36 @@ fn test_whole_rounds_in_pieces()
   expect(others == 0)
   noice.close_window(window)
 
+# Circles look the same from all sides, also when their middle is between two dots or on a quarter of one.
+fn test_circles_and_their_mirror_images()
+  let window = noice.open_window("Mirror", 320, 240, 0)
+  let ui = noice.Ui()
+  let font = noice.system_letters(window, 14.0)
+  ui.font = font
+  for turn in 0..2
+    expect(noice.next_input(window, noice.Input(), 1))
+    noice.begin(ui, noice.Input())
+    for i in 0..48
+      noice.circle(ui, number(i % 8) * 40.0 + 20.0, number(i // 8) * 40.0 + 20.0, 3.0 + number(i) * 0.25, noice.rgb(255, 255, 255))
+    noice.finish(ui)
+    noice.clear(window, 0)
+    noice.draw_boxes(window, ui)
+    try noice.save_window(window, "build/mirror.png")
+    noice.show(window)
+  let seen = try noice.load_painting(window, "build/mirror.png")
+  let dots = seen.w // 320
+  let one = 40 * dots
+  let others = 0
+  for i in 0..48
+    let x = i % 8 * one
+    let y = i // 8 * one
+    for a in 0..one
+      for b in 0..one // 2
+        if noice.dot_at(seen, x + b, y + a) != noice.dot_at(seen, x + one - 1 - b, y + a) or noice.dot_at(seen, x + a, y + b) != noice.dot_at(seen, x + a, y + one - 1 - b)
+          others += 1
+  expect(others == 0)
+  noice.close_window(window)
+
 # Two small changes far from each other are two parts, and what is between them isn't drawn again.
 fn test_two_changes_in_a_row()
   let window = noice.open_quick("Two", 600, 300)
