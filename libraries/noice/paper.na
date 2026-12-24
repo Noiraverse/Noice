@@ -231,6 +231,10 @@ fn draw_part(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]], 
       part.colors[i] = table.colors[which]
     if contains(table.strong, which)
       part.strong[i] = table.strong[which]
+    if length(table.tints) > 0
+      for k in 0..length(names)
+        if contains(table.tints, which * 4096 + k)
+          part.tints[i * 4096 + k] = table.tints[which * 4096 + k]
   let high = row_high(font) + table_edges + part.tops[count]
   let place = find_place(ui, 0.0, min(high, max(do_room_left(ui), 1.0)), ui.gap)
   pixel_table(ui, font, part, names, some, place[0], place[1], place[2], place[3])

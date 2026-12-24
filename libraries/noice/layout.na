@@ -63,6 +63,9 @@ record Level
   named=0.0
   second=0.0
   paired=false
+  # For each later label in it whether a box to fill in comes right after it, and where that would begin.
+  leads:[bool]
+  led=-1.0
   # How many widgets it has, and whether the next one is a box alone with its label, which takes the room that is left.
   count=0
   grows=false
@@ -90,7 +93,7 @@ record Level
 # In a row, `mins` has a number for each line, below 0 when nothing in it takes the height that is left, and `across` and
 # `wides` are the same for the widths. `wide` says that it wants more than the usual width in a row. `flat` is how wide it is by
 # itself. `column` is how wide the label at the start of a row gets, to be as wide as those of the rows around it, or 0, and `alone`
-# whether that row has only a box to fill in after its label.
+# whether that row has only a box to fill in after its label. `leads` says the same as in `Level`.
 # `foot` and `foot_high` are the row of buttons at the end of a dialog, or -1.
 record Room
   fixed=0.0
@@ -102,6 +105,7 @@ record Room
   flat=0.0
   column=0.0
   alone=false
+  leads:[bool]
   foot=-1
   foot_high=0.0
   # Of a column with sizes: how high its rows were that went into a second line, and 0 for all others.
@@ -272,6 +276,9 @@ fn measure(ui: Ui, level: Level)
     if room.alone != single
       room.alone = single
       ui.unsettled = true
+    if room.leads != level.leads
+      room.leads = copy(level.leads)
+      ui.unsettled = true
     # No gap after the last one.
     level.across -= level.gap
     if level.line > 0 or level.line_tall
@@ -333,6 +340,8 @@ fn after_label(ui: Ui)
   if length(ui.levels) == 0
     return
   let level = ui.levels[length(ui.levels) - 1]
+  if level.led == level.at
+    level.leads[length(level.leads) - 1] = true
   if level.named > 0.0 and level.line == 0 and level.at == level.second
     level.paired = true
     level.grows = level.room < length(ui.rooms) and ui.rooms[level.room].alone
@@ -340,7 +349,17 @@ fn after_label(ui: Ui)
 # How wide the place of a label is.
 fn label_wide(ui: Ui, wide: number) -> number
   let level = ui.levels[length(ui.levels) - 1]
-  if not level.row or length(level.parts) > 0 or level.at > 0.0 or level.line > 0
+  if not level.row or length(level.parts) > 0
+    return wide
+  if level.at > 0.0 or level.line > 0
+    let which = length(level.leads)
+    push(level.leads, false)
+    if level.at > 0.0 and (not level.given or level.each_h > 0.0) and level.room < length(ui.rooms)
+      # It goes into the next line together with its box.
+      let leads = ui.rooms[level.room].leads
+      let both = wide + ui.gap + 160.0
+      if which < length(leads) and leads[which] and both > level.w - level.at + 0.5
+        next_line(ui, level)
     return wide
   level.named = wide
   let out = wide

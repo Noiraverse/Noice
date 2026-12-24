@@ -10,6 +10,7 @@ use noice
 use paper
 use scroll
 use small
+use steps
 use who
 use windows
 use write
@@ -17,6 +18,8 @@ use write
 fn do_pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]], left: number, top: number, w: number, h: number) -> bool
   table.lazy = false
   follow_key(table, rows)
+  if table.undo
+    see_step(table, rows)
   open_table(ui, font, table, names, rows, length(rows), left, top, w, h)
   for i in table.first_row..table.end_row
     let which = table.order[i]
@@ -32,7 +35,9 @@ fn do_pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[tex
     ui.soon = 1
   show_dragged(ui, font, table)
   let done = cell_box(ui, font, table)
+  keep_step(table, rows)
   keep_key(table, rows)
+  table.tints = {}
   return done or table.opened
 
 # Whether the cell that somebody types into is still there. The program can have put other rows into the table meanwhile, and the
@@ -138,6 +143,7 @@ fn do_end_rows(ui: Ui, table: Table) -> bool
   end_asked(ui, table, table.count)
   show_dragged(ui, font_of(ui), table)
   let done = cell_box(ui, font_of(ui), table)
+  table.tints = {}
   return done or table.opened
 
 # Everything of a table but the texts in its rows.
@@ -285,6 +291,9 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
       table.shows = false
       show_cell(table, place_in(table, table.chosen), table.column, step, int(high), most, room)
     if ui.focus == me and count > 0 and not table.editing
+      if ui.ctrl and not ui.alt and (ui.key == "Z" or ui.key == "Y") and table.undo and not table.lazy and not is_working(table)
+        take_step(ui, table, rows, ui.key == "Y" or ui.shift)
+        use_typed(ui)
       cells_by_keys(ui, table, count, length(names), step, int(high), most, room)
       show_column(table, room)
     go_on_with_cells(ui, table, rows, count, length(names))
@@ -499,8 +508,8 @@ fn put_row(ui: Ui, font: Shapes, table: Table, i: int, cells: [text], strong: bo
             let begins = x + 8.0
             if at_right
               begins = max(floor(x + table.widths[k] - 8.0 - width_of(font, shown)), x + 4.0)
-            let shade = paint
-            if length(lines) > 1 and color < 0 and not breaks
+            let shade = get(table.tints, which * 4096 + k, paint)
+            if length(lines) > 1 and color < 0 and not breaks and shade == paint
               # The first line stands out from those below it.
               shade = ui.front
             if n > 0 and not breaks

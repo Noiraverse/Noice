@@ -33,7 +33,7 @@ These are all fields that a program uses. They are written into `noice.Table(...
 | `key=-1` | The column that says which row is which, so that the chosen row stays the same when `rows` change |
 | `strong`, `colors`, `strong_of`, `colors_of` | Rows with thicker letters or another color, by their place or by the text in `key` |
 | `top=0`, `still=0` | So many first rows stay above the others, and so many first columns at the left |
-| `edits=false`, `locked=[]`, `changes`, `column`, `begins`, `draft`, `grows=false`, `left_out`, `works` | [Cells that can be changed](#cells-that-can-be-changed) |
+| `edits=false`, `undo=false`, `locked=[]`, `changes`, `column`, `begins`, `draft`, `grows=false`, `left_out`, `works` | [Cells that can be changed](#cells-that-can-be-changed) |
 | `offset`, `aside` | How far it is scrolled down and to the side, in dots |
 
 Numbers are sorted as numbers, so "cell 2" comes before "cell 10", 900 KB before 2 MB, and "950" before "1,000". Empty cells are always last. With `noice.Table(several=true)`, Ctrl, Shift and Ctrl+A mark several rows, and `table.marked` has their places in `rows`, the smallest first. Remove rows from the last one up, and empty the list then:
@@ -54,6 +54,14 @@ let people = noice.Table(parts=[0.0, 80.0], key=0)
 people.strong = {1: true}
 people.colors = {0: noice.rgb(220, 60, 60)}
 noice.table(ui, people, ["Name", "Age"], [["Mai", "31"], ["An", "28"]])
+```
+
+`color_cell` colors a single cell, for example one that can't be right. It counts for one frame, so call it before the table each time:
+
+```
+let ages = noice.Table()
+noice.color_cell(ages, 1, 1, noice.rgb(220, 60, 60))
+noice.table(ui, ages, ["Name", "Age"], [["Mai", "31"], ["An", "280"]])
 ```
 
 With `lines=2`, each row has two lines, such as a subject and a preview of the mail below it. A line break in a cell begins the second one, which is paler and never has thicker letters. When there is more text than lines, it goes on in the last one until the room ends, so the whole mail can stand in the cell. This works in very long tables too, and all rows are equally high:
@@ -87,6 +95,8 @@ if noice.table(ui, prices, ["What", "Price"], rows)
   for each in prices.changes
     rows[each.row][each.column] = each.text
 ```
+
+With `undo=true`, Ctrl+Z takes changed cells back and Ctrl+Y does them again, a pasted block at once. Both come in `changes` like any other change, so the program does nothing for it. When the program has put other rows there meanwhile, they stay as they are. Rows that came by pasting stay too, with empty cells. It works with `noice.table` and not with `start_rows`.
 
 What the person has typed into a cell is in `changes` before anything else happens: before a click on another widget or window counts, before Ctrl+S, and before the window closes. When the program changes `rows` while a cell is open, the text goes to its own row, wherever that is now. It is dropped when the row is gone, or when its texts are different. With a `key`, the other cells of the row can change meanwhile.
 

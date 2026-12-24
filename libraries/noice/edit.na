@@ -47,7 +47,7 @@ fn edit_text(ui: Ui, me: int, value: text, many: bool) -> text
       out = go_to_step(ui, history, value, false)
     else if ui.key == "Z"
       out = go_to_step(ui, history, value, true)
-  if many and ui.ok
+  if many and ui.ok and not ui.ctrl
     # `with_typed` makes it the kind of line end that the text has.
     typed += "\n"
     ui.ok = false

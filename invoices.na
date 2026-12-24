@@ -12,7 +12,7 @@ fn main()
   if length(args()) > 0
     app.file = args()[0]
   let list = noice.Table(parts=[50.0, 0.0, 110.0], right=[2])
-  let items = noice.Table(parts=[0.0, 70.0, 100.0, 110.0], right=[1, 2, 3], locked=[3], edits=true, grows=true)
+  let items = noice.Table(parts=[0.0, 70.0, 100.0, 110.0], right=[1, 2, 3], locked=[3], edits=true, undo=true, grows=true)
   let side = 320.0
   read_all(app)
   while noice.next_frame(window, ui, [])
@@ -85,6 +85,10 @@ fn page(window: noice.Window, ui: noice.Ui, app: App, it: Invoice, items: noice.
   let rows: [[text]] = []
   for each in it.items
     push(rows, [each[0], each[1], each[2], noice.format_cents(row_total(each))])
+    # What isn't a number counts as 0, so the person has to see that.
+    for k in 1..3
+      if trim(each[k]) != "" and not is_amount(each[k])
+        noice.color_cell(items, length(rows) - 1, k, noice.rgb(220, 60, 60))
   if app.adds
     # The person goes on in the new row.
     noice.focus_next(ui)
@@ -122,6 +126,11 @@ fn page(window: noice.Window, ui: noice.Ui, app: App, it: Invoice, items: noice.
 # All money is in cents, so that nothing gets lost. Counts and taxes are hundredths too, such as 1.5 hours and 7.25%.
 fn cents(what: text) -> int
   return noice.read_cents(what) else 0
+
+fn is_amount(what: text) -> bool
+  noice.read_cents(what) else problem
+    return false
+  return true
 
 fn row_total(row: [text]) -> int
   return (cents(row[1]) * cents(row[2]) + 50) // 100

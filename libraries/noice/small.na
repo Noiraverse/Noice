@@ -197,6 +197,9 @@ fn do_label(ui: Ui, what: text, size: number)
         put_text(ui, font, start_of(font, row, at[2] / size), at[0], at[1] + 1.0 + high * number(i), size, ui.front)
       return
     let at = find_place(ui, label_wide(ui, width_of(font, what) * size), line_high(font) * size, ui.gap)
+    let level = ui.levels[length(ui.levels) - 1]
+    if length(level.leads) > 0
+      level.led = level.at
     let shown = start_of(font, what, at[2] / size)
     put_line(ui, shown, at[0], at, size, ui.front)
     say_whole(ui, what, shown)

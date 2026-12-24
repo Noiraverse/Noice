@@ -1252,6 +1252,12 @@ fn pixel_tree(ui: Ui, font: Shapes, tree: Tree, left: number, top: number, w: nu
 # A cell of a table that the person changed.
 record CellChange row=0 column=0 text=""
 
+# Another color for one cell, such as for an amount that can't be right, until the table is drawn. Call it in each frame before
+# `noice.table`, or before `noice.table_row` for that row. `row` is its place in `rows`:
+#   noice.color_cell(prices, 2, 1, noice.rgb(220, 60, 60))
+fn color_cell(table: Table, row: int, column: int, color: int)
+  table.tints[row * 4096 + column] = color
+
 # The marked cells of a table with `edits`, as its first row and column, and the row and column after the last. The rows count as
 # they are on the screen, which are their places in `rows` when the table isn't sorted.
 fn block(table: Table) -> [int]
@@ -1299,12 +1305,22 @@ fn cells_of_text(what: text) -> [[text]]
 #   sorts        true in the frame in which the person chose another order. Only for `start_rows`
 #   begins, draft   `begins` is true in the frame in which the person begins to change a cell. The program can put another text
 #                into `draft` then than the cell shows, such as a formula
+#   undo         with `edits`: true lets the person take back changed cells with Ctrl+Z, and do them again with Ctrl+Y. Each is one
+#                more change in `changes`. Only for `noice.table`, not with `start_rows`
 record Table
   # The place of the whole table, for what comes after it.
   whole:[number]
   changes:[CellChange]
   locked:[int]
   grows=false
+  undo=false
+  # What `undo` can take back, and how many of these steps count now.
+  steps:[CellStep]
+  step_at=0
+  step_goes_on=false
+  takes_back=false
+  # The colors of single cells until the table comes, by row and column.
+  tints:{int: int}
   left_out=0
   works=0.0
   work:CellWork

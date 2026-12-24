@@ -101,7 +101,7 @@ To give the app to someone, put SDL3 and `libraries/noice/NOTICES.txt` next to i
 6. **Rows that come and go** need `noice.set_name(ui, something_that_stays)` before each and `noice.set_name(ui, "")` after the last. Otherwise two buttons "Delete" are the same one for Noice.
 7. **The first widget has the keys** when the app starts. When that is a text box, the person can type at once, and Enter leaves the keys there. When a button comes first, the button has them, and `noice.focus_next(ui)` right before the text box in the first frame gives them to it. After a click on a button, they are at the button. To give them back, keep a bool such as `app.again`, set it to true at the click, and write this right before the text box, where the next frame finds it: `if app.again`, then `noice.focus_next(ui)` and `app.again = false`.
 8. **Dialogs come last in the frame.** Keep a bool, call `ask` while it is true, and act when the answer is 0 or more.
-9. **A shortcut** is `if ui.ctrl and ui.key == "S" and ui.modal < 0`, after the widgets. The last part keeps it quiet while a dialog is open. A widget that used a key empties `ui.key`.
+9. **A shortcut** is `if ui.ctrl and ui.key == "S" and ui.modal < 0`, after the widgets. The last part keeps it quiet while a dialog is open. A widget that used a key empties `ui.key`. The key Enter is called `"Return"`, and with Ctrl it types no new line in a text area, so `ui.ctrl and ui.key == "Return"` can send what is written there.
 10. **Colors** come from the theme: `ui.front` for text and `ui.quiet` for text that matters less. `noice.rgb(220, 60, 60)` makes others.
 11. **The program sleeps** until something happens. For a clock, put what changes into `if noice.every(window, 1.0)`. For something that moves, set `ui.soon = 1` in each frame and move it by `speed * noice.frame_seconds(window)`. After a click or a key, one more frame comes by itself, so what your program changed is on the screen at once and needs no `ui.soon`.
 12. **Letters** are those of the system, 13 large. For larger ones, write `ui.font = noice.system_letters(window, 16.0)` once before the loop, and the widgets grow along.
@@ -287,6 +287,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `start_rows(ui, table: Table, names: [text], count: int) -> [int]`: a table for very many rows. Gives those on the screen
 - `table_row(ui, table: Table, cells: [text], strong: bool, color: int)`: one of them
 - `end_rows(ui, table: Table) -> bool`: true when a row was opened
+- `color_cell(table: Table, row: int, column: int, color: int)`: another color for one cell, before the table in each frame
 - `block(table: Table) -> [int]`: the marked cells of a table with `edits`: first row and column, and those after the last
 - `text_of_cells(rows: [[text]]) -> text`: cells for the clipboard, as Excel has them
 - `cells_of_text(what: text) -> [[text]]`: the way back

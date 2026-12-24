@@ -6832,6 +6832,39 @@ fn test_a_form_in_a_narrow_column()
         expect(top == before)
       before = top
 
+# When there is no room for a box, the label before it goes into the next line too, and one without a box stays.
+fn test_a_label_stays_with_its_box()
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  for wide in [600.0, 420.0, 300.0, 180.0]
+    let before = [0.0]
+    for i in 0..6
+      noice.begin(ui, noice.Input(w=700, h=300))
+      noice.start_layout(ui, [0.0, 0.0, wide, 300.0], [])
+      noice.start_row(ui, [])
+      let places: [number] = []
+      noice.label(ui, "Date", 1.0)
+      push(places, ui.placed[1])
+      noice.number_box(ui, "a", 1.0, 0.0, 9.0, 1.0)
+      noice.label(ui, "Due", 1.0)
+      push(places, ui.placed[1])
+      noice.number_box(ui, "b", 1.0, 0.0, 9.0, 1.0)
+      push(places, ui.placed[1])
+      noice.label(ui, "Tax in %", 1.0)
+      push(places, ui.placed[1])
+      noice.edit(ui, "", "none")
+      push(places, ui.placed[1])
+      noice.label(ui, "end", 1.0)
+      noice.end_row(ui)
+      noice.end_layout(ui)
+      noice.finish(ui)
+      if i > 1
+        expect(not ui.unsettled and (i == 2 or places == before))
+        # A label stands a little lower than its box.
+        if wide > 230.0
+          expect(abs(places[1] - places[2]) < 12.0 and abs(places[3] - places[4]) < 12.0)
+      before = copy(places)
+
 # What somebody types into a cell never goes into another one, when the program changes the rows meanwhile.
 fn after_a_change(key: int, rows: [[text]], then: [[text]], names: [text]) -> text
   let ui = noice.Ui()
@@ -6873,3 +6906,110 @@ fn test_rows_change_while_typing()
   let keyed = [["An", "1", "x"], ["Mai", "2", "y"]]
   expect(after_a_change(0, keyed, [["Mai", "2", "z"], ["An", "1", "x"]], two) == "0 1 new;")
   expect(after_a_change(0, keyed, [["An", "1", "x"], ["Mai", "9", "y"]], two) == "")
+
+# Ctrl+Z gives the program the old texts of cells as one more change, and never those of other rows.
+fn test_undo_for_cells()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let table = noice.Table(edits=true, undo=true, chosen=0, column=0)
+  let rows = [["a", "1"], ["b", "2"], ["c", "3"]]
+  let back = noice.Input(ctrl=true, key="Z")
+  let again = noice.Input(ctrl=true, key="Y")
+  let seen: [text] = []
+  for turn in 0..18
+    let input = noice.Input()
+    if turn == 1
+      input.typed = "x"
+    else if turn == 3
+      input.ok = true
+    else if turn == 5
+      # Empties the block of two rows.
+      table.chosen = 1
+      table.column = 0
+      input.right = true
+      input.shift = true
+    else if turn == 6
+      input.typed = from_bytes([127])
+    else if turn == 8 or turn == 10 or turn == 16
+      input = copy(back)
+    else if turn == 12
+      input = copy(again)
+    else if turn == 14
+      rows = [["other", "1"], ["b", "2"]]
+    noice.begin(ui, input)
+    if noice.pixel_table(ui, font, table, ["A", "B"], rows, 0.0, 0.0, 300.0, 200.0)
+      for each in table.changes
+        rows[each.row][each.column] = copy(each.text)
+    noice.finish(ui)
+    if turn == 4 or turn == 7 or turn == 9 or turn == 11 or turn == 13 or turn == 17
+      push(seen, noice.text_of_cells(rows))
+  expect(seen[0] == "x\t1\nb\t2\nc\t3")
+  expect(seen[1] == "x\t1\n\t\nc\t3")
+  expect(seen[2] == seen[0])
+  expect(seen[3] == "a\t1\nb\t2\nc\t3")
+  expect(seen[4] == seen[0])
+  expect(seen[5] == "other\t1\nb\t2")
+
+fn test_dates_are_no_numbers()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let table = noice.Table(numbers=true, parts=[100.0, 100.0, 100.0])
+  let left: [bool] = []
+  for what in ["2026-04-28", "28.04.2026", "3-4", "-3.5 %", "1.234.567", "28,040.26", "14.00 €"]
+    noice.begin(ui, noice.Input())
+    ui.tells = true
+    noice.pixel_table(ui, font, table, ["A", "B", "C"], [["", what, ""]], 0.0, 0.0, 330.0, 200.0)
+    let at = -1.0
+    for i in 0..length(ui.runs) // 8
+      # The letters of the row are below the names.
+      if ui.runs[i * 8 + 1] > 24.0 and at < 0.0
+        at = ui.runs[i * 8]
+    push(left, at < 112.0)
+    noice.finish(ui)
+  expect(left == [true, true, true, false, false, false, false])
+
+# Ctrl+Enter is for the program, such as to send a message, and types no new line.
+fn test_ctrl_enter_in_an_area()
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  let what = "a"
+  for input in [noice.Input(), noice.Input(ok=true, key="Return", ctrl=true), noice.Input(), noice.Input(ok=true, key="Return"), noice.Input()]
+    noice.begin(ui, input)
+    noice.start_layout(ui, [0.0, 0.0, 300.0, 300.0], [])
+    what = noice.area(ui, what)
+    noice.end_layout(ui)
+    noice.finish(ui)
+  expect(what == "a\n" or what == "\na")
+
+fn test_a_color_for_one_cell()
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  let red = noice.rgb(220, 60, 60)
+  for turn in 0..4
+    let table = noice.Table(numbers=true)
+    # The color counts for one frame.
+    let there = turn != 1
+    noice.begin(ui, noice.Input(w=300, h=200))
+    noice.start_layout(ui, [0.0, 0.0, 300.0, 200.0], [])
+    if there
+      noice.color_cell(table, 1, 1, red)
+      # A cell that isn't there.
+      noice.color_cell(table, 70, 9, red)
+    if turn < 2
+      noice.table(ui, table, ["Name", "Age"], [["Mai", "31"], ["An", "280"]])
+    else
+      for i in noice.start_rows(ui, table, ["Name", "Age"], 5)
+        noice.table_row(ui, table, ["An", "280"], false, -1)
+      noice.end_rows(ui, table)
+    let count = 0
+    for ink in ui.inks
+      if ink == red
+        count += 1
+    expect(count == pick(there, 3, 0) or count == pick(there, 1, 0))
+    noice.end_layout(ui)
+    noice.finish(ui)
+
+fn pick(yes: bool, a: int, b: int) -> int
+  if yes
+    return a
+  return b
