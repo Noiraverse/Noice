@@ -1,5 +1,6 @@
 # What is on the screen as text, and an `Input` made from a line such as "click Add". So a program can be tried without
 # anyone who sees it or works its mouse.
+use cells
 use noice
 use chart
 use edit
@@ -133,7 +134,10 @@ fn say_table(ui: Ui, table: Table, names: [text], count: int)
   let out = f"{format_int(count)} rows"
   if table.end_row > table.first_row and table.end_row - table.first_row < count
     out += f", {table.first_row + 1} to {table.end_row} can be seen"
-  if length(table.marked) > 1
+  if has_block(table)
+    let block = block_in(table)
+    out += f", {block[2] - block[0]} by {block[3] - block[1]} cells marked"
+  else if length(table.marked) > 1
     out += f", {length(table.marked)} chosen"
   if table.sort >= 0 and table.sort < length(names)
     out += ", sorted by " + names[table.sort]
@@ -350,6 +354,13 @@ fn act_on(said: [Said], input: Input, step: text)
     input.let_go = true
   if what == "" or what == "release"
     return
+  if what == "again"
+    input.let_go = false
+    input.down = true
+    input.click = true
+    input.clicks = 2
+    input.brief = true
+    return
   if what == "click" or what == "double" or what == "press" or what == "right" or what == "move"
     let place = place_said(said, rest)
     input.outside = false
@@ -433,6 +444,9 @@ fn read_script(window: Window)
       push(script.steps, "release")
     else if line != "" and not starts_with(line, "#")
       push(script.steps, copy(step))
+      if starts_with(line, "double ")
+        # A person clicks once before the double click, and the widget sees both.
+        push(script.steps, "again")
   window.script = script
   # So that `save` can read the picture back.
   window.kept = true
@@ -486,7 +500,8 @@ fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
       return false
     let step = script.steps[script.next]
     script.next += 1
-    print("> " + step_said(script.said, step))
+    if step != "again"
+      print("> " + step_said(script.said, step))
     let line = trim(step)
     let what = line
     let rest = ""
@@ -526,6 +541,8 @@ fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
       script.rest = 2
       return false
     else
+      if what == "double"
+        step = "click " + rest
       act_on(script.said, input, step)
       script.acted = clock() + script.skipped
       script.said = []

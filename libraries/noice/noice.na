@@ -11,6 +11,7 @@ use secret
 use dates
 use pixel
 use window
+use cells
 use shrink
 use tools
 use act
@@ -1078,6 +1079,22 @@ fn entry_path(tree: Tree, which: int) -> text
 fn pixel_tree(ui: Ui, font: Shapes, tree: Tree, left: number, top: number, w: number, h: number) -> bool
   return do_pixel_tree(ui, font, tree, left, top, w, h)
 
+# A cell of a table that the person changed.
+record CellChange row=0 column=0 text=""
+
+# The marked cells of a table with `edits`, as its first row and column, and the row and column after the last. The rows count as
+# they are on the screen, which are their places in `rows` when the table isn't sorted.
+fn block(table: Table) -> [int]
+  return block_in(table)
+
+# Cells as Excel, LibreOffice and others have them on the clipboard, and back: a tab between two cells and a new line between two
+# rows. Tables with `edits` do that by themselves.
+fn text_of_cells(rows: [[text]]) -> text
+  return do_text_of_cells(rows)
+
+fn cells_of_text(what: text) -> [[text]]
+  return do_cells_of_text(what)
+
 # What a table remembers from one frame to the next.
 #   chosen       the row that is marked, as its place in `rows`, or -1
 #   sort, down   the column that it is sorted by, or -1 for the order of `rows`, and whether the largest is first
@@ -1089,9 +1106,12 @@ fn pixel_tree(ui: Ui, font: Shapes, tree: Tree, left: number, top: number, w: nu
 #   top          so many of the first rows stay above the others, however the table is sorted, such as folders above files
 #   still        so many of the first columns stay where they are when it scrolls sideways
 #   edits        set it to let the person change cells, as in a spreadsheet: with a double click, Enter or just by typing.
-#                The names don't sort then. The table is true when a cell was changed: `rows[table.chosen][table.column]`
-#                should get `table.text`
-#   column       the column of the marked cell, only with `edits`
+#                The names don't sort then. The person can also mark a block of cells, and copy, cut, paste and empty it. The
+#                table is true when cells were changed, and `changes` has them
+#   changes      the cells that changed in this frame, each with its `row`, `column` and new `text`. A row is its place in `rows`
+#   column       the column of the chosen cell, only with `edits`. `block` says which cells are marked
+#   right        the columns whose texts end at the right, such as those with numbers
+#   numbers      true puts each cell that is a number to the right, in all columns
 #   parts        how wide each column is, as in `start_row`: 0 shares what is left, and -1 is as wide as what is in it. The
 #                person can still move the lines between them
 #   key          the column that says which row is which, such as one with numbers of customers. The chosen and marked rows
@@ -1101,9 +1121,23 @@ fn pixel_tree(ui: Ui, font: Shapes, tree: Tree, left: number, top: number, w: nu
 #   colors_of, strong_of    the same by the text in the column `key`: `table.strong_of["An"] = true`. They stay right when
 #                the rows change
 #   sorts        true in the frame in which the person chose another order. Only for `start_rows`
-#   begins, text `begins` is true in the frame in which the person begins to change a cell. The program can put another text
-#                into `text` then than the cell shows, such as a formula
+#   begins, draft   `begins` is true in the frame in which the person begins to change a cell. The program can put another text
+#                into `draft` then than the cell shows, such as a formula
 record Table
+  changes:[CellChange]
+  right:[int]
+  numbers=false
+  # With `edits`: the last row of the marked block, as its place on the screen, and its last column. -1 when only one cell is
+  # marked. Whether the mouse is marking, the column where Tab began, or -1, and whether a double click began the change.
+  far=-1
+  far_column=0
+  marks=false
+  fills=-1
+  pointed=false
+  # Whether to scroll to the chosen cell.
+  shows=false
+  # Whether typing began the change, so that the up and down arrows end it.
+  quick=false
   chosen=-1
   sort=-1
   down=false
@@ -1141,7 +1175,7 @@ record Table
   edits=false
   column=0
   begins=false
-  text=""
+  draft=""
   # Whether the text box over a cell is there, and since when, and the cell that is marked in the next frame, or -1.
   editing=false
   fresh=false

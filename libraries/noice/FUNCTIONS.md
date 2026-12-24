@@ -239,6 +239,9 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `start_rows(ui, table: Table, names: [text], count: int) -> [int]`: a table for very many rows. Gives those on the screen
 - `table_row(ui, table: Table, cells: [text], strong: bool, color: int)`: one of them
 - `end_rows(ui, table: Table) -> bool`: true when a row was opened
+- `block(table: Table) -> [int]`: the marked cells of a table with `edits`: first row and column, and those after the last
+- `text_of_cells(rows: [[text]]) -> text`: cells for the clipboard, as Excel has them
+- `cells_of_text(what: text) -> [[text]]`: the way back
 - `tree(ui, tree: Tree) -> bool`: folders in folders. True when an entry was opened, which is `tree.chosen`
 - `add_folder(tree: Tree, above: int, name: text) -> int`: a folder in the folder `above`, or at the top with -1. Gives its number
 - `add_entry(tree: Tree, above: int, name: text) -> int`: the same for something else

@@ -1888,11 +1888,131 @@ fn test_table_with_cells()
   for input in [noice.Input(), noice.Input(typed="x"), noice.Input(), noice.Input(typed="y"), noice.Input(ok=true), noice.Input(right=true), noice.Input(ok=true), noice.Input(), noice.Input(typed="!"), noice.Input(ok=true), noice.Input(), noice.Input(typed=from_bytes([8])), noice.Input(ok=true), noice.Input(), noice.Input(typed="z"), noice.Input(escape=true), noice.Input()]
     noice.begin(ui, input)
     if noice.pixel_table(ui, font, table, ["", "A", "B"], rows, 0.0, 0.0, 400.0, 200.0)
-      rows[table.chosen][table.column] = table.text
-      changes += f"{table.chosen} {table.column} {table.text}, "
+      for each in table.changes
+        rows[each.row][each.column] = copy(each.text)
+        changes += f"{each.row} {each.column} {each.text}, "
     noice.finish(ui)
   expect(changes == "0 1 xy, 1 2 d!, 1 2 , ")
   expect(rows == [["1", "xy", "b"], ["2", "c", ""]])
+
+# One frame for each input, in a table with a column of numbers that stays and the columns A, B and C.
+fn use_cells(table: noice.Table, rows: [[text]], inputs: [noice.Input]) -> int
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let changes = 0
+  for input in inputs
+    noice.begin(ui, input)
+    if noice.pixel_table(ui, font, table, ["", "A", "B", "C"], rows, 0.0, 0.0, 400.0, 200.0)
+      for each in table.changes
+        rows[each.row][each.column] = copy(each.text)
+        changes += 1
+    noice.pixel_button(ui, font, "After it", noice.Look(), 0.0, 220.0, 80.0)
+    noice.finish(ui)
+  return changes
+
+fn some_cells() -> [[text]]
+  return [["1", "a", "b", "c"], ["2", "d", "e", "f"], ["3", "g", "h", "i"]]
+
+fn cell_table() -> noice.Table
+  return noice.Table(edits=true, still=1, chosen=0, column=1)
+
+fn test_a_block_of_cells()
+  let table = cell_table()
+  let rows = some_cells()
+  use_cells(table, rows, [noice.Input(), noice.Input(right=true, shift=true), noice.Input(under=true, shift=true)])
+  expect(noice.block(table) == [0, 1, 2, 3] and table.chosen == 0 and table.column == 1)
+  # Delete empties all of them.
+  expect(use_cells(table, rows, [noice.Input(typed=from_bytes([127]))]) == 4)
+  expect(rows == [["1", "", "", "c"], ["2", "", "", "f"], ["3", "g", "h", "i"]])
+  # An arrow without Shift ends the block.
+  use_cells(table, rows, [noice.Input(right=true)])
+  expect(noice.block(table) == [0, 2, 1, 3])
+  # Home, End, and both with Ctrl.
+  use_cells(table, rows, [noice.Input(jump=1)])
+  expect(table.chosen == 0 and table.column == 3)
+  use_cells(table, rows, [noice.Input(jump=1, ctrl=true), noice.Input(jump=-1)])
+  expect(table.chosen == 2 and table.column == 1)
+  use_cells(table, rows, [noice.Input(key="A", ctrl=true)])
+  expect(noice.block(table) == [0, 1, 3, 4])
+
+fn test_the_mouse_marks_cells()
+  let table = cell_table()
+  let rows = some_cells()
+  use_cells(table, rows, [noice.Input()])
+  let high = 22.0
+  let x = 2.0 + table.widths[0] + 5.0
+  let y = table.rows_top + 5.0
+  let far = x + table.widths[1] + table.widths[2]
+  use_cells(table, rows, [noice.Input(), noice.Input(x=x, y=y), noice.Input(x=x, y=y, click=true, down=true, clicks=1), noice.Input(x=far, y=y + high, down=true), noice.Input(x=far, y=y + high)])
+  expect(noice.block(table) == [0, 1, 2, 4])
+  # A click ends it, and Shift with a click makes a new one.
+  use_cells(table, rows, [noice.Input(), noice.Input(x=x, y=y + high), noice.Input(x=x, y=y + high, click=true, down=true, clicks=1), noice.Input(x=x, y=y + high)])
+  expect(noice.block(table) == [1, 1, 2, 2])
+  use_cells(table, rows, [noice.Input(), noice.Input(x=far, y=y), noice.Input(x=far, y=y, click=true, down=true, clicks=1, shift=true)])
+  expect(noice.block(table) == [0, 1, 2, 4] and table.chosen == 1)
+
+# Typing goes on with the next cell after Tab, and Enter goes below the first of them.
+fn test_tab_and_enter_in_cells()
+  let table = cell_table()
+  let rows = some_cells()
+  use_cells(table, rows, [noice.Input(), noice.Input(typed="1"), noice.Input(next=1), noice.Input(typed="2"), noice.Input(next=1), noice.Input(typed="3"), noice.Input(next=1), noice.Input(typed="4"), noice.Input(ok=true), noice.Input()])
+  expect(rows == [["1", "1", "2", "3"], ["2", "4", "e", "f"], ["3", "g", "h", "i"]])
+  expect(table.chosen == 2 and table.column == 1)
+  # Shift goes back.
+  use_cells(table, rows, [noice.Input(), noice.Input(typed="5"), noice.Input(ok=true, shift=true), noice.Input()])
+  expect(rows[2][1] == "5" and table.chosen == 1)
+  use_cells(table, rows, [noice.Input(), noice.Input(right=true), noice.Input(typed="6"), noice.Input(next=-1), noice.Input()])
+  expect(rows[1][2] == "6" and table.chosen == 1 and table.column == 1)
+  # F2 keeps what is in the cell, and the down arrow leaves a cell that typing began.
+  use_cells(table, rows, [noice.Input(), noice.Input(key="F2"), noice.Input(typed="!"), noice.Input(ok=true), noice.Input(typed="7"), noice.Input(up=true), noice.Input()])
+  expect(rows[1][1] == "4!" and rows[2][1] == "7" and table.chosen == 1)
+
+fn test_cells_on_the_clipboard()
+  let cells = [["a", "b\tc"], ["two\nlines", "\"x\""], ["say \"hi\"", ""]]
+  let what = noice.text_of_cells(cells)
+  expect(what == "a\t\"b\tc\"\n\"two\nlines\"\t\"\"\"x\"\"\"\nsay \"hi\"\t")
+  expect(noice.cells_of_text(what) == cells)
+  # As Excel ends its lines, and quotes that belong to the text.
+  expect(noice.cells_of_text("1\t2\r\n\t\"open\r\n") == [["1", "2"], ["", "\"open"]])
+  expect(length(noice.cells_of_text("")) == 0)
+  expect(noice.cells_of_text("a\n\nb") == [["a"], [""], ["b"]])
+
+fn test_copying_and_pasting_cells()
+  let window = noice.open_window("Cells", 400, 260, 0)
+  let table = cell_table()
+  let rows = some_cells()
+  use_cells(table, rows, [noice.Input(), noice.Input(right=true, shift=true), noice.Input(under=true, shift=true), noice.Input(key="C", ctrl=true)])
+  expect(noice.copied_text() == "a\tb\nd\te")
+  # What doesn't fit into the table stays away.
+  use_cells(table, rows, [noice.Input(right=true), noice.Input(under=true), noice.Input(under=true), noice.Input(right=true), noice.Input(key="V", ctrl=true)])
+  expect(rows == [["1", "a", "b", "c"], ["2", "d", "e", "f"], ["3", "g", "h", "a"]])
+  # One cell goes into all of the block, and Ctrl+X empties it.
+  noice.copy_text("x")
+  use_cells(table, rows, [noice.Input(left=true, shift=true), noice.Input(key="V", ctrl=true)])
+  expect(rows[2] == ["3", "g", "x", "x"])
+  use_cells(table, rows, [noice.Input(key="X", ctrl=true)])
+  expect(rows[2] == ["3", "g", "", ""] and noice.copied_text() == "x\tx")
+  noice.close_window(window)
+
+# Texts of these columns end at the right, 8 dots before the next one.
+fn letters_of_table(table: noice.Table, what: text) -> [number]
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  noice.begin(ui, noice.Input())
+  noice.pixel_table(ui, font, table, ["", ""], [["", what]], 0.0, 0.0, 300.0, 200.0)
+  let out = copy(ui.runs)
+  noice.finish(ui)
+  return out
+
+fn test_numbers_at_the_right()
+  let plain = letters_of_table(noice.Table(parts=[100.0, 100.0]), "-3.5 %")
+  expect(length(plain) > 0)
+  expect(letters_of_table(noice.Table(parts=[100.0, 100.0], numbers=true), "-3.5 %") != plain)
+  expect(letters_of_table(noice.Table(parts=[100.0, 100.0], right=[1]), "-3.5 %") == letters_of_table(noice.Table(parts=[100.0, 100.0], numbers=true), "-3.5 %"))
+  for what in ["1,000", "14.00 €", "$5"]
+    expect(letters_of_table(noice.Table(parts=[100.0, 100.0], numbers=true), what) != letters_of_table(noice.Table(parts=[100.0, 100.0]), what))
+  for what in ["-", "A1", "2 MB", "7 cups"]
+    expect(letters_of_table(noice.Table(parts=[100.0, 100.0], numbers=true), what) == letters_of_table(noice.Table(parts=[100.0, 100.0]), what))
 
 # Input methods send keys right after each other, before the text box is there.
 fn test_fast_typing_in_cells()
@@ -1903,7 +2023,8 @@ fn test_fast_typing_in_cells()
   for input in [noice.Input(), noice.Input(typed="1"), noice.Input(typed="2"), noice.Input(typed="3"), noice.Input(ok=true), noice.Input(typed="4"), noice.Input(ok=true), noice.Input(ok=true), noice.Input(typed="5"), noice.Input(ok=true), noice.Input()]
     noice.begin(ui, input)
     if noice.pixel_table(ui, font, table, ["", "A"], rows, 0.0, 0.0, 400.0, 200.0)
-      rows[table.chosen][table.column] = table.text
+      for each in table.changes
+        rows[each.row][each.column] = copy(each.text)
     noice.finish(ui)
   expect(rows == [["1", "123"], ["2", "4"], ["3", "e5"]])
 

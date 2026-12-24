@@ -163,6 +163,6 @@ fn before() -> text
   push(out, "  let files = noice.Files()")
   push(out, "  let tab = Tab()")
   push(out, "  let photos = [\"a.jpg\", \"b.jpg\"]")
-  push(out, "  let prices = noice.Table(edits=true)")
+  push(out, "  let prices = noice.Table(edits=true, still=1, numbers=true)")
   push(out, "  let rows = [[\"a\", \"b\"]]")
   return join(out, "\n") + "\n"

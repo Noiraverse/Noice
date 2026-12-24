@@ -31,12 +31,13 @@ fn main()
     push(rows, row)
   while noice.next_frame(window, ui, [])
     let changed = noice.table(ui, table, names, rows)
-    let at = table.chosen * columns + table.column - 1
     if table.begins
-      table.text = cells[at].source
+      table.draft = cells[table.chosen * columns + table.column - 1].source
     if changed
-      cells[at].source = trim(table.text)
-      update(cells, rows, at)
+      for each in table.changes
+        let at = each.row * columns + each.column - 1
+        cells[at].source = trim(each.text)
+        update(cells, rows, at)
 
 # Works out a cell again, and then those that need it, as long as something changes.
 fn update(cells: [Cell], rows: [[text]], first: int)

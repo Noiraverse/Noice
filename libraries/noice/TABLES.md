@@ -23,7 +23,7 @@ if ui.key == "Delete"
   table.chosen = -1
 ```
 
-`parts` says how wide the columns are: a number, 0 to share what is left, or -1 for as wide as what is in it. `key` is the column that says which row is which. The chosen row stays the same one then when the program changes `rows`. Rows can have thicker letters and other colors, by their places in `rows`. With a `key`, use `strong_of` and `colors_of` instead, which go by the text in that column and stay right when rows come and go, as in `people.strong_of["An"] = true`:
+`parts` says how wide the columns are: a number, 0 to share what is left, or -1 for as wide as what is in it. `key` is the column that says which row is which. The chosen row stays the same one then when the program changes `rows`. Rows can have thicker letters and other colors, by their places in `rows`. `right=[1]` lets the texts of column 1 end at the right, together with its name. With a `key`, use `strong_of` and `colors_of` instead, which go by the text in that column and stay right when rows come and go, as in `people.strong_of["An"] = true`:
 
 ```
 let people = noice.Table(parts=[0.0, 80.0], key=0)
@@ -48,12 +48,28 @@ The two values after the cells are whether the letters are thicker, and another 
 
 ## Cells that can be changed
 
-With `noice.Table(edits=true)`, the person can change the cells, as in a spreadsheet: with a double click, Enter, or just by typing. The table is true when a cell was changed. `table.begins` is true when the person begins, and the program can put another text into `table.text` then, such as the formula behind a number. `still=1` keeps the first column in place when the others scroll sideways:
+With `noice.Table(edits=true)`, the person can change the cells, as in a spreadsheet: with a double click, Enter, F2, or just by typing. The table is true when cells were changed, and `changes` has all of them. `still=1` keeps the first column in place when the others scroll sideways, and `numbers=true` puts numbers at the right. Here, `prices` is `noice.Table(edits=true, still=1, numbers=true)`, made once before the loop:
 
 ```
 if noice.table(ui, prices, ["What", "Price"], rows)
-  rows[prices.chosen][prices.column] = prices.text
+  for each in prices.changes
+    rows[each.row][each.column] = each.text
 ```
+
+The person marks a block of cells with the mouse, or with Shift and the arrows or a click. Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste it, also from and to Excel and LibreOffice, and Delete empties it. A single cell is pasted into all of the block. What doesn't fit into the table is left out, so add rows first if it should grow. All of this comes in `changes`. What is copied is what the cells show.
+
+`prices.begins` is true when the person begins to change a cell, and the program can put another text into `prices.draft` then, such as the formula behind a number. `prices.chosen` and `prices.column` are the chosen cell. `noice.block` gives the first row and column of the marked cells, and the row and column after the last, for example to show their sum:
+
+```
+let block = noice.block(prices)
+let sum = 0.0
+for i in block[0]..block[2]
+  for k in block[1]..block[3]
+    sum += number(rows[i][k]) else 0.0
+app.said = f"Sum: {sum}"
+```
+
+`noice.text_of_cells(rows)` makes the text that other programs understand on the clipboard, and `noice.cells_of_text(noice.copied_text())` reads it.
 
 ## Trees
 

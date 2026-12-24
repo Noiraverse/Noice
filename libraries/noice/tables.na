@@ -1,6 +1,7 @@
 # Tables: which rows are on the screen, what the mouse and the keys do in them, and changing a cell.
 use act
 use areas
+use cells
 use keys
 use layout
 use lists
@@ -34,6 +35,8 @@ fn do_pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[tex
     let done = edit_cell(ui, font, table, table.me, left + 2.0 + column_left(table, table.column), row_top(table, font, find(table.order, table.chosen)) - 2.0, length(rows))
     end_clip(ui)
     keep_key(table, rows)
+    if done
+      push(table.changes, CellChange(row=table.chosen, column=table.column, text=table.draft))
     return done
   keep_key(table, rows)
   return table.opened
@@ -87,9 +90,12 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
     table.chosen = min(table.next_row, count - 1)
     table.column = table.next_column
     table.next_row = -1
+    drop_block(table)
+    table.shows = true
   table.column = clamp(table.column, min(table.still, length(names) - 1), max(length(names) - 1, 0))
   keep_marks(table, count)
   table.begins = false
+  table.changes = []
   table.sorts = false
   let out = false
   let all = 0.0
@@ -175,27 +181,27 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
     if under >= count
       under = -1
   # The right button marks it too, so that a `pixel_context` after the table knows the row.
-  if (ui.click or ui.right_click) and under >= 0 and table.edits
-    let column = column_at(table, ui.mouse_x - left - 2.0)
-    if table.editing
-      # First the program gets what was typed.
-      table.next_row = row_at(table, under)
-      table.next_column = column
-    else
-      table.begins = ui.click and ui.clicks == 2 and table.chosen == row_at(table, under) and table.column == column
-      table.chosen = row_at(table, under)
-      table.column = max(column, table.still)
+  if table.edits
+    cells_by_mouse(ui, table, me, under, count, length(names), [left, y, w, high], step, most)
   else if (ui.click or ui.right_click) and under >= 0
     let row = row_at(table, under)
     if not ui.right_click or not is_marked(table, row)
       mark_row(table, row, ui.shift and ui.click, ui.ctrl and ui.click)
     table.chosen = row
     out = ui.click and ui.clicks == 2 and not ui.ctrl and not ui.shift
-  if ui.focus == me and count > 0 and not table.editing and table.head < 0
+  if table.edits
+    if table.shows
+      table.shows = false
+      show_cell(table, place_in(table, table.chosen), table.column, step, int(high), most, room)
+    if ui.focus == me and count > 0 and not table.editing
+      out = cells_by_keys(ui, table, rows, length(names), step, int(high), most, room)
+      show_column(table, room)
+    keep_block(table, count, length(names))
+  else if ui.focus == me and count > 0 and not table.editing and table.head < 0
     let at = place_in(table, table.chosen)
     let to = at
     let sought = ""
-    if not table.edits and not table.lazy
+    if not table.lazy
       sought = sought_start(ui, me)
     if sought != ""
       # The next row whose first cell begins with the typed letters.
@@ -229,15 +235,14 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
       table.marked = []
       for i in 0..count
         push(table.marked, i)
-    if table.edits
-      out = keys_in_cells(ui, table, length(names))
-      show_column(table, room)
-    else if ui.ok and table.chosen >= 0
+    if ui.ok and table.chosen >= 0
       out = true
   if table.begins
     table.editing = true
     table.fresh = true
-    table.text = cell(rows[table.chosen], table.column)
+    table.quick = table.typed != ""
+    drop_block(table)
+    table.draft = cell(rows[table.chosen], table.column)
   let still = still_width(table)
   # Those that scroll sideways first, and then the ones that stay.
   for part in 0..2
@@ -266,6 +271,10 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
     let line = y + number(i * step - table.at)
     let which = row_at(table, i)
     if table.edits
+      let block = block_in(table)
+      if has_block(table) and i >= block[0] and i < block[2]
+        let from = column_left(table, block[1])
+        box(ui, left + 2.0 + from, line, column_left(table, block[3] - 1) + table.widths[block[3] - 1] - from, each_high, ui.edge)
       if which == table.chosen
         frame(ui, left + 2.0 + column_left(table, table.column), line, table.widths[table.column], each_high, line_color(ui, me), ui.raised)
     else if which == table.chosen and not table.several or is_marked(table, which)
@@ -338,11 +347,14 @@ fn put_row(ui: Ui, font: Shapes, table: Table, i: int, cells: [text], strong: bo
           say_empty(ui, x + 8.0, top, table.widths[k] - 12.0)
         if what != ""
           let shown = start_of(font, what, table.widths[k] - 12.0)
-          put_text(ui, font, shown, x + 8.0, top, 1.0, paint)
+          let begins = x + 8.0
+          if contains(table.right, k) or table.numbers and k >= table.still and looks_like_number(what)
+            begins = max(floor(x + table.widths[k] - 8.0 - width_of(font, shown)), x + 4.0)
+          put_text(ui, font, shown, begins, top, 1.0, paint)
           if strong
             let tells = ui.tells
             ui.tells = false
-            put_text(ui, font, shown, x + 8.0 + strong_by(font), top, 1.0, paint)
+            put_text(ui, font, shown, begins + strong_by(font), top, 1.0, paint)
             ui.tells = tells
       x += table.widths[k]
     if first < length(ui.said) and (which == table.chosen and not table.several or is_marked(table, which))
@@ -371,7 +383,15 @@ fn table_name(ui: Ui, font: Shapes, table: Table, i: int, name: text, bright: bo
     say_empty(ui, x + 8.0, top + 6.0, wide - 26.0)
   if i == table.head
     frame(ui, x + 1.0, top + 3.0, wide - 2.0, row_high(font) - 2.0, ui.main, ui.raised)
-  put_text(ui, font, start_of(font, name, wide - 26.0), x + 8.0, top + 6.0, 1.0, color)
+  let shown = start_of(font, name, wide - 26.0)
+  let from = x + 8.0
+  if contains(table.right, i)
+    let room = 8.0
+    if i == table.sort
+      # The sign for the order is there.
+      room = 18.0
+    from = max(floor(x + wide - room - width_of(font, shown)), x + 4.0)
+  put_text(ui, font, shown, from, top + 6.0, 1.0, color)
   if i == table.sort
     for k in 0..4
       let line = top + 11.0 + floor(taller(font) / 2.0) + number(k)
@@ -411,26 +431,6 @@ fn show_column(table: Table, room: number)
     table.aside = max(clamp(table.aside, before + table.widths[table.column] - (room - still_width(table)), before), 0.0)
     table.next_column = table.column
 
-# What the keys do in the marked cell. True when they emptied it.
-fn keys_in_cells(ui: Ui, table: Table, columns: int) -> bool
-  if ui.left and table.column > table.still
-    table.column -= 1
-  if ui.right and table.column < columns - 1
-    table.column += 1
-  if table.chosen < 0
-    return false
-  if ui.ok
-    table.begins = true
-    ui.ok = false
-  else if ui.typed != "" and not ui.ctrl
-    if ui.typed[0] == 8 or ui.typed[0] == 127
-      table.text = ""
-      return true
-    table.begins = true
-    table.typed = ui.typed
-    ui.typed = ""
-  return false
-
 # The text box over the marked cell. True when the person is done with it, with Enter or by going somewhere else.
 fn edit_cell(ui: Ui, font: Shapes, table: Table, me: int, left: number, top: number, count: int) -> bool
   if table.fresh
@@ -438,24 +438,29 @@ fn edit_cell(ui: Ui, font: Shapes, table: Table, me: int, left: number, top: num
     focus_next(ui)
     if table.typed != ""
       # Typing takes the place of what was there.
-      table.text = table.typed
+      table.draft = table.typed
       table.typed = ""
-  table.text = pixel_edit(ui, font, table.text, left, top, max(table.widths[table.column], 80.0))
+  table.draft = pixel_edit(ui, font, table.draft, left, top, max(table.widths[table.column], 80.0))
+  if table.pointed and ui.focus == ui.count - 1
+    # The cursor goes where the double click was.
+    table.pointed = false
+    ui.cursor = nearest(font, table.draft, ui.mouse_x - left - 10.0 + max(ui.aside, 0.0))
+    ui.mark = ui.cursor
   let enter = entered(ui)
   if ui.escape
     table.editing = false
     ui.escape = false
     ui.focus = me
     return false
-  if not enter and ui.focus == ui.count - 1
-    return false
-  table.editing = false
-  if enter
-    ui.ok = false
+  if ui.focus == ui.count - 1
+    let leaves = ui.next != 0 and not ui.ctrl and not ui.alt or table.quick and ui.step != 0
+    if not enter and not leaves
+      return false
+    if not after_cell(ui, table, enter, count, length(table.widths))
+      return false
     ui.focus = me
-    if table.next_row < 0
-      table.next_row = min(table.chosen + 1, count - 1)
-      table.next_column = table.column
+    ui.ok = false
+  table.editing = false
   return true
 
 # Like `scroll_bar`, along the bottom.
