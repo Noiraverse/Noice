@@ -1368,6 +1368,11 @@ record Table
   # Whether the text box over a cell is there, and since when, and the cell that is marked in the next frame, or -1.
   editing=false
   fresh=false
+  # Where that box is, with the texts of its row and the names of the columns when it came, and whether its row was seen.
+  open_at=-1
+  open_row:[text]
+  open_names:[text]
+  open_seen=false
   next_row=-1
   next_column=0
   typed=""
@@ -2171,6 +2176,10 @@ record Window
   # The box of `ui.editing` in the last frame, and whether its text was asked for before the event that comes next.
   editing:[number]
   asked_out=false
+  # In the first window: which other window has such a box, by its number, or 0.
+  editing_in=0
+  # How often it held back an event for letters that another window hasn't taken yet.
+  held_back=0
   lines:[int]
   put_back=false
   later:[bytes]

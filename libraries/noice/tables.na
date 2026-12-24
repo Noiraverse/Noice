@@ -34,10 +34,53 @@ fn do_pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[tex
   keep_key(table, rows)
   return done or table.opened
 
+# Whether the cell that somebody types into is still there. The program can have put other rows into the table meanwhile, and the
+# text must never go into one of those.
+fn still_open(table: Table, names: [text], rows: [[text]], count: int) -> bool
+  if table.chosen < 0 or table.chosen >= count or names != table.open_names
+    return false
+  if table.lazy
+    # `table_row` compares the texts.
+    return table.chosen == table.open_at
+  if table.key >= 0
+    # `follow_key` found the row again.
+    let row = rows[table.chosen]
+    table.open_at = table.chosen
+    return cell(row, table.key) == cell(table.open_row, table.key) and cell(row, table.column) == cell(table.open_row, table.column)
+  if table.chosen != table.open_at
+    return false
+  if rows[table.chosen] == table.open_row
+    return true
+  # It can be at another place now. Two that look the same are too many to know.
+  let found = -1
+  for i, row in rows
+    if row == table.open_row
+      if found >= 0
+        return false
+      found = i
+  if found < 0
+    return false
+  table.chosen = found
+  table.open_at = found
+  return true
+
+# Without a change.
+fn close_cell(table: Table)
+  table.editing = false
+  table.fresh = false
+  table.typed = ""
+
 # The text box over a cell, if there is one now. True when the person is done with it.
 fn cell_box(ui: Ui, font: Shapes, table: Table) -> bool
   if not table.editing or table.chosen < 0
     return false
+  if table.lazy and not table.begins and not table.open_seen
+    # The person scrolled away, and only rows that can be seen are compared.
+    table.editing = false
+    ui.focus = table.me
+    push(table.changes, CellChange(row=table.chosen, column=table.column, text=table.draft))
+    return true
+  table.open_seen = false
   if table.begins
     # What was typed first comes into it in the next frame.
     ui.editing = [0.0, 0.0, 0.0, 0.0]
@@ -62,9 +105,15 @@ fn do_table_row(ui: Ui, table: Table, cells: [text], strong: bool, color: int)
       table.needs[i] = max(need, min(cell_width(font, table, cell(cells, i)) + 20.0, 300.0))
   else if not table.moved
     grow_columns(font, table, cells)
-  if table.begins and table.first_row == table.chosen
-    # What the text box begins with.
-    table.draft = cell(cells, table.column)
+  if table.editing and table.first_row == table.chosen
+    if table.begins
+      # What the text box begins with.
+      table.draft = cell(cells, table.column)
+      table.open_row = copy(cells)
+    else if table.open_row != cells
+      close_cell(table)
+      ui.focus = table.me
+    table.open_seen = true
   put_row(ui, font, table, table.first_row, cells, strong, color)
   # For a `move_into` right after it. What is dragged can't go into itself.
   let top = row_top(table, font, table.first_row)
@@ -113,6 +162,9 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
     if table.chosen >= 0
       move_with_keys(ui, table.moves, table.chosen, ui.step, count)
     ui.step = 0
+  if table.editing and not still_open(table, names, rows, count)
+    close_cell(table)
+    ui.focus = me
   let room = w - 12.0
   fit_columns(font, table, names, rows, room)
   if table.sort >= length(names)
@@ -282,7 +334,11 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
     table.fresh = true
     table.quick = table.typed != "" or ui.composing != ""
     drop_block(table)
+    table.open_at = table.chosen
+    table.open_names = copy(names)
+    table.open_seen = true
     if not table.lazy
+      table.open_row = copy(rows[table.chosen])
       table.draft = cell(rows[table.chosen], table.column)
   let still = still_width(table)
   # Those that scroll sideways first, and then the ones that stay.

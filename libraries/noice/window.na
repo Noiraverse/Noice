@@ -35,6 +35,7 @@ const card_lost = 8194
 
 # An event of Noice's own, after the last one before typing went on or off.
 const typing_changed = 32768
+const box_ends = 32769
 
 # What `window.typing` can be. The first is for systems that send no letters at all.
 const typing_fails = -1
@@ -234,6 +235,10 @@ fn look_at(window: Window, input: Input, said: text) -> Next
   window.asked_out = false
   sdl_convert_event_to_render_coordinates(window.renderer, e)
   let kind = get_int32(e, 0)
+  if kind == box_ends
+    # `ends_other_box` put it there.
+    input.leaves = true
+    return Next.frame
   if kind >= first_of_windows and kind < key_down or kind >= targets_reset and kind <= card_lost
     # The window was uncovered, got another size or the like, so its picture may be gone.
     window.last = none
@@ -413,10 +418,50 @@ fn ends_word(e: bytes) -> bool
   # Not Ctrl on its own, and not the right Alt key.
   return bit_and(held, any_ctrl) != 0 and bit_and(held, right_alt) == 0 and get_int32(e, 24) < 224
 
+# The same for a click or a key in another window than the box is in. Only the first window hears of the events, so it holds this
+# one back for a frame. True when it has to.
+fn ends_other_box(window: Window, input: Input, whose: int, own: int) -> bool
+  let e = window.event
+  if window.held_back < 3 and leaves_box(window, e) and (window.held_back == 1 or types_elsewhere(window, input, whose, own))
+    # They can be the first ones in a cell. The second frame is for that window to say so.
+    window.held_back += 1
+    window.again = true
+    return true
+  window.held_back = 0
+  if whose != own and length(window.editing) > 0
+    if window.asked_out or not leaves_box(window, e)
+      window.asked_out = false
+      return false
+    window.asked_out = true
+    input.leaves = true
+    return true
+  if window.editing_in == 0 or whose == window.editing_in or not leaves_box(window, e)
+    return false
+  let mark = bytes(128)
+  put_int32(mark, 0, box_ends)
+  put_int32(mark, 16, window.editing_in)
+  push(window.later, mark)
+  push(window.later_said, "")
+  window.editing_in = 0
+  # The other window has its frame after this one.
+  window.again = true
+  return true
+
+# Whether letters were typed just now in another window than this event is for.
+fn types_elsewhere(window: Window, input: Input, whose: int, own: int) -> bool
+  if whose != own and input.typed != ""
+    return true
+  for each in window.later
+    if get_int32(each, 0) == letters_typed and get_int32(each, 16) != whose
+      return true
+  return false
+
 # Whether this event leads away from the box in which somebody types: a click beside it, the end of the window, or a key that
 # means something for the program.
 fn leaves_box(window: Window, e: bytes) -> bool
   let kind = get_int32(e, 0)
+  if kind == mouse_down and get_int32(e, 16) != sdl_get_window_id(window.handle)
+    return true
   if kind == mouse_down
     # On a copy, because the event itself comes again.
     let click = bytes(128)
@@ -425,12 +470,12 @@ fn leaves_box(window: Window, e: bytes) -> bool
     sdl_convert_event_to_render_coordinates(window.renderer, click)
     return not in_box(window.editing, get_number(click, 28), get_number(click, 32))
   if kind != key_down
-    return kind == quit_event or kind == close_event
+    return kind == quit_event or kind == close_event or kind == drop_begins
   let which = get_int32(e, 24)
   return is_for_program(sdl_get_key_name(sdl_get_key_from_scancode(which, 0, true)), ends_word(e))
 
 fn in_box(box: [number], x: number, y: number) -> bool
-  return x >= box[0] and x < box[0] + box[2] and y >= box[1] and y < box[1] + box[3]
+  return length(box) > 0 and x >= box[0] and x < box[0] + box[2] and y >= box[1] and y < box[1] + box[3]
 
 # F1 to F12 but F2, and Ctrl with a key that does nothing in a text box.
 fn is_for_program(key: text, ctrl: bool) -> bool

@@ -6804,3 +6804,45 @@ fn test_a_form_in_a_narrow_column()
       if i > 3
         expect(top == before)
       before = top
+
+# What somebody types into a cell never goes into another one, when the program changes the rows meanwhile.
+fn after_a_change(key: int, rows: [[text]], then: [[text]], names: [text]) -> text
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let table = noice.Table(edits=true, key=key, chosen=1, column=1)
+  let out = ""
+  for turn in 0..8
+    let input = noice.Input()
+    if turn == 1
+      input.typed = "new"
+    else if turn == 5
+      input.ok = true
+    noice.begin(ui, input)
+    let now = rows
+    let named = ["Name", "Count"]
+    if turn > 3
+      now = then
+      named = copy(names)
+    if noice.pixel_table(ui, font, table, named, now, 0.0, 0.0, 300.0, 200.0)
+      for each in table.changes
+        out += f"{each.row} {each.column} {each.text};"
+    noice.finish(ui)
+  return out
+
+fn test_rows_change_while_typing()
+  let two = ["Name", "Count"]
+  let rows = [["An", "1"], ["Mai", "2"], ["Bo", "3"]]
+  expect(after_a_change(-1, rows, rows, two) == "1 1 new;")
+  # Its row is at another place, and then it's gone or there twice.
+  expect(after_a_change(-1, rows, [["Mai", "2"], ["Bo", "3"]], two) == "0 1 new;")
+  expect(after_a_change(-1, rows, [["Tea", "3"], ["Rice", "4"]], two) == "")
+  expect(after_a_change(-1, rows, [["Mai", "2"], ["Tea", "4"], ["Mai", "2"]], two) == "")
+  expect(after_a_change(-1, rows, [["An", "1"]], two) == "")
+  expect(after_a_change(-1, rows, [], two) == "")
+  # Other columns, with the same texts in them.
+  expect(after_a_change(-1, rows, rows, ["Count", "Name"]) == "")
+  expect(after_a_change(-1, rows, rows, ["Name"]) == "")
+  # With a key, other cells of the row can change.
+  let keyed = [["An", "1", "x"], ["Mai", "2", "y"]]
+  expect(after_a_change(0, keyed, [["Mai", "2", "z"], ["An", "1", "x"]], two) == "0 1 new;")
+  expect(after_a_change(0, keyed, [["An", "1", "x"], ["Mai", "9", "y"]], two) == "")

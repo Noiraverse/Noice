@@ -191,6 +191,7 @@ fn main()
   words_in_cells(t)
   settings_stay(t)
   word_between_windows(t)
+  cell_between_windows(t)
   reset(t)
   quick(t)
   freed_early(t)
@@ -1157,6 +1158,49 @@ fn words_in_cells(t: Test)
       key(window, 40, 0)
   same(t, "words in cells", rows[0][0] + "," + rows[1][0] + "," + rows[2][0], "hai,một,bốn")
   noice.close_window(window)
+
+# A cell is open in one window, and the person clicks a button in the other one, which saves the cells.
+fn cell_between_windows(t: Test)
+  let first = noice.open_window("First", 200, 100, 0)
+  let other = noice.open_window("Other", 200, 100, 0)
+  let windows = [0, 1]
+  let uis = [noice.Ui(font=noice.pixel_letters("")), noice.Ui(font=noice.pixel_letters(""))]
+  let inputs = [noice.Input(x=-1.0, y=-1.0), noice.Input(x=-1.0, y=-1.0)]
+  let seen: [text] = []
+  # The cells are in the first window at first, and in the other one after that.
+  for from in windows
+    let table = noice.Table(edits=true, chosen=0)
+    let rows = [["old"]]
+    for turn in 0..16
+      noice.must(noice.next_input(first, inputs[0], 20) and noice.other_input(first, other, inputs[1]))
+      for i in windows
+        noice.begin(uis[i], inputs[i])
+        noice.start_layout(uis[i], [0.0, 0.0, 200.0, 100.0], [])
+        if i == from
+          if turn == 2
+            noice.focus_next(uis[i])
+          if noice.table(uis[i], table, ["What"], rows)
+            rows[0][0] = copy(table.changes[0].text)
+        else if noice.button(uis[i], "Save")
+          push(seen, copy(rows[0][0]))
+        noice.end_layout(uis[i])
+        noice.finish(uis[i])
+      noice.clear(first, 0)
+      noice.draw_boxes(first, uis[0])
+      noice.show(first)
+      noice.clear(other, 0)
+      noice.draw_boxes(other, uis[1])
+      noice.show(other)
+      if turn == 5
+        if from == 0
+          composing(first, 771, "new")
+          mouse(other, 1025, 10.0, 6.0)
+        else
+          composing(other, 771, "new")
+          mouse(first, 1025, 10.0, 6.0)
+  same(t, "a cell and a button in another window", join(seen, ","), "new,new")
+  noice.close_window(other)
+  noice.close_window(first)
 
 # A click into another window while a word isn't done. The word stays in its own box, and doesn't come once more in the other one.
 fn word_between_windows(t: Test)

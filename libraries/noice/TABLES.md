@@ -88,6 +88,8 @@ if noice.table(ui, prices, ["What", "Price"], rows)
     rows[each.row][each.column] = each.text
 ```
 
+What the person has typed into a cell is in `changes` before anything else happens: before a click on another widget or window counts, before Ctrl+S, and before the window closes. When the program changes `rows` while a cell is open, the text goes to its own row, wherever that is now. It is dropped when the row is gone, or when its texts are different. With a `key`, the other cells of the row can change meanwhile.
+
 The person marks a block of cells with the mouse, or with Shift and the arrows or a click. Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste it, also from and to Excel and LibreOffice, and Delete empties it. A single cell is pasted into all of the block. What doesn't fit into the table is left out, and `prices.left_out` says how many cells that were. With `grows=true`, the person can paste more rows than there are. `changes` then has rows behind the last one, and the program adds them first. All of this comes in `changes`. What is copied is what the cells show.
 
 `prices.begins` is true when the person begins to change a cell, and the program can put another text into `prices.draft` then, such as the formula behind a number. `prices.chosen` and `prices.column` are the chosen cell. `noice.block` gives the first row and column of the marked cells, and the row and column after the last, for example to show their sum:

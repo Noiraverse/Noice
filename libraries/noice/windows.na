@@ -213,6 +213,9 @@ fn wait_for_input(window: Window, input: Input, longest: int) -> bool
     if whose != 0 and is_word_of_before(window, input, kind, whose, own)
       more = sdl_poll_event(e)
       continue
+    if ends_other_box(window, input, whose, own)
+      window.put_back = true
+      return true
     if whose != 0 and whose != own
       keep_event(window, kind)
       more = sdl_poll_event(e)
@@ -230,6 +233,11 @@ fn do_other_input(first: Window, window: Window, input: Input) -> bool
   forget_input(input)
   if window.handle == 0
     return false
+  let number_of = sdl_get_window_id(window.handle)
+  if length(window.editing) > 0
+    first.editing_in = number_of
+  else if first.editing_in == number_of
+    first.editing_in = 0
   if window.beside == 0
     window.beside = first.handle
     put_beside(window, first.handle)
