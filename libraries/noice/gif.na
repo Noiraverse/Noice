@@ -22,6 +22,7 @@ record Gif
   dots:bytes
   before:bytes
   how=0
+  slow=0
   x=0
   y=0
   w=0
@@ -287,7 +288,7 @@ fn gif_picture(window: Window, file: text, w: int, h: int) -> int or mistake
     fail "can't read the picture " + file + ": " + problem.message
   first_gif_frame(g) else problem
     fail "can't read the picture " + file + ": " + problem.message
-  let moves = gif_moves(g)
+  let moves = g.wide * g.high <= most_moving and gif_moves(g)
   let surface = try surface_of_gif(g)
   if not moves
     surface = sized(surface, w, h)
@@ -305,6 +306,12 @@ fn gif_picture(window: Window, file: text, w: int, h: int) -> int or mistake
   if moves
     window.moving[out] = g
   return out
+
+# How long a new frame of a moving picture may take, in millionths of a second.
+const most_time = 60000
+
+# Each frame goes to the graphics card whole, so larger ones than 2048 by 2048 stand still.
+const most_moving = 4194304
 
 # Brings the pictures of this frame to where they are by now, and gives back in how many milliseconds the next one changes, or 0.
 fn move_pictures(window: Window, ui: Ui) -> int
@@ -327,7 +334,12 @@ fn move_picture(window: Window, which: int, g: Gif, now: int) -> int
     else
       g.next = now
   let changed = false
+  let start = clock()
   while g.next <= now and not g.done
+    if changed and clock() - start > 20000
+      # Too late for the rest, so they come later.
+      g.next = now
+      break
     if not go_on_gif(g)
       break
     changed = true
@@ -337,6 +349,14 @@ fn move_picture(window: Window, which: int, g: Gif, now: int) -> int
     painting.dots = take g.dots
     hand_painting(window, painting, [0, 0, g.wide, g.high])
     g.dots = take painting.dots
+    let took = clock() - start
+    # Large ones take no more than a fifth of the time, and those that would hold up the app stop after a few frames.
+    g.next = max(g.next, now + took * 5)
+    if took > most_time
+      g.slow += 1
+      g.done = g.done or g.slow >= 3
+    else
+      g.slow = 0
   if g.done
     return 0
   return max((g.next - now + 999) // 1000, 1)
