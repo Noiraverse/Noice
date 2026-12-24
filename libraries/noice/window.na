@@ -514,10 +514,11 @@ fn take_key(input: Input, key: int, held: int) -> bool
   # which does something else with V.
   if input.key == "V" and (input.ctrl or bit_and(held, 3072) != 0 and sdl_get_platform() == "macOS")
     input.typed += clipboard()
-    return false
+    # A table pastes cells with this, so it has to see that Ctrl or Shift is still down.
+    return true
   if key == 73 and bit_and(held, any_shift) != 0
     input.typed += clipboard()
-    return false
+    return true
   input.ok = key == 40 or key == 88
   input.space = key == 44
   input.escape = key == 41
