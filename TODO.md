@@ -1,11 +1,11 @@
 # What is left to do
 
-This is the state after v0.0.189. The first two parts come before anything new.
+This is the state after v0.0.195. The first two parts come before anything new.
 
 ## Not tried yet
 
-- On Windows, v0.0.101 and everything after it. The steps are in the CHECK.md that comes with the bundle. The most important ones are programs beside the app (`runner.na`), websites (`asks.na`), the icon next to the clock, pictures on the clipboard, and music while the window is being moved.
-- On a real graphics card, the same versions. Linux only had a software one.
+- On Windows, v0.0.181 and everything after it. The steps are in the CHECK.md that comes with the bundle. The most important ones are programs beside the app (`runner.na`), websites (`asks.na`, which starts the curl.exe in System32 now), and buttons that act when the mouse is let go.
+- On a real graphics card, v0.0.181 and later. Linux only had a software one.
 - A real touch screen and a real pen.
 - The helper for screen readers with a shortcut box. Its kind has the number 24, and `role_of` in `access/src/lib.rs` doesn't know it, so it is read as a group. It should be a button.
 
@@ -16,7 +16,6 @@ This is the state after v0.0.189. The first two parts come before anything new.
 
 ## Known faults
 
-- The kind "PNG" that some Windows programs put on the clipboard isn't read.
 - When the scaling goes from 100% to 200% and back on a small screen, the window ends up a little smaller.
 - Each font that a program loads and frees leaves about 0.3 MB behind.
 - Items without a tick have an empty box for one in the menu of the icon on some Linux desktops.
@@ -26,6 +25,27 @@ This is the state after v0.0.189. The first two parts come before anything new.
 - A suggestion box offers what is already typed.
 - In a row, a size of -1 shares what is left, but in a grid and a column it is as large as what is in it.
 - An app that saves an answer from a website can't show how far it is.
+- `read_json` takes a few things that aren't JSON, such as a new line inside a text, `01` and `1.`.
+- At 150% scaling, `timer.na` shows a scroll bar that it doesn't need.
+
+Found in the last reviews. Those with "read" were seen in the code and not tried:
+
+- The - and + of a number box go to a multiple of the step: 10 goes to 6 and not to 7 or 9 with steps of 3.
+- A number box shows the same for 0, 0.0001 and 0.0002.
+- `rgb(256, 0, 0)` is partly see-through. Values above 255 should count as 255.
+- The save dialog takes names that Windows keeps for devices, such as `con` and `nul.txt`. Models refuse them already, with `is_device`.
+- The box for the folder in the file dialog doesn't understand `..`, and `.` leaves a folder without its path. Up at the top of a network share goes to `//server` (read).
+- In about 10 of 3,000 random layouts, widgets in rows inside rows lie on top of each other.
+- Mouse buttons stay down when the window loses the focus (read, `keys_left` in `window.na`).
+- Gamepads that were opened are never closed (read, `window.na`).
+- An .ogg with 7 or 8 channels plays on the wrong speakers, and a broken one can ask for up to 16 million code lengths before its size is checked (both read, `vorbis.na`).
+- When the graphics card has no room for all of a mesh or a picture, the parts that it took stay there (read).
+- `start_voice` and `hurry` don't notice when SDL refuses (read).
+- `fill_window` with a size of 0 stops with "this divides by 0", and `end_clip` or `end_scroll` without their beginning with "this list is empty". Both need a mistake that says what is wrong.
+- `load_mesh` takes half a triangle without a word (read).
+- A pasted character 8 deletes letters.
+- A double click on a word in quotes marks the closing quote too.
+- `view.time = number(clock()) / 1000000.0` in `3D.md` gets jerky after days, because such a number is too large for small steps (read).
 
 ## Wishes
 
