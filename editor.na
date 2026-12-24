@@ -1,4 +1,4 @@
-# A text editor: files in tabs, find and replace, undo for each file, and a question before changes are lost.
+# An editor for texts and programs: files in tabs, colors and the numbers of the lines, find and replace, undo for each file, and a question before changes are lost.
 #
 #   editor one.txt two.txt
 use noice
@@ -11,6 +11,7 @@ fn main()
   let window = noice.open_app("Editor", 760, 520)
   let ui = noice.Ui()
   ui.font = noice.pixel_letters("")
+  ui.code_font = noice.code_letters(window, 13.0)
   let files = noice.Files()
   let app = App()
   for file in args()
@@ -74,8 +75,7 @@ fn main()
     if next and app.find != ""
       find_next(ui, app, page)
     noice.history_next(ui, page.name)
-    noice.type_tabs(ui)
-    page.value = noice.area(ui, page.value)
+    page.value = noice.code(ui, page.value, name_of(page))
     let place = noice.cursor_place(ui)
     noice.start_row(ui, [0.0, 200.0])
     noice.words(ui, app.said, ui.quiet)

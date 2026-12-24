@@ -3517,6 +3517,73 @@ fn test_joined_letters_of_india()
   noice.close_window(window)
   expect(noice.bytes_at("க்ஷ", 0) == 6)
 
+# One frame of a text area for programs.
+fn code_frame(ui: noice.Ui, font: noice.Shapes, input: noice.Input, value: text, language: text) -> text
+  input.w = 400
+  input.h = 300
+  noice.begin(ui, input)
+  let out = noice.text_area(ui, font, value, language, 0.0, 0.0, 300.0, 200.0)
+  noice.finish(ui)
+  return out
+
+# The colors of a text stay right through changes anywhere in it, as if it was new each time.
+fn test_colors_after_changes()
+  let font = noice.pixel_letters("")
+  let ui = noice.Ui()
+  let bits = ["/*", "*/", "\"", "//", "\n", "\n", " ", "int", "return ", "12", "\\", "a long name in here "]
+  let value = "int a = 1; /* b\nc */ return \"x\"\n"
+  let dice = 7
+  for turn in 0..1500
+    dice = (dice * 48271) % 2147483647
+    let at = dice % (length(value) + 1)
+    let what = bits[dice // 1000 % length(bits)]
+    let end = at
+    if dice // 100000 % 5 < 2 or length(value) > 1500
+      end = min(length(value), at + dice // 7 % 30)
+      what = ""
+    value = slice(value, 0, at) + what + slice(value, end, length(value))
+    if turn % 3 == 0
+      # Some changes are above what can be seen, and some below.
+      code_frame(ui, font, noice.Input(x=100.0, y=100.0, wheel=number(dice % 21 - 10)), value, "c")
+    code_frame(ui, font, noice.Input(x=100.0, y=100.0), value, "c")
+    let new = noice.Ui()
+    let offset = ui.broken[0].offset
+    code_frame(new, font, noice.Input(x=100.0, y=100.0), value, "c")
+    new.broken[0].offset = offset
+    new.cursor = ui.cursor
+    new.mark = ui.mark
+    code_frame(new, font, noice.Input(x=100.0, y=100.0), value, "c")
+    expect(ui.colors == new.colors)
+    expect(ui.boxes == new.boxes)
+    expect(ui.runs == new.runs)
+
+# Enter keeps the distance from the left, and Tab moves the lines that are marked, all as one step for Ctrl+Z.
+fn test_typing_code()
+  let font = noice.pixel_letters("")
+  let ui = noice.Ui()
+  let value = "fn main()\n  a()\n  b()"
+  value = code_frame(ui, font, noice.Input(), value, "na")
+  value = code_frame(ui, font, noice.Input(), value, "na")
+  value = code_frame(ui, font, noice.Input(ok=true, key="Return"), value, "na")
+  expect(value == "fn main()\n  a()\n  b()\n  ")
+  value = code_frame(ui, font, noice.Input(typed="c"), value, "na")
+  ui.mark = 12
+  value = code_frame(ui, font, noice.Input(next=1, key="Tab"), value, "na")
+  expect(value == "fn main()\n    a()\n    b()\n    c")
+  expect(ui.mark == 10 and ui.cursor == length(value))
+  value = code_frame(ui, font, noice.Input(next=-1, key="Tab"), value, "na")
+  value = code_frame(ui, font, noice.Input(next=-1, key="Tab"), value, "na")
+  expect(value == "fn main()\na()\nb()\nc")
+  value = code_frame(ui, font, noice.Input(ctrl=true, key="Z"), value, "na")
+  expect(value == "fn main()\n  a()\n  b()\n  c")
+  # For reading only, nothing of that changes it.
+  let look = noice.Ui()
+  for i in 0..3
+    noice.begin(look, noice.Input(w=400, h=300, ok=i == 2, key="Return"))
+    noice.reader_of(look, font, value, "na", 0.0, 0.0, 300.0, 200.0)
+    noice.finish(look)
+  expect(look.wrote == value)
+
 # What a program that works out something with Enter does with the keys: "7" is the first button.
 fn keys_left(ui: noice.Ui, font: noice.Shapes, input: noice.Input, main: bool, presses: [int], value: text) -> text
   noice.begin(ui, input)

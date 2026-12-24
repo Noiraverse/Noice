@@ -10,6 +10,7 @@ use tools
 use act
 use who
 use edit
+use code
 use files
 use shapes
 use font
@@ -117,6 +118,11 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   lines_id=-1
   lines_for=-1
   letters:Shapes
+  # The font for `code`, colors for words of your own in it, and what it knows about the languages.
+  code_font:Shapes
+  fixed=false
+  word_colors:{text: int}
+  grammars:{text: Grammar}
   wrote=""
   # The histories of the text boxes by the names from `history_next`, with "" for a text box without one. `given` is the name
   # for the text box `given_for`, and `history` the one that the keys work on.
@@ -1225,6 +1231,14 @@ fn system_letters(window: Window, size: number) -> Shapes
     return pixel_letters("")
   return smooth_letters(window, file, size, "") else pixel_letters("")
 
+# Letters that are all equally wide, for programs and logs. Without such a font in the system, it's the usual one.
+#   ui.code_font = noice.code_letters(window, 13.0)
+fn code_letters(window: Window, size: number) -> Shapes
+  for file in ["C:/Windows/Fonts/CascadiaMono.ttf", "C:/Windows/Fonts/consola.ttf", "C:/Windows/Fonts/cour.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/usr/share/fonts/truetype/noto/NotoSansMono-Regular.ttf", "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf", "/usr/share/fonts/truetype/ubuntu/UbuntuMono[wght].ttf", "/usr/share/fonts/truetype/freefont/FreeMono.ttf", "/usr/share/fonts/TTF/DejaVuSansMono.ttf"]
+    if exists(file)
+      return smooth_letters(window, file, size, "") else pixel_letters("")
+  return system_letters(window, size)
+
 # A .ttf file that comes with the system, or "" when none of the usual ones is there.
 fn system_font() -> text
   for file in ["C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf", "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "/usr/share/fonts/truetype/freefont/FreeSans.ttf"]
@@ -1521,49 +1535,51 @@ fn line_color(ui: Ui, me: int) -> int
 # One line of the text box with the focus: what is selected, the letters and the cursor. `start` is where the line begins in
 # the whole text.
 fn write_edited(ui: Ui, font: Shapes, line: text, start: int, x: number, y: number, left: number, w: number, room: number)
-  let end = start + length(line)
   mark_line(ui, font, line, start, min(ui.cursor, ui.mark), max(ui.cursor, ui.mark), x, y, room, ui.edge)
   put_tabbed(ui, font, line, x, y, room, ui.front)
-  if ui.cursor < start or ui.cursor > end
-    return
-  let at = x + cursor_on(font, line, ui.cursor - start, room)
-  # Spaces at the end of a line from right to left can be outside at the left.
-  at = max(at, left + 9.0)
-  ui.line = [left, y - 1.0, w, 2.0 + line_high(font), at]
-  if length(ui.parked) > 0
-    # A line under the letters that aren't done yet. An input method shows its own window below them.
-    let from = clamp(ui.composing_from - start, 0, length(line))
-    let to = clamp(ui.composing_from - start + length(ui.composing), 0, length(line))
-    let under = marked_on(font, line, from, to, room)
-    for i in 0..length(under) // 2
-      box(ui, x + under[i * 2], y + line_high(font) - 1.0, under[i * 2 + 1], 1.0, ui.front)
-      ui.line[4] = x + under[0]
-  if ui.cursor == end
-    box(ui, at + 1.0, y, 1.0, line_high(font) - 2.0, ui.main)
-  else
-    # Letters are one dot apart. A darker cursor there doesn't look like a part of them.
-    box(ui, at - 1.0, y, 1.0, line_high(font) - 2.0, ui.quiet)
+  write_cursor(ui, font, line, start, x, y, left, w, room)
 
 # A text box with several lines, which breaks long ones. Enter starts a new line, and Tab goes on to the next widget.
 fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: number, h: number) -> text
+  return text_area(ui, font, value, "", left, top, w, h)
+
+# The same with numbers at the left and colors when there is a `language`.
+fn text_area(ui: Ui, font: Shapes, value: text, language: text, left: number, top: number, w: number, h: number) -> text
+  let codes = language != ""
   let me = put_widget(ui, an_area, "", left, top, w, h)
   find_marks(ui, me)
   let named = ""
   if ui.given_for == me
     named = copy(ui.given)
+  let moved = -1
+  let grammar = grammar_of(ui, language)
+  if codes and ui.focus == me and ui.typing == me and not ui.fixed
+    moved = type_code(ui, value, grammar)
   if ui.focus == me and ui.tabs_for == me and ui.next == 1 and not ui.ctrl and not ui.alt
     ui.typed += "\t"
     ui.next = 0
   let real = edit_text(ui, me, value, true)
+  if moved >= 0
+    # The lines that moved stay marked.
+    ui.mark = moved
   if ui.tells
     say_value(ui, real)
   let out = with_composing(ui, me, real)
   let x = left + 10.0
   let y = top + 6.0
   let room = w - 28.0
+  let aside = 0.0
+  let lines = 0
+  if codes
+    lines = line_count(ui, ui.ids[me], out)
+    aside = numbers_wide(font, lines)
+    x += aside
+    room -= aside
   let each_high = line_high(font)
   let high = h - 12.0
   let kept = lines_of(ui, font, ui.ids[me], out, room)
+  if codes and kept.ends < 0
+    kept.ends = lines - 1
   let starts = kept.starts
   let inside = number(length(starts)) * each_high
   let offset = kept.offset
@@ -1631,16 +1647,32 @@ fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
       offset = clamp(offset, at + each_high - high, at)
   offset = clamp(offset, 0.0, max(0.0, inside - high))
   kept.offset = offset
-  start_clip(ui, x - 2.0, y, room + 6.0, high)
   let first = int(offset / each_high)
+  if codes
+    find_states(kept, grammar, language, first + int(high / each_high) + 3)
+    start_clip(ui, left + 2.0, y, aside + 4.0, high)
+    for i in first..min(length(starts), first + int(high / each_high) + 2)
+      if i == 0 or out[starts[i] - 1] == 10
+        let digits = text(line_number(kept, i))
+        put_text(ui, font, digits, x - 12.0 - width_of(font, digits), y + number(i) * each_high - offset, 1.0, faded(ui.quiet, 0.7))
+    end_clip(ui)
+  start_clip(ui, x - 2.0, y, room + 6.0, high)
   for i in first..min(length(starts), first + int(high / each_high) + 2)
     let line_y = y + number(i) * each_high - offset
     if i == first or out[starts[i] - 1] == 10
       go_as(font, out, paragraph_at(out, starts, i))
-    if ui.focus == me
-      write_edited(ui, font, line_at(out, starts, i), starts[i], x, line_y, left, w, room)
+    let line = line_at(out, starts, i)
+    if codes
+      if ui.focus == me
+        mark_line(ui, font, line, starts[i], min(ui.cursor, ui.mark), max(ui.cursor, ui.mark), x, line_y, room, ui.edge)
+      else if length(kept.marks) > 0
+        mark_line(ui, font, line, starts[i], kept.marks[0], kept.marks[1], x, line_y, room, faded(ui.main, 0.35))
+      put_code(ui, font, kept, grammar, i, line, x, line_y, room)
+      if ui.focus == me
+        write_cursor(ui, font, line, starts[i], x, line_y, left, w, room)
+    else if ui.focus == me
+      write_edited(ui, font, line, starts[i], x, line_y, left, w, room)
     else
-      let line = line_at(out, starts, i)
       if length(kept.marks) > 0
         mark_line(ui, font, line, starts[i], kept.marks[0], kept.marks[1], x, line_y, room, faded(ui.main, 0.35))
       put_tabbed(ui, font, line, x, line_y, room, ui.front)
@@ -3364,6 +3396,9 @@ fn reader(ui: Ui, what: text)
   pixel_reader(ui, font_of(ui), what, at[0], at[1], at[2], at[3])
 
 fn pixel_reader(ui: Ui, font: Shapes, what: text, left: number, top: number, w: number, h: number)
+  reader_of(ui, font, what, "", left, top, w, h)
+
+fn reader_of(ui: Ui, font: Shapes, what: text, language: text, left: number, top: number, w: number, h: number)
   # Only what copies and moves gets through.
   let typed = ui.typed
   let key = ui.key
@@ -3374,7 +3409,9 @@ fn pixel_reader(ui: Ui, font: Shapes, what: text, left: number, top: number, w: 
     ui.key = ""
   else if ui.ctrl and key == "X"
     ui.key = "C"
-  pixel_area(ui, font, what, left, top, w, h)
+  ui.fixed = true
+  text_area(ui, font, what, language, left, top, w, h)
+  ui.fixed = false
   if ui.tells
     say_kind(ui, a_reader)
   ui.typed = typed
@@ -3512,6 +3549,20 @@ fn area(ui: Ui, value: text) -> text
   after_label(ui)
   let at = find_place(ui, 0.0, 0.0, ui.gap)
   return pixel_area(ui, font_of(ui), value, at[0], at[1], at[2], at[3])
+
+# A text area for a program, a page or settings, with the numbers of the lines and with colors. `language` is the name of the
+# file or its end, such as "main.py" or "json", and "log" is for the messages of programs. Without a language that Noice knows,
+# there are no colors but those of `ui.word_colors`. Enter keeps the distance from the left, and Tab and Shift+Tab move the
+# lines that are marked. The letters are those of `ui.code_font`, or else of `ui.font`.
+fn code(ui: Ui, value: text, language: text) -> text
+  after_label(ui)
+  let at = find_place(ui, 0.0, 0.0, ui.gap)
+  return text_area(ui, code_font_of(ui), value, language_name(language), at[0], at[1], at[2], at[3])
+
+# The same for reading only, as with `reader`.
+fn read_code(ui: Ui, what: text, language: text)
+  let at = find_place(ui, 0.0, 0.0, ui.gap)
+  reader_of(ui, code_font_of(ui), what, language_name(language), at[0], at[1], at[2], at[3])
 
 fn check(ui: Ui, what: text, value: bool) -> bool
   let font = font_of(ui)

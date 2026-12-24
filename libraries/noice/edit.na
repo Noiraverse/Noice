@@ -4,6 +4,7 @@ use order
 use laid
 use signs
 use tools
+use code
 
 # One change of a text, for Ctrl+Z and Ctrl+Y: at byte `at`, `old` became `new`. The cursor and the mark are those from before
 # the change, and `cursor_to` and `mark_to` those after it. Only what changed is kept, so a step in a long text is small.
@@ -770,7 +771,9 @@ fn trim_end(what: text) -> text
   return slice(what, 0, end)
 
 # The lines of a text area from the last frame, how far it is scrolled, and what `mark_next` marked in it.
-record Broken id=0 value="" room=0.0 size=0.0 font=0 frame=0 offset=0.0 starts:[int] marks:[int]
+# For code.na: how each line begins, from which one on that isn't known yet, and from which one on it's as before the last change.
+# How many lines end, or -1, and the number of the line that `row` is in.
+record Broken id=0 value="" room=0.0 size=0.0 font=0 frame=0 offset=0.0 starts:[int] marks:[int] language="" states:[int] fresh=0 settled=0 ends=-1 row=0 line=1
 
 # The lines of a text area. Breaking a long text takes a while, so only the part that changed is broken again.
 fn lines_of(ui: Ui, font: Shapes, id: int, what: text, room: number) -> Broken
@@ -808,10 +811,16 @@ fn lines_of(ui: Ui, font: Shapes, id: int, what: text, room: number) -> Broken
   let same = out.room == room and out.size == font.size and out.font == font.made
   if same and out.value == what
     return out
+  if out.ends >= 0 and out.value != what
+    let most = length(out.value) - tail
+    out.ends += ends_in(what, first, length(what) - tail) - ends_in(out.value, first, most)
   if same
     break_again(font, out, what, first, tail)
   else
     out.starts = line_starts(font, what, room)
+    out.states = []
+    out.row = 0
+    out.line = 1
   if out.value != what
     out.marks = []
   out.value = what
@@ -849,6 +858,11 @@ fn break_again(font: Shapes, old: Broken, what: text, first: int, tail: int)
   let keep = line_of(old.starts, first)
   while keep > 0 and (old.starts[keep] > first or before[old.starts[keep] - 1] != 10)
     keep -= 1
+  if old.row > keep
+    line_number(old, keep)
+  # Where the states before the change weren't all known, none after it can say that the rest is right.
+  let all = old.fresh >= length(old.states) - 1
+  let states = slice(old.states, 0, min(keep + 1, length(old.states)))
   let out = slice(old.starts, 0, keep + 1)
   # One more, so that the new line before the first kept line is there in both.
   let to = length(what) - tail + 1
@@ -856,8 +870,22 @@ fn break_again(font: Shapes, old: Broken, what: text, first: int, tail: int)
   if end >= 0
     let less = length(what) - length(before)
     let next = line_of(old.starts, end - less)
+    old.settled = length(out)
     for i in next..length(old.starts)
       push(out, old.starts[i] + less)
+    if length(old.states) > 0
+      while length(states) < old.settled
+        push(states, -1)
+      for i in next..length(old.states)
+        push(states, old.states[i])
+  else if length(old.states) > 0
+    old.settled = length(out)
+    while length(states) < length(out)
+      push(states, -1)
+  if not all
+    old.settled = 1000000000
+  old.states = states
+  old.fresh = min(old.fresh, keep)
   old.starts = out
 
 # A line without what ended it.
@@ -887,3 +915,26 @@ fn aside_of(font: Shapes, what: text, wide: number, room: number) -> number
   if wide < room and font.smooth and goes_back(what, 0)
     return room - wide
   return 0.0
+
+# The cursor in this line, when it's there, and a line under what an input method works on.
+fn write_cursor(ui: Ui, font: Shapes, line: text, start: int, x: number, y: number, left: number, w: number, room: number)
+  let end = start + length(line)
+  if ui.cursor < start or ui.cursor > end
+    return
+  let at = x + cursor_on(font, line, ui.cursor - start, room)
+  # Spaces at the end of a line from right to left can be outside at the left.
+  at = max(at, left + 9.0)
+  ui.line = [left, y - 1.0, w, 2.0 + line_high(font), at]
+  if length(ui.parked) > 0
+    # A line under the letters that aren't done yet. An input method shows its own window below them.
+    let from = clamp(ui.composing_from - start, 0, length(line))
+    let to = clamp(ui.composing_from - start + length(ui.composing), 0, length(line))
+    let under = marked_on(font, line, from, to, room)
+    for i in 0..length(under) // 2
+      box(ui, x + under[i * 2], y + line_high(font) - 1.0, under[i * 2 + 1], 1.0, ui.front)
+      ui.line[4] = x + under[0]
+  if ui.cursor == end
+    box(ui, at + 1.0, y, 1.0, line_high(font) - 2.0, ui.main)
+  else
+    # Letters are one dot apart. A darker cursor there doesn't look like a part of them.
+    box(ui, at - 1.0, y, 1.0, line_high(font) - 2.0, ui.quiet)

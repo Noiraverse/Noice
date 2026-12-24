@@ -949,7 +949,30 @@ noice.add_change(ui, tab.file, tab.text, changed)
 tab.text = changed
 ```
 
-A text area shows tabs, 4 digits apart, and keeps those in a text that is pasted. The key Tab goes to the next widget, unless `noice.type_tabs(ui)` comes right before the text area. Then it types a tab, and Shift+Tab or the mouse lead out. [editor.na](https://github.com/Noiraverse/Noice/blob/main/editor.na) is a whole editor with all of this.
+A text area shows tabs, 4 digits apart, and keeps those in a text that is pasted. In `area`, the key Tab goes to the next widget, unless `noice.type_tabs(ui)` comes right before the text area. Then it types a tab, and Shift+Tab or the mouse lead out. [editor.na](https://github.com/Noiraverse/Noice/blob/main/editor.na) is a whole editor with all of this.
+
+For programs, settings and logs, `noice.code` is a text area with the numbers of the lines and with colors. It takes the name of the file, or only its end:
+
+```
+let window = noice.open_app("Code", 760, 520)
+let ui = noice.Ui()
+ui.font = noice.pixel_letters("")
+ui.code_font = noice.code_letters(window, 13.0)
+let program = "fn main()\n  print(\"Hello\")\n"
+while noice.next_frame(window, ui, [])
+  program = noice.code(ui, program, "main.na")
+```
+
+`noice.code_letters` are letters of the system that are all equally wide. Enter keeps the distance from the left, Tab types what the language uses, and Tab and Shift+Tab move the lines that are marked. `history_next` and `mark_next` work as with `area`.
+
+`noice.read_code(ui, log, "log")` is the same for reading only. In a log, words such as ERROR and WARN have colors. For words of your own, add them to `ui.word_colors`:
+
+```
+ui.word_colors["TODO"] = noice.rgb(240, 160, 80)
+noice.read_code(ui, log, "log")
+```
+
+There are colors for Noira, Python, JavaScript, TypeScript, C, C++, C#, Java, Kotlin, HLSL, GLSL, Go, Rust, Swift, Lua, Ruby, PHP, shell scripts, SQL, CSS, JSON, TOML, YAML, INI and HTML. Other files have numbers only. A text of 10 MB takes about 0.2 ms a frame, and 5 ms for each letter that is typed.
 
 Tab and Shift+Tab go from one widget to the next, and so do the up and down arrows where a widget has no use for them. The widget that has the keys takes these, as programs on Windows do:
 
