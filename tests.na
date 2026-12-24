@@ -7098,3 +7098,39 @@ fn test_high_buttons()
   noice.end_layout(ui)
   noice.finish(ui)
   expect(highs[0] == 60.0 and ui.last[7] == 42.0 and ui.last[11] == 26.0)
+
+fn test_json()
+  let source = "{\"name\": \"Hu\\u1ebf \\ud83d\\ude00 \\\"x\\\" a\\\\b\\n\", \"list\": [1, 2.5e1, [], {}], \"on\": true, \"id\": 12345678901234, \"no\": null}"
+  let data = try noice.read_json(source)
+  let name = noice.json_text(data, noice.json_at(data, 0, "name"))
+  expect(name == "Huế 😀 \"x\" a\\b\n")
+  let list = noice.json_at(data, 0, "list")
+  let all = noice.json_all(data, list)
+  expect(length(all) == 4)
+  expect(noice.json_number(data, all[1], 0.0) == 25.0)
+  expect(noice.json_text(data, noice.json_at(data, 0, "id")) == "12345678901234")
+  let kinds: [text] = []
+  for each in noice.json_all(data, 0)
+    push(kinds, noice.json_name(data, each) + " " + noice.json_kind(data, each))
+  expect(kinds == ["name text", "list list", "on bool", "id number", "no null"])
+  # What isn't there.
+  let gone = noice.json_at(data, noice.json_at(data, 0, "gone"), "more")
+  expect(gone == -1)
+  expect(noice.json_text(data, gone) == "" and noice.json_number(data, gone, 7.0) == 7.0 and noice.json_kind(data, gone) == "")
+  expect(length(noice.json_all(data, gone)) == 0)
+  # Written and read again, it is the same.
+  let shown = noice.json_lines(data, 0)
+  let again = try noice.read_json(shown)
+  expect(noice.json_lines(again, 0) == shown)
+  expect(noice.json_text(again, noice.json_at(again, 0, "name")) == name)
+  expect(noice.json_lines(data, list) == "[\n  1,\n  2.5e1,\n  [],\n  {}\n]")
+  let odd = "a\tb\r\n" + from_bytes([1, 31]) + "đ/"
+  let back = try noice.read_json(noice.json_quoted(odd))
+  expect(noice.json_text(back, 0) == odd)
+
+fn test_json_that_is_wrong()
+  for bad in ["", "tru", "{\"a\":}", "[1,]", "[1 2]", "{} x", "-", "nan", "[1", "{\"a\" 1}", "\"a", "0x10"]
+    let good = true
+    noice.read_json(bad) else problem
+      good = false
+    expect(not good)

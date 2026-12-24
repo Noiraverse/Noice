@@ -169,10 +169,17 @@ fn do_stop_program(window: Window, which: int, now: bool)
   if i >= 0 and window.jobs[i].process != 0
     sdl_kill_process(window.jobs[i].process, now)
 
+# What came so far of an answer that should be saved.
+fn drop_part(job: Job)
+  if job.part != ""
+    end_new(job.part, job.file)
+    job.part = ""
+
 # With the window, what it started ends too.
 fn end_jobs(window: Window)
   for i in 0..length(window.jobs)
     if window.jobs[i].process != 0
       sdl_kill_process(window.jobs[i].process, false)
       end_job(window.jobs[i])
+    drop_part(window.jobs[i])
   window.jobs = []

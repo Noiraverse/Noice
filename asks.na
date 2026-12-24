@@ -1,0 +1,165 @@
+# Tries out web services: write an address, send it, and look through the answer. The last questions stay for the next time.
+#   noi run asks.na
+use noice
+
+# One question to a service. `heads` has a line for each thing in the head, such as "Accept: text/html".
+record Question way="GET" address="" heads="" body=""
+
+# What came back. `tree` has the values of JSON, and `text` all of it as a person reads it.
+record Reply status=0 kind="" text="" problem="" took=0 size=0 has=false
+
+fn main()
+  let window = noice.open_app("Web services", 960, 620)
+  let ui = noice.Ui()
+  ui.code_font = noice.code_letters(window, 13.0)
+  let settings = noice.open_settings(window, "Noice Asks")
+  let past = read_past(noice.setting(settings, "past", "[]"))
+  let list = noice.Table(parts=[60.0, 0.0])
+  let now = Question(address="https://api.github.com/repos/libsdl-org/SDL")
+  let reply = Reply()
+  let tree = noice.Tree()
+  let ways = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"]
+  let job = 0
+  let began = 0
+  let page = 0
+  while noice.next_frame(window, ui, [0.0])
+    noice.start_row(ui, [240.0, 0.0])
+    noice.start_column(ui, [0.0, 26.0])
+    let rows: [[text]] = []
+    for each in past
+      push(rows, [each.way, each.address])
+    noice.table(ui, list, ["", "Asked before"], rows)
+    if list.chosen >= 0
+      now = copy(past[list.chosen])
+      list.chosen = -1
+    noice.start_off(ui, length(past) == 0)
+    if noice.button(ui, "Forget all")
+      past = []
+      noice.set_setting(settings, "past", "[]")
+    noice.end_off(ui)
+    noice.end_column(ui)
+
+    noice.start_column(ui, [26.0, 150.0, 26.0, 0.0])
+    noice.start_row(ui, [90.0, 0.0, 70.0])
+    now.way = ways[noice.dropdown(ui, ways, max(find(ways, now.way), 0))]
+    now.address = noice.edit(ui, now.address, "https://")
+    let sends = noice.entered(ui)
+    if job != 0
+      if noice.button(ui, "Stop")
+        noice.stop_program(window, job, true)
+    else if noice.main_button(ui, "Send") or sends
+      reply = Reply(has=true)
+      tree = noice.Tree()
+      began = clock()
+      job = noice.send_web(window, now.way, trim(now.address), full_lines(now.heads), body_of(now)) else problem
+        reply.problem = problem.message
+        continue
+      keep_question(past, now)
+      noice.set_setting(settings, "past", written(past))
+    noice.end_row(ui)
+    noice.start_row(ui, [0.0, 0.0])
+    noice.start_column(ui, [18.0, 0.0])
+    noice.label(ui, "Head, such as Accept: application/json", 1.0)
+    now.heads = noice.area(ui, now.heads)
+    noice.end_column(ui)
+    noice.start_column(ui, [18.0, 0.0])
+    noice.label(ui, "What to send", 1.0)
+    noice.start_off(ui, now.way == "GET" or now.way == "HEAD")
+    now.body = noice.area(ui, now.body)
+    noice.end_off(ui)
+    noice.end_column(ui)
+    noice.end_row(ui)
+
+    let answer = noice.web_answer(window, job)
+    if answer.done
+      job = 0
+      reply = read_reply(answer, tree)
+      reply.took = (clock() - began) // 1000
+    noice.start_row(ui, [])
+    page = noice.tabs(ui, ["Values", "Text"], page)
+    if job != 0
+      noice.label(ui, "Waiting for the answer...", 1.0)
+    else if reply.problem != ""
+      noice.words(ui, reply.problem, noice.rgb(230, 90, 80))
+    else if reply.has
+      noice.words_right(ui, f"{reply.status}   {reply.took} ms   {noice.format_size(reply.size)}   {reply.kind}", ui.quiet)
+    noice.end_row(ui)
+    if page == 0 and length(tree.names) > 0
+      if noice.tree(ui, tree)
+        noice.copy_text(value_in(tree.names[tree.chosen]))
+        noice.notice(ui, "Copied")
+    else
+      noice.read_code(ui, reply.text, "answer.json")
+    noice.end_column(ui)
+    noice.end_row(ui)
+
+fn full_lines(what: text) -> [text]
+  let out: [text] = []
+  for line in lines(what)
+    if trim(line) != ""
+      push(out, trim(line))
+  return out
+
+fn body_of(asks: Question) -> text
+  if asks.way == "GET" or asks.way == "HEAD"
+    return ""
+  return asks.body
+
+fn read_reply(answer: noice.Answer, tree: noice.Tree) -> Reply
+  let out = Reply(has=true, status=answer.status, kind=answer.kind, text=answer.body, problem=answer.problem, size=length(answer.body))
+  let data = noice.read_json(answer.body) else noice.Json()
+  if length(data.kinds) > 0
+    out.text = noice.json_lines(data, 0)
+    add_values(tree, data, 0, -1)
+  return out
+
+fn add_values(tree: noice.Tree, data: noice.Json, at: int, above: int)
+  for i, each in noice.json_all(data, at)
+    let name = noice.json_name(data, each)
+    if name == ""
+      name = f"{i + 1}"
+    let kind = noice.json_kind(data, each)
+    let count = length(noice.json_all(data, each))
+    if count > 0
+      let folder = noice.add_folder(tree, above, f"{name}  ({count})")
+      add_values(tree, data, each, folder)
+    else if kind == "object" or kind == "list"
+      noice.add_entry(tree, above, f"{name}: empty")
+    else
+      noice.add_entry(tree, above, f"{name}: {noice.json_text(data, each)}")
+
+fn value_in(line: text) -> text
+  let at = find(line, ": ")
+  return slice(line, at + 2, length(line))
+
+# The newest first, and each only once.
+fn keep_question(past: [Question], now: Question)
+  let i = 0
+  while i < length(past)
+    if past[i].way == now.way and past[i].address == now.address
+      remove(past, i)
+    else
+      i += 1
+  insert(past, 0, copy(now))
+  while length(past) > 30
+    remove(past, 30)
+
+fn written(past: [Question]) -> text
+  let out: [text] = []
+  for each in past
+    let parts = [noice.json_quoted(each.way), noice.json_quoted(each.address), noice.json_quoted(each.heads), noice.json_quoted(each.body)]
+    push(out, "[" + join(parts, ", ") + "]")
+  return "[" + join(out, ", ") + "]"
+
+fn read_past(what: text) -> [Question]
+  let out: [Question] = []
+  let data = noice.read_json(what) else noice.Json()
+  if length(data.kinds) == 0
+    return out
+  for each in noice.json_all(data, 0)
+    let parts: [text] = []
+    for part in noice.json_all(data, each)
+      push(parts, noice.json_text(data, part))
+    if length(parts) == 4
+      push(out, Question(way=copy(parts[0]), address=copy(parts[1]), heads=copy(parts[2]), body=copy(parts[3])))
+  return out

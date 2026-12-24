@@ -45,7 +45,7 @@ fn open_gltf(model: Gltf, file: text, up: int) -> Json or mistake
         inner = slice(source, i + 8, i + 8 + size)
       i += 8 + size
     source = written
-  let json = try read_json(source)
+  let json = try do_read_json(source)
   for name in all_in(json, inside_of(json, 0, "extensionsRequired"))
     let what = text_of(json, name)
     if contains(what, "draco") or contains(what, "meshopt")

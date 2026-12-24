@@ -1,4 +1,4 @@
-# Files, the clipboard and the clock
+# Files, the web, the clipboard and the clock
 
 [Dialogs](#dialogs) · [saving](#saving) · [settings](#settings) · [files that grow](#files-that-grow) · [folders](#folders) · [deleting, moving and copying](#deleting-moving-and-copying) · [the clock](#the-clock) · [other programs](#other-programs)
 
@@ -237,6 +237,50 @@ noice.reader(ui, app.log)
 - Noira has no threads, so an app with long work of its own can start itself once more, with a word that `args()` finds.
 
 [runner.na](https://github.com/Noiraverse/Noice/blob/main/runner.na) is a whole app with it.
+
+## The web
+
+`ask_web` asks a website for something, and the window goes on meanwhile. `web_answer` says in each frame whether the answer is there:
+
+```
+if app.job == 0 and noice.button(ui, "Look")
+  app.job = noice.ask_web(window, "https://api.github.com/repos/libsdl-org/SDL") else problem
+    app.said = problem.message
+    return
+let answer = noice.web_answer(window, app.job)
+if answer.done
+  app.job = 0
+  app.said = f"{answer.status} {answer.problem}"
+  if answer.status == 200
+    let data = try noice.read_json(answer.body)
+    let stars = noice.json_number(data, noice.json_at(data, 0, "stargazers_count"), 0.0)
+    app.said = f"{stars} stars"
+```
+
+- `status` is what the server said: 200 is good, 404 means that there is no such page. It is 0 when no answer came, and `problem` says why, for example when the computer is offline.
+- An answer comes once. It can have 16 MB. `noice.save_web(window, address, file)` puts a larger one, or a picture, into a file, which changes only when all of it has arrived.
+- `noice.send_web(window, "POST", address, ["Content-Type: application/json"], body)` sends something. The lines are for the head, such as `"Authorization: Bearer " + key`.
+- `stop_program` with the same number stops waiting, and closing the window does too. `noice.is_running` is true as long as it waits.
+- Only addresses with http:// and https:// work. The program `curl` does the asking. Windows 10 and later have it. On some Linux systems people have to install it first, and `problem.message` says so.
+
+## JSON
+
+`read_json` reads a text, and gives a mistake with the place when something is wrong in it. Every value then has a number. 0 is the whole, and -1 stands for one that isn't there. In -1 there is nothing either, so a whole path needs no checks between:
+
+```
+let data = try noice.read_json("{\"town\": \"Huế\", \"days\": [{\"warm\": 24.5}, {\"warm\": 26}]}")
+app.name = noice.json_text(data, noice.json_at(data, 0, "town"))
+for day in noice.json_all(data, noice.json_at(data, 0, "days"))
+  push(app.heat, noice.json_number(data, noice.json_at(data, day, "warm"), 0.0))
+```
+
+`json_kind` says what a value is, and `json_name` which name it has in its object. A `number` has about seven digits, so take long ones, such as those that name a thing, with `json_text`, or `int` of it. To write JSON, put it together and let `json_quoted` write each text:
+
+```
+let body = "{\"name\": " + noice.json_quoted(app.name) + f", \"page\": {app.page}" + "}"
+```
+
+`json_lines(data, 0)` gives it back with a line for each value, for people to read. [asks.na](https://github.com/Noiraverse/Noice/blob/main/asks.na) is a whole app for trying out web services.
 
 `noice.copy_text` and `noice.copied_text` use the clipboard, and `noice.open_link` opens a page in the browser or a new mail. It does nothing with other addresses. `noice.open_file("report.pdf")` opens a file or a folder with the program that the system has for it. That starts programs too, so don't give it a name that came from someone else.
 

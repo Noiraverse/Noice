@@ -375,6 +375,18 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `is_running(window, job: int) -> bool`, `program_code(window, job: int) -> int`: whether it still runs, and the number it ended with. 0 is good
 - `tell_program(window, job: int, what: text)`, `end_telling(window, job: int)`: sends it text, and says that nothing more comes
 - `stop_program(window, job: int, now: bool)`: asks it to end, or ends it at once
+- `ask_web(window, address: text) -> int or mistake`: asks a website without waiting. Gives a number for `web_answer`
+- `send_web(window, way: text, address: text, heads: [text], body: text) -> int or mistake`: the same with "POST" and others, and with a text to send
+- `save_web(window, address: text, file: text) -> int or mistake`: puts the answer into a file
+- `web_answer(window, job: int) -> Answer`: `done`, `status`, `kind`, `body` and `problem`
+- `read_json(source: text) -> Json or mistake`: its values have numbers, 0 is the whole
+- `json_at(data: Json, at: int, name: text) -> int`: the value with this name in an object, or -1
+- `json_all(data: Json, at: int) -> [int]`: all values in a list or an object
+- `json_text(data: Json, at: int) -> text`, `json_number(data: Json, at: int, otherwise) -> number`: what a value is
+- `json_kind(data: Json, at: int) -> text`: "object", "list", "text", "number", "bool", "null" or ""
+- `json_name(data: Json, at: int) -> text`: the name of a value in its object
+- `json_lines(data: Json, at: int) -> text`: a value as JSON, for people to read
+- `json_quoted(what: text) -> text`: a text with its quotes, to write JSON
 - `tell_person(window, title: text, what: text) -> bool`: a message of the system, also while the person uses another program
 - `now() -> Moment`: the date and the time of day
 - `moment_of(when: int) -> Moment`: the same for a time from `file_time`

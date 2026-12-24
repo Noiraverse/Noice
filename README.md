@@ -56,6 +56,7 @@ noira build counter.na --window --out counter.exe
 - [invoices.na](https://github.com/Noiraverse/Noice/blob/main/invoices.na) writes invoices with items that add up to the cent, customers it knows from earlier ones, and a PDF for each.
 - [week.na](https://github.com/Noiraverse/Noice/blob/main/week.na) is a calendar for the week, where the mouse makes, moves and stretches events.
 - [runner.na](https://github.com/Noiraverse/Noice/blob/main/runner.na) runs commands such as builds and tests, and shows what they say while they work.
+- [asks.na](https://github.com/Noiraverse/Noice/blob/main/asks.na) tries out web services, and shows their answers as a tree.
 - [paint.na](https://github.com/Noiraverse/Noice/blob/main/paint.na) is a paint program with colors, undo and files.
 - [photo.na](https://github.com/Noiraverse/Noice/blob/main/photo.na) is a photo tool with layers, brushes, selecting, moving and undo.
 - [diagram.na](https://github.com/Noiraverse/Noice/blob/main/diagram.na) is an editor for diagrams, on a page that moves and comes closer.

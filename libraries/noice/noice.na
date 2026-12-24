@@ -32,6 +32,7 @@ use code
 use files
 use shapes
 use font
+use json
 use letters
 use tree
 use keys
@@ -57,6 +58,7 @@ use shaders
 use small
 use tables
 use widgets
+use web
 use windows
 use write
 
@@ -2804,6 +2806,96 @@ record Job
   sends=""
   closes=false
   code=-1
+  # For `ask_web`, with the file that the answer goes into, and the one that has it until it's whole.
+  web=false
+  file=""
+  part=""
+
+# What a website answered. `status` is 200 when all went well, 404 when there is no such page, and 0 when no answer came.
+# `problem` says why then. `kind` is what the server calls it, such as "application/json".
+record Answer
+  done=false
+  status=0
+  kind=""
+  body=""
+  problem=""
+
+# Asks a website, without waiting for it. The number that it gives is for `web_answer`:
+#   app.asks = noice.ask_web(window, "https://example.com/weather?town=Hue") else problem
+#     ...
+#   let answer = noice.web_answer(window, app.asks)
+#   if answer.done
+#     app.asks = 0
+fn ask_web(window: Window, address: text) -> int or mistake
+  return try do_ask_web(window, "GET", address, [], "", "")
+
+# The same with all that can be said: "POST" or another way, lines for the head such as "Content-Type: application/json", and
+# a text to send.
+fn send_web(window: Window, way: text, address: text, heads: [text], body: text) -> int or mistake
+  return try do_ask_web(window, way, address, heads, body, "")
+
+# Puts the answer into a file, whatever is in it. The file changes only once all of it is there.
+fn save_web(window: Window, address: text, file: text) -> int or mistake
+  if file == ""
+    fail "there is no name for the file"
+  return try do_ask_web(window, "GET", address, [], "", file)
+
+# What came back. `done` is false as long as nothing did, and the answer comes only once. `stop_program` stops waiting for it.
+fn web_answer(window: Window, job: int) -> Answer
+  return do_web_answer(window, job)
+
+# For value `i`: what it is, its text, its name when it is in an object, the first value in it, and the next one beside it.
+# The last two are -1 for none. A kind is the character that it begins with: 123 for {, 91 for [, 34 for a text, and 48 for
+# numbers, true, false and null.
+record Json
+  kinds:[int]
+  values:[text]
+  names:[text]
+  firsts:[int]
+  nexts:[int]
+
+# Reads JSON. Each value in it has a number, 0 is the whole, and -1 stands for one that isn't there:
+#   let data = try noice.read_json(answer.body)
+#   let degrees = noice.json_number(data, noice.json_at(data, noice.json_at(data, 0, "main"), "temp"), 0.0)
+fn read_json(source: text) -> Json or mistake
+  return try do_read_json(source)
+
+# The value with this name in an object, or -1. In -1 there is nothing, so a chain of these needs no checks between them.
+fn json_at(data: Json, at: int, name: text) -> int
+  return inside_of(data, at, name)
+
+# All values in a list or an object, in their order.
+fn json_all(data: Json, at: int) -> [int]
+  return all_in(data, at)
+
+fn json_name(data: Json, at: int) -> text
+  if at < 0
+    return ""
+  return data.names[at]
+
+# A text as it is, and a number, true, false or null as it's written. "" for all else. Numbers with many digits stay whole here.
+fn json_text(data: Json, at: int) -> text
+  return text_of(data, at)
+
+# `otherwise` when it is no number.
+fn json_number(data: Json, at: int, otherwise: number) -> number
+  return number_of(data, at, otherwise)
+
+# "object", "list", "text", "number", "bool" or "null", and "" for -1.
+fn json_kind(data: Json, at: int) -> text
+  return do_json_kind(data, at)
+
+# A value as JSON again, with one line for each thing in it.
+fn json_lines(data: Json, at: int) -> text
+  if at < 0
+    return ""
+  let out: [text] = []
+  write_json(data, at, 0, out)
+  return join(out, "")
+
+# A text with its quotes, for JSON that the app writes itself.
+fn json_quoted(what: text) -> text
+  return do_json_quoted(what)
 
 # A folder of the user where the app can keep its own files. It is made when it isn't there yet.
 fn app_folder(app: text) -> text or mistake

@@ -1267,6 +1267,22 @@ fn other_programs(t: Test) or mistake
   noice.start_program(window, ["noice-has-no-such-program"], "") else problem
     kind = problem.message
   same(t, "a program that isn't there", f"{contains(kind, "noice-has-no-such-program")}", "true")
+  # Nothing answers there. A computer without curl says so at once.
+  let asked = noice.ask_web(window, "http://127.0.0.1:1/") else 0
+  if asked != 0
+    let answer = noice.web_answer(window, asked)
+    turns = 0
+    while not answer.done and turns < 1000
+      noice.must(noice.next_input(window, input, 100))
+      answer = noice.web_answer(window, asked)
+      turns += 1
+    same(t, "a website that isn't there", f"{answer.done} {answer.status} {answer.problem != ""}", "true 0 true")
+    same(t, "that an answer comes once", f"{noice.web_answer(window, asked).done}", "false")
+  for bad in ["file:///etc/passwd", "example.com", "http://a.example/\noutput = b"]
+    let said_no = false
+    noice.ask_web(window, bad) else problem
+      said_no = true
+    same(t, "that it doesn't ask " + bad, f"{said_no}", "true")
   noice.close_window(window)
 
 # A click into another window while a word isn't done. The word stays in its own box, and doesn't come once more in the other one.
