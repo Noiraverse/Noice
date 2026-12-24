@@ -11,6 +11,7 @@ use jpeg
 use laid
 use layout
 use letters
+use lists
 use noice
 use pack
 use reset
@@ -140,9 +141,22 @@ fn do_room_left(ui: Ui) -> number
   let at = ui.levels[i].top + ui.levels[i].at
   if ui.levels[i].row
     at = ui.levels[i].top + ui.levels[i].down
+  # The parts that come after this one, such as a line with the number of the page.
+  let after = 0.0
+  let inner = true
   while i >= 0
-    if ui.levels[i].h > 0.0
-      return max(ui.levels[i].top + ui.levels[i].h - at, 0.0)
+    let level = ui.levels[i]
+    if not level.row and length(level.parts) > 0
+      let this = level.next
+      if not inner
+        this -= 1
+      if inner and this < length(level.parts) and level.parts[this] > 0.0
+        return level.parts[this]
+      for k in this + 1..length(level.parts)
+        after += level.parts[k] + level.gap
+    if level.h > 0.0
+      return max(level.top + level.h - at - after, 0.0)
+    inner = false
     i -= 1
   return 0.0
 
@@ -153,6 +167,7 @@ const table_edges = 14.0
 # a program would never end otherwise.
 fn do_rows_left(ui: Ui, table: Table) -> int
   let font = font_of(ui)
+  table.counted = ui.frame
   let out = int((do_room_left(ui) - row_high(font) - table_edges) / rows_high(font, table))
   return max(out, pick_int(ui.count == 0, 1, 0))
 
@@ -160,6 +175,144 @@ fn do_rows_left(ui: Ui, table: Table) -> int
 fn table_high(ui: Ui, table: Table, count: int) -> number
   let font = font_of(ui)
   return min(row_high(font) + table_edges + number(count) * rows_high(font, table), max(do_room_left(ui), 1.0))
+
+# Nobody can scroll on paper or make a column wider, so long texts break into lines there. After `rows_left`, and with
+# `lines`, all rows are equally high.
+fn table_on_paper(ui: Ui, table: Table, names: [text], rows: [[text]]) -> bool
+  if table.lines > 1 or table.counted == ui.frame or length(rows) == 0
+    let at = find_place(ui, 0.0, table_high(ui, table, length(rows)), ui.gap)
+    return pixel_table(ui, font_of(ui), table, names, rows, at[0], at[1], at[2], at[3])
+  let font = font_of(ui)
+  paper_columns(font, table, names, rows, ui.levels[length(ui.levels) - 1].w - 12.0)
+  let order = paper_order(table, rows)
+  draw_part(ui, font, table, names, rows, order, 0, find_tops(font, table, rows, order, 0, 1000000.0))
+  return false
+
+fn do_table_from(ui: Ui, table: Table, names: [text], rows: [[text]], from: int) -> int
+  if not ui.marks or length(ui.levels) == 0
+    stop("noice.table_from needs noice.fill_page before it")
+  if ui.levels[length(ui.levels) - 1].row
+    stop("noice.table_from can't stand in a row. Put it into a noice.start_column there")
+  let font = font_of(ui)
+  let begin = max(from, 0)
+  if begin >= length(rows)
+    if begin == 0
+      table_on_paper(ui, table, names, rows)
+    return -1
+  if begin == 0 or length(table.sorted_rows) != length(rows) or length(table.paper_widths) != length(names)
+    paper_columns(font, table, names, rows, ui.levels[length(ui.levels) - 1].w - 12.0)
+    table.sorted_rows = paper_order(table, rows)
+  let order = copy(table.sorted_rows)
+  let room = do_room_left(ui) - row_high(font) - table_edges
+  let count = find_tops(font, table, rows, order, begin, room)
+  if count == 0 and (ui.count == 0 or room > number(ui.h) / 3.0)
+    # It wouldn't fit on any page, so it ends where the page does.
+    count = 1
+    push(table.tops, max(room, rows_high(font, table)))
+  if count > 0
+    draw_part(ui, font, table, names, rows, order, begin, count)
+  if begin + count >= length(rows)
+    return -1
+  return begin + count
+
+# So many rows as a table of their own, with the colors that they have. The table of the program stays as it is, because it can
+# be one that is in a window too.
+fn draw_part(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]], order: [int], from: int, count: int)
+  let part = Table(numbers=table.numbers, key=table.key, right=copy(table.right), widths=copy(table.paper_widths))
+  part.colors_of = copy(table.colors_of)
+  part.strong_of = copy(table.strong_of)
+  part.tops = take table.tops
+  table.tops = []
+  let some: [[text]] = []
+  for i in 0..count
+    let which = order[from + i]
+    push(some, copy(rows[which]))
+    if contains(table.colors, which)
+      part.colors[i] = table.colors[which]
+    if contains(table.strong, which)
+      part.strong[i] = table.strong[which]
+  let high = row_high(font) + table_edges + part.tops[count]
+  let place = find_place(ui, 0.0, min(high, max(do_room_left(ui), 1.0)), ui.gap)
+  pixel_table(ui, font, part, names, some, place[0], place[1], place[2], place[3])
+
+fn paper_order(table: Table, rows: [[text]]) -> [int]
+  let sorted = Table(sort=table.sort, down=table.down, top=table.top)
+  if length(rows) > 0 and table.sort >= length(rows[0])
+    sorted.sort = -1
+  sort_table(sorted, rows)
+  return take sorted.order
+
+# How wide the columns are on paper: at least as wide as their longest word, so that no number breaks, and what is left goes to
+# those with long texts. With `parts`, they are as the program wants them.
+fn paper_columns(font: Shapes, table: Table, names: [text], rows: [[text]], room: number)
+  let count = length(names)
+  let part = Table(parts=copy(table.parts))
+  if length(table.parts) == count or count == 0
+    fit_columns(font, part, names, rows, room)
+    table.paper_widths = take part.widths
+    return
+  let least: [number] = []
+  let wants: [number] = []
+  let all_least = 0.0
+  let all_wants = 0.0
+  for i, name in names
+    let word = width_of(font, name) + 20.0
+    let whole = word
+    for k in 0..min(length(rows), 1000)
+      let what = cell(rows[k], i)
+      for line in lines(what)
+        whole = max(whole, width_of(font, line) + 20.0)
+      if whole > word
+        for one in split(what)
+          word = max(word, min(width_of(font, one) + 20.0, 200.0))
+    push(least, word)
+    push(wants, whole)
+    all_least += word
+    all_wants += whole
+  if all_least > room
+    # Too many columns even so.
+    fit_columns(font, part, names, rows, room)
+    table.paper_widths = take part.widths
+    return
+  table.paper_widths = []
+  let left = room
+  for i in 0..count
+    let w = 0.0
+    if all_wants <= room
+      w = floor(wants[i] * room / all_wants)
+    else
+      w = floor(least[i] + (wants[i] - least[i]) * (room - all_least) / (all_wants - all_least))
+    push(table.paper_widths, w)
+    left -= w
+  table.paper_widths[count - 1] += left
+
+# Where each row from `from` on begins, as long as they fit into `room`, and gives back how many do.
+fn find_tops(font: Shapes, table: Table, rows: [[text]], order: [int], from: int, room: number) -> int
+  table.tops = [0.0]
+  let top = 0.0
+  let count = 0
+  for i in from..length(rows)
+    let most = 1
+    for k, what in rows[order[i]]
+      # A short text needs no measuring.
+      if k < length(table.paper_widths) and (number(length(what)) * max(font.size, 8.0) > table.paper_widths[k] - 12.0 or contains(what, "\n"))
+        most = max(most, length(wrapped(font, what, table.paper_widths[k] - 12.0)))
+    top += row_high(font) + number(most - 1) * line_high(font)
+    if top > room
+      break
+    push(table.tops, top)
+    count += 1
+  return count
+
+# The lines of a cell on paper. The last one ends with "..." when the row is higher than a page.
+fn paper_lines(font: Shapes, table: Table, what: text, column: int) -> [text]
+  let out = wrapped(font, what, table.widths[column] - 12.0)
+  let most = max(int((table.high - row_high(font)) / line_high(font)) + 1, 1)
+  if length(out) > most
+    while length(out) > most
+      pop(out)
+    out[most - 1] += "..."
+  return out
 
 # The part of a long text of `rich` from the height `from` on that still fits, and gives back where the next page goes on, or
 # -1.0 at the end. No line is cut, and no heading stays alone at the end of a page.

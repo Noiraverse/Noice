@@ -384,7 +384,8 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `new_paper(ui, size: text) -> Paper`: pages for a PDF, to print or to send. "a3", "a4", "a5", "letter" or "legal", or such as "a4 wide". It has `title` and `margin`
 - `fill_page(paper: Paper, ui, parts: [number]) -> bool`: one page. The condition of a `while` with the widgets of the page in it. Give the page a `Ui` of its own
 - `rich_from(ui, what: text, from) -> number`: as much of a long text in Markdown as still fits, and where the next page goes on, or -1.0
-- `rows_left(ui, table: Table) -> int`: how many rows of a table still fit
+- `table_from(ui, table: Table, names: [text], rows: [[text]], from: int) -> int`: as many rows of a long table as still fit, and where the next page goes on, or -1
+- `rows_left(ui, table: Table) -> int`: how many rows of a table still fit when all are equally high
 - `room_left(ui) -> number`: how much height is left under the last widget
 - `save_pdf(window, paper: Paper, file: text) or mistake`: writes the pages into a file
 - `format_number(x, digits: int) -> text`: 1234.5 as "1,234.50"

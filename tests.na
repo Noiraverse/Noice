@@ -6211,6 +6211,33 @@ fn test_pages()
     from = next
   let count = length(paper.pages)
   expect(count >= 4 and count <= 6)
+  # A long table with a line below it: each row comes once, and long texts break into lines.
+  let rows: [[text]] = []
+  for i in 0..50
+    let name = f"Row{i}"
+    if i % 5 == 0
+      name += " with many words that don't fit into one line of a small page, so that they have to go on in the next one"
+    push(rows, [name, "12,345,678.91"])
+  let long = noice.Table(sort=0, down=true)
+  let found = ""
+  let row = 0
+  while row >= 0
+    let next = row
+    while noice.fill_page(paper, sheet, [0.0, 16.0])
+      sheet.tells = true
+      next = noice.table_from(sheet, long, ["Name", "Price"], rows, row)
+      noice.words(sheet, "Below", sheet.front)
+    found += noice.describe(sheet)
+    expect(next < 0 or next > row + 8)
+    row = next
+  for i in 0..50
+    expect(length(split(found, f"\"Row{i} ")) == 2)
+  expect(not contains(found, "...") and length(split(found, "12,345,678.91")) == 51)
+  # The table of the program is as it was, because it can be in a window too.
+  expect(long.sort == 0 and length(long.widths) == 0)
+  while noice.fill_page(paper, sheet, [])
+    expect(noice.table_from(sheet, long, ["A"], [], 0) == -1)
+  count = length(paper.pages)
   # The font of the page came back, so that another `Ui` can go on.
   let other = noice.Ui()
   while noice.fill_page(paper, other, [])

@@ -149,23 +149,24 @@ fn print_it(window: noice.Window, ui: noice.Ui, it: Invoice, which: int) or mist
   let rows: [[text]] = []
   for each in it.items
     push(rows, [each[0], each[1], noice.format_cents(cents(each[2])), noice.format_cents(row_total(each))])
+  # The next row, -1 when only the sums are left, and -2 at the end.
   let row = 0
-  let done = false
-  while not done
-    let end = row
+  while row > -2
+    let next = row
     while noice.fill_page(paper, sheet, [])
       if row == 0
         noice.label(sheet, f"Invoice {which}", 2.0)
         noice.words(sheet, it.name + "\n" + it.address, sheet.front)
         noice.words_right(sheet, f"Date {it.made}, to be paid by {it.due}", sheet.front)
-      end = min(row + noice.rows_left(sheet, table), length(rows))
-      noice.table(sheet, table, ["What", "Count", "Price", "Total"], slice(rows, row, end))
-      if end == length(rows)
+      next = row
+      if row >= 0
+        next = noice.table_from(sheet, table, ["What", "Count", "Price", "Total"], rows, row)
+      if next == -1 and noice.room_left(sheet) > 80.0
+        next = -2
         noice.words_right(sheet, f"Sum {noice.format_cents(sum_of(it))}", sheet.front)
         noice.words_right(sheet, f"{it.tax}% tax {noice.format_cents(tax_of(it))}", sheet.front)
         noice.words_right(sheet, f"Total {noice.format_cents(total_of(it))}", sheet.front)
-    row = end
-    done = row >= length(rows)
+    row = next
   try noice.save_pdf(window, paper, pdf_name(which))
   noice.open_file(pdf_name(which))
 

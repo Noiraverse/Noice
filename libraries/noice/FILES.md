@@ -96,7 +96,7 @@ To print, open the file as above: the program that shows it can print it.
 
 What is in the `while` can run more than once for a page, until everything has its place. So don't count anything up in it, and set what the page changes to the same value each time. The next `while` with the same paper is the next page. 96 dots are an inch: an "a4" is 794 wide and 1123 high, and 60 stay empty on each side unless `paper.margin` says something else.
 
-A table is as high as its rows here. `rows_left` tells a long one where a page ends, and `rich_from` does the same for a long text:
+A table is as high as its rows here, and a long text in a cell breaks into lines, because nobody can scroll on paper. A long table goes on with the next page through `table_from`, and a long text through `rich_from`. Both draw what still fits and give back where the next page goes on, or -1 at the end:
 
 ```
 let report = read_file("report.md") else ""
@@ -110,13 +110,15 @@ while from >= 0.0
   from = next
 let long = noice.Table()
 let row = 0
-while row < length(rows)
-  let end = row
-  while noice.fill_page(paper, sheet, [])
-    end = min(row + noice.rows_left(sheet, long), length(rows))
-    noice.table(sheet, long, ["Name", "Count"], slice(rows, row, end))
-  row = end
+while row >= 0
+  let next = row
+  while noice.fill_page(paper, sheet, [0.0, 16.0])
+    next = noice.table_from(sheet, long, ["Name", "Count"], rows, row)
+    noice.words_right(sheet, f"Page {length(paper.pages) + 1}", sheet.quiet)
+  row = next
 ```
+
+No row is cut in two. Only one that is higher than a whole page ends with "...". The columns are as wide on each page, and at least as wide as their longest word, unless `parts` says something else. `sort`, `right`, `colors` and `strong` of the table count too. With `lines=2`, rows stay equally high in `noice.table`, and `rows_left` says how many of those still fit.
 
 The page is white with black texts in the font of `ui`. For other colors, call `noice.set_theme(sheet, ...)`, and for other letters set `sheet.font`, both before the first page. A canvas or a painting on a page has to stay until `save_pdf` is done, because its picture is read there. A color over a picture only makes it paler.
 

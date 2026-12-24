@@ -7,6 +7,7 @@ use layout
 use lists
 use moves
 use noice
+use paper
 use scroll
 use small
 use who
@@ -395,6 +396,8 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
 
 # Where the row that is the `i`th from above begins.
 fn row_top(table: Table, font: Shapes, i: int) -> number
+  if i < length(table.tops)
+    return table.rows_top + table.tops[i]
   return table.rows_top + number(i * int(rows_high(font, table)) - table.at)
 
 # How high each row is.
@@ -484,7 +487,12 @@ fn put_row(ui: Ui, font: Shapes, table: Table, i: int, cells: [text], strong: bo
         if what == "" and ui.tells
           say_empty(ui, x + 8.0, top, table.widths[k] - 12.0)
         if what != ""
-          let lines = cell_lines(what, table.lines)
+          let lines: [text] = []
+          let breaks = length(table.tops) > 0
+          if breaks
+            lines = paper_lines(font, table, what, k)
+          else
+            lines = cell_lines(what, table.lines)
           let at_right = contains(table.right, k) or table.numbers and k >= table.still and looks_like_number(what)
           for n, line in lines
             let shown = start_of(font, line, table.widths[k] - 12.0)
@@ -492,17 +500,17 @@ fn put_row(ui: Ui, font: Shapes, table: Table, i: int, cells: [text], strong: bo
             if at_right
               begins = max(floor(x + table.widths[k] - 8.0 - width_of(font, shown)), x + 4.0)
             let shade = paint
-            if length(lines) > 1 and color < 0
+            if length(lines) > 1 and color < 0 and not breaks
               # The first line stands out from those below it.
               shade = ui.front
-            if n > 0
+            if n > 0 and not breaks
               shade = ui.quiet
               if held
                 shade = mixed(ui.front, ui.edge, 0.25)
             let down = top + number(n) * line_high(font)
             put_text(ui, font, shown, begins, down, 1.0, shade)
             say_whole(ui, line, shown)
-            if strong and n == 0
+            if strong and (n == 0 or breaks)
               let tells = ui.tells
               ui.tells = false
               put_text(ui, font, shown, begins + strong_by(font), down, 1.0, shade)
@@ -541,7 +549,11 @@ fn table_name(ui: Ui, font: Shapes, table: Table, i: int, name: text, bright: bo
     say_column(ui)
   if i == table.head
     frame(ui, x + 1.0, top + 3.0, wide - 2.0, row_high(font) - 2.0, ui.main, ui.raised)
-  let shown = start_of(font, name, wide - 26.0)
+  let sides = 26.0
+  if length(table.tops) > 0
+    # Paper has no sign for the order.
+    sides = 14.0
+  let shown = start_of(font, name, wide - sides)
   let from = x + 8.0
   if contains(table.right, i)
     let room = 8.0

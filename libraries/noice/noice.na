@@ -1412,6 +1412,12 @@ record Table
   end_row=0
   under=-1
   opened=false
+  # On paper, where each row begins under the names, and where the last one ends. `sorted_rows` is the order for all pages,
+  # `paper_widths` are the widths of the columns there, and `counted` the frame in which `rows_left` counted rows that are equally high.
+  tops:[number]
+  sorted_rows:[int]
+  paper_widths:[number]
+  counted=-1
 
 # A table with a name over each column. A click on a name sorts by that column, and one more the other way around. Numbers
 # are sorted as numbers, also inside of a text, and so are sizes such as 3 KB and 2 MB. The lines between the names can be moved, and the arrows, Page Up and Down, Home and End go through
@@ -2044,8 +2050,7 @@ fn bar_chart(ui: Ui, series: [Series], labels: [text])
 # A table, as large as its part. True when a row was opened.
 fn table(ui: Ui, table: Table, names: [text], rows: [[text]]) -> bool
   if ui.marks and length(ui.levels) > 0 and not ui.levels[length(ui.levels) - 1].row
-    let place = find_place(ui, 0.0, table_high(ui, table, length(rows)), ui.gap)
-    return pixel_table(ui, font_of(ui), table, names, rows, place[0], place[1], place[2], place[3])
+    return table_on_paper(ui, table, names, rows)
   let at = find_place(ui, 0.0, 0.0, ui.gap)
   return pixel_table(ui, font_of(ui), table, names, rows, at[0], at[1], at[2], at[3])
 
@@ -2542,6 +2547,18 @@ fn room_left(ui: Ui) -> number
 #     from = to
 fn rows_left(ui: Ui, table: Table) -> int
   return do_rows_left(ui, table)
+
+# As many rows of a long table as still fit on the page, each as high as its texts. `from` is 0 at first, and what it gives back
+# is `from` for the next page, or -1 at the end. When not even one row fits, nothing is drawn, and it goes on with the next page:
+#
+#   let from = 0
+#   while from >= 0
+#     let next = from
+#     while noice.fill_page(paper, sheet, [])
+#       next = noice.table_from(sheet, table, names, rows, from)
+#     from = next
+fn table_from(ui: Ui, table: Table, names: [text], rows: [[text]], from: int) -> int
+  return do_table_from(ui, table, names, rows, from)
 
 # As much of a long text as still fits on the page, in Markdown as `rich` has it. `from` is 0.0 at first, and what it gives back
 # is `from` for the next page, or -1.0 at the end:
