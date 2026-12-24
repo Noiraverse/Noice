@@ -117,6 +117,42 @@ A new line or a tab is a space in a button, a menu and a table. `label` gives ea
 
 In a menu, a line with `-` counts too when the program looks at which item was chosen.
 
+## Panels that a person can move
+
+Tools such as editors have panels that each person puts where they like: next to each other, below each other, or on top of each other as tabs. This is a whole app with three of them, and it keeps their places for the next start:
+
+```
+use noice
+
+fn main()
+  let window = noice.open_app("Panels", 900, 600)
+  let ui = noice.Ui()
+  let settings = noice.open_settings(window, "Panels")
+  let panels = noice.panels_from(noice.setting(settings, "panels", ""))
+  let notes = ""
+  let size = 0.5
+  while noice.next_frame(window, ui, [])
+    noice.start_panels(ui, panels)
+    if noice.start_panel(ui, panels, "Files", "left", [])
+      noice.label(ui, "Nothing here yet", 1.0)
+      noice.end_panel(ui, panels)
+    if noice.start_panel(ui, panels, "Brush", "right", [])
+      size = noice.slider(ui, "Size", size, 0.0, 1.0)
+      noice.end_panel(ui, panels)
+    if noice.start_panel(ui, panels, "Text", "middle", [])
+      notes = noice.area(ui, notes)
+      noice.end_panel(ui, panels)
+    noice.end_panels(ui, panels)
+    if panels.changed
+      noice.set_setting(settings, "panels", noice.panels_text(panels))
+```
+
+- `start_panel` says where a panel is until the person moves it, and later that has no effect. Those that come first are further out: with "bottom" after "left", the lower panel is only as wide as what "left" leaves. The name of another panel makes it a tab next to that one.
+- `end_panel` only comes when `start_panel` was true, as in the example. It is false while another tab hides the panel.
+- To close a panel, leave out its `start_panel`. The others take its room, and it comes back at the same place. `show_panel` brings it in front of other tabs.
+- The person drags a tab to the middle of another panel, to one of its sides, between other tabs, or to an edge of the whole. Escape stops that. With the keys, Alt and an arrow move the panel whose tab has the keys. The lines between panels can be dragged too.
+- A panel scrolls when its widgets need more room. The names have to be different, and a name is also what `panels_text` knows a panel by, so don't put numbers that change into it.
+
 ## Icons
 
 `noice.icon(ui, "save.svg")` reads an icon and gives it back as a letter. So it goes into the text of anything: buttons, menus, tabs, labels and tables, alone or beside words. Call it where you need it, in every frame, because the file is read only once:

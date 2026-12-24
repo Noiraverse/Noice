@@ -122,7 +122,10 @@ fn do_divider(ui: Ui, size: number, low: number, high: number) -> number
   let level = ui.levels[length(ui.levels) - 1]
   let sideways = level.row
   let after = level.next > 0 and level.next <= length(level.parts) and level.parts[level.next - 1] <= 0.0
-  let at = find_place(ui, 6.0, 6.0, ui.gap)
+  return move_divider(ui, find_place(ui, 6.0, 6.0, ui.gap), sideways, after, size, low, high)
+
+# A line at a place of its own. `sideways` is one that moves left and right, and `after` says that `size` is of what comes after it.
+fn move_divider(ui: Ui, at: [number], sideways: bool, after: bool, size: number, low: number, high: number) -> number
   let me = put_widget(ui, a_divider, "", at[0], at[1], at[2], at[3])
   let mouse = ui.mouse_y
   if sideways

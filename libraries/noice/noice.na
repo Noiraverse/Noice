@@ -16,6 +16,7 @@ use notices
 use suggest
 use dates
 use pixel
+use panels
 use paper
 use window
 use cells
@@ -2361,6 +2362,72 @@ fn end_page(ui: Ui)
 # computer. It is 0 in the first frame, and never more than 0.1, so nothing jumps when the program had to wait.
 fn frame_seconds(window: Window) -> number
   return window.passed
+
+# Panels that the person can move, as in an editor: next to each other, below each other, or on top of each other as tabs. They
+# fill the next part of the layout. The person drags a tab to another place, or presses Alt with an arrow while it has the
+# keys, and drags the lines between them.
+#
+#   changed    whether the person moved something in this frame, to keep it with `panels_text`
+#   the rest   Noice's own
+record Panels
+  changed=false
+  panes:[Pane]
+  asked:[text]
+  shown:[text]
+  known:[text]
+  area:[number]
+  mark:[number]
+  open=false
+  inside=false
+  drag=""
+  on=false
+  x=0.0
+  y=0.0
+  to=-1
+  side=""
+  place=-1
+  after=""
+  wants=""
+  areas=0
+  scope=0
+
+fn start_panels(ui: Ui, panels: Panels)
+  begin_panels(ui, panels)
+
+# One of the panels. `where` says where it is until the person moves it: "left", "right", "top", "bottom" or "middle", or the name
+# of a panel that came before, to be a tab next to that. Those that come first are further out. False when another tab hides it.
+# Only when it is true, its widgets come next, and then `end_panel`:
+#
+#   noice.start_panels(ui, app.panels)
+#   if noice.start_panel(ui, app.panels, "Files", "left", [])
+#     noice.tree(ui, app.files)
+#     noice.end_panel(ui, app.panels)
+#   if noice.start_panel(ui, app.panels, "Text", "middle", [])
+#     app.text = noice.area(ui, app.text)
+#     noice.end_panel(ui, app.panels)
+#   noice.end_panels(ui, app.panels)
+#
+# A panel that isn't asked for in a frame is closed, and comes back at the same place.
+fn start_panel(ui: Ui, panels: Panels, name: text, where: text, parts: [number]) -> bool
+  return open_panel(ui, panels, name, where, parts)
+
+fn end_panel(ui: Ui, panels: Panels)
+  close_panel(ui, panels)
+
+fn end_panels(ui: Ui, panels: Panels)
+  finish_panels(ui, panels)
+
+# Brings a panel in front of the other tabs at its place.
+fn show_panel(panels: Panels, name: text)
+  bring_panel(panels, name)
+
+# Where all panels are, as a text for `set_setting`.
+fn panels_text(panels: Panels) -> text
+  return do_panels_text(panels)
+
+# Panels at the places of such a text. With "" or a text that isn't right, they are where `start_panel` says.
+fn panels_from(what: text) -> Panels
+  return do_panels_from(what)
 
 # Pages for a PDF, to print or to send. Fill them with everything that a window can have, but in a `Ui` of their own: it is black
 # on white, and texts, lines and shapes stay sharp in every size. `size` is "a3", "a4", "a5", "letter" or "legal", or such as

@@ -6442,3 +6442,111 @@ fn test_update_folder_stays_in_place()
     tree_frame(ui, input, tree)
     expect(tree.names[tree.rows[tree.at // 22]] == "500" and tree.at % 22 == 7)
   expect(length(tree.names) < 1010)
+
+# Five panels in a window of 900 by 600. Gives back those that were shown, with their left and width.
+fn panels_frame(ui: noice.Ui, panels: noice.Panels, input: noice.Input, log: bool) -> text
+  let out: [text] = []
+  input.w = 900
+  input.h = 600
+  for turn in 0..4
+    noice.begin(ui, input)
+    noice.start_layout(ui, [0.0, 0.0, 900.0, 600.0], [])
+    noice.start_panels(ui, panels)
+    out = []
+    let places = [["Files", "left"], ["Outline", "Files"], ["Values", "right"], ["Log", "bottom"], ["Text", "middle"]]
+    for place in places
+      if place[0] == "Log" and not log
+        continue
+      if noice.start_panel(ui, panels, place[0], place[1], [])
+        let at = noice.next_place(ui, 10.0, 10.0)
+        push(out, f"{place[0]} {int(at[0])}")
+        noice.button(ui, "Same")
+        noice.end_panel(ui, panels)
+    noice.end_panels(ui, panels)
+    noice.end_layout(ui)
+    noice.finish(ui)
+    if not ui.unsettled
+      break
+    # As `next_frame` does it: what was pressed counts once.
+    input.click = false
+    input.left = false
+    input.right = false
+    input.up = false
+    input.under = false
+  return join(out, ", ")
+
+fn drag_tab(ui: noice.Ui, panels: noice.Panels, x: number, y: number, to_x: number, to_y: number) -> text
+  panels_frame(ui, panels, noice.Input(x=x, y=y), true)
+  panels_frame(ui, panels, noice.Input(x=x, y=y, click=true, down=true), true)
+  panels_frame(ui, panels, noice.Input(x=to_x, y=to_y, down=true), true)
+  return panels_frame(ui, panels, noice.Input(x=to_x, y=to_y), true)
+
+fn test_panels()
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  let panels = noice.Panels()
+  expect(panels_frame(ui, panels, noice.Input(), true) == "Files 0, Values 660, Log 246, Text 246")
+  let first = noice.panels_text(panels)
+  expect(replace(first, "\n", "|") == "row 240 first|tabs 0 2|Files|Outline|row 240 last|column 180 last|main 0 1|Text|tabs 0 1|Log|tabs 0 1|Values")
+  # A closed panel leaves its room to its neighbor, and comes back there.
+  expect(panels_frame(ui, panels, noice.Input(), false) == "Files 0, Values 660, Text 246")
+  expect(panels_frame(ui, panels, noice.Input(), true) == "Files 0, Values 660, Log 246, Text 246" and noice.panels_text(panels) == first)
+  # A click brings the other tab to the front. To the middle of another place, it becomes a tab there, and at a side a new place.
+  expect(drag_tab(ui, panels, 90.0, 10.0, 90.0, 10.0) == "Outline 0, Values 660, Log 246, Text 246")
+  expect(drag_tab(ui, panels, 90.0, 10.0, 440.0, 200.0) == "Files 0, Outline 246, Values 660, Log 246")
+  expect(drag_tab(ui, panels, 680.0, 10.0, 896.0, 300.0) == "Files 0, Outline 246, Values 660, Log 246")
+  expect(drag_tab(ui, panels, 680.0, 10.0, 4.0, 300.0) == "Files 246, Outline 492, Values 0, Log 492")
+  # A line between two.
+  drag_tab(ui, panels, 243.0, 300.0, 343.0, 300.0)
+  expect(panels_frame(ui, panels, noice.Input(), true) == "Files 346, Outline 592, Values 0, Log 592")
+  # The same places from a text, and the first ones from a text that isn't right.
+  let same = noice.panels_from(noice.panels_text(panels))
+  expect(panels_frame(noice.Ui(font=noice.pixel_letters("")), same, noice.Input(), true) == "Files 346, Outline 592, Values 0, Log 592")
+  let what = noice.panels_text(panels)
+  for i in 0..length(what)
+    let cut = noice.panels_from(slice(what, 0, i))
+    expect(length(cut.panes) == 0 or noice.panels_text(cut) == slice(what, 0, i))
+  for bad in ["row 1 first", "main 0 -1", "main 0 99999999999", "tabs 0 0", "main 0 2\nA\nA", "main 0 0\nmain 0 0", "row x first\nmain 0 0\ntabs 0 1\nA"]
+    let none_right = noice.panels_from(bad)
+    expect(length(none_right.panes) == 0)
+  let deep: [text] = []
+  for i in 0..100000
+    push(deep, "row 1 first")
+  let too_deep = noice.panels_from(join(deep, "\n"))
+  expect(length(too_deep.panes) == 0)
+
+# Whatever the person does, each panel is there once and has a place.
+fn test_panels_at_random()
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  let panels = noice.Panels()
+  let seed = 7
+  let input = noice.Input()
+  let moves = 0
+  let before = ""
+  for round in 0..3000
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    let dice = seed // 65536
+    if dice % 5 == 0
+      input.x = number(dice // 7 % 900)
+    if dice % 7 == 0
+      input.y = number(dice // 11 % 600)
+    if dice % 3 == 0
+      input.y = number(dice // 5 % 24)
+    let was = input.down
+    input.down = dice % 4 > 1
+    input.click = input.down and not was
+    input.alt = dice % 2 == 0
+    input.left = dice % 19 == 0
+    input.right = dice % 17 == 0
+    input.under = dice % 23 == 0
+    input.escape = dice % 101 == 0
+    panels_frame(ui, panels, input, round // 50 % 2 == 0)
+    let now = noice.panels_text(panels)
+    if now != before
+      moves += 1
+      before = now
+      for name in ["Files", "Outline", "Values", "Log", "Text"]
+        expect(length(split("\n" + now + "\n", "\n" + name + "\n")) == 2)
+      expect(length(split(now, "main ")) == 2 and not contains(now, "tabs 0 0") and noice.panels_text(noice.panels_from(now)) == now)
+  expect(moves > 100)
