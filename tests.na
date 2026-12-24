@@ -5515,3 +5515,56 @@ fn test_suggestions_and_the_mouse()
   offers_frame(ui, font, d, noice.Input(x=20.0, y=210.0, click=true, down=true))
   offers_frame(ui, font, d, noice.Input(x=20.0, y=210.0))
   expect(ui.open == -1 and ui.focus == 1)
+
+record Told below=0 undone=0 kept=0
+
+fn told_frame(ui: noice.Ui, font: noice.Shapes, d: Told, input: noice.Input)
+  noice.begin(ui, input)
+  if noice.notice_pressed(ui, "Undo")
+    d.undone += 1
+  if noice.pixel_button(ui, font, "First", noice.Look(), 0.0, 0.0, 100.0)
+    d.kept += 1
+  # This one lies under the message.
+  if noice.pixel_button(ui, font, "Under it", noice.Look(), 0.0, 250.0, 400.0)
+    d.below += 1
+  noice.finish(ui)
+
+fn test_messages_that_go_away()
+  let ui = noice.Ui(w=400, h=300, tells=true)
+  let font = noice.pixel_letters("")
+  ui.font = font
+  let d = Told()
+  told_frame(ui, font, d, noice.Input())
+  noice.notice(ui, "Saved")
+  noice.notice(ui, "Saved")
+  told_frame(ui, font, d, noice.Input())
+  expect(length(ui.notices) == 1 and contains(noice.describe(ui), "Saved"))
+  # It asks for a frame when it has to go.
+  expect(ui.soon > 3000 and ui.soon <= 4000)
+  ui.skipped = 4100000
+  told_frame(ui, font, d, noice.Input())
+  expect(length(ui.notices) == 0 and not contains(noice.describe(ui), "Saved"))
+  told_frame(ui, font, d, noice.Input())
+  expect(ui.soon == 0)
+  noice.notice_with(ui, "Deleted 3 notes", "Undo")
+  told_frame(ui, font, d, noice.Input())
+  expect(contains(noice.describe(ui), "text \"Deleted 3 notes\""))
+  # A click on the message goes to nothing under it.
+  let at = copy(ui.notices_at)
+  told_frame(ui, font, d, noice.Input(x=at[0] + 4.0, y=at[1] + 12.0))
+  told_frame(ui, font, d, noice.Input(x=at[0] + 4.0, y=at[1] + 12.0, click=true, down=true))
+  expect(d.below == 0 and length(ui.notices) == 1)
+  let x = at[0] + at[2] - 16.0
+  told_frame(ui, font, d, noice.Input(x=x, y=at[1] + 12.0))
+  told_frame(ui, font, d, noice.Input(x=x, y=at[1] + 12.0, click=true, down=true))
+  told_frame(ui, font, d, noice.Input(x=x, y=at[1] + 12.0))
+  told_frame(ui, font, d, noice.Input(x=x, y=at[1] + 12.0))
+  expect(d.undone == 1 and d.below == 0 and length(ui.notices) == 0 and ui.focus == 0)
+  # The keys reach it as the last widget, and are back where they were afterwards.
+  told_frame(ui, font, d, noice.Input(x=5.0, y=150.0))
+  noice.notice_with(ui, "Deleted 3 notes", "Undo")
+  told_frame(ui, font, d, noice.Input(x=5.0, y=150.0))
+  told_frame(ui, font, d, noice.Input(x=5.0, y=150.0, next=-1, key="Tab"))
+  told_frame(ui, font, d, noice.Input(x=5.0, y=150.0, ok=true, key="Return"))
+  told_frame(ui, font, d, noice.Input(x=5.0, y=150.0))
+  expect(d.undone == 2 and ui.focus == 0 and d.kept == 0)

@@ -9,6 +9,7 @@ use rich
 use moves
 use secret
 use settings
+use notices
 use suggest
 use dates
 use pixel
@@ -277,6 +278,17 @@ record Ui
   offers=false
   offers_all=false
   offers_for=""
+  # Messages that go away: those that can be seen, where they are, the lasting numbers of their buttons, which button was
+  # pressed, whether the program had a frame to ask for it, what had the keys before, whether the mouse is over one, and how far
+  # a script moved the clock.
+  notices:[Notice]
+  notices_at:[number]
+  notice_ids:[int]
+  notice_hit=""
+  notice_old=false
+  notice_from=-1
+  on_notice=false
+  skipped=0
   heard_enter=false
   kept_keys: Kept
   # The drawings of `start_board` that are open, each with its zoom, left and top.
@@ -1611,6 +1623,19 @@ fn after_move(move: Move, list: int, place: int) -> int
 # A text box. `hint` is shown while it is empty.
 fn edit(ui: Ui, value: text, hint: text) -> text
   return do_edit(ui, value, hint)
+
+# A short message at the bottom of the window that goes away by itself, such as "Saved". Call it once, when it happens. It stays
+# for 4 seconds or more, by its length, and while the mouse is over it.
+fn notice(ui: Ui, what: text)
+  add_notice(ui, what, "")
+
+# The same with a button, such as "Undo", for 8 seconds or more. `notice_pressed` tells when it was pressed.
+fn notice_with(ui: Ui, what: text, button: text)
+  add_notice(ui, what, button)
+
+# Whether this button of a message was pressed. Ask in every frame, because the answer comes only once.
+fn notice_pressed(ui: Ui, button: text) -> bool
+  return do_notice_pressed(ui, button)
 
 # A text box that shows which of the `items` have what was typed in them, for a city or a name. The down and up arrows, Enter
 # or a click take one, and any other text stays as it was typed. Case and accents don't matter: "ha noi" finds "Hà Nội".

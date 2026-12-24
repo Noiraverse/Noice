@@ -2,7 +2,7 @@
 
 <p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/widgets.png" alt="Four windows with widgets: an open dropdown, a question with two buttons, a text box with a selected word, and a list that scrolls" width="640"></p>
 
-- [Layouts](#layouts), [text boxes and states](#text-boxes-and-states), [dates and times](#dates-and-times), [Markdown](#markdown), [dialogs](#dialogs)
+- [Layouts](#layouts), [text boxes and states](#text-boxes-and-states), [dates and times](#dates-and-times), [Markdown](#markdown), [dialogs](#dialogs), [short messages](#short-messages)
 - [Which widget is which](#which-widget-is-which), [another order](#another-order), [keys](#keys), [themes](#themes), [menus of games](#menus-of-games)
 
 [files.na](https://github.com/Noiraverse/Noice/blob/main/files.na) and [notes.na](https://github.com/Noiraverse/Noice/blob/main/notes.na) are small apps with most of this.
@@ -222,6 +222,25 @@ if app.names_it
 ```
 
 Dialogs for files are in [FILES.md](FILES.md).
+
+## Short messages
+
+`notice` tells what happened without asking for an answer. The message stands at the bottom of the window for four seconds, or longer when the text is long or the mouse is over it. Call it once, when it happens, not in every frame:
+
+```
+if noice.button(ui, "Save")
+  save(app)
+  noice.notice(ui, "Saved")
+if noice.button(ui, "Delete")
+  app.name = ""
+  noice.notice_with(ui, "Deleted the name", "Undo")
+if noice.notice_pressed(ui, "Undo")
+  app.name = "Kim"
+```
+
+`notice_with` adds a button and stays for eight seconds or more. A way back after "Delete" is often better than a question before it. `notice_pressed` is true once after a click on the button, so ask for it in every frame, outside of the code that called `notice_with`. Tab reaches the button after the last widget. Three messages fit at the same time, and the same message again only stays longer. What the person has to know before going on belongs into a dialog.
+
+In a loop of your own, `noice.finish` draws them, and `ui.font` has to be set. A script reaches the end of a message with `skip 5000`.
 
 ## Which widget is which
 

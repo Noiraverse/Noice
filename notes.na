@@ -8,8 +8,8 @@ use noice
 # `unsaved` stays true until its file is written. `time` is when the file was read or written last.
 record Note file="" value="" key="" unsaved=false time=0
 
-# `other` is the note whose file another program changed too, or -1.
-record App folder="notes" other=-1 notes:[Note] chosen=0 search="" light=false asks=false said="" failed=false quits=false leaves=false added=false
+# `other` is the note whose file another program changed too, or -1. `gone` is the one that was deleted last.
+record App folder="notes" other=-1 notes:[Note] chosen=0 search="" light=false gone:Note said="" failed=false quits=false leaves=false added=false
 
 fn main()
   let app = App()
@@ -92,11 +92,34 @@ fn leave(app: App)
   else
     app.leaves = true
 
-fn add(app: App)
+fn free_name(app: App) -> text
   let n = length(app.notes) + 1
   while is_taken(app, f"note{n}.txt")
     n += 1
-  insert(app.notes, 0, Note(file=f"note{n}.txt", unsaved=true))
+  return f"note{n}.txt"
+
+# Nothing is asked before, because a button brings the note back.
+fn delete(ui: noice.Ui, app: App)
+  let note = copy(app.notes[app.chosen])
+  delete_file(app.folder + "/" + note.file)
+  remove(app.notes, app.chosen)
+  app.chosen = 0
+  noice.notice_with(ui, "Deleted: " + title_of(note.value), "Undo")
+  app.gone = note
+
+fn bring_back(app: App)
+  if not app.gone
+    return
+  let note = copy(app.gone)
+  if is_taken(app, note.file)
+    note.file = free_name(app)
+  note.unsaved = true
+  note.time = 0
+  insert(app.notes, 0, note)
+  app.chosen = 0
+
+fn add(app: App)
+  insert(app.notes, 0, Note(file=free_name(app), unsaved=true))
   app.chosen = 0
   app.search = ""
   app.added = true
@@ -165,9 +188,11 @@ fn menus(ui: noice.Ui, input: noice.Input, app: App)
   if chosen == 1 or ui.modal < 0 and input.ctrl and input.key == "S"
     save(app)
   if chosen == 3 and app.chosen < length(app.notes)
-    app.asks = true
+    delete(ui, app)
   if chosen == 5 or ui.modal < 0 and input.ctrl and input.key == "Q"
     leave(app)
+  if noice.notice_pressed(ui, "Undo")
+    bring_back(app)
   chosen = noice.menu(ui, "View", ["Light", "Dark"])
   if chosen >= 0
     app.light = chosen == 0
@@ -197,14 +222,6 @@ fn questions(ui: noice.Ui, app: App)
       note.value = read_file(app.folder + "/" + note.file) else note.value
       note.key = key_of(note.value)
       note.unsaved = false
-  else if app.asks
-    let answer = noice.ask(ui, "Delete the note?", title_of(app.notes[app.chosen].value), ["Delete", "Cancel"])
-    if answer >= 0
-      app.asks = false
-    if answer == 0
-      delete_file(app.folder + "/" + app.notes[app.chosen].file)
-      remove(app.notes, app.chosen)
-      app.chosen = 0
   else if app.leaves
     let answer = noice.ask(ui, "Close without saving?", app.said, ["Try again", "Close", "Cancel"])
     if answer >= 0

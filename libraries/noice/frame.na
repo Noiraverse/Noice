@@ -4,6 +4,7 @@ use keys
 use letters
 use moves
 use noice
+use notices
 use rich
 use tools
 use who
@@ -112,6 +113,12 @@ fn do_begin(ui: Ui, input: Input)
   if ui.tip != ui.over
     ui.tip = -1
   ui.moved = x != ui.mouse_x or y != ui.mouse_y
+  if length(ui.notices_at) > 0 and ui.open < 0
+    ui.mouse_x = x
+    ui.mouse_y = y
+    cover_with_notices(ui)
+  else
+    ui.on_notice = false
   # The person can go on typing with the mouse anywhere. Only a click leaves a text box.
   let follows = ui.moved and ui.follow and (ui.typing < 0 or ui.typing != ui.focus)
   if ui.held < 0 and ui.bar < 0 and ui.over >= 0 and ui.over < 1000000 and (follows or input.click)
@@ -157,6 +164,7 @@ fn do_finish(ui: Ui)
     ui.soon = 1
   ui.moves_for = ""
   show_moves(ui)
+  draw_notices(ui)
   for x in ui.top_boxes
     push(ui.boxes, x)
   for color in ui.top_colors

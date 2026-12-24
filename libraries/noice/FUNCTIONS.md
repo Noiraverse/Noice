@@ -244,6 +244,9 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `slider(ui, label: text, value, low, high) -> number`: a number on a line
 - `step_next(ui, step)`: how far an arrow moves the next slider
 - `number_box(ui, what: text, value, low, high, step) -> number`: a number with - and +, which can also be typed
+- `notice(ui, what: text)`: a short message that goes away by itself, such as "Saved". Call it once
+- `notice_with(ui, what: text, button: text)`: the same with a button, such as "Undo"
+- `notice_pressed(ui, button: text) -> bool`: whether that button was pressed. Ask in every frame
 - `suggest(ui, value: text, hint: text, items: [text]) -> text`: a text box that shows which of the items have what was typed in them
 - `date(ui, value: text, dates: Dates) -> text`: a date with a calendar, as a text such as "2026-12-24"
 - `time(ui, value: text, times: Times) -> text`: a time of day such as "14:30"

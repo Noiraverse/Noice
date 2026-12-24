@@ -318,6 +318,7 @@ fn do_next_frame(window: Window, ui: Ui, parts: [number]) -> bool
       fit_window(window, window.first_w, window.first_h)
       if not ui.font
         ui.font = system_letters(window, 13.0)
+      ui.skipped = clock_of(window) - clock()
       begin(ui, input)
       start_page(ui, parts)
       return true
