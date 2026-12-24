@@ -65,6 +65,7 @@ record Level
   foot=-1
   foot_high=0.0
   foot_end=0.0
+  stays=false
 
 # What a level needs: `fixed` is the height of all that has one, with the gaps, and `mins` the least for each of the others.
 # In a row, `mins` has a number for each line, below 0 when nothing in it takes the height that is left, and `across` and

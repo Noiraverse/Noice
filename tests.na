@@ -3336,7 +3336,7 @@ fn test_settled()
 # Layouts that nobody thought of: they come to rest, and nothing in a row or a column covers something else.
 fn test_any_layout()
   let seed = 7
-  for round in 0..400
+  for round in 0..800
     let ui = noice.Ui()
     ui.font = noice.pixel_letters("")
     seed = (seed * 1103515245 + 12345) % 2147483648
@@ -4195,3 +4195,192 @@ fn test_one_step_for_a_change_of_the_program()
   d.value = "gone"
   steps(ui, input, d, ["", "click 20,55", "key Ctrl+Z", "key Ctrl+Z", "key Ctrl+Z"])
   expect(d.value == "hẹn a, hẹn b")
+
+fn expect_same_rich(one: noice.Ui, two: noice.Ui)
+  if one.riches and two.riches
+    let a = one.riches.all[0]
+    let b = two.riches.all[0]
+    expect(a.plain == b.plain and a.words == b.words and a.spots == b.spots and a.looks == b.looks)
+    expect(a.blocks == b.blocks and a.block_places == b.block_places and a.panes == b.panes and a.high == b.high)
+    expect(a.links == b.links and a.link_places == b.link_places and a.link_names == b.link_names and a.codes == b.codes)
+  else
+    expect(false)
+
+fn plain_of(what: text) -> text
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  rich_page(ui, what, noice.Input(w=8000, h=600))
+  let out = ""
+  if ui.riches
+    let kept = ui.riches.all[0]
+    let top = 0.0
+    for i, word in kept.words
+      if kept.spots[i * 4 + 1] > top
+        out += "\n"
+      top = kept.spots[i * 4 + 1]
+      out += word
+      let link = kept.looks[i * 4 + 2]
+      if kept.looks[i * 4] > 0 or link >= 0
+        out += f"<{kept.looks[i * 4]}"
+        if link >= 0
+          out += " " + kept.links[link]
+        out += ">"
+  return out
+
+fn test_the_signs_of_markdown()
+  expect(plain_of("a **b** *c* ***d*** ~~e~~ `f`") == "a b<1> c<2> d<3> e<8> f<4>")
+  expect(plain_of("__b__ _c_ snake_case_name 2 * 3 * 4") == "b<1> c<2> snake_case_name 2 * 3 * 4")
+  expect(plain_of("**a *b* c**") == "a <1>b<3> c<1>")
+  expect(plain_of("**never closed and *so") == "**never closed and *so")
+  expect(plain_of("\\*a\\* `\\*` ``a`b``") == "*a* \\*<4> a`b<4>")
+  expect(plain_of("[a](https://b.c/d_(e) \"title\") [no] [x] (y)") == "a<0 https://b.c/d_(e)> [no] [x] (y)")
+  expect(plain_of("![cat](https://b.c/cat.png)") == "cat<0 https://b.c/cat.png>")
+  expect(plain_of("[**a** b](<x y>)") == "a<1 <x>" + " b<0 <x>")
+  expect(plain_of("See https://a.b/c, or (https://a.b/d).") == "See https://a.b/c<0 https://a.b/c>, or (https://a.b/d<0 https://a.b/d>).")
+  expect(plain_of("<https://a.b> <mailto:a@b.c> <b> a<br>b &lt;i&gt; &amp;amp;") == "https://a.b<0 https://a.b> mailto:a@b.c<0 mailto:a@b.c> <b> a\nb <i> &amp;")
+  expect(plain_of("") == "" and plain_of("`") == "`" and plain_of("[") == "[" and plain_of("\\") == "\\")
+
+const markdown_page = "# Title\nSome **bold** words with a [link](https://a.b/c) in them that go on for longer than one line.\nMore.\n\n- one\n- two\n  - deeper\n    1. deepest\n    2. and more\n- [x] done\n\n1. first\n\n   with more\n2. second\n\n> quote\n> - item\n\nText\n\n```py\nfor x in y:\n\tprint(\"a long line that doesn't fit in here\")\n```\n\n| a | b |\n|---|--:|\n| 1 | 2 |\n| only |\n\n---\nEnd  \nof it"
+
+fn rich_page(ui: noice.Ui, what: text, input: noice.Input) -> text
+  noice.begin(ui, input)
+  noice.start_layout(ui, noice.page(ui, 10.0), [])
+  let out = noice.rich(ui, what)
+  noice.end_layout(ui)
+  noice.finish(ui)
+  return out
+
+# While a text grows, it has to look as if it had been there from the beginning.
+fn test_a_growing_text()
+  let input = noice.Input(w=300, h=600)
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  for i in 0..length(markdown_page) + 1
+    let part = slice(markdown_page, 0, i)
+    rich_page(ui, part, input)
+    let other = noice.Ui()
+    other.font = noice.pixel_letters("")
+    rich_page(other, part, input)
+    expect_same_rich(ui, other)
+
+fn test_what_a_page_says()
+  let ui = noice.Ui(tells=true)
+  ui.font = noice.pixel_letters("")
+  rich_page(ui, markdown_page, noice.Input(w=300, h=900))
+  if ui.riches
+    let kept = ui.riches.all[0]
+    expect(starts_with(kept.plain, "Title\n\nSome bold words with a link in them that go on for longer than one line. More.\n\n- one\n- two\n- deeper\n1. deepest\n2. and more\n- [x] done\n"))
+    expect(contains(kept.plain, "1. first\n\nwith more\n2. second\n\nquote\n- item\n\nText\n\nfor x in y:\n    print("))
+    expect(ends_with(kept.plain, "a\tb\n1\t2\nonly\t\n\n\n\nEnd\nof it"))
+    expect(kept.codes == ["for x in y:\n\tprint(\"a long line that doesn't fit in here\")"])
+    # Nothing reaches over the right side.
+    for i in 0..length(kept.words)
+      expect(kept.spots[i * 4] + kept.spots[i * 4 + 2] <= kept.room + 1.0)
+  let shown = noice.describe(ui)
+  expect(contains(shown, "link \"link\" = \"https://a.b/c\""))
+  expect(contains(shown, "text \"- two\""))
+  expect(contains(shown, "button \"Copy\""))
+
+# Nothing that somebody writes may stop the program.
+fn test_junk_in_a_text()
+  let signs = ["*", "**", "_", "`", "```", "\n", "\n\n", " ", "  ", "- ", "1. ", "> ", "#", "# ", "|", "|-|", "---", "[", "](", ")", "!", "<", ">", "\\", "~~", "&amp;", "a", "word ", "ư", "ש", "😀", "\t", "\r\n", "[ ] ", "https://a.b ", "\""]
+  let seed = 7
+  let input = noice.Input(w=200, h=300, click=true, down=true, x=40.0, y=40.0)
+  let ui = noice.Ui(tells=true)
+  ui.font = noice.pixel_letters("")
+  for round in 0..800
+    let what = ""
+    for i in 0..round % 60
+      seed = (seed * 1103515245 + 12345) % 2147483648
+      what += signs[seed // 65536 % length(signs)]
+      if round % 4 == 0
+        rich_page(ui, what, input)
+    rich_page(ui, what, input)
+    let other = noice.Ui()
+    other.font = noice.pixel_letters("")
+    rich_page(other, what, input)
+    expect_same_rich(ui, other)
+
+record Chat typed="" clicked="" texts:[text]
+
+fn chat(ui: noice.Ui, input: noice.Input, step: text, d: Chat)
+  noice.act(ui, input, step)
+  noice.begin(ui, input)
+  noice.start_layout(ui, noice.page(ui, 10.0), [])
+  noice.start_list(ui)
+  for each in d.texts
+    let address = noice.rich(ui, each)
+    if address != ""
+      d.clicked = address
+  noice.end_list(ui)
+  d.typed = noice.edit(ui, d.typed, "Ask")
+  noice.end_layout(ui)
+  noice.finish(ui)
+
+fn test_links_and_marks_in_a_chat()
+  let ui = noice.Ui(tells=true)
+  ui.font = noice.pixel_letters("")
+  let input = noice.Input(w=400, h=300)
+  let d = Chat(texts=["First **one** here", "See [this page](https://a.b) now", "Third"])
+  chat(ui, input, "", d)
+  chat(ui, input, "", d)
+  expect(d.clicked == "")
+  chat(ui, input, "click this page", d)
+  expect(d.clicked == "https://a.b")
+  chat(ui, input, "", d)
+  d.clicked = ""
+  chat(ui, input, "", d)
+  expect(d.clicked == "")
+  # Enter works a link that has the keys.
+  chat(ui, input, "key Enter", d)
+  expect(d.clicked == "https://a.b")
+  # The text box keeps the keys while text above is marked, and Ctrl+C is for that text.
+  chat(ui, input, "click Ask", d)
+  chat(ui, input, "type hi", d)
+  for step in ["press 11,20", "move 200,40", "move 380,72", "release 380,72"]
+    chat(ui, input, step, d)
+  expect(noice.rich_marked(ui) == "First one here\n\nSee this page now\n\nThird")
+  chat(ui, input, "key Ctrl+C", d)
+  expect(ui.copied == "First one here\n\nSee this page now\n\nThird" and d.typed == "hi")
+  chat(ui, input, "", d)
+  # What is marked stays on its text when one above goes.
+  remove(d.texts, 0)
+  chat(ui, input, "", d)
+  expect(noice.rich_marked(ui) == "")
+  chat(ui, input, "click 200,250", d)
+  chat(ui, input, "", d)
+  chat(ui, input, "key Ctrl+A", d)
+  chat(ui, input, "key Ctrl+C", d)
+  expect(noice.rich_marked(ui) == "")
+
+fn test_a_list_that_stays_at_its_end()
+  let ui = noice.Ui(tells=true)
+  ui.font = noice.pixel_letters("")
+  let input = noice.Input(w=300, h=200)
+  let count = 30
+  let step = ""
+  for frame in 0..40
+    noice.act(ui, input, step)
+    step = ""
+    if frame == 10 or frame == 30
+      count += 5
+    if frame == 13
+      step = "move 50,50"
+    if frame == 15
+      step = "scroll 3"
+    if frame == 20
+      count += 5
+    noice.begin(ui, input)
+    noice.start_layout(ui, noice.page(ui, 10.0), [])
+    noice.stay_next(ui)
+    noice.start_list(ui)
+    for i in 0..count
+      noice.label(ui, f"Line {i}.", 1.0)
+    noice.end_list(ui)
+    noice.end_layout(ui)
+    noice.finish(ui)
+    let shown = noice.describe(ui)
+    if frame == 2 or frame == 12
+      expect(contains(shown, f"Line {count - 1}."))
+    if frame > 20
+      expect(not contains(shown, f"Line {count - 1}.") and contains(shown, "Line 25."))

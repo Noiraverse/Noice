@@ -4,6 +4,8 @@
 #
 # A program calls the widgets between `begin` and `finish` in every frame, in the same order. They say what happened, and
 # add what to draw to `ui.boxes` and `ui.colors`. They behave and look like NoirEngine's.
+use rich
+use marks
 use secret
 use pixel
 use window
@@ -131,6 +133,10 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   letters:Shapes
   # The font for `code`, colors for words of your own in it, and what it knows about the languages.
   code_font:Shapes
+  copy_name="Copy"
+  riches:Riches
+  stays=false
+  at_ends:{int: bool}
   fixed=false
   word_colors:{text: int}
   grammars:{text: Grammar}
@@ -552,6 +558,7 @@ fn begin(ui: Ui, input: Input)
     if ui.focus == ui.over
       ui.kept_focus = ui.focus
   start_known(ui)
+  copy_rich(ui)
 
 fn finish(ui: Ui)
   if length(ui.offs) > 0
@@ -3377,14 +3384,27 @@ fn start_column(ui: Ui, parts: [number])
 fn end_column(ui: Ui)
   close_level(ui, false, "end_column")
 
+# The next `start_list` begins at its end and stays there when more comes, as in a chat. Whoever scrolled up stays where they are.
+# Call it in each frame, right before `start_list`.
+fn stay_next(ui: Ui)
+  ui.stays = true
+
 # A part that scrolls when more is in it than fits. It keeps how far it is scrolled and works out how high it is by itself.
 fn start_list(ui: Ui)
   let at = find_place(ui, 0.0, 0.0, ui.gap)
   let me = ui.areas
-  let offset = start_scroll(ui, get(ui.lists, me, 0.0), at[0], at[1], at[2], at[3], get(ui.tall, me, 0.0))
+  let tall = get(ui.tall, me, 0.0)
+  let offset = get(ui.lists, me, 0.0)
+  if ui.stays and get(ui.at_ends, me, true)
+    offset = max(tall - at[3], 0.0)
+  offset = start_scroll(ui, offset, at[0], at[1], at[2], at[3], tall)
   ui.lists[me] = offset
+  if ui.stays
+    ui.at_ends[me] = offset >= tall - at[3] - 2.0
   open_level(ui, false, [at[0], at[1] - offset, at[2] - 10.0, 0.0], [])
   ui.levels[length(ui.levels) - 1].list = me
+  ui.levels[length(ui.levels) - 1].stays = ui.stays
+  ui.stays = false
 
 fn end_list(ui: Ui)
   let count = length(ui.levels)
@@ -3393,7 +3413,11 @@ fn end_list(ui: Ui)
   let level = pop(ui.levels)
   measure(ui, level)
   let me = level.list
-  ui.tall[me] = max(level.at - level.gap, 0.0)
+  let tall = max(level.at - level.gap, 0.0)
+  if level.stays and get(ui.tall, me, 0.0) != tall
+    # The next frame goes to the new end.
+    ui.unsettled = true
+  ui.tall[me] = tall
   end_scroll(ui)
 
 # A place for something that you draw yourself, or for a widget that needs one: its left, top, width and height. `w` and
@@ -3434,6 +3458,24 @@ fn words(ui: Ui, what: text, color: int)
   let rows = wrapped(font, what, room)
   let at = find_place(ui, 0.0, number(length(rows)) * line_high(font), ui.gap)
   write_rows(ui, font, what, rows, at, color)
+
+# A text with headings, lists, links, tables and programs in it, written as Markdown: the answers of an AI, a page of help or a
+# README. It breaks its lines to its part and is as high as it needs, so put a long one into `start_list`. Gives back the address
+# of the link that was clicked in this frame, or "", and nothing opens by itself:
+#
+#   let address = noice.rich(ui, answer)
+#   if address != ""
+#     noice.open_link(address)
+#
+# The text can come from a stranger. `open_link` only opens http, https and mailto, the address is shown next to the mouse, and
+# pictures are links too, so nothing is loaded. A person can mark the text with the mouse, also over several of them in the same
+# list, and copy it with Ctrl+C. Programs have a button with `ui.copy_name` on it, and none when that is "".
+fn rich(ui: Ui, what: text) -> text
+  return rich_text(ui, what)
+
+# What the person marked in texts of `rich`, for a menu with "Copy" in it, or "".
+fn rich_marked(ui: Ui) -> text
+  return marked_words(ui)
 
 # Text in the font of `ui.font`, or in the pixel letters without one, at a place of your own. `size` is 1.0 for the usual size,
 # and 2.0 for a title. In a layout, `words` and `label` find their own place.

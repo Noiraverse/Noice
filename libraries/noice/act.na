@@ -11,7 +11,7 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
 record Said kind=0 name="" value="" left=0.0 top=0.0 w=0.0 h=0.0 widget=0 off=false keys=false behind=false inner=false front=false
 
 # In the order of their numbers in who.na.
-const kind_names = "area,button,slider,choice,check,text box,text area,tabs,number box,dropdown,menu,item,fold,table,color picker,divider,chart,reader,letters without a shape,tree,password box"
+const kind_names = "area,button,slider,choice,check,text box,text area,tabs,number box,dropdown,menu,item,fold,table,color picker,divider,chart,reader,letters without a shape,tree,password box,link"
 
 fn say_widget(ui: Ui, kind: int, name: text, left: number, top: number, w: number, h: number)
   let off = false

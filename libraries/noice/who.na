@@ -27,6 +27,7 @@ const a_reader = 17
 const missing_letters = 18
 const a_tree = 19
 const a_password = 20
+const a_link = 21
 
 fn key_of_text(from: int, what: text) -> int
   let out = from
@@ -266,11 +267,11 @@ fn drop_all(items: [int])
     pop(items)
 
 fn can_press(kind: int) -> bool
-  return kind == a_button or kind == a_check or kind == an_item or kind == a_place
+  return kind == a_button or kind == a_check or kind == an_item or kind == a_place or kind == a_link
 
 # What waits for somebody to choose it, before Enter works it.
 fn can_sleep(kind: int) -> bool
-  return kind == a_button or kind == a_check or kind == an_item or kind == a_fold or kind == a_dropdown or kind == a_menu
+  return kind == a_button or kind == a_check or kind == an_item or kind == a_fold or kind == a_dropdown or kind == a_menu or kind == a_link
 
 fn is_twice_in(keys: [int], key: int) -> bool
   let first = look_for(keys, key, 0)

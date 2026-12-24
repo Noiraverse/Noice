@@ -223,6 +223,28 @@ noice.end_layout(ui)
 
 The program has the text itself, so don't print it, and don't save it as it is.
 
+`rich` shows a text written as Markdown, such as the answer of an AI or a page of help: headings, **bold**, *slanted* and ~~crossed out~~ words, `code`, links, lists, ticks, quotes, tables and programs with their colors. It's as high as it needs, so put it into a list. With `stay_next`, the list stays at its end when more comes, unless the person scrolled up:
+
+```
+noice.start_layout(ui, noice.page(ui, 10.0), [])
+noice.stay_next(ui)
+noice.start_list(ui)
+for message in app.chat
+  let address = noice.rich(ui, message)
+  if address != ""
+    noice.open_link(address)
+noice.end_list(ui)
+app.name = noice.edit(ui, app.name, "Ask something")
+noice.end_layout(ui)
+```
+
+- `rich` gives back the address of a link in the frame in which the person clicks it, and nothing opens by itself. The text can come from a stranger, so open links with `open_link`, which only takes http, https and mailto. The address is shown next to the mouse.
+- A picture is a link with its name. HTML is shown as it is written, apart from `<br>`.
+- The person can mark text with the mouse, also over several texts in the same list, and copy it with Ctrl+C. `rich_marked` gives back what is marked, for a menu of your own. Programs have a button that copies them. `ui.copy_name = "Kopieren"` changes its name, and `""` leaves it out.
+- A new line in a paragraph is only a space, as Markdown has it. An empty line begins a paragraph, and two spaces or a `\` at the end of a line begin a new line.
+- A text that grows can be given to it in each frame. Only its last part is read again. For letters of programs that are all equally wide, set `ui.code_font`.
+- In Hebrew and Arabic, a paragraph shows its links, but not what is bold or slanted.
+
 A dialog of your own has a layout in it too. The two numbers are how large it is. With 0 as the second one, it's as high as what is in it. It gets higher when more is in it, and scrolls when the window is too small. A row at its end, such as the buttons, stays in sight then. The person can move it by its title:
 
 ```

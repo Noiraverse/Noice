@@ -16,7 +16,7 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
 # shapes there, one after the other, `moves` how far each is moved to the right and up and how much wider it is, and `wide`
 # is how wide it is when the font is 1 large. The rest is where it is in the picture of the font, for the size that
 # `quarters` says.
-record Sign from=-1 outlines:[int] moves:[int] wide=0.0 colored=false quarters=-1 x=0 y=0 w=0 h=0 left=0 top=0
+record Sign from=-1 outlines:[int] moves:[int] wide=0.0 colored=false quarters=-1 x=0 y=0 w=0 h=0 left=0 top=0 slants=false
 
 # Numbers from here on are emoji of several signs, and what comes on top says which of `font.groups`.
 const grouped = 2097152
@@ -24,6 +24,9 @@ const grouped = 2097152
 # The last sign that Unicode can have, and the one for what isn't a sign.
 const last_sign = 1114111
 const no_sign = 65533
+
+# Numbers from here on are the same signs again, but slanted.
+const slanted_from = 4194304
 
 # The number of the letter at `i`, for `sign_of`. The same as `letter_at` but for emoji of several signs.
 fn sign_at(from: Shapes, what: text, i: int) -> int
@@ -67,7 +70,8 @@ fn sign_of(font: Font, letter: int) -> int
   let had = get(font.known_signs, letter, -1)
   if had >= 0
     return had
-  let sign = look_for_sign(font, letter)
+  let sign = look_for_sign(font, letter % slanted_from)
+  sign.slants = letter >= slanted_from
   let at = length(font.signs)
   push(font.signs, sign)
   font.known_signs[letter] = at

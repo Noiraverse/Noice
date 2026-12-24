@@ -32,9 +32,10 @@ use cff
 #   texture, side           the picture with the letters, how wide and high it is, and where the next one goes in there
 #   way                     1 while a line from right to left is written, 0 for one from left to right, and -1 when its first
 #                           letter says that
+#   slants                  whether the letters that are written now lean to the right
 #   full                    whether a letter didn't fit any more. The next frame starts over with an empty picture, which is
 #                           twice as wide and high until that is `sheet`
-record Font data="" em=1000 outlines=0 places=0 names=0 widths=0 width_count=0 glyphs=0 long=false texture=0 side=1024 x=0 y=0 row=0 full=false frame=0 letters:{int: Letter} known:{int: int} steps:Outlines colors=0 palette=0 strikes=0 pictures=0 changes=0 shifts=0 defines=0 rules:{text: Rules} laid:{text: Laid} way=-1 pieces:{text: int} signs:[Sign] known_signs:{int: int} quick:[int] groups:[text] group_of:{text: int} others:[Font] tried:{text: int} added:[text] language="" old_pairs=0 kerns=0 pair_parts:[int] close:[number] pairs:{int: number} file="" far=0 io=0
+record Font data="" em=1000 outlines=0 places=0 names=0 widths=0 width_count=0 glyphs=0 long=false texture=0 side=1024 x=0 y=0 row=0 full=false frame=0 letters:{int: Letter} known:{int: int} steps:Outlines colors=0 palette=0 strikes=0 pictures=0 changes=0 shifts=0 defines=0 rules:{text: Rules} laid:{text: Laid} way=-1 pieces:{text: int} signs:[Sign] known_signs:{int: int} quick:[int] groups:[text] group_of:{text: int} others:[Font] tried:{text: int} added:[text] language="" old_pairs=0 kerns=0 pair_parts:[int] close:[number] pairs:{int: number} file="" far=0 io=0 slants=false
 
 # A letter in the picture. `left` and `top` are from where the line and the letter start, in dots.
 record Letter x=0 y=0 w=0 h=0 left=0 top=0
@@ -493,6 +494,10 @@ fn draw_sign(ui: Ui, font: Font, from: Font, sign: Sign, quarters: int)
   let scale = size / number(from.em)
   let x = 0.0
   # From here on, y goes down.
+  # How far a letter leans for each dot of its height. Emoji don't.
+  let lean = 0.0
+  if sign.slants
+    lean = 0.2 * scale
   let lines: [[number]] = []
   let colors: [int] = []
   for n, which in sign.outlines
@@ -512,7 +517,7 @@ fn draw_sign(ui: Ui, font: Font, from: Font, sign: Sign, quarters: int)
       sign.colored = true
     if length(layers) == 0
       let part: [number] = []
-      add_outline(from, which, [scale, 0.0, 0.0, -scale, a, b], part, 0)
+      add_outline(from, which, [scale, 0.0, lean, -scale, a + number(sign.moves[n * 3 + 1]) * lean, b], part, 0)
       push(lines, part)
       # White, which the color of the text goes on.
       push(colors, 4294967295)
@@ -711,7 +716,7 @@ fn write_font(ui: Ui, font: Font, what: text, left: number, y: number, size: num
       next = i + bytes_at(what, i)
     x += closer(font, before, c) * size
     before = c
-    let which = sign_of(font, c)
+    let which = sign_of(font, c + pick_int(font.slants, slanted_from, 0))
     let sign = font.signs[which]
     if sign.quarters != quarters
       fit_sign(ui, font, which, quarters)
