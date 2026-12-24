@@ -207,7 +207,9 @@ fn hear_job(job: Job) -> bool
     job.said += clean_letters(job.rest)
     job.rest = ""
     if platform() == "windows"
-      code_of_process(job.handle, code)
+      if not code_of_process(job.handle, code)
+        # Nobody knows how it ended, and 0 would say that all went well.
+        put_int32(code, 0, 1)
     job.code = get_int32(code, 0)
     end_job(job)
     return true

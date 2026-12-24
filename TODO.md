@@ -1,11 +1,10 @@
 # What is left to do
 
-This is the state after v0.0.198. The first two parts come before anything new.
+This is the state after v0.0.201. The first two parts come before anything new.
 
 ## Not tried yet
 
-- On Windows, v0.0.181 and everything after it. The steps are in the CHECK.md that comes with the bundle. The most important ones are programs beside the app (`runner.na`), websites (`asks.na`, which starts the curl.exe in System32 now), and buttons that act when the mouse is let go.
-- On a real graphics card, v0.0.181 and later. Linux only had a software one.
+- On Windows, all tests pass, and the examples were used by scripts. No person has worked with v0.0.181 and later there yet: a real mouse, typing with Telex, songs on real speakers while the title bar is held, pictures between Noice and Paint or a browser, and Narrator.
 - A real touch screen and a real pen.
 - A window that begins at the right, with an input method or a real screen reader. Nobody who reads Arabic or Hebrew has looked at one yet.
 - The helper for screen readers with a shortcut box. Its kind has the number 24, and `role_of` in `access/src/lib.rs` doesn't know it, so it is read as a group. It should be a button.
@@ -28,6 +27,8 @@ This is the state after v0.0.198. The first two parts come before anything new.
 - An app that saves an answer from a website can't show how far it is.
 - `read_json` takes a few things that aren't JSON, such as a new line inside a text, `01` and `1.`.
 - At 150% scaling, `timer.na` shows a scroll bar that it doesn't need.
+- A press on a button is lost when a number in its row changes meanwhile into one that another row had at the press, such as in rows like "job 12%" that count up in every frame. Nothing wrong is pressed. `set_name` before each row avoids it.
+- `start_program` on Windows adds no ".exe" to a name with a dot, such as "python3.12", and skips folders in the PATH that are written with "/". When the path of cmd.exe is spelled in another way, its line keeps the quotes of ordinary programs, and more than one text after "/c" isn't refused.
 
 Found in the last reviews. Those with "read" were seen in the code and not tried:
 
