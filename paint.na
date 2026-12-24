@@ -191,7 +191,7 @@ fn questions(window: noice.Window, ui: noice.Ui, app: App, files: noice.Files)
     if answer == 0
       go_on(window, app, what)
   else if app.opens
-    let answer = noice.ask_open(ui, files, "Open a picture", [".png", ".jpg", ".jpeg", ".bmp"])
+    let answer = noice.ask_open(ui, files, "Open a picture", [".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"])
     if answer >= 0
       app.opens = false
     if answer == 0

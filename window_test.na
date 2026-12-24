@@ -160,6 +160,7 @@ fn main()
   shapes(window, t, font)
   canvases(window, t)
   paintings(window, t)
+  webp_pictures(window, t)
   moving_picture(window, t)
   parts(window, t, false)
   parts(window, t, true)
@@ -410,6 +411,47 @@ fn moving_picture(window: noice.Window, t: Test)
   same(t, "a picture that moves", join(seen, "; "), join([red, red, half, red, half, half, "255 0 0, 0 0 255, false"], "; "))
   noice.forget_picture(window, picture)
   noice.forget_picture(window, still.picture)
+
+# The dots of a .webp, as other programs read them too: one that moves and lost something, and one without loss.
+fn webp_pictures(window: noice.Window, t: Test)
+  same(t, "a .webp with loss", sum_of_dots(window, "samples/ball.webp"), "48 48 959910")
+  same(t, "a .webp without loss", sum_of_dots(window, "samples/tile.webp"), "64 64 209374")
+  let size = noice.picture_size("samples/ball.webp") else [0, 0]
+  same(t, "the size of a .webp", f"{size[0]} {size[1]}", "48 48")
+  let data = read_file("samples/tile.webp") else ""
+  let cut: [int] = []
+  for i in 0..length(data) // 2
+    push(cut, data[i])
+  let file = "build/cut.webp"
+  write_bytes(file, cut) else problem
+    same(t, "writing a .webp", problem.message, "")
+  let said = "it was read"
+  noice.load_painting(window, file) else problem
+    said = problem.message
+  same(t, "half of a .webp", said, "can't read the picture build/cut.webp: the .webp ends too early")
+  delete_file(file)
+  let picture = noice.load_picture(window, "samples/ball.webp", 48, 48) else 0
+  let ui = noice.Ui()
+  let seen: [text] = []
+  for wait in [0, 360000]
+    ui.skipped += wait
+    noice.begin(ui, noice.Input())
+    noice.picture(ui, picture, 0.0, 0.0, 48.0, 48.0)
+    noice.finish(ui)
+    noice.clear(window, 0)
+    noice.draw_boxes(window, ui)
+    push(seen, text(color_at(window, 24, 34) == "0 0 0"))
+  same(t, "a .webp that moves", join(seen, ", "), "false, true")
+  noice.forget_picture(window, picture)
+
+fn sum_of_dots(window: noice.Window, file: text) -> text
+  let art = noice.load_painting(window, file) else problem
+    return problem.message
+  noice.forget_picture(window, art.picture)
+  let sum = 0
+  for i in 0..art.w * art.h
+    sum = (sum * 31 + bit_and(get_int32(art.dots, i * 4), 4294967295)) % 1000003
+  return f"{art.w} {art.h} {sum}"
 
 fn paintings(window: noice.Window, t: Test)
   let painting = noice.new_painting(window, 4, 3)

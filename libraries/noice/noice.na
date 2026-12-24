@@ -2195,7 +2195,7 @@ record Window
   shown_at=0
   # The smaller copies of pictures, by their numbers.
   smaller:{int: Smaller}
-  # The pictures that move, from .gif files.
+  # The pictures that move, from .gif and .webp files.
   moving:{int: Gif}
   # What `picked` found for each of `ui.pictures` in this frame, and for which size.
   picks:[int]

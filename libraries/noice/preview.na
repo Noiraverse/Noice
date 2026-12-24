@@ -256,7 +256,7 @@ fn size_of_picture(file: text) -> [int] or mistake
     if is_svg(source)
       return svg_size(try read_svg(source), 0, 0)
   if not is_jpeg(head)
-    return try size_in_head(bytes_in_file(file, 0, 26))
+    return try size_in_head(bytes_in_file(file, 0, 30))
   let at = 2
   let way = 1
   # A part begins with 255, its kind and its length.

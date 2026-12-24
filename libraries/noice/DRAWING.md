@@ -168,7 +168,7 @@ let size = noice.picture_size("cat.png") else [0, 0]
 app.said = f"{size[0]} by {size[1]} dots"
 ```
 
-A .gif with several frames moves by itself while it is drawn, as often as its file says, and stands still when nothing draws it. In `photo`, previews and paintings it is its first frame:
+A .gif or .webp with several frames moves by itself while it is drawn, as often as its file says, and stands still when nothing draws it. In `photo`, previews and paintings it is its first frame:
 
 ```
 let ball = noice.load_picture(window, "samples/ball.gif", 48, 48) else 0

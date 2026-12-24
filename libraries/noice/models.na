@@ -666,8 +666,10 @@ fn add_stuffs(window: Window, json: Json, model: Gltf, out: Model, folder: text,
       if texture < 0 or texture >= length(textures)
         continue
       let source = int_of(json, inside_of(json, textures[texture], "source"), -1)
+      let webp = inside_of(json, inside_of(json, textures[texture], "extensions"), "EXT_texture_webp")
+      source = int_of(json, inside_of(json, webp, "source"), source)
       if source < 0 or source >= length(images)
-        fail "the pictures of this model are WebP or of another kind that Noice can't read. It reads PNG, JPEG and BMP"
+        fail "the pictures of this model are of a kind that Noice can't read. It reads PNG, JPEG, WebP and BMP"
       # The same picture can be a color for one material and numbers for another.
       let light = i == 0 or i == 4 or i == 1 and stuff.old
       let where = source * 2

@@ -3,6 +3,7 @@ use noice
 use window
 use gltf
 use gpu
+use webp
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_path_info(path: text, info: bytes) -> bool = "SDL_GetPathInfo"
@@ -261,10 +262,10 @@ fn size_in_head(data: text) -> [int] or mistake
   else if length(data) >= 10 and (starts_with(data, "GIF87a") or starts_with(data, "GIF89a"))
     w = low_first(data, 6, 2)
     h = low_first(data, 8, 2)
-  else if length(data) >= 12 and slice(data, 0, 4) == "RIFF" and slice(data, 8, 12) == "WEBP"
-    fail "Noice reads .png, .jpg, .gif, .bmp and .svg pictures, and this one is WebP"
+  else if is_webp(data)
+    return try webp_size(data)
   else
-    fail "Noice reads .png, .jpg, .gif, .bmp and .svg pictures, and this is none of them"
+    fail "Noice reads .png, .jpg, .gif, .webp, .bmp and .svg pictures, and this is none of them"
   return [w, h]
 
 # `most` is `window.most_dots`.

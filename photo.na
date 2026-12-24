@@ -645,7 +645,7 @@ fn dialogs(window: noice.Window, ui: noice.Ui, app: App, files: noice.Files, boa
   if window.closes
     app.dialog = "quit"
   if app.dialog == "open" or app.dialog == "layer"
-    let answer = noice.ask_open(ui, files, "Open a picture", [".png", ".jpg", ".jpeg", ".bmp"])
+    let answer = noice.ask_open(ui, files, "Open a picture", [".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"])
     let as_layer = app.dialog == "layer"
     if answer >= 0
       app.dialog = ""

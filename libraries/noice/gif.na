@@ -1,9 +1,11 @@
-# Reads .gif pictures, and lets those that have several frames move by themselves while something draws them.
+# Reads .gif pictures, and lets those that have several frames move by themselves while something draws them. A .webp that moves
+# is kept in the same way, and webp.na reads it.
 use noice
 use files
 use gpu
 use reset
 use shrink
+use webp
 use windows
 
 # The next part of the file is at `at`, and the first one after the head at `first`. `dots` is what can be seen now, with red,
@@ -35,6 +37,8 @@ fn is_gif(data: text) -> bool
   return length(data) >= 6 and (starts_with(data, "GIF87a") or starts_with(data, "GIF89a"))
 
 fn begin_gif(data: text, most: int) -> Gif or mistake
+  if is_webp(data)
+    return try begin_webp(data, most)
   if length(data) < 13
     fail "the .gif ends too early"
   let out = Gif(wide=low_first(data, 6, 2), high=low_first(data, 8, 2), most=most)
@@ -71,6 +75,8 @@ fn after_parts(data: text, from: int) -> int
 
 # Whether there is a second frame.
 fn gif_moves(g: Gif) -> bool
+  if is_webp(g.data)
+    return webp_frames(g)
   let data = g.data
   let at = g.first
   let frames = 0
@@ -91,6 +97,8 @@ fn gif_moves(g: Gif) -> bool
 
 # Puts the next frame into `dots`. False at the end.
 fn next_gif_frame(g: Gif) -> bool or mistake
+  if is_webp(g.data)
+    return try next_webp_frame(g)
   let data = g.data
   let how = 0
   let rest = 0
@@ -262,7 +270,7 @@ fn gif_surface(data: text, most: int) -> int or mistake
 
 fn first_gif_frame(g: Gif) or mistake
   if not try next_gif_frame(g)
-    fail "the .gif has no picture in it"
+    fail "there is no picture in it"
 
 fn surface_of_gif(g: Gif) -> int or mistake
   let borrowed = sdl_create_surface_from(g.wide, g.high, 376840196, g.dots, g.wide * 4)

@@ -9,6 +9,7 @@ use reset
 use shapes
 use shrink
 use tools
+use webp
 use window
 use windows
 use act
@@ -226,11 +227,12 @@ fn draw_corners(window: Window, ui: Ui, i: int)
 fn do_load_picture(window: Window, file: text, w: int, h: int) -> int or mistake
   if w < 1 or h < 1
     fail f"can't make the picture {file} {w} by {h} dots large"
-  if is_gif(bytes_in_file(file, 0, 6))
+  let head = bytes_in_file(file, 0, 30)
+  if is_gif(head) or is_webp(head) and webp_moves(head)
     return try gif_picture(window, file, w, h)
   if window.device == 0
     let picture = numbered(window, try picture_in_file(window, file, w, h), Source(file=file, w=w, h=h))
-    can_shrink(window, picture, is_jpeg(bytes_in_file(file, 0, 3)), false)
+    can_shrink(window, picture, is_jpeg(head), false)
     return picture
   let from = try surface_of_size(window, file, w, h)
   # SDL3's own way waits for its next `show`, which windows for shaders rarely use.
