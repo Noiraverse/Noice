@@ -145,13 +145,13 @@ fn draw(window: noice.Window, ui: noice.Ui, input: noice.Input, app: App)
     noice.set_theme(ui, noice.light_theme())
   noice.begin(ui, input)
   # The menus, what is under them, and a line about what happened.
-  noice.start_layout(ui, noice.page(ui, 10.0), [26.0, 0.0, 16.0])
+  noice.start_layout(ui, noice.page(ui, 10.0), [-1.0, 0.0, -1.0])
   noice.start_row(ui, [])
   menus(ui, input, app)
   noice.end_row(ui)
 
   noice.start_row(ui, [200.0, 0.0])
-  noice.start_column(ui, [26.0, 0.0])
+  noice.start_column(ui, [-1.0, 0.0])
   app.search = noice.edit(ui, app.search, "Search")
   let shown = 0
   let wanted = key_of(app.search)

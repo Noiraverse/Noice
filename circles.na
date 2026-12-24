@@ -14,7 +14,7 @@ fn main()
   let at = 0
   let chosen = -1
   let resizes = false
-  while noice.next_frame(window, ui, [26.0, 0.0])
+  while noice.next_frame(window, ui, [-1.0, 0.0])
     noice.start_row(ui, [0.0, 80.0, 80.0, 0.0])
     noice.skip(ui)
     let to = at

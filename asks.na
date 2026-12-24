@@ -24,7 +24,7 @@ fn main()
   let page = 0
   while noice.next_frame(window, ui, [0.0])
     noice.start_row(ui, [240.0, 0.0])
-    noice.start_column(ui, [0.0, 26.0])
+    noice.start_column(ui, [0.0, -1.0])
     let rows: [[text]] = []
     for each in past
       push(rows, [each.way, each.address])
@@ -39,7 +39,7 @@ fn main()
     noice.end_off(ui)
     noice.end_column(ui)
 
-    noice.start_column(ui, [26.0, 150.0, 26.0, 0.0])
+    noice.start_column(ui, [-1.0, 150.0, -1.0, 0.0])
     noice.start_row(ui, [90.0, 0.0, 70.0])
     now.way = ways[noice.dropdown(ui, ways, max(find(ways, now.way), 0))]
     now.address = noice.edit(ui, now.address, "https://")

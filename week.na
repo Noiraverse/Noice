@@ -43,7 +43,7 @@ fn main()
   let opens = false
   let starts = ""
   let ends = ""
-  while noice.next_frame(window, ui, [26.0, 38.0, 0.0])
+  while noice.next_frame(window, ui, [-1.0, 38.0, 0.0])
     noice.start_row(ui, [])
     if noice.button(ui, "Before")
       app.monday = noice.add_days(app.monday, -7)

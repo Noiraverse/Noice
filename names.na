@@ -11,7 +11,7 @@ fn main()
   let filter = ""
   let first = ""
   let last = ""
-  while noice.next_frame(window, ui, [26.0, 0.0, 26.0])
+  while noice.next_frame(window, ui, [-1.0, 0.0, -1.0])
     filter = noice.edit(ui, filter, "Filter by the start of the surname")
     noice.start_row(ui, [0.0, 160.0])
     noice.start_list(ui)

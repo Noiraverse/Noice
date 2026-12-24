@@ -6,7 +6,7 @@ fn main()
   let ui = noice.Ui()
   let celsius = ""
   let fahrenheit = ""
-  while noice.next_frame(window, ui, [26.0])
+  while noice.next_frame(window, ui, [-1.0])
     noice.start_row(ui, [0.0, 70.0, 0.0, 80.0])
     let c = noice.edit(ui, celsius, "")
     noice.words(ui, "Celsius =", ui.front)

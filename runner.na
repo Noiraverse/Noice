@@ -25,7 +25,7 @@ fn main()
     for task in tasks
       listen(window, task)
     noice.start_row(ui, [300.0, 0.0])
-    noice.start_column(ui, [0.0, 26.0])
+    noice.start_column(ui, [0.0, -1.0])
     let rows: [[text]] = []
     list.colors_of = {}
     for task in tasks
@@ -54,7 +54,7 @@ fn main()
     noice.end_row(ui)
     noice.end_column(ui)
 
-    noice.start_column(ui, [26.0, 0.0])
+    noice.start_column(ui, [-1.0, 0.0])
     noice.start_row(ui, [])
     if one >= 0
       if tasks[one].job != 0

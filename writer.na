@@ -34,10 +34,10 @@ fn main()
   open_text(ui, app, noice.setting(settings, "file", ""))
   let files = noice.Files()
   let picks = false
-  while noice.next_frame(window, ui, [26.0, 0.0, 16.0])
+  while noice.next_frame(window, ui, [-1.0, 0.0, -1.0])
     let does = bar(ui, app)
     noice.start_panels(ui, panels)
-    if noice.start_panel(ui, panels, "Files", "left", [0.0, 26.0])
+    if noice.start_panel(ui, panels, "Files", "left", [0.0, -1.0])
       if noice.tree(ui, tree) and tree.chosen >= 0
         want(ui, app, noice.entry_path(tree, tree.chosen))
       if noice.button(ui, "Other folder")

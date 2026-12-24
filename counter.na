@@ -5,7 +5,7 @@ fn main()
   let window = noice.open_app("Counter", 240, 46)
   let ui = noice.Ui()
   let count = 0
-  while noice.next_frame(window, ui, [26.0])
+  while noice.next_frame(window, ui, [-1.0])
     noice.start_row(ui, [0.0, 100.0])
     noice.words(ui, f"{count}", ui.front)
     if noice.button(ui, "Count")

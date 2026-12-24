@@ -65,7 +65,7 @@ fn main()
   if length(args()) > 0
     open_picture(window, app, args()[0], false)
   show_all(app, board)
-  while noice.next_frame(window, ui, [26.0, 0.0, 16.0])
+  while noice.next_frame(window, ui, [-1.0, 0.0, -1.0])
     if window.was_reset
       for layer in app.layers
         noice.update_painting(window, layer.art[0])
@@ -472,7 +472,7 @@ fn menus(window: noice.Window, ui: noice.Ui, app: App, board: noice.Board)
     app.size = min(app.size * 1.25 + 0.5, 300.0)
 
 fn left_side(ui: noice.Ui, app: App)
-  noice.start_column(ui, [132.0, 170.0, 26.0, 26.0, 26.0, 0.0])
+  noice.start_column(ui, [132.0, 170.0, -1.0, -1.0, -1.0, 0.0])
   app.tool = noice.choice(ui, ["Brush", "Eraser", "Fill", "Pick color", "Select", "Move"], app.tool)
   app.color = noice.color_box(ui, app.color)
   noice.step_next(ui, 1.0)
@@ -483,7 +483,7 @@ fn left_side(ui: noice.Ui, app: App)
   noice.end_column(ui)
 
 fn right_side(window: noice.Window, ui: noice.Ui, app: App)
-  noice.start_column(ui, [0.0, 26.0, 26.0, 26.0])
+  noice.start_column(ui, [0.0, -1.0, -1.0, -1.0])
   noice.start_list(ui)
   # The upper ones come first.
   for k in 0..length(app.layers)

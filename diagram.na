@@ -35,7 +35,7 @@ fn main()
     let source = read_file(app.file) else ""
     read_all(app, source)
     show_all(app, board)
-  while noice.next_frame(window, ui, [26.0, 0.0, 16.0])
+  while noice.next_frame(window, ui, [-1.0, 0.0, -1.0])
     bar(ui, app, board)
     drawing(ui, app, board)
     noice.words(ui, app.said, ui.quiet)

@@ -17,7 +17,7 @@ fn main()
   read_all(app)
   while noice.next_frame(window, ui, [])
     noice.start_row(ui, [side, 0.0])
-    noice.start_column(ui, [26.0, 0.0, 16.0])
+    noice.start_column(ui, [-1.0, 0.0, -1.0])
     noice.start_row(ui, [])
     if noice.button(ui, "New invoice") or ui.ctrl and ui.key == "N"
       push(app.all, new_invoice())
