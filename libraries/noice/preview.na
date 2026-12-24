@@ -70,7 +70,12 @@ fn preview_of(window: Window, ui: Ui, file: text, w: int, h: int) -> Preview
     return one
   if all.loads != key
     if all.loads != "" and contains(all.all, all.loads) and all.all[all.loads].turn >= window.turn - 1
-      # First the one that began.
+      # First the one that began. When it's this file in another size, that one is shown until this size stays.
+      let begun = all.all[all.loads]
+      if begun.file == file and not begun.whole and not one.whole
+        begun.turn = window.turn
+        load_more(window, all, begun, file, now + time - all.spent)
+        all.spent += clock() - now
       return one
     begin_preview(window, all, one, key, file, w, h)
   if all.loads == key
@@ -84,6 +89,8 @@ fn begin_preview(window: Window, all: Previews, one: Preview, key: text, file: t
   let size = size_of_picture(file) else [0, 0]
   if size[0] < 1 or size[1] < 1
     one.picture = -1
+    if not one.whole and not contains(all.latest, file)
+      all.latest[file] = copy(key)
     return
   one.full_w = size[0]
   one.full_h = size[1]
@@ -115,6 +122,9 @@ fn load_more(window: Window, all: Previews, one: Preview, file: text, until: int
     # SDL3 reads the others, and only as a whole.
     surface = surface_of_size(window, file, all.w, all.h) else 0
   one.picture = -1
+  if not one.whole and not contains(all.latest, file)
+    # Other sizes of it can't be read either.
+    all.latest[file] = copy(all.loads)
   let picture = 0
   if surface != 0
     picture = picture_from(window, surface)

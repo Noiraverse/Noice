@@ -436,10 +436,14 @@ fn fit_columns(font: Shapes, table: Table, names: [text], rows: [[text]], room: 
   if count == 0
     return
   if length(table.needs) != count
+    # Widths that the program gives before the first frame stay, as those that the person made.
+    let given = length(table.needs) == 0 and length(table.widths) == count
     table.needs = []
-    table.widths = []
     table.measured = false
-    table.moved = false
+    table.moved = given
+    table.wider = given
+    if not given
+      table.widths = []
     for name in names
       push(table.needs, width_of(font, name) + 32.0)
   if not table.measured and length(rows) > 0

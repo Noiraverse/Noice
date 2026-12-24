@@ -4103,7 +4103,21 @@ fn test_previews_stretch()
     preview_frame(window, ui, input, "samples/wide.jpg", 30.0)
   for i in 0..60
     expect(preview_frame(window, ui, input, "samples/wide.jpg", 30.0 + number(i)))
+  # One that can't be read says so in every size.
+  for i in 0..60
+    let done = preview_frame(window, ui, input, "samples/none.jpg", 30.0 + number(i))
+    expect(done or i < 5)
   noice.close_window(window)
+
+# Widths that a program gives before the first frame stay, and the table scrolls sideways when they are too many.
+fn test_given_widths()
+  let ui = noice.Ui()
+  let table = noice.Table(widths=[40.0, 80.0, 80.0, 80.0])
+  for i in 0..3
+    noice.begin(ui, noice.Input(w=200, h=200))
+    noice.pixel_table(ui, noice.pixel_letters(""), table, ["", "A", "B", "C"], [["1", "2", "3", "4"]], 0.0, 0.0, 200.0, 100.0)
+    noice.finish(ui)
+    expect(table.widths == [40.0, 80.0, 80.0, 80.0])
 
 # The next photo loads while this one is seen, and those that nobody asks for go.
 fn test_whole_photos()
