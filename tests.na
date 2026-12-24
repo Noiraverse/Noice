@@ -4904,3 +4904,82 @@ fn read_again(tree: noice.Tree) -> int
 fn test_a_tree_can_give_its_numbers_again()
   expect(read_again(noice.Tree(several=true)) == 202)
   expect(read_again(noice.Tree(several=true, reuses=true)) == 22)
+
+# Cards with a name of their own or without, and their numbers after the move.
+record Hand tasks:[text] named=false alike=false moves=0
+
+fn hand_frame(ui: noice.Ui, input: noice.Input, step: text, h: Hand)
+  noice.act(ui, input, step)
+  noice.begin(ui, input)
+  noice.start_layout(ui, noice.page(ui, 10.0), [])
+  for i, task in h.tasks
+    if h.named
+      noice.set_name(ui, task)
+    if h.alike
+      noice.button(ui, "Same")
+    else
+      noice.button(ui, task)
+    noice.movable(ui, "tasks", 0, i)
+  noice.set_name(ui, "")
+  noice.end_layout(ui)
+  let move = noice.moved(ui, "tasks")
+  if move.from >= 0
+    h.moves += 1
+    let task = remove(h.tasks, move.from)
+    insert(h.tasks, move.to, task)
+  noice.finish(ui)
+
+# Drags the last of four to the top, and the program makes `after` of them on the way.
+fn drag_while(named: bool, alike: bool, after: [text], late: bool) -> text
+  let ui = noice.Ui(tells=true)
+  ui.font = noice.pixel_letters("")
+  let input = noice.Input(w=300, h=300)
+  let h = Hand(tasks=["a", "b", "c", "d"], named=named, alike=alike)
+  for step in ["", "", "press 50,120", "move 50,60", "move 50,50"]
+    hand_frame(ui, input, step, h)
+  if not late
+    h.tasks = copy(after)
+  hand_frame(ui, input, "move 50,5", h)
+  if late
+    h.tasks = copy(after)
+  hand_frame(ui, input, "release 50,5", h)
+  hand_frame(ui, input, "", h)
+  hand_frame(ui, input, "", h)
+  expect(h.moves <= 1)
+  return join(h.tasks, "")
+
+fn test_a_list_can_change_while_something_is_dragged()
+  for late in [false, true]
+    # By its name or its text, it's the right one, or none.
+    for named in [false, true]
+      expect(drag_while(named, false, ["a", "b", "c", "d"], late) == "dabc")
+      expect(drag_while(named, false, ["b", "c", "d"], late) == "dbc")
+      expect(drag_while(named, false, ["a", "b", "c"], late) == "abc")
+      expect(drag_while(named, false, ["b", "c", "d", "e"], late) == "dbce")
+      expect(drag_while(named, false, ["a", "b", "c", "e"], late) == "abce")
+      expect(drag_while(named, false, [], late) == "")
+    expect(drag_while(true, true, ["b", "c", "d", "e"], late) == "dbce")
+    # Nobody can tell which of them it is, so nothing moves when there are more or fewer.
+    expect(drag_while(false, true, ["a", "b", "c", "d"], late) == "dabc")
+    expect(drag_while(false, true, ["b", "c", "d"], late) == "bcd")
+
+fn grown_plain(ui: noice.Ui, what: text) -> text
+  noice.begin(ui, noice.Input(w=458, h=400))
+  noice.start_layout(ui, noice.page(ui, 10.0), [])
+  noice.rich(ui, what)
+  noice.end_layout(ui)
+  noice.finish(ui)
+  if ui.riches
+    return ui.riches.all[0].plain
+  return ""
+
+fn test_an_item_with_an_empty_quote_keeps_its_sign()
+  for what in ["- > \n\na\n\nb", "- [ ] > \n\na", "1. >\n\na\n\n- b"]
+    let grown = noice.Ui()
+    grown.font = noice.pixel_letters("")
+    for i in 1..length(what) + 1
+      let fresh = noice.Ui()
+      fresh.font = noice.pixel_letters("")
+      let part = slice(what, 0, i)
+      expect(grown_plain(grown, part) == grown_plain(fresh, part))
+    expect(contains(grown_plain(grown, what), "\n\na") or contains(grown_plain(grown, what), "\na"))

@@ -1443,10 +1443,16 @@ fn end_group(ui: Ui)
 # mouse, or with Alt and the arrows while it has the keys. `name` is for all that can change places with each other, `list` is
 # the number of the list that it is in, and `i` its place there.
 #
+# When the list changes while somebody holds a thing, the move is still for that thing, and there is none when it's gone. Noice
+# knows it by the text of its first widget. Give it a name of its own with `set_name` when others can have the same text, or
+# when it can change.
+#
 #   for i, task in app.tasks
+#     noice.set_name(ui, task.id)
 #     if noice.item(ui, task.name, i == app.chosen)
 #       app.chosen = i
 #     noice.movable(ui, "tasks", 0, i)
+#   noice.set_name(ui, "")
 #   let move = noice.moved(ui, "tasks")
 #   if move.from >= 0
 #     let task = remove(app.tasks, move.from)
@@ -1461,7 +1467,7 @@ fn movable(ui: Ui, name: text, list: int, i: int)
 fn move_into(ui: Ui, name: text, list: int)
   if not ui.moves
     ui.moves = Moves()
-  move_spot(ui, name, list, -1, copy(ui.boxed), false, 0, 0)
+  move_spot(ui, name, list, -1, copy(ui.boxed), false, 0, 0, 0)
 
 # Lets the person move the tabs or the rows of the table that come next. The list is 0 then, and a table that is sorted by a
 # column stays as it is.

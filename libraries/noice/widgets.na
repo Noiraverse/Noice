@@ -178,6 +178,8 @@ fn do_pixel_tabs(ui: Ui, font: Shapes, names: [text], chosen: int, left: number,
   let out = chosen
   let moves = ui.moves_for
   ui.moves_for = ""
+  if moves != ""
+    count_moves(ui, moves, length(names))
   if moves != "" and ui.focus == me and ui.alt and not ui.ctrl and not ui.shift and ui.left != ui.right
     move_with_keys(ui, moves, chosen, pick_int(ui.right, 1, -1), length(names))
     ui.left = false
@@ -230,7 +232,7 @@ fn do_pixel_tabs(ui: Ui, font: Shapes, names: [text], chosen: int, left: number,
         line = ui.main
       box(ui, x, top + box_high(font) - 2.0, w, 2.0, line)
     if moves != ""
-      move_spot(ui, moves, 0, i, [x, top, w, box_high(font)], true, colors, runs)
+      move_spot(ui, moves, 0, i, [x, top, w, box_high(font)], true, colors, runs, key_of_text(1, names[i]))
     x += w
   return out
 

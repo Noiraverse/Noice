@@ -557,6 +557,10 @@ fn read_item(ui: Ui, out: Rich, what: text, from: int, item: int, left: number, 
     end_block(out, left, room, line_step(font, 1.0))
   else
     rich_blocks(ui, out, inner, 0, left + wide, max(room - wide, 1.0), look, deep + 1)
+    if out.lead != ""
+      # There was only a quote without words in it. The sign belongs to this item, and not to what comes next.
+      start_block(out)
+      end_block(out, left, room, line_step(font, 1.0))
   return i
 
 # The cells of a row. A | in `code` or after a \ is only a sign.

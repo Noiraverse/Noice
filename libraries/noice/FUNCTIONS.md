@@ -360,9 +360,11 @@ A person can bring things into another order with the mouse, or with Alt and the
 noice.start_layout(ui, noice.page(ui, 10.0), [])
 noice.start_list(ui)
 for i, task in app.chat
+  noice.set_name(ui, task)
   if noice.item(ui, task, i == app.folder)
     app.folder = i
   noice.movable(ui, "tasks", 0, i)
+noice.set_name(ui, "")
 noice.end_list(ui)
 let move = noice.moved(ui, "tasks")
 if move.from >= 0
@@ -372,6 +374,7 @@ if move.from >= 0
 noice.end_layout(ui)
 ```
 
+- The program can add, remove and sort things while the person holds one, for example when a download ends. The move is for the thing in the hand then, wherever it is by now, and there is none when it's gone. `set_name` before each thing says which one it is, such as the number of a task. Without it, Noice goes by the text of its first widget. The drag ends when that text changes, or when several have the same and their count changes.
 - After `end_group`, `end_column` or `end_row`, `movable` is for everything in there, such as a card with buttons in it. The buttons still work.
 - For several lists, give each a number. The card goes from list `move.from_list` to `move.to_list`. Say `noice.move_into(ui, "cards", 1)` after `end_list` or `end_column`, so that something can fall into the list while it's empty.
 - For tabs and tables, `noice.moves_next(ui, "tabs")` right before them is enough. The rows of a table can only be moved while it isn't sorted by a column.

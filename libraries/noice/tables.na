@@ -71,6 +71,8 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
   if table.sort >= 0
     # The rows are in the order of a column then, so there is no other one.
     table.moves = ""
+  if table.moves != ""
+    count_moves(ui, table.moves, count)
   if table.moves != "" and ui.focus == me and ui.alt and not ui.ctrl and not ui.shift and ui.step != 0
     if table.chosen >= 0
       move_with_keys(ui, table.moves, table.chosen, ui.step, count)
@@ -348,7 +350,10 @@ fn put_row(ui: Ui, font: Shapes, table: Table, i: int, cells: [text], strong: bo
     end_clip(ui)
   if table.moves != ""
     start_clip(ui, table.left + 2.0, table.rows_top, table.w - 12.0, table.high)
-    move_spot(ui, table.moves, 0, i, [table.left + 2.0, top - 4.0, table.w - 12.0, row_high(font)], false, colors, runs)
+    let id = 0
+    if length(cells) > 0
+      id = key_of_text(1, cells[0])
+    move_spot(ui, table.moves, 0, i, [table.left + 2.0, top - 4.0, table.w - 12.0, row_high(font)], false, colors, runs, id)
     end_clip(ui)
 
 # How far letters are drawn a second time to make them thicker.
