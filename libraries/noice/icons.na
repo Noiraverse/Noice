@@ -41,6 +41,7 @@ fn do_icon(ui: Ui, file: text) -> text
       font.icons += 1
     font.made = sum_of_text(font.source)
     font.wides = {}
+    font.rows = {}
     place_letters(font)
   return letter_of_icon(letter)
 

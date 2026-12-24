@@ -808,6 +808,31 @@ fn width_of_word(font: Shapes, word: text) -> number
   font.wides[word] = out
   return out
 
+# The lines of a text that were made for this room.
+record Rows room=0.0 rows:[text]
+
+# Most texts are the same in each frame, so their lines are kept.
+fn do_wrapped(font: Shapes, what: text, room: number) -> [text]
+  let keeps = length(what) >= shortest_kept and length(what) <= longest_kept
+  if keeps and contains(font.rows, what)
+    let kept = font.rows[what]
+    if kept.room == room
+      return copy(kept.rows)
+  let starts = line_starts(font, what, room)
+  let out: [text] = []
+  for i in 0..length(starts)
+    push(out, line_at(what, starts, i))
+  if keeps
+    if length(font.rows) >= most_kept_rows
+      font.rows = {}
+    font.rows[what] = Rows(room=room, rows=copy(out))
+  return out
+
+# In bytes. Breaking shorter ones is as fast as finding them, and longer ones would take much memory.
+const shortest_kept = 8
+const longest_kept = 4000
+const most_kept_rows = 5000
+
 fn trim_end(what: text) -> text
   let end = length(what)
   while end > 0 and (what[end - 1] == 32 or what[end - 1] == 13)

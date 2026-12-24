@@ -8,7 +8,7 @@ use shapes
 use signs
 
 # The radius of the smallest and the largest one, in dots of the screen. Large ones would fill the picture, and there are few.
-const smallest_round = 1.0
+const smallest_round = 0.05
 const largest_round = 48.0
 
 # A program that moves the radius and the line all the time. The rest is drawn as triangles.
@@ -115,7 +115,7 @@ fn round_key(ui: Ui, font: Font, r: number, thick: number) -> int
     finer = 3
     steps = 2.0
   # The rest of the difference comes from drawing it a little larger or smaller.
-  let much = round(r * steps) / steps
+  let much = max(round(r * steps), 1.0) / steps
   let line = round(thick * 4.0) / 4.0
   let key = int(much * 4.0) * 4096 + int(line * 4.0)
   if contains(font.rounds, key)

@@ -977,6 +977,8 @@ record Shapes
   places:[int]
   sheet_h=0
   wides:{text: number}
+  # The lines of texts that were broken before.
+  rows:{text: Rows}
   # Where the icons begin in `starts`, and how many there are.
   icon_at=0
   icons=0
@@ -1165,11 +1167,7 @@ fn text_area(ui: Ui, font: Shapes, value: text, language: text, left: number, to
 
 # Breaks a text into lines that are no wider than `room`. The font has 14 dots from top to bottom.
 fn wrapped(font: Shapes, what: text, room: number) -> [text]
-  let starts = line_starts(font, what, room)
-  let out: [text] = []
-  for i in 0..length(starts)
-    push(out, line_at(what, starts, i))
-  return out
+  return do_wrapped(font, what, room)
 
 # A box that can be ticked, 18 high. Gives back whether it is.
 fn pixel_check(ui: Ui, font: Shapes, what: text, value: bool, left: number, top: number) -> bool
