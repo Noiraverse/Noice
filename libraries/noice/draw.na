@@ -121,6 +121,9 @@ fn draw_again(window: Window)
     else
       draw_all(window, ui)
 
+# A shape with more corners than this is drawn by itself, which takes 3 for each triangle and not 4.
+const few_corners = 600
+
 # Boxes and letters go to the card together, because each change between them would be another call for it. The first dot of
 # every picture of letters is white, and that's what a box shows of it.
 fn draw_all(window: Window, ui: Ui)
@@ -198,6 +201,22 @@ fn draw_all(window: Window, ui: Ui)
       window.mixes = true
       sdl_set_render_draw_blend_mode(window.renderer, 1)
     if color == drawn
+      let first = int(ui.boxes[i * 4])
+      let count = int(ui.boxes[i * 4 + 1])
+      if count <= few_corners and ui.boxes[i * 4 + 2] < 0.0 and not window.by_processor
+        # A few triangles, such as the head of an arrow, go along with the letters and boxes around them. Each is a box whose last
+        # two corners are the same.
+        if at + count // 3 * 4 > 6000
+          hand_held(window, held, at)
+          at = 0
+        for n in 0..count // 3
+          for k in 0..4
+            let c = (first + n * 3 + min(k, 2)) * 8
+            corner(window.corners, at, ui.corners[c], ui.corners[c + 1], ui.corners[c + 2], ui.corners[c + 3], ui.corners[c + 4], ui.corners[c + 5])
+            put_number(window.corners, at * 32 + 24, 0.0)
+            put_number(window.corners, at * 32 + 28, 0.0)
+            at += 1
+        continue
       if at > 0
         hand_held(window, held, at)
         at = 0
