@@ -53,6 +53,7 @@ use tags
 use gpu
 use models
 use poses
+use records
 use reset
 use areas
 use cards
@@ -2422,8 +2423,9 @@ record Window
   form=0
   smooth=true
   shaders=""
-  boxes=0
-  shapes=0
+  stream: Stream
+  # The pictures of `draw_picture` over shaders that wait for the next thing.
+  waiting: Ui
   pipeline=0
   white=0
   no_copies=0

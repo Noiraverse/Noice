@@ -10,6 +10,7 @@ use strips
 use font
 use letters
 use files
+use records
 use reset
 use gif
 use webp
@@ -45,6 +46,7 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_unmap_gpu_transfer_buffer(device: int, buffer: int) = "SDL_UnmapGPUTransferBuffer"
   fn sdl_acquire_gpu_command_buffer(device: int) -> int = "SDL_AcquireGPUCommandBuffer"
   fn sdl_submit_gpu_command_buffer_and_acquire_fence(commands: int) -> int = "SDL_SubmitGPUCommandBufferAndAcquireFence"
+  fn sdl_submit_gpu_command_buffer(commands: int) -> bool = "SDL_SubmitGPUCommandBuffer"
   fn sdl_wait_for_gpu_fences(device: int, all: bool, fences: bytes, count: int32) -> bool = "SDL_WaitForGPUFences"
   fn sdl_query_gpu_fence(device: int, fence: int) -> bool = "SDL_QueryGPUFence"
   fn sdl_release_gpu_fence(device: int, fence: int) = "SDL_ReleaseGPUFence"
@@ -184,16 +186,12 @@ fn shader_name(source: text, start: text, form: text) -> text
   return f"{start}-{a}-{b}.spv"
 
 # The shaders of Noice itself are in the library, so what only draws shapes over shaders needs no compiler. After a change to
-# shapes.hlsl, boxes.hlsl, model.hlsl or bones.hlsl, shader_test.na says that these don't fit any more, and how to make them again.
+# records.hlsl, model.hlsl or bones.hlsl, shader_test.na says that these don't fit any more, and how to make them again.
 fn own_code(name: text) -> text
-  if name == "vs-111744286257028-120820912988182.spv"
-    return embed("boxes-vs.spv")
-  if name == "ps-117863455938362-267501792438240.spv"
-    return embed("boxes-ps.spv")
-  if name == "vs-183943046579259-133272557935815.spv"
-    return embed("shapes-vs.spv")
-  if name == "ps-151236486209713-112832845369941.spv"
-    return embed("shapes-ps.spv")
+  if name == "vs-75937056530182-196999390921348.spv"
+    return embed("records-vs.spv")
+  if name == "ps-67215948027836-143617615493966.spv"
+    return embed("records-ps.spv")
   if name == "vs-69061389239664-20171059399509.spv"
     return embed("model-vs.spv")
   if name == "ps-13182205964966-268389732775303.spv"
@@ -518,6 +516,7 @@ fn leave_card(window: Window)
   if window.fence != 0
     sdl_release_gpu_fence(window.device, window.fence)
   if window.pass != 0
+    window.waiting = none
     sdl_end_gpu_render_pass(window.pass)
   if window.commands != 0
     sdl_release_gpu_fence(window.device, sdl_submit_gpu_command_buffer_and_acquire_fence(window.commands))
@@ -525,12 +524,7 @@ fn leave_card(window: Window)
   window.commands = 0
   window.target = 0
   drop_picture(window)
-  if window.boxes != 0
-    sdl_release_gpu_graphics_pipeline(window.device, window.boxes)
-  window.boxes = 0
-  if window.shapes != 0
-    sdl_release_gpu_graphics_pipeline(window.device, window.shapes)
-  window.shapes = 0
+  drop_stream(window)
   for which, each in window.models
     sdl_release_gpu_graphics_pipeline(window.device, each)
   window.models = {}
@@ -910,6 +904,7 @@ fn eye_of(view: View) -> [number]
 
 # Draws into this part of the picture, and nowhere else.
 fn only_in(window: Window, area: [number])
+  draw_waiting(window)
   let seen = bytes(24)
   let inside = bytes(16)
   for i in 0..4
@@ -958,170 +953,25 @@ fn bind_pictures(window: Window, pictures: [Picture])
     put_address(seen, i * 16 + 8, window.sampler)
   sdl_bind_gpu_fragment_samplers(window.pass, 0, seen, 4)
 
-# Boxes and pictures over shaders. As much as boxes.hlsl takes in one draw: 200 boxes.
-const boxes_size = 7216
+# What `draw_picture` kept back, before anything else goes into the pass.
+fn draw_waiting(window: Window)
+  if not window.waiting
+    return
+  let ui = take window.waiting
+  if ui
+    lists_over(window, ui)
 
-fn put_box(what: bytes, i: int, boxes: [number], from: int, color: int)
-  for k in 0..4
-    put_number(what, 16 + i * 16 + k * 4, boxes[from + k])
-  put_int32(what, 3216 + i * 4, color)
-
-# The whole of its picture is on the box.
-fn put_whole(what: bytes, i: int)
-  put_number(what, 4016 + i * 16, 0.0)
-  put_number(what, 4020 + i * 16, 0.0)
-  put_number(what, 4024 + i * 16, 1.0)
-  put_number(what, 4028 + i * 16, 1.0)
-
+# Boxes and pictures over shaders.
 fn boxes_over(window: Window, ui: Ui)
+  draw_waiting(window)
+  lists_over(window, ui)
+
+fn lists_over(window: Window, ui: Ui)
   hand_letters(window, ui)
-  let what = bytes(boxes_size)
-  let count = 0
-  # What is on the boxes that wait: white, or the picture that they are.
-  let texture = window.white
-  # Plain boxes can use the picture of the letters too, because its first dot is white. So they go to the card together.
-  let written = false
-  for i in 0..length(ui.colors)
-    let color = ui.colors[i]
-    let needs = window.white
-    if color >= pictured
-      needs = texture_of(ui.pictures[color - pictured])
-    if color == striped
-      if count > 0
-        draw_over(window, what, count, texture)
-        count = 0
-      strips_over(window, ui, i)
-      texture = window.white
-      written = false
-      continue
-    if color == lettered
-      needs = texture_of(picture_for(window, ui.pictures[int(ui.boxes[i * 4 + 2])]))
-      if texture == window.white
-        texture = needs
-      written = true
-    else if color < drawn and written
-      needs = texture
-    else
-      written = false
-    if count > 0 and (color == drawn or needs != texture)
-      draw_over(window, what, count, texture)
-      count = 0
-    texture = needs
-    if color == drawn
-      corners_over(window, ui, i)
-      continue
-    if color == lettered
-      let paint = ui.inks[int(ui.boxes[i * 4 + 3])]
-      let first = int(ui.boxes[i * 4])
-      for n in first..first + int(ui.boxes[i * 4 + 1])
-        put_number(what, 16 + count * 16, ui.runs[n * 8])
-        put_number(what, 20 + count * 16, ui.runs[n * 8 + 1])
-        put_number(what, 24 + count * 16, ui.runs[n * 8 + 2] - ui.runs[n * 8])
-        put_number(what, 28 + count * 16, ui.runs[n * 8 + 3] - ui.runs[n * 8 + 1])
-        put_int32(what, 3216 + count * 4, paint)
-        for k in 0..4
-          put_number(what, 4016 + count * 16 + k * 4, ui.runs[n * 8 + 4 + k])
-        count += 1
-        if count == 200
-          draw_over(window, what, count, texture)
-          count = 0
-      continue
-    if color >= pictured
-      if contains(window.canvases, ui.pictures[color - pictured])
-        let one = Ui()
-        picture_part(one, ui.pictures[color - pictured], [0.0, 0.0, 1.0, 1.0], ui.boxes[i * 4], ui.boxes[i * 4 + 1], ui.boxes[i * 4 + 2], ui.boxes[i * 4 + 3], 0.0, 16777215)
-        corners_over(window, one, 0)
-        continue
-      put_box(what, count, ui.boxes, i * 4, 16777215)
-      put_whole(what, count)
-    else
-      put_box(what, count, ui.boxes, i * 4, color)
-      for k in 0..4
-        put_number(what, 4016 + count * 16 + k * 4, 0.0)
-    count += 1
-    if count == 200
-      draw_over(window, what, count, texture)
-      count = 0
-  if count > 0
-    draw_over(window, what, count, texture)
-
-# As many corners as shapes.hlsl takes in one draw, and its size.
-const corners_at_once = 204
-const shapes_size = 4096
-
-# The triangles that entry `i` of the boxes stands for.
-fn corners_over(window: Window, ui: Ui, i: int)
-  if window.shapes == 0
-    window.shapes = own_pipeline(window, embed("shapes.hlsl"))
-    if not worked(window, window.shapes != 0)
-      return
-  let texture = window.white
-  let aside = 0.0
-  if ui.boxes[i * 4 + 2] >= 0.0
-    let picture = ui.pictures[int(ui.boxes[i * 4 + 2])]
-    texture = texture_of(picture)
-    if contains(window.canvases, picture)
-      aside = 4.0
-  use_pipeline(window, window.shapes)
-  bind_pictures(window, [Picture(texture=texture)])
-  let what = bytes(shapes_size)
-  put_area(window, what)
-  let first = int(ui.boxes[i * 4])
-  let end = first + int(ui.boxes[i * 4 + 1])
-  while first < end
-    let count = min(corners_at_once, end - first)
-    for n in 0..count
-      let from = (first + n) * 8
-      put_number(what, 16 + n * 16, ui.corners[from])
-      put_number(what, 20 + n * 16, ui.corners[from + 1])
-      put_number(what, 24 + n * 16, ui.corners[from + 6] + aside)
-      put_number(what, 28 + n * 16, ui.corners[from + 7])
-      for k in 0..4
-        put_byte(what, 16 + corners_at_once * 16 + n * 4 + k, int(ui.corners[from + 2 + k] * 255.0 + 0.5))
-    sdl_push_gpu_vertex_uniform_data(window.commands, 0, what, shapes_size)
-    sdl_draw_gpu_primitives(window.pass, count, 1, 0, 0)
-    first += count
-
-# The same for the pieces of lines.
-fn strips_over(window: Window, ui: Ui, i: int)
-  let which = int(ui.boxes[i * 4 + 3])
-  let paint = ink(ui.inks[which])
-  let row = row_of(ui.inks[which + 1])
-  let one = Ui()
-  let first = int(ui.boxes[i * 4])
-  for n in first..first + int(ui.boxes[i * 4 + 1])
-    for k in [0, 1, 2, 2, 1, 3]
-      add_corner(one, ui.strips[n * 8 + k * 2], ui.strips[n * 8 + k * 2 + 1], paint, 1.0, row[k // 2], row[2])
-  note_shape(one, 0, ui.pictures[int(ui.boxes[i * 4 + 2])])
-  corners_over(window, one, 0)
-
-# The pipeline of one of Noice's own shaders, or 0.
-fn own_pipeline(window: Window, source: text) -> int
-  let corners = compiled(window, replace(source, "VALUES)", "b0, space1)"), "vs", "vs_5_1")
-  let dots = compiled(window, replace(source, "VALUES)", "b0, space3)"), "ps", "ps_5_1")
-  if corners.mistakes + dots.mistakes != ""
-    stop(corners.mistakes + dots.mistakes)
-  return put_together(window, corners, dots, false, true)
-
-fn draw_over(window: Window, what: bytes, count: int, texture: int)
-  if window.boxes == 0
-    window.boxes = own_pipeline(window, embed("boxes.hlsl"))
-    if not worked(window, window.boxes != 0)
-      return
-  put_area(window, what)
-  sdl_push_gpu_vertex_uniform_data(window.commands, 0, what, boxes_size)
-  use_pipeline(window, window.boxes)
-  bind_pictures(window, [Picture(texture=texture)])
-  sdl_draw_gpu_primitives(window.pass, 6, count, 0, 0)
-
-fn put_area(window: Window, what: bytes)
   let area = area_of(window)
   let w = number(window.picture_w)
   let h = number(window.picture_h)
-  put_number(what, 0, area[2] / number(window.w) * 2.0 / w)
-  put_number(what, 4, area[3] / number(window.h) * -2.0 / h)
-  put_number(what, 8, area[0] * 2.0 / w - 1.0)
-  put_number(what, 12, 1.0 - area[1] * 2.0 / h)
+  draw_records(window, ui, [area[2] / number(window.w) * 2.0 / w, area[3] / number(window.h) * -2.0 / h, area[0] * 2.0 / w - 1.0, 1.0 - area[1] * 2.0 / h])
 
 # An empty picture for the letters of a font.
 fn empty_picture(window: Window, w: int, h: int) -> int

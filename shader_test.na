@@ -685,7 +685,7 @@ fn why(window: noice.Window, file: text, what: text) -> text
   return "it loads"
 
 # The shaders of Noice itself come compiled for Linux. Those that don't are made here, and have to go into
-# libraries/noice as boxes-vs.spv, boxes-ps.spv, shapes-vs.spv, shapes-ps.spv, model-vs.spv, model-ps.spv and bones-vs.spv, with their new names in gpu.na
+# libraries/noice as records-vs.spv, records-ps.spv, model-vs.spv, model-ps.spv and bones-vs.spv, with their new names in gpu.na
 # and without their last 4 bytes, which only say whether a kept file is whole.
 fn own_shaders(t: Test, window: noice.Window)
   if platform() != "linux"

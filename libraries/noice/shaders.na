@@ -180,6 +180,7 @@ fn do_start_shaders(window: Window, view: View)
   worked(window, window.pass != 0)
 
 fn draw_with(window: Window, shader: Shader, mesh: Mesh, places: int, count: int, pictures: [Picture])
+  draw_waiting(window)
   sdl_push_gpu_vertex_uniform_data(window.commands, 0, window.known, length(window.known))
   sdl_push_gpu_fragment_uniform_data(window.commands, 0, window.known, length(window.known))
   use_pipeline(window, shader.pipeline)
@@ -217,6 +218,7 @@ fn do_finish_shaders(window: Window)
   if window.parted
     window.parted = false
     only_in(window, [0.0, 0.0, number(window.picture_w), number(window.picture_h)])
+  draw_waiting(window)
   # From here on, only where the program draws, as in windows without shaders.
   let area = area_of(window)
   let inside = bytes(16)
@@ -235,6 +237,7 @@ fn do_look(window: Window)
       window.commands = 0
       done(window, canvases)
     return
+  draw_waiting(window)
   sdl_end_gpu_render_pass(window.pass)
   let commands = window.commands
   window.pass = 0

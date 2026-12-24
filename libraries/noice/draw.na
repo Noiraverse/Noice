@@ -412,19 +412,15 @@ fn no_picture(ui: Ui, left: number, top: number, w: number, h: number)
   if ui.tells
     say_text(ui, "picture that can't be read", left, top, w, h)
 
-fn do_draw_picture(window: Window, picture: int, left: number, top: number, w: number, h: number)
+fn do_draw_picture(window: Window, which: int, left: number, top: number, w: number, h: number)
   if window.lost
     return
-  if window.pass != 0 and contains(window.canvases, picture)
-    let ui = Ui()
-    picture_part(ui, picture, [0.0, 0.0, 1.0, 1.0], left, top, w, h, 0.0, 16777215)
-    boxes_over(window, ui)
-    return
   if window.pass != 0
-    let what = bytes(boxes_size)
-    put_box(what, 0, [left, top, w, h], 0, 16777215)
-    put_whole(what, 0)
-    draw_over(window, what, 1, texture_of(picture))
+    # With all others until something else is drawn, because each trip to the card takes time.
+    if not window.waiting
+      window.waiting = Ui()
+    if window.waiting
+      picture(window.waiting, which, left, top, w, h)
     return
   to_renderer(window)
   let to = window.corners
@@ -432,7 +428,7 @@ fn do_draw_picture(window: Window, picture: int, left: number, top: number, w: n
   put_number(to, 4, top)
   put_number(to, 8, w)
   put_number(to, 12, h)
-  let there = shrunk(window, picture, real(window, picture), w * dots_here(window), h * dots_here(window))
+  let there = shrunk(window, which, real(window, which), w * dots_here(window), h * dots_here(window))
   if there != 0
     worked(window, sdl_render_texture(window.renderer, there, 0, to))
 
@@ -545,6 +541,7 @@ fn do_finish_canvas(window: Window)
   if window.device == 0
     worked(window, sdl_set_render_target(window.renderer, 0))
   else
+    draw_waiting(window)
     sdl_end_gpu_render_pass(window.pass)
     window.pass = 0
     window.parted = false

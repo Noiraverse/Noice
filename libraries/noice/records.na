@@ -1,0 +1,249 @@
+# Drawing through SDL3's GPU interface: the lists of a `Ui` go to the card as they are, with one record of 16 bytes for each box,
+# letter, triangle, piece of a line or picture. The shader in records.hlsl finds the rest in the lists.
+use gpu
+use letters
+use noice
+use strips
+use tools
+use window
+
+# What a record is, in the 4 highest bits of its first number. The others say where its numbers begin.
+const letter_kind = 268435456
+const triangle_kind = 536870912
+const line_kind = 805306368
+const plain_triangle = 1073741824
+const whole_picture = 1342177280
+
+# What stays on the card between frames. `size` is that of both buffers.
+record Stream
+  pipeline=0
+  buffer=0
+  through=0
+  size=0
+  dots:bytes
+  # How pictures are read: each dot as it is, or mixed with those beside it.
+  hard=0
+  soft=0
+
+# Some records in a row with the same picture.
+record Draw first=0 count=0 texture=0 canvas=false soft=false
+
+# The records of one `Ui` while they are put together. `at` is where the next one goes, in `stream.dots`.
+record Batch at=0 count=0 letters=0 texture=0 draws:[Draw]
+
+# Everything in the lists, into the pass that is open. False when the card fails.
+fn draw_records(window: Window, ui: Ui, area: [number]) -> bool
+  if not window.stream
+    window.stream = Stream()
+  if window.stream
+    let stream = window.stream
+    if not has_pipeline(window, stream)
+      return false
+    let work = Batch()
+    let start = fill_stream(window, ui, stream, work)
+    if work.count == 0
+      return true
+    if not send_stream(window, stream, start * 16 + work.count * 16)
+      return false
+    let known = bytes(32)
+    for i in 0..4
+      put_number(known, i * 4, area[i])
+    put_int32(known, 20, start)
+    use_pipeline(window, stream.pipeline)
+    let lists = bytes(8)
+    put_address(lists, 0, stream.buffer)
+    sdl_bind_gpu_vertex_storage_buffers(window.pass, 0, lists, 1)
+    let seen = bytes(16)
+    let texture = 0
+    let soft = false
+    for draw in work.draws
+      if draw.texture == 0
+        draw.texture = window.white
+      if draw.texture != texture or draw.soft != soft
+        texture = draw.texture
+        soft = draw.soft
+        put_address(seen, 0, texture)
+        put_address(seen, 8, pick_int(soft, stream.soft, stream.hard))
+        sdl_bind_gpu_fragment_samplers(window.pass, 0, seen, 1)
+      put_int32(known, 16, draw.first)
+      put_int32(known, 24, pick_int(draw.canvas, 1, 0))
+      sdl_push_gpu_vertex_uniform_data(window.commands, 0, known, 32)
+      sdl_draw_gpu_primitives(window.pass, 6, draw.count, 0, 0)
+  return true
+
+fn has_pipeline(window: Window, stream: Stream) -> bool
+  if stream.pipeline == 0
+    let source = embed("records.hlsl")
+    let corners = compiled(window, replace(source, "VALUES)", "b0, space1)"), "vs", "vs_5_1")
+    let dots = compiled(window, replace(source, "VALUES)", "b0, space3)"), "ps", "ps_5_1")
+    if corners.mistakes + dots.mistakes != ""
+      stop(corners.mistakes + dots.mistakes)
+    let first = on_card(window.device, corners, 0, 0, 1)
+    let second = on_card(window.device, dots, 1, 1, 0)
+    if first != 0 and second != 0
+      stream.pipeline = pipeline(window, first, second, false, true)
+    if first != 0
+      sdl_release_gpu_shader(window.device, first)
+    if second != 0
+      sdl_release_gpu_shader(window.device, second)
+    let_go(corners)
+    let_go(dots)
+    # Every dot as it is, and only up to the edge of the picture.
+    let how = bytes(52)
+    for i in 3..6
+      put_int32(how, i * 4, 2)
+    stream.hard = sdl_create_gpu_sampler(window.device, how)
+    put_int32(how, 0, 1)
+    put_int32(how, 4, 1)
+    stream.soft = sdl_create_gpu_sampler(window.device, how)
+  return worked(window, stream.pipeline != 0 and stream.hard != 0 and stream.soft != 0)
+
+# Puts the lists and then the records into `stream.dots`. Gives back where the records begin, in places of 16 bytes.
+fn fill_stream(window: Window, ui: Ui, stream: Stream, work: Batch) -> int
+  let runs_at = length(ui.boxes) // 4
+  let corners_at = runs_at + length(ui.runs) // 4
+  let strips_at = corners_at + length(ui.corners) // 4
+  let start = strips_at + length(ui.strips) // 4
+  let most = length(ui.boxes) // 4 + length(ui.runs) // 8 + length(ui.corners) // 24 + length(ui.strips) // 8
+  let size = (start + most) * 16
+  if length(stream.dots) < size
+    stream.dots = bytes(size + size // 2)
+  let to = stream.dots
+  for i in 0..length(ui.boxes)
+    put_number(to, i * 4, ui.boxes[i])
+  let from = runs_at * 16
+  for i in 0..length(ui.runs)
+    put_number(to, from + i * 4, ui.runs[i])
+  from = corners_at * 16
+  for i in 0..length(ui.corners)
+    put_number(to, from + i * 4, ui.corners[i])
+  from = strips_at * 16
+  for i in 0..length(ui.strips)
+    put_number(to, from + i * 4, ui.strips[i])
+  work.at = start * 16
+  for i in 0..length(ui.colors)
+    let color = ui.colors[i]
+    if color < drawn
+      put_int32(to, work.at, i)
+      put_int32(to, work.at + 4, color)
+      work.at += 16
+      work.count += 1
+    else if color == lettered
+      let texture = letters_on_card(window, ui, work, i)
+      if texture == 0
+        continue
+      change_picture(work, texture, false, false)
+      let paint = ui.inks[int(ui.boxes[i * 4 + 3])]
+      let place = letter_kind + runs_at + int(ui.boxes[i * 4]) * 2
+      let count = int(ui.boxes[i * 4 + 1])
+      let at = work.at
+      for n in 0..count
+        put_int32(to, at + n * 16, place + n * 2)
+        put_int32(to, at + n * 16 + 4, paint)
+      work.at += count * 16
+      work.count += count
+    else if color == striped
+      let texture = letters_on_card(window, ui, work, i)
+      if texture == 0
+        continue
+      change_picture(work, texture, false, false)
+      let which = int(ui.boxes[i * 4 + 3])
+      let row = ui.inks[which + 1]
+      let where = row // 1024
+      let first = int(ui.boxes[i * 4])
+      for n in first..first + int(ui.boxes[i * 4 + 1])
+        put_int32(to, work.at, line_kind + strips_at + n * 2)
+        put_int32(to, work.at + 4, ui.inks[which])
+        put_int32(to, work.at + 8, where // 4096 % 4096 * 65536 + where % 4096)
+        put_int32(to, work.at + 12, row % 1024 * 65536 + where // 4096 // 4096)
+        work.at += 16
+        work.count += 1
+    else if color == drawn
+      let kind = plain_triangle
+      if ui.boxes[i * 4 + 2] >= 0.0
+        kind = triangle_kind
+        let picture = ui.pictures[int(ui.boxes[i * 4 + 2])]
+        change_picture(work, texture_of(picture), contains(window.canvases, picture), false)
+      let first = int(ui.boxes[i * 4])
+      for n in 0..int(ui.boxes[i * 4 + 1]) // 3
+        put_int32(to, work.at, kind + corners_at + (first + n * 3) * 2)
+        work.at += 16
+        work.count += 1
+    else
+      let picture = ui.pictures[color - pictured]
+      change_picture(work, texture_of(picture), contains(window.canvases, picture), false)
+      put_int32(to, work.at, whole_picture + i)
+      put_int32(to, work.at + 4, 16777215)
+      work.at += 16
+      work.count += 1
+  let last = length(work.draws) - 1
+  if last >= 0
+    work.draws[last].count = work.count - work.draws[last].first
+  else
+    push(work.draws, Draw(count=work.count))
+  return start
+
+# The picture with the letters of entry `i`, as the card knows it. Most entries have the same as the one before.
+fn letters_on_card(window: Window, ui: Ui, work: Batch, i: int) -> int
+  let which = ui.pictures[int(ui.boxes[i * 4 + 2])]
+  if which != work.letters
+    work.letters = which
+    work.texture = texture_of(picture_for(window, which))
+  return work.texture
+
+# What comes next needs this picture. Before it, only what has none may have come, and that goes with any.
+fn change_picture(work: Batch, texture: int, canvas: bool, soft: bool)
+  let last = length(work.draws) - 1
+  if last >= 0
+    let draw = work.draws[last]
+    if draw.texture == 0
+      draw.texture = texture
+      draw.canvas = canvas
+      draw.soft = soft
+      return
+    if draw.texture == texture and draw.canvas == canvas and draw.soft == soft
+      return
+    draw.count = work.count - draw.first
+    push(work.draws, Draw(first=work.count, texture=texture, canvas=canvas, soft=soft))
+    return
+  push(work.draws, Draw(texture=texture, canvas=canvas, soft=soft))
+
+# Hands over the first `size` bytes. What the card still draws keeps what was there before.
+fn send_stream(window: Window, stream: Stream, size: int) -> bool
+  if stream.size < size
+    drop_buffers(window, stream)
+    stream.size = size + size // 2
+    stream.buffer = room_for(window, stream.size, 8)
+    let about = bytes(12)
+    put_int32(about, 4, stream.size)
+    stream.through = sdl_create_gpu_transfer_buffer(window.device, about)
+    if not worked(window, stream.buffer != 0 and stream.through != 0)
+      drop_buffers(window, stream)
+      return false
+  let place = sdl_map_gpu_transfer_buffer(window.device, stream.through, true)
+  if not worked(window, place != 0)
+    return false
+  sdl_memcpy(place, stream.dots, size)
+  sdl_unmap_gpu_transfer_buffer(window.device, stream.through)
+  let commands = send(window, stream.through, stream.buffer, size, true)
+  return commands != 0 and worked(window, sdl_submit_gpu_command_buffer(commands))
+
+fn drop_buffers(window: Window, stream: Stream)
+  if stream.buffer != 0
+    sdl_release_gpu_buffer(window.device, stream.buffer)
+  if stream.through != 0
+    sdl_release_gpu_transfer_buffer(window.device, stream.through)
+  stream.buffer = 0
+  stream.through = 0
+  stream.size = 0
+
+fn drop_stream(window: Window)
+  if window.stream
+    let stream = window.stream
+    drop_buffers(window, stream)
+    if stream.pipeline != 0
+      sdl_release_gpu_graphics_pipeline(window.device, stream.pipeline)
+    for each in [stream.hard, stream.soft]
+      if each != 0
+        sdl_release_gpu_sampler(window.device, each)
+  window.stream = none

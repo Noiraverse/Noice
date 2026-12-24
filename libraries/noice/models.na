@@ -844,6 +844,7 @@ fn put_model(window: Window, model: Model, spot: Spot, view_eye: [number])
   put_number(values, 184, shade(spot.color, 1))
   for i in 0..4
     put_number(values, 272 + i * 4, window.light[i])
+  draw_waiting(window)
   sdl_push_gpu_vertex_uniform_data(window.commands, 0, values, 224)
   # The places of all pieces, next to their corners.
   let from = bytes(16)

@@ -344,6 +344,7 @@ fn do_next_frame(window: Window, ui: Ui, parts: [number]) -> bool
       set_pointer(window, ui.pointer)
     else if window.pass != 0
       # The same frame comes again, and its shaders start again with an empty picture.
+      window.waiting = none
       sdl_end_gpu_render_pass(window.pass)
       window.pass = 0
       window.parted = false
@@ -556,6 +557,7 @@ fn put_on_screen(window: Window)
     return
   if window.commands != 0
     if window.pass != 0
+      draw_waiting(window)
       sdl_end_gpu_render_pass(window.pass)
     let shaders = window.pass != 0
     let commands = window.commands
