@@ -82,4 +82,4 @@ If you want to see Noice happen, you can [sponsor its development on GitHub](htt
 
 ## License
 
-[Apache 2.0](https://github.com/Noiraverse/Noice/blob/main/LICENSE). The letters in `libraries/noice/letters.txt` come from [Ark Pixel](https://github.com/TakWolf/ark-pixel-font), under the [SIL Open Font License](https://github.com/Noiraverse/Noice/blob/main/libraries/noice/letters-license.txt).
+[Apache 2.0](https://github.com/Noiraverse/Noice/blob/main/LICENSE). Noice contains the letters of [Ark Pixel](https://github.com/TakWolf/ark-pixel-font) and data from Unicode, and [NOTICES.txt](https://github.com/Noiraverse/Noice/blob/main/libraries/noice/NOTICES.txt) names everything that comes from others, with the licenses. When you give your app to someone, put that file and SDL3 next to it. Your own code can have any license.

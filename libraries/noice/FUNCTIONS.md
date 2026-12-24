@@ -89,6 +89,8 @@ This builds it. Without `--window`, it has a console for what it prints:
 noira build tasks.na --window --out tasks.exe
 ```
 
+To give the app to someone, put SDL3 and `libraries/noice/NOTICES.txt` next to it. That file has the licenses of Noice and of what it contains.
+
 ## What to know
 
 1. **Every frame asks for every widget.** A widget draws itself and gives back its value, changed or not. Keep the values in a record and hand them in again. Only a `noice.Table()`, a `noice.Tree()`, a `noice.Files()` and what is loaded from files are made once, before the loop.

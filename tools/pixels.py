@@ -5,7 +5,7 @@
 
 The second line adds Greek, Cyrillic and signs from the pictures of github.com/TakWolf/ark-pixel-font, and those of
 tools/signs.txt. Needs Pillow. Each line is `number width boxes`. A box is four characters: its left, top, width and height, each plus 35.
-The font is Ark Pixel, and libraries/noice/letters-license.txt is its license. A program can have shapes of its own in the same
+The font is Ark Pixel, and libraries/noice/NOTICES.txt has its license. A program can have shapes of its own in the same
 form, see `pixel_letters` in libraries/noice/pixel.na.
 """
 import sys
