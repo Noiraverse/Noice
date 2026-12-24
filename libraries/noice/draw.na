@@ -9,6 +9,7 @@ use shapes
 use tools
 use window
 use windows
+use act
 
 # Before anything goes through SDL3's own drawing.
 fn to_renderer(window: Window)
@@ -171,12 +172,26 @@ fn do_preview(window: Window, ui: Ui, file: text, left: number, top: number, w: 
   # As many dots as the screen has there.
   let scale = scale_of(window)
   let one = preview_of(window, ui, file, int(w * scale + 0.5), int(h * scale + 0.5))
-  if one.picture <= 0
+  if one.picture < 0
+    no_picture(ui, left, top, w, h)
+    return true
+  if one.picture == 0
     return false
   let wide = number(one.w) / scale
   let high = number(one.h) / scale
   picture(ui, one.picture, left + floor((w - wide) / 2.0), top + floor((h - high) / 2.0), wide, high)
   return true
+
+# In the place of a picture that can't be read, so that nobody waits for it: a small frame with a line across.
+fn no_picture(ui: Ui, left: number, top: number, w: number, h: number)
+  let wide = floor(min(min(w, h) * 0.6, 40.0))
+  let high = floor(wide * 0.75)
+  let x = floor(left + (w - wide) / 2.0)
+  let y = floor(top + (h - high) / 2.0)
+  line(ui, x, y + high, x + wide, y, 1.5, ui.quiet)
+  lines_through(ui, [x, y, x + wide, y, x + wide, y + high, x, y + high], true, 1.5, ui.quiet)
+  if ui.tells
+    say_text(ui, "picture that can't be read", left, top, w, h)
 
 fn do_draw_picture(window: Window, picture: int, left: number, top: number, w: number, h: number)
   if window.lost

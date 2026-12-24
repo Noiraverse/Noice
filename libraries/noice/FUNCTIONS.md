@@ -533,7 +533,7 @@ for folder in disk.asks
 noice.end_layout(ui)
 ```
 
-`empty_folder` throws away what is in a folder and asks again if it is open. `sort_entries` puts a folder in order, or the top with -1: folders first, and "Part 2" before "Part 10". `open_folder(disk, folder, true)` opens one, `open_all(disk, false)` closes all, and `show_entry` chooses an entry, opens what is around it and scrolls there. `remove_entry` removes one with everything in it. The numbers of the others stay the same, and a number never comes again. When everything changes, make a new `noice.Tree()`.
+`empty_folder` throws away what is in a folder and asks again if it is open. `sort_entries` puts a folder in order, or the top with -1: folders first, and "Part 2" before "Part 10". `open_folder(disk, folder, true)` opens one, `open_all(disk, false)` closes all, and `show_entry` chooses an entry, opens what is around it and scrolls there. `remove_entry` removes one with everything in it. The numbers of the others stay the same, and a number never comes again. When everything changes, make a new `noice.Tree()`. A tree that reads the same folders again and again for hours grows with each of them. `noice.Tree(reuses=true)` doesn't, because a new entry gets the number of a removed one. What the program keeps by number has to be put at that number then, and not at the end of a list.
 
 With `noice.Tree(several=true)`, Ctrl, Shift and Ctrl+A mark several, and `marked` has their numbers. Entries in a closed folder are never marked, so nothing happens to one that nobody sees:
 
@@ -681,7 +681,7 @@ noice.picture_part(ui, cat, [0.0, 0.0, 0.5, 0.5], 100.0, 20.0, 64.0, 64.0, 90.0,
 
 A program that shows one picture after another frees each with `noice.forget_picture(window, cat)`.
 
-For photos, `preview` is easier. It loads a file while the program goes on, a few milliseconds in each frame, and draws it as large as fits into its place. It is true once the photo is there. Only photos that can be seen are loaded, and those that nobody saw for the longest time are freed when all of them need more than 64 MB. So this can be a folder with thousands of photos, in a layout:
+For photos, `preview` is easier. It loads a file while the program goes on, a few milliseconds in each frame, and draws it as large as fits into its place. It is true once the photo is there. For a file that can't be read, it draws a crossed frame and is true too. Only photos that can be seen are loaded, and those that nobody saw for the longest time are freed when all of them need more than 64 MB. So this can be a folder with thousands of photos, in a layout:
 
 ```
 noice.start_list(ui)
@@ -693,7 +693,7 @@ for row in 0..(length(photos) + 3) // 4
 noice.end_list(ui)
 ```
 
-A file that can't be read stays false. `noice.forget_previews(window)` frees them all, and also shows files that changed since. Call it before `restart_card`. Large PNG files still load in one piece.
+`noice.forget_previews(window)` frees them all, and also shows files that changed since. Call it before `restart_card`. Large PNG files still load in one piece.
 
 `noice.picture_size("cat.png")` gives the width and the height of a picture without loading it, and a photo from a camera that was held upright is upright there too:
 

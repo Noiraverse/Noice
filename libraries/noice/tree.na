@@ -22,17 +22,30 @@ fn put_entry(tree: Tree, above: int, name: text, folder: bool) -> int
   if above >= 0
     last = tree.last[above]
     deep = tree.deep[above] + 1
-  push(tree.names, copy(name))
-  push(tree.above, max(above, -1))
-  push(tree.folder, folder)
-  push(tree.opened, false)
-  push(tree.gone, false)
-  push(tree.deep, deep)
-  push(tree.first, -1)
-  push(tree.last, -1)
-  push(tree.next, -1)
-  push(tree.before, last)
-  push(tree.places, -1)
+  if length(tree.free) > 0
+    me = pop(tree.free)
+    tree.names[me] = copy(name)
+    tree.above[me] = max(above, -1)
+    tree.folder[me] = folder
+    tree.opened[me] = false
+    tree.gone[me] = false
+    tree.deep[me] = deep
+    tree.first[me] = -1
+    tree.last[me] = -1
+    tree.next[me] = -1
+    tree.before[me] = last
+  else
+    push(tree.names, copy(name))
+    push(tree.above, max(above, -1))
+    push(tree.folder, folder)
+    push(tree.opened, false)
+    push(tree.gone, false)
+    push(tree.deep, deep)
+    push(tree.first, -1)
+    push(tree.last, -1)
+    push(tree.next, -1)
+    push(tree.before, last)
+    push(tree.places, -1)
   if last >= 0
     tree.next[last] = me
   else
@@ -72,12 +85,11 @@ fn after_all(tree: Tree, at: int, top: int) -> int
     i = tree.above[i]
   return -1
 
-# Forgets everything in a folder. Their numbers never come again.
+# Forgets everything in a folder.
 fn drop_inside(tree: Tree, which: int)
   let i = tree.first[which]
   while i >= 0
-    tree.gone[i] = true
-    tree.names[i] = ""
+    drop_one(tree, i)
     if tree.first[i] >= 0
       i = tree.first[i]
     else
@@ -85,6 +97,24 @@ fn drop_inside(tree: Tree, which: int)
   tree.first[which] = -1
   tree.last[which] = -1
   tree.stale = true
+
+# Forgets one entry. With `reuses`, its number waits until the next frame has taken it out of what is marked and shown.
+fn drop_one(tree: Tree, which: int)
+  tree.gone[which] = true
+  tree.names[which] = ""
+  if not tree.reuses
+    return
+  push(tree.freed, which)
+  if contains(tree.colors, which)
+    remove(tree.colors, which)
+  if contains(tree.strong, which)
+    remove(tree.strong, which)
+
+fn free_numbers(tree: Tree)
+  for which in tree.freed
+    push(tree.free, which)
+  if length(tree.freed) > 0
+    tree.freed = []
 
 # Whether `which` is `top` or somewhere in it.
 fn is_inside(tree: Tree, which: int, top: int) -> bool
@@ -275,14 +305,14 @@ fn do_remove_entry(tree: Tree, which: int)
       tree.chosen = tree.above[which]
   drop_inside(tree, which)
   unlink(tree, which)
-  tree.gone[which] = true
-  tree.names[which] = ""
+  drop_one(tree, which)
 
 fn do_pixel_tree(ui: Ui, font: Shapes, tree: Tree, left: number, top: number, w: number, h: number) -> bool
   let me = put_widget(ui, a_tree, "", left, top, w, h)
   let step = int(row_high(font))
   lay_rows(tree, step)
   keep_chosen(tree)
+  free_numbers(tree)
   let high = h - 4.0
   let y = top + 2.0
   let out = false

@@ -3841,7 +3841,8 @@ fn test_previews()
     noice.clear(window, 0)
     noice.draw_boxes(window, ui)
     noice.show(window)
-  expect(there == [true, true, true, false, false, false])
+  # The two that are no pictures are there as a frame with a line across.
+  expect(there == [true, true, true, true, true, false])
   noice.forget_previews(window)
   noice.close_window(window)
 
@@ -4862,3 +4863,44 @@ fn test_a_text_box_takes_what_its_row_leaves()
   # In a narrow window, it keeps its width, and what doesn't fit goes under it.
   let narrow = text_row(200, "two")
   expect(narrow[2] == 160.0 and narrow[5] > narrow[1])
+
+fn show_tree(ui: noice.Ui, input: noice.Input, tree: noice.Tree)
+  noice.begin(ui, input)
+  noice.pixel_tree(ui, noice.pixel_letters(""), tree, 0.0, 0.0, 200.0, 300.0)
+  noice.finish(ui)
+
+# Reads two folders again and again, as a program does that watches them. Gives back how many numbers that took.
+fn read_again(tree: noice.Tree) -> int
+  let ui = noice.Ui()
+  let input = noice.Input(w=300, h=300)
+  let one = noice.add_folder(tree, -1, "One")
+  let two = noice.add_folder(tree, one, "Two")
+  noice.open_all(tree, true)
+  for round in 0..20
+    noice.empty_folder(tree, two)
+    for i in 0..10
+      let name = f"{round} {i}"
+      let me = noice.add_entry(tree, two, name)
+      expect(tree.names[me] == name and tree.above[me] == two and not tree.gone[me])
+      if i == 4
+        tree.colors[me] = 255
+        tree.strong[me] = true
+    show_tree(ui, input, tree)
+    # Each is there once, and in its order.
+    expect(length(tree.rows) == 12)
+    for i in 0..10
+      expect(tree.names[tree.rows[i + 2]] == f"{round} {i}")
+      expect(contains(tree.colors, tree.rows[i + 2]) == (i == 4))
+    if round == 10
+      # What is marked goes with its entry, and not over to the one that gets its number.
+      tree.marked = [tree.rows[5], tree.rows[6]]
+      tree.chosen = tree.rows[5]
+      tree.was = tree.chosen
+    if round == 11
+      expect(tree.chosen < 0 or tree.chosen == two)
+      expect(length(tree.marked) <= 1)
+  return length(tree.names)
+
+fn test_a_tree_can_give_its_numbers_again()
+  expect(read_again(noice.Tree(several=true)) == 202)
+  expect(read_again(noice.Tree(several=true, reuses=true)) == 22)

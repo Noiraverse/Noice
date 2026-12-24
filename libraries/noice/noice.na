@@ -962,9 +962,12 @@ fn pixel_fold(ui: Ui, font: Shapes, what: text, open: bool, left: number, top: n
 #   names        their texts. The program can change them
 #   above        the folder that each one is in, or -1
 #   folder, opened    whether it is a folder, and whether that is open. `open_folder` changes it
+#   reuses       set it when the tree reads its folders again and again. A new entry can get the number of a removed one then, so
+#                what the program keeps by number has to be put there anew. Without it, a number never comes again
 #   colors, strong    another color for some of them, and thicker letters: `tree.strong[4] = true`
 record Tree
   chosen=-1
+  reuses=false
   asks:[int]
   several=false
   marked:[int]
@@ -976,6 +979,9 @@ record Tree
   strong:{int: bool}
   # Which one was removed, how many folders each is in, the first and the last one in it, and those before and after it.
   gone:[bool]
+  # Numbers that can be given again, and those that the next frame adds to them.
+  free:[int]
+  freed:[int]
   deep:[int]
   first:[int]
   last:[int]
@@ -1011,7 +1017,8 @@ fn add_entry(tree: Tree, above: int, name: text) -> int
 fn add_folder(tree: Tree, above: int, name: text) -> int
   return put_entry(tree, above, name, true)
 
-# Removes an entry with everything in it. The next one is chosen then. Its number never comes again.
+# Removes an entry with everything in it. The next one is chosen then. Its number never comes again, unless the tree
+# `reuses` them.
 fn remove_entry(tree: Tree, which: int)
   do_remove_entry(tree, which)
 
@@ -2085,7 +2092,7 @@ fn picture_size(file: text) -> [int] or mistake
   return try size_of_picture(file)
 
 # A photo from a file, as large as fits into this place and in its middle. It loads while the program goes on, and this is true
-# once it is there. Only what can be seen loads, so a list can have thousands of them. Call it in every frame.
+# once it is there, or once it is known that nobody can read the file. A crossed frame is there then. Only what can be seen loads, so a list can have thousands of them. Call it in every frame.
 fn preview(window: Window, ui: Ui, file: text, left: number, top: number, w: number, h: number) -> bool
   return do_preview(window, ui, file, left, top, w, h)
 
