@@ -1944,6 +1944,12 @@ record Window
   # The letters that a click took from an input method, and when.
   handed=""
   handed_at=0
+  # The word that isn't done in any of the windows, and in which. Only the first window knows, because it gets all events.
+  word=""
+  word_in=0
+  # The word that the first window ended when the keys went to another one, and when.
+  moved=""
+  moved_at=0
   # The letters that it took back last, and when.
   ended=""
   ended_at=0

@@ -171,6 +171,7 @@ fn main()
     same(t, "copying", noice.copied_text(), "đi")
     quick_paste(t)
   words_in_cells(t)
+  word_between_windows(t)
   reset(t)
   quick(t)
   freed_early(t)
@@ -882,6 +883,64 @@ fn words_in_cells(t: Test)
       key(window, 40, 0)
   same(t, "words in cells", rows[0][0] + "," + rows[1][0] + "," + rows[2][0], "hai,một,bốn")
   noice.close_window(window)
+
+# A click into another window while a word isn't done. The word stays in its own box, and doesn't come once more in the other one.
+fn word_between_windows(t: Test)
+  let first = noice.open_window("First", 200, 100, 0)
+  let other = noice.open_window("Other", 200, 100, 0)
+  let uis = [noice.Ui(font=noice.pixel_letters("")), noice.Ui(font=noice.pixel_letters(""))]
+  let inputs = [noice.Input(x=-1.0, y=-1.0), noice.Input(x=-1.0, y=-1.0)]
+  let texts = ["", ""]
+  let seen: [text] = []
+  for turn in 0..34
+    noice.must(noice.next_input(first, inputs[0], 20) and noice.other_input(first, other, inputs[1]))
+    for i in 0..2
+      noice.begin(uis[i], inputs[i])
+      noice.start_layout(uis[i], [0.0, 0.0, 200.0, 100.0], [])
+      texts[i] = noice.edit(uis[i], texts[i], "Text")
+      noice.end_layout(uis[i])
+      noice.finish(uis[i])
+    noice.draw_boxes(first, uis[0])
+    noice.show(first)
+    noice.draw_boxes(other, uis[1])
+    noice.show(other)
+    if turn == 3
+      mouse(other, 1025, 60.0, 14.0)
+      mouse(other, 1026, 60.0, 14.0)
+    if turn == 6
+      composing(other, 770, "hai")
+    # The order of Unikey with ibus: the click comes before the keys, and then the word for the window that has them now.
+    if turn == 9
+      mouse(first, 1025, 60.0, 14.0)
+      noice.must(sdl_push_event(new_event(other, 527)))
+      noice.must(sdl_push_event(new_event(first, 526)))
+      composing(first, 770, "")
+      composing(first, 771, "hai")
+      mouse(first, 1026, 60.0, 14.0)
+    if turn == 14
+      push(seen, texts[0] + "|" + texts[1])
+      composing(first, 770, "ba")
+    # The other way round, and to a program that isn't ours.
+    if turn == 17
+      mouse(other, 1025, 60.0, 14.0)
+      noice.must(sdl_push_event(new_event(first, 527)))
+      noice.must(sdl_push_event(new_event(other, 526)))
+      composing(other, 771, "ba")
+      mouse(other, 1026, 60.0, 14.0)
+    if turn == 22
+      push(seen, texts[0] + "|" + texts[1])
+      composing(other, 770, "x")
+    if turn == 25
+      noice.must(sdl_push_event(new_event(other, 527)))
+      composing(other, 771, "x")
+    # The same word typed again counts.
+    if turn == 28
+      composing(other, 770, "x")
+      composing(other, 771, "x")
+  push(seen, texts[0] + "|" + texts[1])
+  same(t, "a word and a click into another window", join(seen, " "), "|hai ba|hai ba|haixx")
+  noice.close_window(other)
+  noice.close_window(first)
 
 # A picture that is freed in the frame that shows it. The boxes are only drawn at the end of the frame, so it has to stay until then.
 fn freed_early(t: Test)

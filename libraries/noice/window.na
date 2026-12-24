@@ -168,6 +168,38 @@ fn keep_event(window: Window, kind: int)
   push(window.later, kept)
   push(window.later_said, said_in(window.event, kind))
 
+# When the keys go to another window, the word that isn't done stays in the text box where it was typed. True for the same letters
+# once more: input methods such as Unikey with ibus send them after that, and by then the keys are in the other window.
+fn is_word_of_before(window: Window, input: Input, kind: int, whose: int, own: int) -> bool
+  let e = window.event
+  if kind == letters_composing
+    window.word = said_in(e, kind)
+    window.word_in = whose
+    if window.word != ""
+      window.moved = ""
+  else if kind == letters_typed
+    let again = window.moved != "" and said_in(e, kind) == window.moved and clock() - window.moved_at < 1000000
+    window.moved = ""
+    window.word = ""
+    return again
+  else if window.word != "" and (ends_word(e) or kind == keys_left) and (whose != window.word_in or kind == keys_left)
+    window.moved = window.word
+    window.moved_at = clock()
+    if window.word_in == own
+      input.typed += window.word
+      input.composing = ""
+    else
+      let mark = bytes(128)
+      put_int32(mark, 0, letters_typed)
+      put_int32(mark, 16, window.word_in)
+      push(window.later, mark)
+      push(window.later_said, window.word)
+    window.word = ""
+  else if ends_word(e)
+    # Its own window ends it.
+    window.word = ""
+  return false
+
 # Puts the event of the window into `input`.
 fn look_at(window: Window, input: Input, said: text) -> Next
   let e = window.event

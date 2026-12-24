@@ -194,6 +194,9 @@ fn wait_for_input(window: Window, input: Input, longest: int) -> bool
   while more
     let kind = get_int32(e, 0)
     let whose = window_of(e, kind)
+    if whose != 0 and is_word_of_before(window, input, kind, whose, own)
+      more = sdl_poll_event(e)
+      continue
     if whose != 0 and whose != own
       keep_event(window, kind)
       more = sdl_poll_event(e)
