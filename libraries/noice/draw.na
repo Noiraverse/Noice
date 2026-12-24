@@ -128,6 +128,8 @@ fn draw_again(window: Window)
     ui.pictures = copy(last.pictures)
     ui.packed = copy(last.packed)
     ui.packed_end = length(last.packed)
+    ui.glyphs = copy(last.glyphs)
+    ui.glyphs_end = length(last.glyphs)
     ui.pack_starts = copy(last.pack_starts)
     window.back = last.back
     ui.wholes = 1

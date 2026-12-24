@@ -352,6 +352,14 @@ record Ui
   pack_starts:[int]
   packing=-1
   packed_picture=0
+  # What the card has to know about each letter of the fonts and sizes in this window: 128 letters with 32 bytes each, one font
+  # after the other. `glyph_places` says where each begins, and `glyph_key` and `glyph_at` where the last one that was asked for does.
+  glyphs:bytes
+  glyphs_end=0
+  glyph_places:{int: int}
+  glyph_scale=0.0
+  glyph_key=-1
+  glyph_at=0
   # What all lines of one thickness have in common, so that only the first one of a frame has to find it. See `is_row_known`.
   line_thick=-1.0
   line_scale=0.0

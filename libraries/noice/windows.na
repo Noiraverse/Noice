@@ -375,7 +375,7 @@ fn do_next_frame(window: Window, ui: Ui, parts: [number]) -> bool
 
 # What the last frame of `next_frame` drew: everything in `ui` that drawing reads. A new list for something to draw belongs here,
 # into `keep_drawn` and into `is_shown`, or what is in it stands still.
-record Drawn boxes:[number] colors:[int] corners:[number] strips:[number] runs:[number] inks:[int] pictures:[int] packed:bytes pack_starts:[int] back=0 scale=0.0
+record Drawn boxes:[number] colors:[int] corners:[number] strips:[number] runs:[number] inks:[int] pictures:[int] packed:bytes glyphs:bytes pack_starts:[int] back=0 scale=0.0
 
 # Whether the window shows all of this frame already. Then nothing has to be drawn, which saves the battery. A program that
 # hardly waits has to draw, because waiting for the screen is what holds it back. What shaders draw isn't in `ui`, so nobody
@@ -415,7 +415,11 @@ fn keep_drawn(window: Window, ui: Ui, back: int)
       return
   let records = bytes(ui.packed_end)
   sdl_memcpy_bytes(records, ui.packed, ui.packed_end)
-  window.last = Drawn(packed=records, pack_starts=copy(ui.pack_starts), boxes=copy(ui.boxes), colors=copy(ui.colors), corners=copy(ui.corners), strips=copy(ui.strips), runs=copy(ui.runs), inks=copy(ui.inks), pictures=copy(ui.pictures), back=back, scale=scale_of(window))
+  let glyphs = bytes(0)
+  if ui.packed_end > 0
+    glyphs = bytes(ui.glyphs_end)
+    sdl_memcpy_bytes(glyphs, ui.glyphs, ui.glyphs_end)
+  window.last = Drawn(packed=records, glyphs=glyphs, pack_starts=copy(ui.pack_starts), boxes=copy(ui.boxes), colors=copy(ui.colors), corners=copy(ui.corners), strips=copy(ui.strips), runs=copy(ui.runs), inks=copy(ui.inks), pictures=copy(ui.pictures), back=back, scale=scale_of(window))
 
 fn do_start_page(ui: Ui, parts: [number])
   let at = page(ui, 10.0)

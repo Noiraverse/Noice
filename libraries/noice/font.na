@@ -63,9 +63,8 @@ record Font
   full=false
   frame=0
   letters:{int: Letter}
-  # For windows on the GPU interface. See packs.na.
-  readies:{int: bytes}
-  ready_scale=0.0
+  # Another number each time that its letters begin again, for `glyphs_of` in packs.na.
+  renewed=0
   # The quarters of circles in the picture, by their radius and the thickness of their line.
   rounds:{int: Quarter}
   known:{int: int}
@@ -813,7 +812,7 @@ fn renew_font(ui: Ui, font: Font)
       font.texture = grown
       font.side = font.wanted
     font.letters = {}
-    font.readies = {}
+    font.renewed += 1
     font.rounds = {}
     for sign in font.signs
       sign.quarters = -1

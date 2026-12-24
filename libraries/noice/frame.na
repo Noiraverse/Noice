@@ -83,6 +83,11 @@ fn do_begin(ui: Ui, input: Input)
   ui.packing = -1
   # What is dragged is drawn a second time from the lists.
   ui.line_thick = -1.0
+  if ui.glyph_scale != ui.scale or length(ui.glyph_places) >= most_glyph_places // 2
+    ui.glyph_places = {}
+    ui.glyphs_end = 0
+    ui.glyph_scale = ui.scale
+  ui.glyph_key = -1
   ui.packs = ui.whole_rounds and not ui.moves and not ui.marks
   if ui.round_font
     let key = -ui.round_font.texture

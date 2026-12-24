@@ -4,7 +4,8 @@ cbuffer Frame : register(VALUES)
   // From the size that the program draws in to that of the window, from -1 to 1: how much larger, then the place of 0, 0.
   float4 area;
   // The first record of this draw, where the records begin, and how the picture is read: 1 when its colors have their alpha in them,
-  // and 2 when it has none. The last one is 1 for records that have all in them.
+  // and 2 when it has none. The last one is where the table of letters
+  // begins, for records that have the rest in them, or 0.
   uint4 from;
 };
 
@@ -50,6 +51,21 @@ Dot ready(uint i, uint n)
   uint4 what = lists.Load4((from.y + (from.x + n) * 2) * 16);
   uint4 rest = lists.Load4((from.y + (from.x + n) * 2 + 1) * 16);
   uint kind = what.x >> 28;
+  if (kind >= 8)
+  {
+    // One of up to four letters. In the table are where it begins from its place in the record, its size, and both ends on the picture.
+    uint which = what.w >> i / 6 * 8 & 255;
+    uint letter = (from.w + ((what.x & 0x7fffffff) + which) * 2) * 16;
+    float2 start = float2(asfloat(rest)[i / 6], asfloat(what.z)) + asfloat(lists.Load2(letter + 4));
+    what.zw = asuint(start);
+    rest.xy = asuint(start + (which ? asfloat(lists.Load2(letter + 12)) : 0));
+    rest.zw = lists.Load2(letter + 20);
+    kind = 1;
+  }
+  else if (i >= 6)
+    // The others have only two triangles.
+    return (Dot)0;
+  i %= 6;
   uint corner = i < 3 ? i : i == 3 ? 2 : i == 4 ? 1 : 3;
   float2 way = float2(corner & 1, corner >> 1);
   float2 a = asfloat(what.zw);

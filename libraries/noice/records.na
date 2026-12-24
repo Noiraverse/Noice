@@ -33,7 +33,7 @@ record Stream
 
 # Some records in a row with the same picture.
 # `packed` says that they are in `ui.packed`.
-record Draw first=0 count=0 texture=0 how=0 packed=false
+record Draw first=0 count=0 texture=0 how=0 packed=false corners=6
 
 # How it is read: its colors have their alpha in them, it has no alpha, or its dots are mixed with those beside them.
 const multiplied = 1
@@ -41,8 +41,8 @@ const solid_dots = 2
 const soft_dots = 4
 
 # The records of one `Ui` while they are put together. `at` is where the next one goes, in `stream.dots`.
-# `packed` is where `ui.packed` goes, in places of 16 bytes.
-record Batch at=0 count=0 packed=0 letters=0 texture=0 last=0 last_texture=0 last_how=0 draws:[Draw]
+# `packed` is where `ui.packed` goes, in places of 16 bytes, and `glyphs` where `ui.glyphs` goes.
+record Batch at=0 count=0 packed=0 glyphs=0 letters=0 texture=0 last=0 last_texture=0 last_how=0 draws:[Draw]
 
 # Everything in the lists, into the pass that is open.
 fn draw_records(window: Window, ui: Ui, area: [number])
@@ -82,9 +82,9 @@ fn draw_batch(window: Window, batch: Batch, start: int, area: [number], pipeline
     put_int32(known, 28, 0)
     if draw.packed
       put_int32(known, 20, batch.packed)
-      put_int32(known, 28, 1)
+      put_int32(known, 28, batch.glyphs)
     sdl_push_gpu_vertex_uniform_data(window.commands, 0, known, 32)
-    sdl_draw_gpu_primitives(window.pass, 6, draw.count, 0, 0)
+    sdl_draw_gpu_primitives(window.pass, draw.corners, draw.count, 0, 0)
 
 # Whether the pipeline and the rest that stays are there.
 fn is_stream_there(window: Window) -> bool
@@ -196,7 +196,7 @@ fn fill_stream(window: Window, ui: Ui, stream: Stream, batch: Batch, white: int)
           continue
       end_draw(batch)
       let first = ui.pack_starts[int(ui.boxes[i * 4])]
-      push(batch.draws, Draw(first=first, count=end_of_records(ui, i) - first, texture=texture, packed=true))
+      push(batch.draws, Draw(first=first, count=end_of_records(ui, i) - first, texture=texture, packed=true, corners=6 + int(ui.boxes[i * 4 + 1]) * 18))
     else if color == drawn
       let kind = plain_triangle
       if ui.boxes[i * 4 + 2] >= 0.0
@@ -219,6 +219,8 @@ fn fill_stream(window: Window, ui: Ui, stream: Stream, batch: Batch, white: int)
   # The records that are ready begin at 32 bytes.
   batch.at = (batch.at + 31) // 32 * 32
   batch.packed = batch.at // 16
+  # Never 0, because the shader takes that for records that aren't ready.
+  batch.glyphs = batch.packed + ui.packed_end // 16 + 2
   for draw in batch.draws
     if draw.texture == 0
       draw.texture = white
@@ -325,6 +327,10 @@ fn is_stream_in(window: Window, size: int, ui: Ui, commands: int) -> bool
 
 fn is_put_in(window: Window, stream: Stream, lists: int, ui: Ui, commands: int) -> bool
   let size = lists + ui.packed_end
+  let glyphs = 0
+  if ui.packed_end > 0
+    glyphs = ui.glyphs_end
+    size += 32 + glyphs
   if stream.size < size
     drop_buffers(window, stream)
     stream.size = size + size // 2
@@ -341,6 +347,8 @@ fn is_put_in(window: Window, stream: Stream, lists: int, ui: Ui, commands: int) 
   sdl_memcpy(place, stream.dots, lists)
   if ui.packed_end > 0
     sdl_memcpy(place + lists, ui.packed, ui.packed_end)
+    if glyphs > 0
+      sdl_memcpy(place + lists + ui.packed_end + 32, ui.glyphs, glyphs)
   sdl_unmap_gpu_transfer_buffer(window.device, stream.through)
   put_into(commands, stream.through, stream.buffer, size, true)
   return true
