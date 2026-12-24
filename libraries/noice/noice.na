@@ -88,6 +88,8 @@ use write
 #   scale                        how many dots of the screen one of its dots is
 #   trail                        every place where the mouse was since the last frame, as x, y, x, y and so on, for drawing
 #                                a line that keeps up with a fast hand. The last one is `x` and `y`. Empty when it didn't move
+#   finger                       whether the mouse is a finger on the screen at the moment
+#   slide_x, slide_y, pinch      how far a finger moved what is under it, and how much two of them spread, such as 1.1
 #   composing, composed          the letters that an input method still works on, such as one for Vietnamese or Japanese,
 #                                and how many bytes of them are before its cursor. Text boxes show them. They come in `typed`
 #                                when they are done
@@ -140,6 +142,11 @@ record Input
   brief=false
   # Whether a click elsewhere or the like comes next, so that a box which waits for its end gives what is in it now.
   leaves=false
+  # Fingers: whether the last click came from one, how far one moved what is under it, and how much two of them spread.
+  finger=false
+  slide_x=0.0
+  slide_y=0.0
+  pinch=1.0
 
 # Whether a key or a button of a gamepad is down, for moving something as long as it is. The names are those of `key`:
 # the letters and digits, "Space", "Return", "Escape", "Tab", "Left", "Right", "Up", "Down", "Left Shift", "Left Ctrl",
@@ -194,6 +201,19 @@ record Ui
   jump=0
   wheel=0.0
   wheel_x=0.0
+  # The same as in `Input`. Then what the widget under a finger wants of it, as fingers.na has it, whether something there
+  # scrolls, also in the board that it's on, and whether two fingers come closer to it, and whether it has a menu. `slid` is
+  # what is less than a row.
+  finger=false
+  slide_x=0.0
+  slide_y=0.0
+  pinch=1.0
+  wants=0
+  scrolls=false
+  scrolls_inside=false
+  zooms=false
+  has_menu=false
+  slid=0.0
   typed=""
   typing=-1
   cursor=0
@@ -820,6 +840,7 @@ record Board
   most=10.0
   moves=true
   drags=false
+  scrolls=false
   me=-1
   # The size of the drawing, what `fit_board` wants to see, and where the mouse was in the last frame.
   w=0.0
@@ -2242,6 +2263,8 @@ record Window
   timers:{int: int}
   fired:{int: int}
   script:Script
+  # What fingers on the screen do.
+  fingers:Fingers
   # A picture that a script draws on instead of the window, once it changed the size. 0 is for none, and `on_trial` says that
   # one is needed.
   on_trial=false

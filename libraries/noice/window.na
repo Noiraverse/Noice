@@ -3,6 +3,7 @@ use act
 use noice
 use gpu
 use reset
+use fingers
 use tools
 use who
 
@@ -88,6 +89,7 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_wait_event_timeout(event: bytes, longest: int32) -> bool = "SDL_WaitEventTimeout"
   fn sdl_poll_event(event: bytes) -> bool = "SDL_PollEvent"
   fn sdl_convert_event_to_render_coordinates(renderer: int, event: bytes) -> bool = "SDL_ConvertEventToRenderCoordinates"
+  fn sdl_get_touch_device_type(touch: int) -> int32 = "SDL_GetTouchDeviceType"
   fn sdl_open_gamepad(which: int32) -> int = "SDL_OpenGamepad"
   fn sdl_create_renderer(window: int, name: int) -> int = "SDL_CreateRenderer"
   fn sdl_create_renderer_named(window: int, name: text) -> int = "SDL_CreateRenderer"
@@ -150,7 +152,9 @@ fn says_letters(how: text) -> bool
 
 # The number of the window that an event is for. 0 is for those that aren't for one, such as from gamepads.
 fn window_of(e: bytes, kind: int) -> int
-  if kind >= first_of_windows and kind < key_down or kind >= key_down and kind <= letters_typed or kind >= mouse_moved and kind <= wheel_turned or kind >= file_dropped and kind <= drop_moves or kind >= targets_reset and kind <= card_lost or kind == typing_changed
+  if is_finger(kind)
+    return get_int32(e, 52)
+  if kind >= first_of_windows and kind < key_down or kind >= key_down and kind <= letters_typed or kind >= mouse_moved and kind <= wheel_turned or kind >= file_dropped and kind <= drop_moves or kind >= targets_reset and kind <= card_lost or kind == typing_changed or kind == box_ends
     return get_int32(e, 16)
   return 0
 
@@ -208,6 +212,10 @@ fn is_word_of_before(window: Window, input: Input, kind: int, whose: int, own: i
 # Puts the event of the window into `input`.
 fn look_at(window: Window, input: Input, said: text) -> Next
   let e = window.event
+  if is_finger(get_int32(e, 0))
+    if get_int32(e, 52) != 0
+      do_finger(window, input, get_int32(e, 0))
+    return Next.more
   let ends = get_int32(e, 0) == quit_event or get_int32(e, 0) == close_event
   if input.composing != "" and window.typed_in and (ends_word(e) or ends)
     # What is there already goes into the text box before a click moves the keys away, and before Ctrl+S or the end saves the
@@ -350,11 +358,13 @@ fn take(window: Window, input: Input, kind: int, said: text) -> bool
     input.x = get_number(e, 28)
     input.y = get_number(e, 32)
     note_place(input)
+    note_finger(window, input, e)
   else if kind == mouse_down or kind == mouse_up
     input.outside = false
     input.x = get_number(e, 28)
     input.y = get_number(e, 32)
     note_place(input)
+    note_finger(window, input, e)
     return take_button(input, get_byte(e, 24), kind == mouse_down, get_byte(e, 26))
   else if kind == wheel_turned
     input.wheel_x += get_number(e, 24)
@@ -539,6 +549,12 @@ fn tell_typing(window: Window, now: int)
   put_int32(mark, 20, pick_int(now == no_typing, 1, 0))
   if not sdl_push_event(mark)
     window.by_keys = now == no_typing
+
+# Whether a finger made this event of the mouse. The next frame says what is under one that only waits.
+fn note_finger(window: Window, input: Input, e: bytes)
+  input.finger = get_int32(e, 20) == by_finger
+  if input.finger and window.fingers and get_int32(e, 0) == mouse_moved and get_int32(e, 24) == 0
+    window.fingers.asked = window.turn
 
 fn note_place(input: Input)
   let at = length(input.trail)

@@ -1,4 +1,5 @@
 # The widgets with a font: buttons, sliders, lists to choose from, tabs, menus, boxes for numbers and colors.
+use fingers
 use act
 use areas
 use chart
@@ -309,6 +310,8 @@ fn do_pixel_number(ui: Ui, font: Shapes, what: text, value: number, low: number,
     way = 1.0
     if ui.left
       way = -1.0
+  if over_less or over_more
+    ui.wants = by_press
   if (over_less or over_more) and (ui.click or ui.held == me and ui.down)
     let now = clock()
     if ui.click or now >= ui.repeat_at
@@ -473,6 +476,9 @@ fn work_dropdown(ui: Ui, me: int, items: [text], chosen: int, each_high: number)
   if to >= 0
     ui.pick = to
     ui.sought_pick = true
+  if row >= 0
+    ui.scrolls = number(count) * each_high > ui.cover[3]
+    ui.first -= slid_rows(ui, each_high)
   if row >= 0 and ui.wheel != 0.0
     ui.first -= int(sign(ui.wheel))
   else if row >= 0 and (ui.moved or ui.click)
@@ -538,7 +544,10 @@ fn do_pixel_context(ui: Ui, font: Shapes, items: [text], left: number, top: numb
   # Numbers below are for widgets and areas that scroll.
   let me = 2000000 + ui.contexts
   ui.contexts += 1
-  let here = ui.right_click and inside([left, top, w, h], ui.mouse_x, ui.mouse_y)
+  let on = inside([left, top, w, h], ui.mouse_x, ui.mouse_y)
+  let here = ui.right_click and on
+  if on and not ui.covered and ui.count >= ui.modal
+    ui.has_menu = true
   if ui.open == me and here and not inside(ui.cover, ui.mouse_x, ui.mouse_y) or here and not ui.covered and ui.open < 0 and ui.count >= ui.modal
     open_menu(ui, me, items, false)
     ui.bar_top = -1.0

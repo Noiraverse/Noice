@@ -104,7 +104,7 @@ What is between `start_top` and `end_top` is drawn over everything else.
 
 ## Boards that move
 
-A map, a diagram or the level of a game is larger than its window. Between `start_board` and `end_board`, everything is drawn at places on the board, and `ui.mouse_x`, `ui.mouse_y` and `ui.trail` are places on it too. The wheel comes closer to what is under the mouse, and the middle button moves the board. While the board has the keys, the arrows, `+` and `-` do the same, and Tab goes on to the next widget. Letters and edges stay sharp, and widgets work on it at any size:
+A map, a diagram or the level of a game is larger than its window. Between `start_board` and `end_board`, everything is drawn at places on the board, and `ui.mouse_x`, `ui.mouse_y` and `ui.trail` are places on it too. The wheel comes closer to what is under the mouse, and the middle button moves the board. On a touch screen, two fingers do both. While the board has the keys, the arrows, `+` and `-` do the same, and Tab goes on to the next widget. Letters and edges stay sharp, and widgets work on it at any size:
 
 ```
 let board = noice.Board()

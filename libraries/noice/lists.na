@@ -1,4 +1,5 @@
 # What menus and tables do behind the scenes.
+use fingers
 use noice
 use keys
 use tools
@@ -113,7 +114,8 @@ fn menu_items(ui: Ui, font: Shapes, items: [text], left: number, top: number) ->
     high = min(high, number(ui.h))
     y = max(0.0, min(y, number(ui.h) - high))
   if over
-    ui.first -= int(ui.wheel * 44.0)
+    ui.first -= int(ui.wheel * 44.0) + slid_rows(ui, 1.0)
+    ui.scrolls = all > high
   if by_keys
     let at = 0.0
     for i in 0..ui.pick

@@ -1,5 +1,6 @@
 # Moving things into another order, with the mouse or with Alt and the arrows: rows, tabs, and cards from one list to another.
 # The program says after each thing that it can be moved, and `moved` tells where the person put it.
+use fingers
 use noice
 use tools
 use letters
@@ -268,6 +269,8 @@ fn move_spot(ui: Ui, name: text, list: int, i: int, at: [number], across: bool, 
   if i < 0 or kind == 3.0
     return
   let here = ui.mouse_x >= left and ui.mouse_x < left + w and ui.mouse_y >= top and ui.mouse_y < top + h
+  if here and (ui.wants == by_tap or ui.wants == by_drag) and (ui.over < 0 or ui.over == ui.count - 1 or is_only_shown(ui, ui.over))
+    ui.wants = by_hold
   if here and ui.click and all.name == "" and not ui.covered and ui.count > ui.modal and (ui.over < 0 or ui.over == ui.count - 1 and not ui.boxed_group or is_only_shown(ui, ui.over))
     all.name = copy(name)
     all.list = list

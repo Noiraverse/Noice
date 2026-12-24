@@ -121,6 +121,8 @@ fn do_turn_view(ui: Ui, view: View, left: number, top: number, w: number, h: num
     let much = pick(ui.wheel > 0.0, 0.9, 1.0 / 0.9)
     for i in 0..int(min(abs(ui.wheel) + 0.5, 20.0))
       view.away *= much
+    view.away /= ui.pinch
+    ui.zooms = true
   if ui.focus == me
     if ui.left != ui.right
       view.turn += pick(ui.left, 10.0, -10.0)

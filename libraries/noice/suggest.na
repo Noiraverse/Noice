@@ -1,5 +1,6 @@
 # A text box that suggests what the person could mean. The list under it is the one of a dropdown, but the keys go on
 # writing, and everything around it works as before.
+use fingers
 use act
 use dates
 use edit
@@ -105,6 +106,9 @@ fn work_offers(ui: Ui, font: Shapes, items: [text], found: [int]) -> bool
     ui.pick = clamp(ui.pick + pick_int(ui.key == "PageDown", 7, -7), 0, count - 1)
     ui.sought_pick = true
     use_key(ui, false)
+  if over
+    ui.scrolls = number(count) * row_high(font) > ui.cover[3]
+    ui.first -= slid_rows(ui, row_high(font))
   if over and ui.wheel != 0.0
     ui.first -= int(sign(ui.wheel))
     ui.wheel = 0.0

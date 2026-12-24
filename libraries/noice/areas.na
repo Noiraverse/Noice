@@ -76,8 +76,9 @@ fn do_text_area(ui: Ui, font: Shapes, value: text, language: text, left: number,
     offset = max(0.0, inside - high)
   if ui.over == me
     ui.pointer = Pointer.text
-    offset -= ui.wheel * 48.0
+    offset -= ui.wheel * 48.0 + ui.slide_y
     ui.turns = ui.turns or inside > high
+    ui.scrolls = ui.scrolls or inside > high
   if ui.focus == me
     kept.marks = []
     ui.lines_id = ui.ids[me]

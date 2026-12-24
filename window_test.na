@@ -197,6 +197,8 @@ fn main()
   reset(t)
   quick(t)
   freed_early(t)
+  fingers(t)
+  fingers_elsewhere(t)
   next_to_the_clock(t)
   pages(t)
   pictures_in_text(t)
@@ -1454,3 +1456,359 @@ fn freed_early(t: Test)
     noice.show(window)
     same(t, "what is left to free", text(length(window.gone)), "0")
   noice.close_window(window)
+
+# A program for fingers. `spots` has the middle of each widget by its name.
+record Touched spots:{text: [number]} said="" volume=0.5 mixed=0.5 chosen=0 marks=0 dots=0 page=0 count=0 order:[int] cells:[[text]]
+
+fn spot(ui: noice.Ui, app: Touched, name: text)
+  let at = (ui.count - 1) * 4
+  app.spots[name] = [ui.places[at] + ui.places[at + 2] / 2.0, ui.places[at + 1] + ui.places[at + 3] / 2.0]
+
+fn touched_frame(window: noice.Window, ui: noice.Ui, app: Touched, table: noice.Table, board: noice.Board)
+  noice.must(noice.next_frame(window, ui, [0.0]))
+  noice.start_row(ui, [200.0, 200.0, 0.0])
+  noice.start_list(ui)
+  if app.page == 0
+    for i in app.order
+      noice.set_name(ui, f"row {i}")
+      if noice.item(ui, f"Row {i}", false)
+        app.said += f"row {i}, "
+      spot(ui, app, f"row {i}")
+      noice.movable(ui, "rows", 0, find(app.order, i))
+  else
+    app.volume = noice.slider(ui, "Volume", app.volume, 0.0, 1.0)
+    spot(ui, app, "volume")
+    app.count = int(noice.number_box(ui, "Count", number(app.count), 0.0, 99.0, 1.0))
+    app.spots["more"] = [ui.places[length(ui.places) - 4] + ui.places[length(ui.places) - 2] - 10.0, ui.places[length(ui.places) - 3] + 10.0]
+    let at = noice.next_place(ui, 0.0, 60.0)
+    let me = noice.place(ui, at[0], at[1], at[2], at[3])
+    spot(ui, app, "drawing in a list")
+    if ui.down and ui.over == me
+      app.marks += 1
+    for i in 0..40
+      noice.item(ui, f"More {i}", false)
+  noice.set_name(ui, "")
+  noice.end_list(ui)
+  let move = noice.moved(ui, "rows")
+  if move.from >= 0
+    let one = remove(app.order, move.from)
+    insert(app.order, move.to, one)
+    app.said += f"moved {one}, "
+  noice.start_column(ui, [])
+  if noice.button(ui, "Press")
+    app.said += "press, "
+  spot(ui, app, "press")
+  if noice.context(ui, ["Copy", "Paste"]) == 1
+    app.said += "paste, "
+  if noice.button(ui, "Tip")
+    app.said += "tip, "
+  spot(ui, app, "tip")
+  noice.hint(ui, "What it does")
+  app.mixed = noice.slider(ui, "Mix", app.mixed, 0.0, 1.0)
+  spot(ui, app, "mix")
+  app.chosen = noice.dropdown(ui, ["Red", "Green"], app.chosen)
+  spot(ui, app, "kinds")
+  let at = noice.next_place(ui, 0.0, 80.0)
+  let me = noice.place(ui, at[0], at[1], at[2], at[3])
+  spot(ui, app, "drawing")
+  if ui.down and ui.over == me
+    app.dots += length(ui.trail) // 2
+  noice.end_column(ui)
+  noice.start_column(ui, [0.0, 0.0])
+  let part = noice.next_place(ui, 0.0, 0.0)
+  noice.start_board(ui, board, part[0], part[1], part[2], part[3])
+  app.spots["corner"] = [part[0], part[1]]
+  app.spots["board"] = [part[0] + part[2] / 2.0, part[1] + part[3] / 2.0]
+  if ui.click and ui.over == board.me
+    board.drags = true
+  noice.end_board(ui, board)
+  noice.table(ui, table, ["A", "B"], app.cells)
+  spot(ui, app, "table")
+  noice.end_column(ui)
+  noice.end_row(ui)
+
+fn finger(window: noice.Window, kind: int, which: int, x: number, y: number)
+  let e = bytes(128)
+  put_int32(e, 0, 1792 + kind)
+  # The number of a screen that SDL doesn't know, so it can't say that it is a touchpad.
+  put_int32(e, 16, 77)
+  put_int32(e, 24, which)
+  put_number(e, 32, x / number(window.w))
+  put_number(e, 36, y / number(window.h))
+  put_int32(e, 52, sdl_get_window_id(window.handle))
+  noice.must(sdl_push_event(e))
+
+# Goes on for so many milliseconds.
+fn go_on(window: noice.Window, ui: noice.Ui, app: Touched, table: noice.Table, board: noice.Board, long: int)
+  let from = clock()
+  touched_frame(window, ui, app, table, board)
+  while clock() - from < long * 1000
+    touched_frame(window, ui, app, table, board)
+
+# A finger goes from one place to another after it waited there for so many milliseconds.
+fn sweep(window: noice.Window, ui: noice.Ui, app: Touched, table: noice.Table, board: noice.Board, name: text, by_x: number, by_y: number, waits: int)
+  let at = copy(app.spots[name])
+  finger(window, 0, 1, at[0], at[1])
+  go_on(window, ui, app, table, board, waits)
+  for i in 1..9
+    finger(window, 2, 1, at[0] + by_x * number(i) / 8.0, at[1] + by_y * number(i) / 8.0)
+    go_on(window, ui, app, table, board, 12)
+  # It stands still at its end, so nothing rolls on.
+  go_on(window, ui, app, table, board, 80)
+  finger(window, 1, 1, at[0] + by_x, at[1] + by_y)
+  go_on(window, ui, app, table, board, 60)
+
+fn tap(window: noice.Window, ui: noice.Ui, app: Touched, table: noice.Table, board: noice.Board, name: text, long: int)
+  let at = copy(app.spots[name])
+  finger(window, 0, 1, at[0], at[1])
+  if long > 0
+    go_on(window, ui, app, table, board, long)
+  finger(window, 1, 1, at[0], at[1])
+  go_on(window, ui, app, table, board, 60)
+
+fn said(app: Touched) -> text
+  let out = app.said
+  app.said = ""
+  return out
+
+# How far the list goes on.
+fn scrolled(ui: noice.Ui) -> number
+  let out = 0.0
+  for area, offset in ui.lists
+    out = max(out, offset)
+  return out
+
+fn is_near(a: number, b: number) -> text
+  if abs(a - b) < 1.5
+    return "yes"
+  return f"{a} instead of {b}"
+
+fn fingers(t: Test)
+  let window = noice.open_app("Fingers", 640, 420)
+  let ui = noice.Ui()
+  let app = Touched()
+  let table = noice.Table()
+  let board = noice.Board()
+  for i in 0..40
+    push(app.order, i)
+    push(app.cells, [f"{i}", "x"])
+  window.wait = 5
+  go_on(window, ui, app, table, board, 60)
+  let top = app.spots["row 3"][1]
+  tap(window, ui, app, table, board, "row 3", 0)
+  same(t, "a tap that is over before a frame saw it", said(app), "row 3, ")
+  tap(window, ui, app, table, board, "row 3", 60)
+  same(t, "a tap", said(app), "row 3, ")
+  same(t, "nothing under a finger that is gone", text(ui.over), "-1")
+  sweep(window, ui, app, table, board, "row 6", 0.0, -60.0, 0)
+  same(t, "a finger that scrolls a list presses nothing", said(app), "")
+  same(t, "and the list goes along with it", is_near(app.spots["row 3"][1], top - 60.0), "yes")
+  sweep(window, ui, app, table, board, "row 6", 0.0, 60.0, 0)
+  same(t, "and back", is_near(app.spots["row 3"][1], top), "yes")
+  # Without standing still at the end, it rolls on.
+  let at = copy(app.spots["row 9"])
+  finger(window, 0, 1, at[0], at[1])
+  for i in 1..6
+    finger(window, 2, 1, at[0], at[1] - number(i) * 15.0)
+    go_on(window, ui, app, table, board, 12)
+  finger(window, 1, 1, at[0], at[1] - 75.0)
+  go_on(window, ui, app, table, board, 300)
+  same(t, "a list rolls on", text(scrolled(ui) > 110.0), "true")
+  finger(window, 0, 1, at[0], at[1])
+  go_on(window, ui, app, table, board, 30)
+  finger(window, 1, 1, at[0], at[1])
+  go_on(window, ui, app, table, board, 30)
+  let stops = scrolled(ui)
+  go_on(window, ui, app, table, board, 100)
+  same(t, "a tap stops it, and presses nothing", is_near(scrolled(ui), stops) + said(app), "yes")
+  ui.lists = {}
+  go_on(window, ui, app, table, board, 30)
+  sweep(window, ui, app, table, board, "row 3", 0.0, 45.0, 600)
+  same(t, "a row that is held first moves to another place", said(app), "row 3, moved 3, ")
+  ui.lists = {}
+  go_on(window, ui, app, table, board, 30)
+  let rests = copy(app.spots["tip"])
+  finger(window, 0, 5, rests[0], rests[1])
+  go_on(window, ui, app, table, board, 1100)
+  sweep(window, ui, app, table, board, "row 6", 0.0, -60.0, 60)
+  same(t, "a finger scrolls while the side of the hand rests on the screen", is_near(scrolled(ui), 60.0), "yes")
+  finger(window, 1, 5, rests[0], rests[1])
+  go_on(window, ui, app, table, board, 60)
+  same(t, "and what rested there presses nothing", said(app), "")
+  ui.lists = {}
+  # Buttons.
+  sweep(window, ui, app, table, board, "press", 0.0, 100.0, 0)
+  same(t, "a finger that leaves a button doesn't press it", said(app), "")
+  sweep(window, ui, app, table, board, "press", 30.0, 0.0, 0)
+  same(t, "one that stays on it does", said(app), "press, ")
+  let button = copy(app.spots["press"])
+  let tip = copy(app.spots["tip"])
+  finger(window, 0, 1, button[0], button[1])
+  go_on(window, ui, app, table, board, 30)
+  finger(window, 0, 2, tip[0], tip[1])
+  go_on(window, ui, app, table, board, 30)
+  finger(window, 1, 1, button[0], button[1])
+  go_on(window, ui, app, table, board, 30)
+  finger(window, 1, 2, tip[0], tip[1])
+  go_on(window, ui, app, table, board, 30)
+  same(t, "two thumbs that type", said(app), "press, tip, ")
+  tap(window, ui, app, table, board, "press", 600)
+  same(t, "a long press opens the menu", text(ui.open >= 0) + said(app), "true")
+  app.spots["paste"] = [button[0] + 20.0, button[1] + 36.0]
+  tap(window, ui, app, table, board, "paste", 30)
+  same(t, "and a tap chooses in it", said(app), "paste, ")
+  tap(window, ui, app, table, board, "tip", 700)
+  same(t, "a long press that shows a tip presses nothing", said(app), "")
+  # What the finger drags.
+  sweep(window, ui, app, table, board, "mix", 40.0, 0.0, 0)
+  same(t, "a slider goes along", text(app.mixed > 0.6), "true")
+  sweep(window, ui, app, table, board, "drawing", 40.0, 20.0, 0)
+  same(t, "a drawing gets all places of the finger", text(app.dots >= 9), "true")
+  app.page = 1
+  go_on(window, ui, app, table, board, 60)
+  let y = app.spots["drawing in a list"][1]
+  sweep(window, ui, app, table, board, "volume", 0.0, -40.0, 0)
+  same(t, "up from a slider in a list scrolls the list", text(app.volume) + " " + is_near(app.spots["drawing in a list"][1], y - 40.0), "0.5 yes")
+  sweep(window, ui, app, table, board, "more", 0.0, 40.0, 0)
+  sweep(window, ui, app, table, board, "volume", 40.0, 0.0, 0)
+  same(t, "sideways moves the slider", text(app.volume > 0.6), "true")
+  sweep(window, ui, app, table, board, "drawing in a list", 0.0, -40.0, 0)
+  same(t, "a drawing in a list scrolls the list", text(app.marks), "0")
+  sweep(window, ui, app, table, board, "drawing in a list", 0.0, 40.0, 600)
+  same(t, "and draws after it was held", text(app.marks > 0), "true")
+  go_on(window, ui, app, table, board, 30)
+  sweep(window, ui, app, table, board, "drawing in a list", 0.0, 40.0, 0)
+  app.count = 0
+  tap(window, ui, app, table, board, "more", 40)
+  same(t, "a tap on + counts once", text(app.count), "1")
+  tap(window, ui, app, table, board, "more", 1300)
+  same(t, "and goes on while it is held", text(app.count > 3), "true")
+  # Two fingers on a board.
+  let mid = copy(app.spots["board"])
+  sweep(window, ui, app, table, board, "board", 40.0, 0.0, 0)
+  same(t, "one finger moves a board that says so", is_near(board.x, -40.0), "yes")
+  finger(window, 0, 1, mid[0] - 20.0, mid[1])
+  finger(window, 0, 2, mid[0] + 20.0, mid[1])
+  go_on(window, ui, app, table, board, 40)
+  for i in 1..5
+    finger(window, 2, 1, mid[0] - 20.0 - number(i) * 5.0, mid[1])
+    finger(window, 2, 2, mid[0] + 20.0 + number(i) * 5.0, mid[1])
+    go_on(window, ui, app, table, board, 12)
+  finger(window, 1, 1, mid[0] - 40.0, mid[1])
+  finger(window, 1, 2, mid[0] + 40.0, mid[1])
+  go_on(window, ui, app, table, board, 60)
+  same(t, "two fingers come closer to a board", text(round(board.zoom * 100.0)), "200")
+  let half = mid[0] - app.spots["corner"][0]
+  same(t, "and what is between them stays there", is_near(board.x + half / 2.0, half - 40.0), "yes")
+  let first = table.at
+  sweep(window, ui, app, table, board, "table", 0.0, -40.0, 0)
+  same(t, "a finger scrolls a table", f"{table.at - first} {table.chosen}", "40 -1")
+  noice.close_window(window)
+
+# A finger in a window beside the first one, in a program that draws without a `Ui`, and what is no finger.
+fn fingers_elsewhere(t: Test)
+  let first = noice.open_app("First", 200, 100)
+  let ui = noice.Ui()
+  # Fingers move while the menu mustn't come yet.
+  first.wait = 10
+  let last = noice.open_quick("Last", 240, 160)
+  let there = noice.Ui(font=noice.pixel_letters(""))
+  let input = noice.Input(x=-1.0, y=-1.0)
+  let presses = 0
+  let began = clock()
+  let part = 0
+  let past = 0
+  while part < 12
+    noice.must(noice.next_frame(first, ui, []))
+    noice.must(noice.other_input(first, last, input))
+    noice.fit_window(last, 240, 160)
+    noice.begin(there, input)
+    noice.start_layout(there, noice.page(there, 10.0), [0.0])
+    noice.start_list(there)
+    for i in 0..40
+      if noice.button(there, f"Row {i}")
+        presses += 1
+    noice.end_list(there)
+    noice.context(there, ["Copy", "Paste"])
+    noice.end_layout(there)
+    noice.finish(there)
+    noice.clear(last, there.back)
+    noice.draw_boxes(last, there)
+    noice.show(last)
+    past += 1
+    if clock() - began < 40000
+      continue
+    began = clock()
+    part += 1
+    if part == 1
+      finger(last, 0, 1, 60.0, 120.0)
+    else if part >= 2 and part <= 6
+      finger(last, 2, 1, 60.0, 120.0 - number(part - 1) * 12.0)
+    else if part == 7
+      same(t, "a finger scrolls a list in the second window", is_near(scrolled(there), 60.0) + f" {presses}", "yes 0")
+      finger(last, 1, 1, 60.0, 60.0)
+      # Until it has stopped rolling.
+      began += 900000
+    else if part == 8
+      finger(last, 0, 1, 60.0, 60.0)
+      # Long enough for the menu, without anything else that happens.
+      first.wait = 500
+      began += 700000
+      past = 0
+    else if part == 9
+      same(t, "a long press opens the menu there", text(there.open >= 0), "true")
+      same(t, f"and the program waits for it, {past} frames", text(past < 12), "true")
+      finger(last, 1, 1, 60.0, 60.0)
+  noice.close_window(last)
+  noice.close_window(first)
+  # Without a `Ui`, a finger is a mouse from the start.
+  let game = noice.open_window("Game", 160, 90, 0)
+  let hand = noice.Input(x=-1.0, y=-1.0)
+  let went = ""
+  finger(game, 0, 1, 40.0, 30.0)
+  finger(game, 2, 1, 44.0, 30.0)
+  for i in 0..12
+    noice.must(noice.next_input(game, hand, 5))
+    if i == 6
+      finger(game, 2, 1, 80.0, 45.0)
+      finger(game, 1, 1, 80.0, 45.0)
+    if hand.click
+      went += f"down {round(hand.x)} {round(hand.y)}, "
+    if hand.let_go
+      went += f"up {round(hand.x)} {round(hand.y)}, "
+    noice.clear(game, 0)
+    noice.show(game)
+  same(t, "a finger in a program without widgets", went, "down 40 30, up 80 45, ")
+  # The same after a menu with a `Ui`, and right away, without a frame in between.
+  let menu = noice.Ui(font=noice.pixel_letters(""))
+  noice.begin(menu, hand)
+  noice.finish(menu)
+  noice.draw_boxes(game, menu)
+  for i in 0..3
+    noice.must(noice.next_input(game, hand, 5))
+  finger(game, 0, 1, 40.0, 30.0)
+  let frames = 0
+  while frames < 20 and not hand.down
+    noice.must(noice.next_input(game, hand, 5))
+    frames += 1
+  same(t, f"a finger in a game after its menu, {frames} frames", text(frames <= 2), "true")
+  finger(game, 1, 1, 40.0, 30.0)
+  for i in 0..4
+    noice.must(noice.next_input(game, hand, 5))
+  # SDL can make fingers of a pen and a mouse too. Those are mice already.
+  went = ""
+  for touch in [-1, -2]
+    for kind in 0..2
+      let e = bytes(128)
+      put_int32(e, 0, 1792 + kind)
+      put_int32(e, 16, touch)
+      put_int32(e, 20, -1)
+      put_int32(e, 24, 1)
+      put_int32(e, 52, sdl_get_window_id(game.handle))
+      noice.must(sdl_push_event(e))
+  for i in 0..10
+    noice.must(noice.next_input(game, hand, 5))
+    if hand.click or hand.let_go
+      went += "clicks"
+  same(t, "a pen and a mouse aren't fingers", went, "")
+  noice.close_window(game)

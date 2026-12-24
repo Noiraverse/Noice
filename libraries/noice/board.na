@@ -47,6 +47,8 @@ fn do_start_board(ui: Ui, board: Board, left: number, top: number, w: number, h:
   board.line = length(ui.line) == 0
   board.turns = ui.turns
   ui.turns = false
+  board.scrolls = ui.scrolls
+  ui.scrolls = false
   push(ui.boards, [board.zoom, board.left, board.top])
 
 fn do_end_board(ui: Ui, board: Board)
@@ -89,8 +91,18 @@ fn do_end_board(ui: Ui, board: Board)
     if ui.wheel != 0.0 and not ui.turns
       zoom_at(board, times_of(ui.wheel), board.was_x, board.was_y)
       ui.soon = 1
+    if ui.slide_x != 0.0 or ui.slide_y != 0.0 or ui.pinch != 1.0
+      if not ui.turns
+        # Two fingers. A single one does what the mouse does with its left button.
+        board.x -= ui.slide_x / board.zoom
+        board.y -= ui.slide_y / board.zoom
+        zoom_at(board, ui.pinch, board.was_x, board.was_y)
+        ui.soon = 1
+    ui.zooms = true
+    ui.scrolls_inside = ui.scrolls
     ui.turns = true
   ui.turns = ui.turns or board.turns
+  ui.scrolls = ui.scrolls or board.scrolls
 
 # The corners of a new shape, right after they were made. Later, they would come from the memory again.
 fn corners_off_boards(ui: Ui, from: int)

@@ -1,6 +1,6 @@
 # Windows and frames
 
-[The usual loop](#the-usual-loop) · [what the person did](#what-the-person-did) · [things that move](#things-that-move) · [a loop of your own](#a-loop-of-your-own) · [the window](#the-window) · [sizes](#sizes) · [several windows](#several-windows)
+[The usual loop](#the-usual-loop) · [what the person did](#what-the-person-did) · [fingers](#fingers) · [things that move](#things-that-move) · [a loop of your own](#a-loop-of-your-own) · [the window](#the-window) · [sizes](#sizes) · [several windows](#several-windows)
 
 ## The usual loop
 
@@ -39,6 +39,26 @@ A small program, such as a list of tasks or a form, can use `noice.open_quick` i
 | | `pull_left`, `pull_right` | Its triggers, from 0 to 1 |
 
 `noice.is_held` takes the same names as `key`, and `"Up"`, `"Space"`, `"Left Shift"`, `"Left Ctrl"`, `"Pad A"`, `"Pad Start"` and `"Pad Up"`, among others.
+
+## Fingers
+
+On a touch screen, widgets work with fingers without a change to the program. A finger that comes down only waits, and what it does then decides:
+
+| The finger | What happens |
+|---|---|
+| Taps | A click where it was, when it comes up. Sliding off a button first leaves the button alone |
+| Moves over something that scrolls | It scrolls, and rolls on when the finger leaves it moving. A tap stops that |
+| Stays for half a second | The menu of `context` opens, or the tip of `hint` comes. Neither presses the widget |
+| Stays for half a second and moves then | What can be dragged goes along: rows with `movable` or `drags_next`, cells and text that get marked, and drawings in a list |
+| Moves on a slider, a divider, a scroll bar or a drawing | It works like the mouse with its left button down, right away. A slider in a list only moves sideways, because up and down scroll the list |
+
+With two fingers a person moves a board and comes closer to it, or to the camera of `turn_view`. One finger does there what the left button does. Everywhere else, each finger taps for itself, so two thumbs can type.
+
+`ui.over` is -1 while no finger is on the screen, so don't put anything that people need under the mouse only. `input.finger` is true when the mouse is a finger. A pen works like a mouse. For a widget that scrolls by itself, add `ui.slide_x` and `ui.slide_y` to its place: that is how far the finger moved, in the dots of `ui`. `ui.pinch` is how much two fingers spread since the last frame, such as 1.1 for a tenth more.
+
+In a loop of your own without a `Ui`, such as in a game, the first finger is the mouse and its button from the start.
+
+A script has no fingers.
 
 ## Things that move
 

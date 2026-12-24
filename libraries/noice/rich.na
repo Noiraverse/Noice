@@ -1,5 +1,6 @@
 # Text with headings, lists, links, tables and programs in it, as Markdown writes it. A text is taken apart once and kept, and
 # when it only grew, as while an AI writes it, only its last part is taken apart again.
+use fingers
 use noice
 use marks
 use code
@@ -1102,6 +1103,7 @@ fn show_rich(ui: Ui, kept: Rich, left: number, top: number) -> text
     return out
   if free and on_link < 0 and ui.over < 0
     ui.pointer = Pointer.text
+    ui.wants = by_hold
     if ui.click
       all.pressed = false
       let at = place_in_rich(ui, kept, ui.mouse_x, ui.mouse_y)

@@ -1,4 +1,5 @@
 # Windows: opening one, waiting for what a person does, showing a frame, and their size, icon and pointer.
+use fingers
 use act
 use draw
 use files
@@ -43,6 +44,8 @@ fn new_window(title: text, w: int, h: int, flags: int) -> int
   # shortcut: gamepads from before 2005 that only know DirectInput don't work. Looking for them takes a quarter of a second at
   # each start. The environment variable SDL_JOYSTICK_DIRECTINPUT=1 brings them back.
   sdl_set_hint("SDL_JOYSTICK_DIRECTINPUT", "0")
+  # Noice asks for the fingers themselves. Otherwise, the first one is a mouse, which can't scroll.
+  sdl_set_hint("SDL_TOUCH_MOUSE_EVENTS", "0")
   # Video and gamepads.
   let shown = flags
   if sdl_variable("NOICE_SCRIPT") != ""
@@ -139,6 +142,9 @@ fn do_forget_input(input: Input)
   input.right_click = false
   input.middle_click = false
   input.wheel_x = 0.0
+  input.slide_x = 0.0
+  input.slide_y = 0.0
+  input.pinch = 1.0
   if length(input.trail) > 0
     input.trail = []
 
@@ -187,6 +193,7 @@ fn wait_for_input(window: Window, input: Input, longest: int) -> bool
     return step_of_first(window, window.script, input, longest)
   let e = window.event
   let wait = longest
+  watch_fingers(window, input)
   if window.soon > 0
     wait = min(wait, window.soon)
   window.soon = 0
@@ -274,10 +281,12 @@ fn do_other_input(first: Window, window: Window, input: Input) -> bool
   if first.script
     return step_beside(window, first, first.script, input)
   let own = sdl_get_window_id(window.handle)
+  watch_fingers(window, input)
+  wish_frame(window, window.soon)
   let i = 0
   while i < length(first.later)
     let kept = first.later[i]
-    if get_int32(kept, 16) != own
+    if window_of(kept, get_int32(kept, 0)) != own
       i += 1
       continue
     window.busy = true

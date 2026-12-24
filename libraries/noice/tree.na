@@ -1,4 +1,5 @@
 # What a tree does behind the scenes: which entry is in which, and which of them stand under each other on the screen.
+use fingers
 use noice
 use tools
 use lists
@@ -373,11 +374,12 @@ fn do_pixel_tree(ui: Ui, font: Shapes, tree: Tree, left: number, top: number, w:
   # The mouse.
   if ui.over == me
     # What is less than a dot waits for more.
-    let turned = tree.turned - ui.wheel * 66.0
+    let turned = tree.turned - ui.wheel * 66.0 - ui.slide_y
     let whole = round(turned)
     tree.turned = turned - whole
     tree.at += int(whole)
     ui.turns = ui.turns or number(length(tree.rows) * step) > high
+    ui.scrolls = ui.scrolls or number(length(tree.rows) * step) > high
   if tree.finds
     tree.finds = false
     if tree.chosen >= 0

@@ -1,4 +1,5 @@
 # What begins and ends a frame of widgets, and what turns them off.
+use fingers
 use act
 use glide
 use keys
@@ -28,6 +29,15 @@ fn do_begin(ui: Ui, input: Input)
   ui.jump = input.jump
   ui.wheel = input.wheel
   ui.wheel_x = input.wheel_x
+  ui.finger = input.finger
+  ui.slide_x = input.slide_x
+  ui.slide_y = input.slide_y
+  ui.pinch = input.pinch
+  ui.wants = by_tap
+  ui.scrolls = false
+  ui.scrolls_inside = false
+  ui.zooms = false
+  ui.has_menu = false
   ui.typed = input.typed
   ui.composing = input.composing
   ui.composed = input.composed
@@ -135,7 +145,7 @@ fn do_begin(ui: Ui, input: Input)
     ui.on_notice = false
   # The person can go on typing with the mouse anywhere. Only a click leaves a text box. What
   # was taken with the mouse keeps the keys until the button comes up.
-  let follows = ui.moved and ui.follow and not input.down and (ui.typing < 0 or ui.typing != ui.focus) and not is_dragging(ui)
+  let follows = ui.moved and ui.follow and not input.down and not ui.finger and (ui.typing < 0 or ui.typing != ui.focus) and not is_dragging(ui)
   if ui.held < 0 and ui.bar < 0 and ui.over >= 0 and ui.over < 1000000 and (follows or input.click)
     ui.focus = ui.over
   ui.mouse_x = x

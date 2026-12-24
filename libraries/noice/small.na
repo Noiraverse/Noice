@@ -1,5 +1,6 @@
 # The small widgets for the menus of games, which stand one below the other, and what all widgets share: their places, the keys
 # that work them and the line around the one that has the keys.
+use fingers
 use act
 use edit
 use layout
@@ -276,6 +277,8 @@ fn put_widget(ui: Ui, kind: int, what: text, left: number, top: number, w: numbe
   note_box(ui, left, top, w, h)
   ui.boxed_first = ui.count
   ui.boxed_group = false
+  if ui.over == ui.count
+    ui.wants = wish_of(kind)
   ui.boxed_colors = length(ui.colors)
   ui.boxed_runs = length(ui.runs) // 8
   let from_x = left

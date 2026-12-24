@@ -1,4 +1,5 @@
 # Tables: which rows are on the screen, what the mouse and the keys do in them, and changing a cell.
+use fingers
 use act
 use areas
 use cells
@@ -201,7 +202,8 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
   if all > room + 0.5
     foot = 8.0
     if ui.over == me
-      table.aside -= ui.wheel_x * 48.0
+      table.aside -= ui.wheel_x * 48.0 + ui.slide_x
+      ui.scrolls = true
       if ui.shift
         table.aside -= ui.wheel * 48.0
   let names_high = row_high(font)
@@ -214,6 +216,8 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
   # The names over the columns.
   if not ui.down and not ui.click
     table.drag = -1
+  if ui.over == me and (table.drags or table.edits)
+    ui.wants = by_hold
   let on_names = ui.over == me and ui.mouse_y < top + 4.0 + names_high
   table.aside = side_bar(ui, me, ui.count > ui.modal, left + 4.0, top + h - 8.0, room, table.aside, all)
   let x = left + 2.0
@@ -226,6 +230,7 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
     let end = x + table.widths[i]
     if (i < last or foot > 0.0) and (on_names and abs(ui.mouse_x - end) < 4.0 and table.drag < 0 or table.drag == i)
       ui.pointer = Pointer.wide
+      ui.wants = by_touch
       named = -2
       if ui.click
         table.drag = i
@@ -260,11 +265,12 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
     scrolled = place_in(table, table.chosen) * step - int(high / 2.0)
   if ui.over == me and not (ui.shift and foot > 0.0)
     # What is less than a dot waits for more.
-    let turned = table.turned - ui.wheel * 66.0
+    let turned = table.turned - ui.wheel * 66.0 - ui.slide_y
     let whole = round(turned)
     table.turned = turned - whole
     scrolled += int(whole)
     ui.turns = ui.turns or inside_h > high
+    ui.scrolls = ui.scrolls or inside_h > high
   if table.moves != "" and not table.drags
     scrolled += int(scroll_for_move(ui, left, y, w, high))
   scroll_table(table, scrolled, most)
@@ -665,6 +671,8 @@ fn side_bar(ui: Ui, me: int, free: bool, left: number, top: number, w: number, o
   let long = max(12.0, w * w / inside)
   let at = left + out / most * (w - long)
   let over = free and not ui.covered and ui.over == me and ui.mouse_y >= top - 2.0
+  if over
+    ui.wants = by_touch
   if over and ui.click
     ui.bar = bar
     ui.grip = long / 2.0

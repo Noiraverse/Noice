@@ -77,6 +77,8 @@ fn do_end_list(ui: Ui)
     ui.unsettled = true
   ui.tall[me] = tall
   end_scroll(ui)
+  # `context` is for the whole list then, and not for the last row.
+  ui.placed = copy(level.around)
   box_was(ui, level, copy(level.around))
 
 fn laid_button(ui: Ui, label: text, look: Look) -> bool

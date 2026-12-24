@@ -1,5 +1,6 @@
 # Panels that a person can move: next to each other, below each other, or on top of each other as tabs. They fill a part of the
 # layout without gaps. Where they are is a tree: each place is either split into two, or has tabs.
+use fingers
 use act
 use keys
 use layout
@@ -286,6 +287,8 @@ fn open_panel(ui: Ui, panels: Panels, name: text, where: text, parts: [number]) 
     ui.focus = me
   let now = do_pixel_tabs(ui, font, names, was, pane.left, pane.top)
   end_clip(ui)
+  if ui.over == me
+    ui.wants = by_hold
   if ui.click and ui.over == me and now >= 0 and now < length(tabs)
     ui.held = me
     panels.drag = copy(pane.names[tabs[now]])

@@ -1,4 +1,5 @@
 # Parts of a window that scroll, and dialogs.
+use fingers
 use edit
 use layout
 use noice
@@ -12,8 +13,12 @@ fn scroll_area(ui: Ui, me: int, offset: number, left: number, top: number, w: nu
   let here = ui.mouse_x >= left and ui.mouse_x < left + w and ui.mouse_y >= top and ui.mouse_y < top + h
   if free and here and me >= 0
     ui.turns = ui.turns or inside > h
+  if free and here and inside > h
+    ui.scrolls = true
   if free and here and ui.wheel != 0.0 and (me >= 0 or not ui.turned)
     out -= ui.wheel * 48.0
+  if free and here and (me >= 0 or not ui.turned)
+    out -= ui.slide_y
   if ui.pulls
     ui.pulls = false
     if ui.down and ui.mouse_y < top + 12.0
@@ -42,6 +47,8 @@ fn scroll_bar(ui: Ui, me: int, free: bool, left: number, top: number, h: number,
   let long = max(12.0, h * h / inside)
   let at = top + out / most * (h - long)
   let over = free and not ui.covered and ui.mouse_x >= left - 2.0 and ui.mouse_x < left + 6.0 and ui.mouse_y >= top and ui.mouse_y < top + h
+  if over
+    ui.wants = by_touch
   if over and ui.click
     ui.bar = me
     ui.grip = long / 2.0

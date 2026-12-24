@@ -912,6 +912,21 @@ fn test_right_click()
   shelf(ui, font, d, table, [], noice.Input(x=5.0, y=5.0, click=true))
   expect(d.more == -1 and ui.open == -1)
 
+fn test_menu_of_a_list()
+  # The menu after a list is for all of it, not only for the last row.
+  let ui = noice.Ui(font=noice.pixel_letters(""))
+  for turn in 0..3
+    noice.begin(ui, noice.Input(x=50.0, y=20.0, right_click=turn == 2, w=200, h=300))
+    noice.start_layout(ui, [0.0, 0.0, 200.0, 300.0], [0.0])
+    noice.start_list(ui)
+    for i in 0..5
+      noice.item(ui, f"Row {i}", false)
+    noice.end_list(ui)
+    noice.context(ui, ["Copy"])
+    noice.end_layout(ui)
+    noice.finish(ui)
+  expect(ui.open >= 0)
+
 fn test_table()
   let ui = noice.Ui(follow=false)
   let font = noice.pixel_letters("")

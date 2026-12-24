@@ -1,4 +1,5 @@
 # Photos as small pictures and whole ones, which load a little in each frame, so that the program goes on meanwhile.
+use fingers
 use svg
 use files
 use gpu
@@ -96,6 +97,7 @@ fn wish_picture(ui: Ui, file: text, left: number, top: number, w: number, h: num
 
 # Right before drawing: puts the pictures in their places, as far as they are loaded.
 fn grant_wishes(window: Window, ui: Ui)
+  tell_fingers(window, ui)
   if length(ui.wished) == 0
     return
   let late: {int: bool} = {}
