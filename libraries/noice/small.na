@@ -224,7 +224,7 @@ fn do_write_centered(ui: Ui, what: text, x: number, y: number, size: number, col
 # The same for a widget that has a kind and a text, so that it is recognized in the next frame.
 fn put_widget(ui: Ui, kind: int, what: text, left: number, top: number, w: number, h: number) -> int
   meet(ui, kind, what, left, top, w, h)
-  ui.boxed = [left, top, w, h]
+  note_box(ui, left, top, w, h)
   ui.boxed_first = ui.count
   ui.boxed_group = false
   ui.boxed_colors = length(ui.colors)

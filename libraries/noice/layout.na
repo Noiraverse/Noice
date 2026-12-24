@@ -583,6 +583,16 @@ fn place_for_text(ui: Ui) -> [number]
       return spot_for(ui, 160.0, high, ui.gap, true, false, 160.0, least_high)
   return find_place(ui, 160.0, high, ui.gap)
 
+# Where the last widget is. It writes into the same list each time, because a long list asks for this once for each entry.
+fn note_box(ui: Ui, left: number, top: number, w: number, h: number)
+  if length(ui.boxed) == 0
+    ui.boxed = [left, top, w, h]
+    return
+  ui.boxed[0] = left
+  ui.boxed[1] = top
+  ui.boxed[2] = w
+  ui.boxed[3] = h
+
 # `takes_w` and `takes_h` say whether it shares what is left with others, and `least_w` and `least_h` how much it needs then.
 fn spot_for(ui: Ui, w: number, h: number, gap: number, takes_w: bool, takes_h: bool, least_w: number, least_h: number) -> [number]
   let level = ui.levels[length(ui.levels) - 1]
@@ -637,7 +647,7 @@ fn spot_for(ui: Ui, w: number, h: number, gap: number, takes_w: bool, takes_h: b
   if level.grid
     level.at += level.gap - gap
   ui.placed = [left, top, wide, high]
-  ui.boxed = [left, top, wide, high]
+  note_box(ui, left, top, wide, high)
   ui.boxed_first = ui.count
   ui.boxed_colors = length(ui.colors)
   ui.boxed_runs = length(ui.runs) // 8
