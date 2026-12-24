@@ -1,0 +1,101 @@
+# Tries the trash, deleting, moving and copying on the system itself, above all on Windows. It works only in a folder "noice-paths-test"
+# that it makes where it's started, and stops when there is one already. With the word "trash", it also puts two things of its
+# own into the trash, where they stay: "noice-test.txt" and "noice-test-folder".
+use noice
+
+fn problem_of_link(folder: text, path: text) -> text
+  if platform() == "windows"
+    let code = run("cmd", ["/c", "mklink", "/J", replace(path, "/", "\\"), replace(folder, "/", "\\")]) else 1
+    if code == 0
+      return ""
+    return "mklink didn't make a junction"
+  let code = run("ln", ["-s", "../outside", path]) else 1
+  if code == 0
+    return ""
+  return "ln didn't make a link"
+
+fn deleted(path: text) -> text
+  noice.delete_all(path) else problem
+    return problem.message
+  return "done"
+
+fn moved(from: text, to: text) -> text
+  noice.move_file(from, to) else problem
+    return problem.message
+  return "done"
+
+fn copied(from: text, to: text) -> text
+  noice.copy_file(from, to) else problem
+    return problem.message
+  return "done"
+
+fn trashed(path: text) -> text
+  noice.to_trash(path) else problem
+    return problem.message
+  return "done"
+
+fn check(what: text, ok: bool, said: text) -> int
+  if ok
+    print(f"ok      {what}")
+    return 0
+  print(f"WRONG   {what}: {said}")
+  return 1
+
+fn main()
+  let base = "noice-paths-test"
+  if exists(base) or noice.is_link(base)
+    print(f"There is a {base} here already. Look into it, and take it away yourself first.")
+    exit(2)
+  create_folder(base + "/outside")
+  create_folder(base + "/in/Ảnh đẹp")
+  try write_file(base + "/outside/keep.txt", "keep")
+  try write_file(base + "/in/Ảnh đẹp/a.txt", "a")
+  try write_file(base + "/in/locked.txt", "locked")
+  try write_file(base + "/b.txt", "b")
+  let link = problem_of_link(base + "/outside", base + "/in/link")
+  if link != ""
+    print(f"stopped: {link}")
+    exit(2)
+  if platform() == "windows"
+    run("attrib", ["+R", base + "\\in\\locked.txt"]) else 1
+  let wrong = 0
+  let links = 0
+  for each in try noice.read_folder(base + "/in")
+    if each.link
+      links += 1
+  wrong += check("one link is found", links == 1 and noice.is_link(base + "/in/link"), f"{links}")
+  let said = moved(base + "/b.txt", base + "/in/locked.txt")
+  wrong += check("moving replaces nothing", contains(said, "there already") and exists(base + "/b.txt"), said)
+  said = copied(base + "/b.txt", base + "/in/locked.txt")
+  wrong += check("copying replaces nothing", contains(said, "there already"), said)
+  said = copied(base + "/in/Ảnh đẹp", base + "/copy")
+  wrong += check("a folder is copied", said == "done" and exists(base + "/copy/a.txt"), said)
+  said = moved(base + "/copy", base + "/thư mục mới")
+  wrong += check("a folder is moved", said == "done" and exists(base + "/thư mục mới/a.txt") and not exists(base + "/copy"), said)
+  said = copied(base + "/in", base + "/in/again")
+  wrong += check("a folder doesn't go into itself", contains(said, "into itself"), said)
+  if platform() == "windows"
+    said = deleted(base + "/in/*")
+    wrong += check("a star is no name", said != "done" and exists(base + "/in/locked.txt"), said)
+    said = deleted(base + "/b.txt.")
+    wrong += check("a point at the end is no name", said != "done" and exists(base + "/b.txt"), said)
+  if length(args()) > 0 and args()[0] == "trash"
+    try write_file(base + "/noice-test.txt", "from the test of Noice")
+    said = trashed(base + "/noice-test.txt")
+    wrong += check("a file goes into the trash", said == "done" and not exists(base + "/noice-test.txt"), said)
+    create_folder(base + "/noice-test-folder")
+    try write_file(base + "/noice-test-folder/a.txt", "a")
+    problem_of_link(base + "/outside", base + "/noice-test-folder/link")
+    said = trashed(base + "/noice-test-folder")
+    wrong += check("a folder with a link goes into the trash", said == "done" and not exists(base + "/noice-test-folder"), said)
+    wrong += check("what the link leads to is still there", exists(base + "/outside/keep.txt"), "gone")
+    print("        Now look into the trash: noice-test.txt and noice-test-folder have to be there, and can be put back.")
+  said = deleted(base + "/in")
+  wrong += check("a folder with a link and a write-protected file is deleted", said == "done" and not exists(base + "/in"), said)
+  let kept = read_file(base + "/outside/keep.txt") else "gone"
+  wrong += check("what the link led to is still there", kept == "keep", kept)
+  if wrong > 0
+    print(f"{wrong} wrong. The folder {base} stays, to look into it.")
+    exit(1)
+  said = deleted(base)
+  check("the folder of this test is gone", said == "done" and not exists(base), said)

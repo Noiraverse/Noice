@@ -33,6 +33,7 @@ use keys
 use layout
 use chart
 use folders
+use paths
 use obj
 use preview
 use sound
@@ -2347,14 +2348,40 @@ fn file_time(file: text) -> int
   return time_of_file(file)
 
 # One file or folder in a folder. `size` is in bytes, and 0 for a folder. `time` is when it was changed, for `moment_of`.
-# `hidden` is whether the system hides it from people.
-record FolderEntry name="" folder=false hidden=false size=0 time=0
+# `hidden` is whether the system hides it from people. `link` is whether it only leads to a file or folder somewhere else, and
+# the rest is about what is there then.
+record FolderEntry name="" folder=false hidden=false link=false size=0 time=0
 
 # Everything in a folder, in the order of the names. It's much faster than `is_folder` and `file_time` for each name of
 # `list_folder`, above all in large folders on Windows. Links that lead nowhere are left out.
 # On Windows, `size` and `time` can be a little old while another program writes into a file. `file_time` is exact.
 fn read_folder(folder: text) -> [FolderEntry] or mistake
   return try entries_in(folder)
+
+# Whether a path is itself a link to somewhere else. A "junction" on Windows is one too.
+fn is_link(path: text) -> bool
+  return leads_away(path)
+
+# Puts a file, or a folder with everything in it, into the trash of the system, where the person can get it back. A link goes there
+# itself, and what it leads to stays.
+fn to_trash(path: text) or mistake
+  try trash_whole(path)
+
+# Deletes a file, or a folder with everything in it, for good. It never goes through a link: only the link itself is gone then.
+# When something in a folder can't be deleted, it stops there, and a part of the folder is gone already. The top of a disk
+# and the person's own folder are a mistake.
+fn delete_all(path: text) or mistake
+  try delete_whole(path)
+
+# Moves or renames a file or folder, also to another disk. `to` is its whole new path with the name. When something is there
+# already, that stays, and it's a mistake.
+fn move_file(from: text, to: text) or mistake
+  try move_whole(from, to)
+
+# Copies a file, or a folder with everything in it. `to` is the whole path of the copy, and nothing may be there yet. Links
+# in a folder are copied as links, which Windows doesn't allow.
+fn copy_file(from: text, to: text) or mistake
+  try copy_whole(from, to)
 
 fn moment_of(when: int) -> Moment
   return moment_at(when)

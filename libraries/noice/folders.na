@@ -6,6 +6,7 @@ use lists
 use files
 use layout
 use write
+use paths
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_get_path_info(path: text, info: bytes) -> bool = "SDL_GetPathInfo"
@@ -96,8 +97,11 @@ fn entries_in(folder: text) -> [FolderEntry] or mistake
   # Not on Windows, or a folder that it couldn't read, for which this says why.
   let out: [FolderEntry] = []
   let info = bytes(40)
+  let about = bytes(256)
   for name in try list_folder(folder)
     let entry = FolderEntry(name=name, hidden=starts_with(name, "."))
+    if platform() == "linux"
+      entry.link = kind_at(from_here, in_folder(folder, name), about) == 10
     if add_info(entry, in_folder(folder, name), info)
       push(out, entry)
   return in_order(out)
@@ -135,6 +139,8 @@ fn windows_entries(folder: text, out: [FolderEntry]) -> bool
     if entry.name != "." and entry.name != ".."
       let about = get_int32(found, 0)
       entry.hidden = starts_with(entry.name, ".") or bit_and(about, 2) != 0
+      # All kinds of links have this bit, and not what a cloud only keeps somewhere else.
+      entry.link = bit_and(about, 1024) != 0 and bit_and(get_int32(found, 36), 536870912) != 0
       if bit_and(about, 1024) != 0 and get_int32(found, 36) == -1610612724
         # A link has nothing about what it leads to.
         if add_info(entry, in_folder(folder, entry.name), info)

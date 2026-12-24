@@ -6088,3 +6088,92 @@ fn test_line_breaks_in_usual_rows()
     long += "ä\n"
   table_of_mails(ui, input, "", table, [["Hello\nMai", "Mon"], [long, "Tue"]], false)
   expect(contains(noice.describe(ui), "Hello Mai") and contains(noice.describe(ui), "ä ä ä"))
+
+# Makes a link to a folder, which is a "junction" on Windows. False when the system doesn't let this person make one.
+fn link_to_folder(folder: text, path: text) -> bool
+  if platform() == "windows"
+    let code = run("cmd", ["/c", "mklink", "/J", replace(path, "/", "\\"), replace(folder, "/", "\\")]) else 1
+    return code == 0
+  let up = ""
+  for i in 1..length(split(path, "/"))
+    up += "../"
+  let code = run("ln", ["-s", up + folder, path]) else 1
+  return code == 0
+
+fn why_not_deleted(path: text) -> text
+  noice.delete_all(path) else problem
+    return problem.message
+  return ""
+
+fn why_not_moved(from: text, to: text) -> text
+  noice.move_file(from, to) else problem
+    return problem.message
+  return ""
+
+fn why_not_copied(from: text, to: text) -> text
+  noice.copy_file(from, to) else problem
+    return problem.message
+  return ""
+
+# An empty folder "build/paths" with the folder "outside" and a file in it, which has to be there at the end of each test.
+fn fresh_paths() or mistake
+  if exists("build/paths")
+    try noice.delete_all("build/paths")
+  create_folder("build/paths/outside")
+  create_folder("build/paths/in/deep/Ảnh đẹp")
+  try write_file("build/paths/outside/keep.txt", "keep")
+  try write_file("build/paths/in/a.txt", "a")
+  try write_file("build/paths/in/deep/Ảnh đẹp/b.txt", "b")
+
+fn test_delete_never_goes_through_a_link()
+  try fresh_paths()
+  expect(link_to_folder("build/paths/outside", "build/paths/in/deep/link"))
+  expect(link_to_folder("build/paths/outside", "build/paths/other"))
+  expect(noice.is_link("build/paths/other") and noice.is_link("build/paths/other/") and not noice.is_link("build/paths/outside"))
+  for each in try noice.read_folder("build/paths/in/deep")
+    expect(each.folder and each.link == (each.name == "link"))
+  # With and without a slash at the end, only the link itself goes.
+  expect(why_not_deleted("build/paths/other/") == "" and not noice.is_link("build/paths/other"))
+  expect(why_not_deleted("build/paths/in") == "" and not exists("build/paths/in"))
+  expect((try read_file("build/paths/outside/keep.txt")) == "keep")
+
+fn test_what_is_never_deleted()
+  try fresh_paths()
+  expect(contains(why_not_deleted(""), "is empty"))
+  expect(contains(why_not_deleted("build/paths/in/."), "not . or .."))
+  expect(contains(why_not_deleted("build/paths/in/deep/.."), "not . or .."))
+  expect(contains(why_not_deleted("build/paths/nothing"), "isn't there"))
+  if platform() == "windows"
+    # Windows would take these for a.txt and for all files.
+    expect(why_not_deleted("build/paths/in/a.txt.") != "" and why_not_deleted("build/paths/in/a.txt ") != "")
+    expect(why_not_deleted("build/paths/in/*") != "")
+  expect(exists("build/paths/in/a.txt") and exists("build/paths/in/deep/Ảnh đẹp/b.txt"))
+
+fn test_move_and_copy_replace_nothing()
+  try fresh_paths()
+  try write_file("build/paths/c.txt", "c")
+  for to in ["build/paths/in/a.txt", "build/paths/in", "build/paths/c.txt"]
+    expect(contains(why_not_moved("build/paths/c.txt", to), "there already") and contains(why_not_copied("build/paths/c.txt", to), "there already"))
+  expect((try read_file("build/paths/in/a.txt")) == "a" and (try read_file("build/paths/c.txt")) == "c")
+  expect(contains(why_not_moved("build/paths/c.txt", "build/paths/none/c.txt"), "there is no folder"))
+  expect(why_not_moved("build/paths/in", "build/paths/in/deep/in") != "")
+  expect(contains(why_not_copied("build/paths/in", "build/paths/in/deep/in"), "into itself"))
+  # Whole folders, with the time when a file was changed.
+  expect(why_not_copied("build/paths/in", "build/paths/copy") == "")
+  expect((try read_file("build/paths/copy/deep/Ảnh đẹp/b.txt")) == "b" and noice.file_time("build/paths/copy/a.txt") == noice.file_time("build/paths/in/a.txt"))
+  expect(why_not_moved("build/paths/copy", "build/paths/moved/") == "")
+  expect(not exists("build/paths/copy") and (try read_file("build/paths/moved/a.txt")) == "a")
+
+fn test_links_in_a_copy()
+  try fresh_paths()
+  expect(link_to_folder("build/paths/outside", "build/paths/in/deep/link"))
+  let said = why_not_copied("build/paths/in", "build/paths/copy")
+  if platform() == "windows"
+    # Nothing half is left.
+    expect(contains(said, "is a link") and not exists("build/paths/copy"))
+  else
+    expect(said == "" and noice.is_link("build/paths/copy/deep/link"))
+  expect(contains(why_not_copied("build/paths/in/deep/link", "build/paths/copy2"), "link to a folder"))
+  expect(why_not_moved("build/paths/in/deep/link", "build/paths/link") == "" and noice.is_link("build/paths/link"))
+  expect(why_not_deleted("build/paths/in") == "" and why_not_deleted("build/paths/link") == "")
+  expect((try read_file("build/paths/outside/keep.txt")) == "keep")

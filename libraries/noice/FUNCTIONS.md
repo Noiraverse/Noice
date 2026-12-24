@@ -343,6 +343,11 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `read_from(file: text, place: int) -> Grown or mistake`: what came to a file after `place`, such as in a log
 - `file_time(file: text) -> int`: when it was changed, or 0
 - `read_folder(folder: text) -> [FolderEntry] or mistake`: everything in a folder, with sizes and times
+- `is_link(path: text) -> bool`: whether a path only leads to a file or folder somewhere else
+- `to_trash(path: text) or mistake`: puts a file or a folder into the system's trash
+- `delete_all(path: text) or mistake`: deletes a file, or a folder with everything in it, for good. Never goes through a link
+- `move_file(from: text, to: text) or mistake`: moves or renames a file or folder. Never replaces anything
+- `copy_file(from: text, to: text) or mistake`: copies a file or folder. Never replaces anything
 - `open_file(file: text) -> bool`: opens it with the program that the system has for it
 - `open_link(address: text) -> bool`: opens a web page or a new mail
 - `copy_text(what: text) -> bool`: to the clipboard

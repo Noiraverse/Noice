@@ -1,6 +1,6 @@
 # Files, the clipboard and the clock
 
-[Dialogs](#dialogs) · [saving](#saving) · [settings](#settings) · [files that grow](#files-that-grow) · [folders](#folders) · [the clock](#the-clock) · [other programs](#other-programs)
+[Dialogs](#dialogs) · [saving](#saving) · [settings](#settings) · [files that grow](#files-that-grow) · [folders](#folders) · [deleting, moving and copying](#deleting-moving-and-copying) · [the clock](#the-clock) · [other programs](#other-programs)
 
 ## Dialogs
 
@@ -86,6 +86,41 @@ for each in entries
     largest = copy(each)
 app.said = f"{largest.name} has {largest.size} bytes"
 ```
+
+An entry with `link` only leads to a file or folder somewhere else, and `folder`, `size` and `time` are about what is there. A program that goes through folders in folders should leave links out, because they can lead anywhere, also back to where it began.
+
+## Deleting, moving and copying
+
+When a person presses "Delete", put the file into the trash. They can get it back there:
+
+```
+let old = "samples/old.txt"
+if noice.button(ui, "Delete")
+  noice.to_trash(old) else problem
+    app.said = problem.message
+```
+
+| Function | What it does |
+|---|---|
+| `noice.to_trash(path)` | Puts a file or folder into the system's trash. Disks in a network often have none, which is a mistake |
+| `noice.delete_all(path)` | Deletes a file, or a folder with everything in it, for good |
+| `noice.move_file(from, to)` | Moves or renames a file or folder, also to another disk |
+| `noice.copy_file(from, to)` | Copies a file, or a folder with everything in it |
+| `noice.is_link(path)` | Whether the path is itself a link |
+
+All of them work with files and with folders, and each can go wrong, so it needs an `else`. `to` is always the whole new path with the name, and not the folder to put it into:
+
+```
+let name = "cat.png"
+noice.move_file("samples/" + name, "samples/pets/" + name) else problem
+  app.said = problem.message
+```
+
+- **Nothing is replaced.** When something with the new name is there already, it stays, and it's a mistake. Noira's own `rename_file` and `write_file` replace it without a word.
+- **They never go through a link.** When a folder is deleted, the links in it go, and what they lead to stays. When a file itself is a link, `copy_file` copies what is in the file. Folders with links in them can't be copied on Windows.
+- The top of a disk and the person's own folder can't be moved or deleted.
+- When `delete_all` stops in the middle of a folder, a part of it is gone already. A copy that stops leaves nothing behind.
+- The window waits until it is done. A folder of a few hundred megabytes on the same disk takes no time to move, but some to copy.
 
 ## The clock
 
