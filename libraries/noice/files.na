@@ -219,7 +219,7 @@ fn file_in(folder: text, where: text, up: int) -> text or mistake
     if step == ".."
       deep -= 1
       if deep < 0
-        fail f"this model names the file {where}, which is outside of its folder. `noice.read_model_in` allows a wider one"
+        fail f"this model names the file {where}, which is outside of its folder. `noice.load_model_in` and `noice.read_model_in` allow a wider one"
     else if step != "" and step != "."
       deep += 1
       # Windows leaves these out, so ".. " could be the folder above.

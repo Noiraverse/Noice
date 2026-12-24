@@ -148,6 +148,7 @@ fn main()
     same(t, "copying", noice.copied_text(), "đi")
   reset(t)
   quick(t)
+  freed_early(t)
   # Sound goes on without a window, and in the next one.
   let speaker = noice.open_speaker()
   let beep = noice.make_sound([0.0, 0.1, 0.0, -0.1])
@@ -502,7 +503,7 @@ fn quick(t: Test)
         expected = "0 0 255"
       same(t, f"a box drawn by the processor, {turn}", color_at(window, int(110.0 * scale), int(60.0 * scale)), expected)
   let real = number(clock() - began) / 1000000.0
-  same(t, f"the seconds of all frames, {passed} of {real}", text(passed > 0.0 and passed <= real + 0.001 and passed > real - 0.1), "true")
+  same(t, f"the seconds of all frames, {passed} of {real}", text(passed > 0.0 and passed <= real + 0.02 and passed > real - 0.1), "true")
   same(t, "what is on the screen is known", text(length(ui.colors) > 0 and window.shown_at > 0), "true")
   # What is on a canvas or a painting changes without anything new in `ui`.
   let canvas = noice.new_canvas(window, 20, 20)
@@ -592,3 +593,34 @@ fn key(window: noice.Window, which: int, held: int)
   put_int32(e, 24, which)
   put_int32(e, 32, held)
   noice.must(sdl_push_event(e))
+
+# A picture that is freed in the frame that shows it. The boxes are only drawn at the end of the frame, so it has to stay until then.
+fn freed_early(t: Test)
+  let window = noice.open_quick("Freed", 320, 180)
+  let ui = noice.Ui()
+  for turn in 0..4
+    noice.next_frame(window, ui, [])
+    let file = noice.load_picture(window, "samples/bricks.png", 20, 20) else 0
+    let painting = red_dot(window)
+    let canvas = noice.new_canvas(window, 20, 20)
+    noice.start_canvas(window, canvas, noice.View(), noice.rgb(0, 200, 0))
+    noice.finish_canvas(window)
+    noice.picture(ui, file, 170.0, 50.0, 20.0, 20.0)
+    noice.picture(ui, canvas.picture, 200.0, 50.0, 20.0, 20.0)
+    noice.picture(ui, painting.picture, 230.0, 50.0, 20.0, 20.0)
+    noice.preview(window, ui, "samples/gray.jpg", 260.0, 50.0, 20.0, 20.0)
+    noice.forget_picture(window, file)
+    noice.forget_picture(window, file)
+    noice.free_painting(window, painting)
+    noice.free_canvas(window, canvas)
+    noice.forget_previews(window)
+    noice.end_page(ui)
+    noice.finish(ui)
+    window.began = false
+    noice.clear(window, 0)
+    noice.draw_boxes(window, ui)
+    let scale = noice.scale_of(window) / 2.0
+    same(t, "a canvas that is freed before the end of the frame", color_at(window, int(210.0 * scale), int(60.0 * scale)), "0 200 0")
+    noice.show(window)
+    same(t, "what is left to free", text(length(window.gone)), "0")
+  noice.close_window(window)

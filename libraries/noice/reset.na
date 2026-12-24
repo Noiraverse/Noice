@@ -142,6 +142,7 @@ fn renew(window: Window, no_card: bool)
   window.last = none
   # These load again by themselves.
   drop_previews(window)
+  free_gone(window)
   if no_card
     # The same way to draw as before comes first. When SDL3 tries one that this computer doesn't have, on a window that drew
     # already, it counts its Vulkan wrong and takes that away from the other windows, which crashes when they close.
@@ -192,3 +193,29 @@ fn end_picture(window: Window, number: int)
     remove(window.renewed, number)
   if contains(window.sources, number)
     remove(window.sources, number)
+
+# A picture that the program freed. The boxes of a frame are only drawn at its end, so it stays until then. A canvas has
+# more than one on the graphics card.
+record Gone picture=0 canvas=false textures:[int]
+
+fn free_gone(window: Window)
+  if length(window.gone) == 0
+    return
+  for each in window.gone
+    if each.canvas
+      let at = find(window.canvases, each.picture)
+      if at >= 0
+        remove(window.canvases, at)
+    if window.device == 0
+      end_picture(window, each.picture)
+    else
+      let texture = texture_of(each.picture)
+      sdl_destroy_texture(each.picture)
+      let at = find(window.shared, texture)
+      if at >= 0
+        remove(window.shared, at)
+        sdl_release_gpu_texture(window.device, texture)
+    for texture in each.textures
+      if texture != 0
+        sdl_release_gpu_texture(window.device, texture)
+  window.gone = []

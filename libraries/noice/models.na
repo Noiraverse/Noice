@@ -11,7 +11,7 @@ use shapes
 use moves
 
 # How large the values for one piece are: those of every shader, and then the ones that model.hlsl adds.
-const model_values = 624
+const model_values = 560
 
 # How many pictures a material can have, and which of them are colors: the skin and the lamps, and the surface of an older kind.
 const model_pictures = 6
@@ -42,8 +42,13 @@ record Stuff
   ways:[number]
 
 # Triangles of one material on the graphics card. 44 bytes for each corner, and 4 for each of the three in `order`.
-# With `hangs`, it's 60 bytes, because each hangs on bones.
-record Piece corners=0 order=0 count=0 stuff=0 low:[number] high:[number] hangs=false
+# With `hangs`, it's 60 bytes, because each hangs on bones. Many pieces share the same two buffers, and begin at `first_corner`
+# and `first_order` there.
+record Piece corners=0 order=0 first_corner=0 first_order=0 count=0 stuff=0 low:[number] high:[number] hangs=false
+
+# Pieces with corners of the same size that go to the graphics card together, so that a file with thousands of them needs
+# only two buffers.
+record Shelf corner=44 pieces:[int] corners:[bytes] orders:[bytes] size=0
 
 # A piece in its place, as 4 columns of 4 numbers. The same one can be in many places. `node` is the one that moves it, with the
 # place `inside` of that, and `skin` has the bones that it hangs on.
@@ -75,6 +80,21 @@ fn model_in(window: Window, file: text, up: int) -> Model or mistake
     out.nodes = []
   fit_in(out)
   put_in_order(out)
+  if length(out.placed) > 0
+    let what = places_of(out)
+    if length(out.moves) > 0
+      out.places_through = handed_over(window, what)
+    out.places = kept_on_card(window, out, [what], 1)
+    hand_in(window, out)
+  return out
+
+# Where each piece is, as three rows of 4 numbers.
+fn places_of(model: Model) -> bytes
+  let out = bytes(length(model.placed) * 48)
+  for i, each in model.placed
+    for row in 0..3
+      for column in 0..4
+        put_number(out, i * 48 + row * 16 + column * 4, each.matrix[column * 4 + row])
   return out
 
 fn add_model(window: Window, out: Model, file: text, up: int) or mistake
@@ -90,24 +110,32 @@ fn add_model(window: Window, out: Model, file: text, up: int) or mistake
 # Those that show what is behind them stay as the file has them. They are drawn last anyway.
 fn put_in_order(model: Model)
   let groups: {text: int} = {}
+  # Where two sides are at the very same place, the first one is seen. So pieces keep the order of the file otherwise.
+  let firsts: {int: int} = {}
   for i, each in model.placed
     let piece = model.pieces[each.piece]
     let stuff = model.stuffs[piece.stuff]
-    each.order = 1000000000000 + i
+    each.order = shift_left(1, 60) + i
+    if not contains(firsts, each.piece)
+      firsts[each.piece] = i
     if not stuff.blends
       let key = f"{stuff.both_sides} {each.mirror}"
       for picture in stuff.pictures
         key += f" {picture}"
       if not contains(groups, key)
         groups[key] = length(groups)
-      each.order = groups[key] * 1000000 + piece.stuff
+      each.order = shift_left(groups[key], 48) + shift_left(piece.stuff, 24) + firsts[each.piece]
   sort(model.placed, by=order)
 
 fn end_model(window: Window, model: Model)
   all_on_card(window, model)
-  for piece in model.pieces
-    sdl_release_gpu_buffer(window.device, piece.corners)
-    sdl_release_gpu_buffer(window.device, piece.order)
+  for buffer in model.buffers
+    sdl_release_gpu_buffer(window.device, buffer)
+  model.buffers = []
+  model.places = 0
+  if model.places_through != 0
+    sdl_release_gpu_transfer_buffer(window.device, model.places_through)
+  model.places_through = 0
   for texture in model.pictures
     if texture != 0
       sdl_release_gpu_texture(window.device, texture)
@@ -168,7 +196,7 @@ fn add_obj(window: Window, out: Model, file: text, up: int) or mistake
         put_number(what, i * 44 + k * 4, part.corners[i * 8 + k])
       put_int32(what, i * 44 + 40, 4294967295)
       push(order, i)
-    add_piece(window, out, what, order, length(out.stuffs) - 1, 44)
+    add_piece(window, out, what, order, length(out.stuffs) - 1, 44, false)
     push(out.placed, Placed(piece=length(out.pieces) - 1, matrix=[1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]))
 
 # The other way around than `for_screen`.
@@ -183,8 +211,8 @@ fn as_light(shown: number) -> number
     root = (4.0 * root + square / (root * root * root * root)) / 5.0
   return square * root
 
-# `corner` is how many bytes each has. The first 12 are its place.
-fn add_piece(window: Window, out: Model, what: bytes, order: [int], stuff: int, corner: int)
+# `corner` is how many bytes each has. The first 12 are its place. A piece that takes on other shapes needs buffers for itself.
+fn add_piece(window: Window, out: Model, what: bytes, order: [int], stuff: int, corner: int, by_itself: bool)
   let piece = Piece(stuff=stuff, count=length(order), low=[0.0, 0.0, 0.0], high=[0.0, 0.0, 0.0])
   for i in 0..length(what) // corner
     for k in 0..3
@@ -196,34 +224,75 @@ fn add_piece(window: Window, out: Model, what: bytes, order: [int], stuff: int, 
   let list = bytes(length(order) * 4)
   for i, n in order
     put_int32(list, i * 4, n)
-  piece.corners = kept_on_card(window, out, what, 1)
-  piece.order = kept_on_card(window, out, list, 2)
   push(out.pieces, piece)
+  let which = pick_int(corner == 44, 0, 1)
+  if length(out.shelves) == 0
+    push(out.shelves, Shelf())
+    push(out.shelves, Shelf(corner=60))
+  if by_itself
+    empty_shelf(window, out, out.shelves[which])
+  let shelf = out.shelves[which]
+  push(shelf.pieces, length(out.pieces) - 1)
+  push(shelf.corners, copy(what))
+  push(shelf.orders, list)
+  shelf.size += length(what) + length(order) * 4
+  if by_itself or shelf.size > 50000000
+    empty_shelf(window, out, shelf)
 
-# A buffer on the graphics card with this in it, or 0 when the card was reset.
-# Many of them go there together, because the card needs long to begin.
-fn kept_on_card(window: Window, model: Model, what: bytes, what_for: int) -> int
-  let through = handed_over(window, what)
-  let out = room_for(window, length(what), what_for)
+# Puts all of its pieces on the graphics card.
+fn empty_shelf(window: Window, model: Model, shelf: Shelf)
+  if length(shelf.pieces) == 0
+    return
+  let corners = kept_on_card(window, model, shelf.corners, 1)
+  let order = kept_on_card(window, model, shelf.orders, 2)
+  let first_corner = 0
+  let first_order = 0
+  for i, which in shelf.pieces
+    let piece = model.pieces[which]
+    piece.corners = corners
+    piece.order = order
+    piece.first_corner = first_corner
+    piece.first_order = first_order
+    first_corner += length(shelf.corners[i]) // shelf.corner
+    first_order += piece.count
+  shelf.pieces = []
+  shelf.corners = []
+  shelf.orders = []
+  shelf.size = 0
+
+# A buffer on the graphics card with all of this in it, or 0 when the card was reset.
+fn kept_on_card(window: Window, model: Model, parts: [bytes], what_for: int) -> int
+  let size = 0
+  for part in parts
+    size += length(part)
+  let through = all_handed_over(window, parts, size)
+  let out = room_for(window, size, what_for)
+  if out != 0
+    push(model.buffers, out)
   if not worked(window, through != 0 and out != 0)
     return 0
   if model.commands == 0
-    model.commands = send(window, through, out, length(what), false)
+    model.commands = send(window, through, out, size, false)
   else
-    put_into(model.commands, through, out, length(what), false)
+    put_into(model.commands, through, out, size, false)
   # SDL3 keeps it until the card has read it.
   sdl_release_gpu_transfer_buffer(window.device, through)
-  model.waiting += length(what)
+  model.waiting += size
   if model.waiting > 50000000
-    all_on_card(window, model)
+    hand_in(window, model)
   return out
 
 # Waits until the card has everything that `kept_on_card` gave it.
-fn all_on_card(window: Window, model: Model)
+fn hand_in(window: Window, model: Model)
   if model.commands != 0
     done(window, model.commands)
   model.commands = 0
   model.waiting = 0
+
+fn all_on_card(window: Window, model: Model)
+  for shelf in model.shelves
+    empty_shelf(window, model, shelf)
+  hand_in(window, model)
 
 # A node of the file that has a mesh, its place in `Model.nodes`, and its bones, or -1.
 record Standing node=0 place=0 mesh=0 skin=-1
@@ -321,7 +390,9 @@ fn is_mirror(m: [number]) -> bool
 # Adds a node with all that are in it to `out.nodes`.
 fn stand(json: Json, model: Gltf, which: int, out: Model, parent: int, deep: int, places: [int], standing: [Standing]) or mistake
   model.steps += 1
-  if which < 0 or which >= length(model.nodes) or deep > 200 or model.steps > 1000000
+  if model.steps > 1000000
+    fail "this model has more than 1,000,000 things in it"
+  if which < 0 or which >= length(model.nodes) or deep > 200
     fail "this file names a node that isn't there, or one that is inside of itself"
   let node = model.nodes[which]
   if text_of(json, inside_of(json, inside_of(json, inside_of(json, node, "extensions"), "KHR_node_visibility"), "visible")) == "false"
@@ -436,7 +507,7 @@ fn add_part(window: Window, json: Json, model: Gltf, out: Model, part: int, weig
   let stuff = int_of(json, inside_of(json, part, "material"), -1)
   if stuff < 0 or stuff >= length(out.stuffs)
     stuff = length(out.stuffs) - 1
-  add_piece(window, out, what, three, stuff, corner)
+  add_piece(window, out, what, three, stuff, corner, changes >= 0)
   let piece = out.pieces[length(out.pieces) - 1]
   if length(hangs) > 0
     piece.hangs = true
@@ -713,12 +784,24 @@ fn pipeline_for_models(window: Window, corners: int, dots: int, which: int) -> i
   let kind = which % 6
   let blends = kind == 2 or kind == 3 or kind == 5
   let hangs = which >= 6
-  let buffer = bytes(16)
+  let buffer = bytes(pick_int(hangs, 16, 32))
   put_int32(buffer, 4, pick_int(hangs, 60, 44))
   # Three numbers, three, two, two, and 4 bytes for a color. Then 4 whole numbers of two bytes, and 4 from 0 to 1.
-  let fields = bytes(112)
+  let fields = bytes(pick_int(hangs, 112, 128))
+  if not hangs
+    # The place of the piece comes from a second buffer, with one for each time that it is drawn.
+    put_int32(buffer, 16, 1)
+    put_int32(buffer, 20, 48)
+    put_int32(buffer, 24, 1)
+    for i in 0..3
+      put_int32(fields, 80 + i * 16, 5 + i)
+      put_int32(fields, 84 + i * 16, 1)
+      put_int32(fields, 88 + i * 16, 12)
+      put_int32(fields, 92 + i * 16, i * 16)
   let from = 0
   for i, form in [11, 11, 10, 10, 20, 24, 28]
+    if i > 4 and not hangs
+      break
     put_int32(fields, i * 16, i)
     put_int32(fields, i * 16 + 8, form)
     put_int32(fields, i * 16 + 12, from)
@@ -728,7 +811,7 @@ fn pipeline_for_models(window: Window, corners: int, dots: int, which: int) -> i
     cull = 0
   else if kind > 3
     cull = 1
-  return pipeline_with(window, corners, dots, buffer, fields, pick_int(hangs, 7, 5), blends, cull)
+  return pipeline_with(window, corners, dots, buffer, fields, pick_int(hangs, 7, 8), blends, cull)
 
 # Draws the solid pieces first, and then those that light goes through, from the farthest to the nearest.
 fn put_model(window: Window, model: Model, spot: Spot, view_eye: [number])
@@ -749,11 +832,19 @@ fn put_model(window: Window, model: Model, spot: Spot, view_eye: [number])
   put_number(values, 180, shade(spot.color, 256))
   put_number(values, 184, shade(spot.color, 1))
   for i in 0..4
-    put_number(values, 336 + i * 4, window.light[i])
+    put_number(values, 272 + i * 4, window.light[i])
+  sdl_push_gpu_vertex_uniform_data(window.commands, 0, values, 224)
+  # The places of all pieces, next to their corners.
+  let from = bytes(16)
+  put_address(from, 0, model.places)
+  sdl_bind_gpu_vertex_buffers(window.pass, 1, from, 1)
   let later: [Later] = []
   let now = Now()
-  for i, each in model.placed
+  let i = 0
+  while i < length(model.placed)
+    let each = model.placed[i]
     let piece = model.pieces[each.piece]
+    let count = 1
     if model.stuffs[piece.stuff].blends
       let far = 0.0
       let middle = middle_of(each.matrix, piece)
@@ -764,16 +855,20 @@ fn put_model(window: Window, model: Model, spot: Spot, view_eye: [number])
         far += n * n
       push(later, Later(at=i, far=far))
     else
-      put_piece(window, model, each, values, now)
+      # The same piece many times is one job for the card.
+      while i + count < length(model.placed) and goes_with(each, model.placed[i + count])
+        count += 1
+      put_piece(window, model, i, count, values, now)
+    i += count
   sort(later, by=far)
   reverse(later)
   for each in later
-    put_piece(window, model, model.placed[each.at], values, now)
+    put_piece(window, model, each.at, 1, values, now)
 
 record Later at=0 far=0.0
 
 # What the card uses at the moment: the pipeline, the piece and what that is made of. Most pieces need only a new place.
-record Now pipeline=-1 piece=-1 stuff=-1
+record Now corners=0 order=0 stuff=-1 skin=-1
 
 fn middle_of(m: [number], piece: Piece) -> [number]
   let out = [m[12], m[13], m[14]]
@@ -783,7 +878,12 @@ fn middle_of(m: [number], piece: Piece) -> [number]
       out[row] += m[k * 4 + row] * n
   return out
 
-fn put_piece(window: Window, model: Model, placed: Placed, values: bytes, now: Now)
+fn goes_with(a: Placed, b: Placed) -> bool
+  return a.piece == b.piece and a.mirror == b.mirror and a.skin < 0 and b.skin < 0
+
+# Draws the piece of `model.placed[at]` and of those after it, `count` in all, each at its own place.
+fn put_piece(window: Window, model: Model, at: int, count: int, values: bytes, now: Now)
+  let placed = model.placed[at]
   let piece = model.pieces[placed.piece]
   let stuff = model.stuffs[piece.stuff]
   if piece.corners == 0 or piece.order == 0
@@ -802,59 +902,55 @@ fn put_piece(window: Window, model: Model, placed: Placed, values: bytes, now: N
   let out = model_pipeline(window, which)
   if out == 0
     return
-  if out != now.pipeline
-    sdl_bind_gpu_graphics_pipeline(window.pass, out)
-    now.pipeline = out
-  for column in 0..4
-    for row in 0..4
-      put_number(values, 224 + row * 16 + column * 4, placed.matrix[column * 4 + row])
-  # Corners need nothing after the place of the piece.
-  sdl_push_gpu_vertex_uniform_data(window.commands, 0, values, 288)
+  use_pipeline(window, out)
   if piece.stuff != now.stuff
     put_stuff(window, model, stuff, values)
     now.stuff = piece.stuff
-  if placed.piece != now.piece
-    let from = bytes(16)
+  let from = bytes(16)
+  if piece.corners != now.corners
     put_address(from, 0, piece.corners)
     sdl_bind_gpu_vertex_buffers(window.pass, 0, from, 1)
+    now.corners = piece.corners
+  if piece.order != now.order
     put_address(from, 0, piece.order)
     sdl_bind_gpu_index_buffer(window.pass, from, 1)
-    if piece.hangs
-      put_address(from, 0, model.skins[placed.skin].buffer)
-      sdl_bind_gpu_vertex_storage_buffers(window.pass, 0, from, 1)
-    now.piece = placed.piece
-  sdl_draw_gpu_indexed_primitives(window.pass, piece.count, 1, 0, 0, 0)
+    now.order = piece.order
+  if piece.hangs and placed.skin != now.skin
+    put_address(from, 0, model.skins[placed.skin].buffer)
+    sdl_bind_gpu_vertex_storage_buffers(window.pass, 0, from, 1)
+    now.skin = placed.skin
+  sdl_draw_gpu_indexed_primitives(window.pass, piece.count, count, piece.first_order, piece.first_corner, at)
 
 fn put_stuff(window: Window, model: Model, stuff: Stuff, values: bytes)
   for i in 0..4
-    put_number(values, 288 + i * 4, stuff.color[i])
+    put_number(values, 224 + i * 4, stuff.color[i])
   for i in 0..3
-    put_number(values, 304 + i * 4, stuff.glow[i])
-  put_number(values, 316, stuff.cut)
-  put_number(values, 320, stuff.metal)
-  put_number(values, 324, stuff.rough)
-  put_number(values, 328, stuff.bumps)
-  put_number(values, 332, stuff.shadow)
-  put_number(values, 352, 0.0)
+    put_number(values, 240 + i * 4, stuff.glow[i])
+  put_number(values, 252, stuff.cut)
+  put_number(values, 256, stuff.metal)
+  put_number(values, 260, stuff.rough)
+  put_number(values, 264, stuff.bumps)
+  put_number(values, 268, stuff.shadow)
+  put_number(values, 288, 0.0)
   if stuff.blends
-    put_number(values, 352, 1.0)
-  put_number(values, 356, 0.0)
+    put_number(values, 288, 1.0)
+  put_number(values, 292, 0.0)
   if stuff.plain
-    put_number(values, 356, 1.0)
-  put_number(values, 360, stuff.clear)
+    put_number(values, 292, 1.0)
+  put_number(values, 296, stuff.clear)
   for i in 0..48
-    put_number(values, 368 + i * 4, stuff.ways[i])
-  put_number(values, 560, stuff.coat)
-  put_number(values, 564, stuff.coat_rough)
-  put_number(values, 568, stuff.sheen_rough)
-  put_number(values, 572, 0.0)
+    put_number(values, 304 + i * 4, stuff.ways[i])
+  put_number(values, 496, stuff.coat)
+  put_number(values, 500, stuff.coat_rough)
+  put_number(values, 504, stuff.sheen_rough)
+  put_number(values, 508, 0.0)
   if stuff.old
-    put_number(values, 572, 1.0)
+    put_number(values, 508, 1.0)
   for i in 0..3
-    put_number(values, 576 + i * 4, stuff.sheen[i])
-    put_number(values, 592 + i * 4, stuff.tint[i])
+    put_number(values, 512 + i * 4, stuff.sheen[i])
+    put_number(values, 528 + i * 4, stuff.tint[i])
   for i in 0..4
-    put_number(values, 608 + i * 4, stuff.back[i])
+    put_number(values, 544 + i * 4, stuff.back[i])
   sdl_push_gpu_fragment_uniform_data(window.commands, 0, values, model_values)
   let seen = bytes(model_pictures * 16)
   for i in 0..model_pictures

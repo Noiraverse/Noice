@@ -345,8 +345,9 @@ fn act_on(said: [Said], input: Input, step: text)
     # The spaces at its end count.
     input.typed = slice(step, find(step, "type") + 5, length(step))
   else if what == "scroll"
-    input.wheel = number(rest) else 0.0
-    if input.wheel == 0.0
+    let much = number(rest) else 0.0
+    input.wheel = much
+    if much == 0.0 and trim(rest) != "0"
       give_up("\"scroll\" needs a number, such as \"scroll -3\" to go down.", said)
   else if what == "key" or what == "down"
     let held = 0

@@ -3917,7 +3917,7 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
 #   asks, closes     set `asks` to true while something isn't saved. The window then stays when the person closes it, and
 #                    `closes` is true for one frame, so that the program can ask first
 #   the others       the graphics card, what shaders draw into and what they get. Only for shaders
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes text_parts:bytes text_ink:bytes sheets:{int: int} most_dots=67108864 input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false soon=0 script:Script shaders="" timers:{int: int} fired:{int: int} turn=0 settling=false unseen=0 was_reset=false last_at=0 passed=0.0 sources:{int: Source} renewed:{int: int} last_number=0 failing=0 fails=false remade=false previews:Previews
+record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes text_parts:bytes text_ink:bytes sheets:{int: int} most_dots=67108864 input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false soon=0 script:Script shaders="" timers:{int: int} fired:{int: int} turn=0 settling=false unseen=0 was_reset=false gone:[Gone] pipeline=0 last_at=0 passed=0.0 sources:{int: Source} renewed:{int: int} last_number=0 failing=0 fails=false remade=false previews:Previews
   # The pipelines and the shaders of model.hlsl, and the light for models: its direction, and how strong it is.
   models:{int: int}
   model_shaders:[int]
@@ -4227,6 +4227,8 @@ fn next_frame(window: Window, ui: Ui, parts: [number]) -> bool
         draw_boxes(window, ui)
         show(window)
         keep_drawn(window, ui)
+      else
+        free_gone(window)
       set_pointer(window, ui.pointer)
     else if window.pass != 0
       # The same frame comes again, and its shaders start again with an empty picture.
@@ -4802,6 +4804,10 @@ fn ignore_scripts()
 
 # Puts everything that was drawn since `clear` on the screen.
 fn show(window: Window)
+  put_on_screen(window)
+  free_gone(window)
+
+fn put_on_screen(window: Window)
   if window.handle == 0
     return
   if window.lost
@@ -4942,14 +4948,9 @@ fn save_canvas(window: Window, canvas: Canvas, file: text) or mistake
 fn free_canvas(window: Window, canvas: Canvas)
   if canvas.picture == 0
     return
-  remove(window.canvases, find(window.canvases, canvas.picture))
-  if window.device == 0
-    end_picture(window, canvas.picture)
-  else
-    sdl_destroy_texture(canvas.picture)
-  for texture in [canvas.texture, canvas.fine, canvas.depth]
-    if texture != 0
-      sdl_release_gpu_texture(window.device, texture)
+  push(window.gone, Gone(picture=canvas.picture, canvas=true, textures=[canvas.texture, canvas.fine, canvas.depth]))
+  if window.turn == 0
+    free_gone(window)
   canvas.picture = 0
   canvas.texture = 0
   canvas.fine = 0
@@ -5013,19 +5014,18 @@ fn save_painting(painting: Painting, file: text) or mistake
     fail problem.message
   sdl_destroy_surface(surface)
 
-# Frees a picture of `load_picture`. A program that shows one file after another needs this.
+# Frees a picture of `load_picture`. A program that shows one file after another needs this. When this frame draws the picture
+# already, that still works, because it is only freed after the frame.
 fn forget_picture(window: Window, picture: int)
   if picture == 0
     return
-  if window.device == 0
-    end_picture(window, picture)
-    return
-  let texture = texture_of(picture)
-  sdl_destroy_texture(picture)
-  let at = find(window.shared, texture)
-  if at >= 0
-    remove(window.shared, at)
-    sdl_release_gpu_texture(window.device, texture)
+  for each in window.gone
+    if each.picture == picture
+      return
+  push(window.gone, Gone(picture=picture))
+  if window.turn == 0
+    # There was no frame yet.
+    free_gone(window)
 
 # Frees what the graphics card has of it. The dots stay.
 fn free_painting(window: Window, painting: Painting)
@@ -5041,6 +5041,7 @@ fn close_window(window: Window)
     leave_card(window)
   else
     sdl_destroy_renderer(window.renderer)
+    window.gone = []
     window.sources = {}
     window.renewed = {}
     window.sheets = {}
@@ -5326,6 +5327,8 @@ fn load_shader(window: Window, source: text) -> Shader
 fn free_shader(window: Window, shader: Shader)
   if shader.pipeline != 0
     sdl_release_gpu_graphics_pipeline(window.device, shader.pipeline)
+  if window.pipeline == shader.pipeline
+    window.pipeline = 0
   shader.pipeline = 0
 
 # Eight numbers for each corner: its place, the direction that its side looks in, and its place on a picture, which goes
@@ -5578,6 +5581,7 @@ fn start_shaders(window: Window, view: View)
     put_address(color, 40, picture)
   window.known = values(window, view)
   see_from(window, view)
+  window.pipeline = 0
   window.pass = sdl_begin_gpu_render_pass(window.commands, color, 1, empty_depth(window.depth))
   worked(window, window.pass != 0)
 
@@ -5600,7 +5604,7 @@ fn draw_copies(window: Window, shader: Shader, mesh: Mesh, copies: Copies, pictu
 fn draw_with(window: Window, shader: Shader, mesh: Mesh, places: int, count: int, pictures: [Picture])
   sdl_push_gpu_vertex_uniform_data(window.commands, 0, window.known, length(window.known))
   sdl_push_gpu_fragment_uniform_data(window.commands, 0, window.known, length(window.known))
-  sdl_bind_gpu_graphics_pipeline(window.pass, shader.pipeline)
+  use_pipeline(window, shader.pipeline)
   bind_pictures(window, pictures)
   let from = bytes(16)
   put_address(from, 0, places)
@@ -5791,7 +5795,7 @@ fn fit_model(parts: [ModelPart])
 # A model on the graphics card, with all of its materials. Its size in its file is `wide`, `high` and `deep`. `draw_model` moves its middle
 # (`x`, `y`, `z`) into the spot and makes it `fit` times as large, so that it is as large as `cube` where it is longest. For the size and the
 # place that the file says, set `fit` to 1 and the middle to 0.
-record Model wide=0.0 high=0.0 deep=0.0 fit=1.0 x=0.0 y=0.0 z=0.0 pieces:[Piece] placed:[Placed] stuffs:[Stuff] pictures:[int] commands=0 waiting=0 moves:[Move] nodes:[Node] skins:[Skin] skin_numbers:[int] shaped:[Shaped]
+record Model wide=0.0 high=0.0 deep=0.0 fit=1.0 x=0.0 y=0.0 z=0.0 pieces:[Piece] placed:[Placed] stuffs:[Stuff] pictures:[int] commands=0 waiting=0 places=0 places_through=0 buffers:[int] shelves:[Shelf] moves:[Move] nodes:[Node] skins:[Skin] skin_numbers:[int] shaped:[Shaped]
 
 # Loads a .gltf, .glb or .obj file with its pictures, for `draw_model`. A model can only name files in its own folder and those below it.
 # A model stands still until `move_model`.

@@ -183,11 +183,11 @@ fn own_code(name: text) -> text
     return embed("shapes-vs.spv")
   if name == "ps-151236486209713-112832845369941.spv"
     return embed("shapes-ps.spv")
-  if name == "vs-203746808704261-268344626969172.spv"
+  if name == "vs-69061389239664-20171059399509.spv"
     return embed("model-vs.spv")
-  if name == "ps-135760351378491-27338696527494.spv"
+  if name == "ps-13182205964966-268389732775303.spv"
     return embed("model-ps.spv")
-  if name == "vs_bones-4215800098314-100918286047230.spv"
+  if name == "vs_bones-198710665717397-263533508226397.spv"
     return embed("bones-vs.spv")
   return ""
 
@@ -363,7 +363,7 @@ fn pipeline_with(window: Window, corners: int, dots: int, buffer: bytes, fields:
   put_int32(what, 80, samples_of(window))
   if count > 0
     put_address(what, 16, buffer_at)
-    put_int32(what, 24, 1)
+    put_int32(what, 24, length(buffer) // 16)
     put_address(what, 32, fields_at)
     put_int32(what, 40, count)
     # Only what is nearer than what was drawn before.
@@ -501,6 +501,7 @@ fn use_card(window: Window)
   must(window.no_copies != 0)
 
 fn leave_card(window: Window)
+  free_gone(window)
   if window.ahead != 0
     sdl_release_gpu_fence(window.device, window.ahead)
   if window.fence != 0
@@ -577,13 +578,38 @@ fn handed_over(window: Window, what: bytes) -> int
   sdl_unmap_gpu_transfer_buffer(window.device, out)
   return out
 
+# The same with many parts, one after the other.
+fn all_handed_over(window: Window, parts: [bytes], size: int) -> int
+  let about = bytes(12)
+  put_int32(about, 4, size)
+  let out = sdl_create_gpu_transfer_buffer(window.device, about)
+  if out == 0
+    return 0
+  let place = sdl_map_gpu_transfer_buffer(window.device, out, false)
+  if place == 0
+    sdl_release_gpu_transfer_buffer(window.device, out)
+    return 0
+  for part in parts
+    sdl_memcpy(place, part, length(part))
+    place += length(part)
+  sdl_unmap_gpu_transfer_buffer(window.device, out)
+  return out
+
+# Goes over to this pipeline for what is drawn next. SDL3 gives it four new lists of what it uses each time, even when it is the
+# same one, and drivers have only so much room for those.
+fn use_pipeline(window: Window, pipeline: int)
+  if window.pipeline != pipeline
+    sdl_bind_gpu_graphics_pipeline(window.pass, pipeline)
+  window.pipeline = pipeline
+
 # A texture with these dots, and with copies that are half as large each, for meshes that are far away. 0 when the
 # graphics card was reset.
 fn picture_on_card(window: Window, dots: bytes, w: int, h: int, in_row: int, form: int) -> int
   if not is_there(window)
     return 0
   let levels = 1
-  let size = max(w, h)
+  # SDL3 makes the smaller ones wrong once one side is less than a dot, so there are none after that.
+  let size = min(w, h)
   while size > 1
     size = size // 2
     levels += 1
@@ -703,6 +729,7 @@ fn canvas_pass(window: Window, canvas: Canvas, view: View, back: int)
   window.known = values(window, view)
   window.w = canvas.w
   window.h = canvas.h
+  window.pipeline = 0
   window.pass = sdl_begin_gpu_render_pass(window.commands, color, 1, empty_depth(canvas.depth))
   worked(window, window.pass != 0)
   canvas.used = true
@@ -1004,7 +1031,7 @@ fn corners_over(window: Window, ui: Ui, i: int)
     texture = texture_of(picture)
     if contains(window.canvases, picture)
       aside = 4.0
-  sdl_bind_gpu_graphics_pipeline(window.pass, window.shapes)
+  use_pipeline(window, window.shapes)
   bind_pictures(window, [Picture(texture=texture)])
   let what = bytes(shapes_size)
   put_area(window, what)
@@ -1039,7 +1066,7 @@ fn draw_over(window: Window, what: bytes, count: int, texture: int)
       return
   put_area(window, what)
   sdl_push_gpu_vertex_uniform_data(window.commands, 0, what, boxes_size)
-  sdl_bind_gpu_graphics_pipeline(window.pass, window.boxes)
+  use_pipeline(window, window.boxes)
   bind_pictures(window, [Picture(texture=texture)])
   sdl_draw_gpu_primitives(window.pass, 6, count, 0, 0)
 

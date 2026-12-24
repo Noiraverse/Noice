@@ -13,8 +13,6 @@ cbuffer Values : register(VALUES)
   int copied;
   float3 paint;
   float4 numbers[2];
-  // Where this piece is in the model.
-  row_major float4x4 piece;
   // Its color with alpha, and what it glows with. Below the last number of `glow`, nothing is there. It is -1 when that doesn't count.
   float4 color;
   float4 glow;
@@ -53,6 +51,10 @@ struct Corner
   float2 at : TEXCOORD2;
   float2 second : TEXCOORD3;
   float4 color : TEXCOORD4;
+  // Where this piece is in the model.
+  float4 across : TEXCOORD5;
+  float4 up : TEXCOORD6;
+  float4 front : TEXCOORD7;
 };
 
 struct Dot
@@ -67,7 +69,8 @@ struct Dot
 Dot vs(Corner c)
 {
   Dot d;
-  float4 place = mul(spot, float4(mul(piece, float4(c.place, 1)).xyz, 1));
+  float3x4 piece = float3x4(c.across, c.up, c.front);
+  float4 place = mul(spot, float4(mul(piece, float4(c.place, 1)), 1));
   d.position = mul(camera, float4(place.xyz, 1));
   d.place = place.xyz;
   // Directions turn with the sides, also when a piece is longer in one direction only.

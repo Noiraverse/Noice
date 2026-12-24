@@ -262,6 +262,7 @@ fn show_moment(window: Window, model: Model)
       each.mirror = is_mirror(each.matrix)
   if not is_there(window)
     return
+  new_on_card(window, model.places_through, model.places, places_of(model))
   for skin in model.skins
     let what = bytes(length(skin.nodes) * 48)
     for i, bone in bones_now(model, skin)

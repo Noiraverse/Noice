@@ -55,6 +55,9 @@ fn main()
   canvases(window, t)
   models(window, t)
   moving_models(t, window)
+  freed_early(t, window)
+  thousands(t, window)
+  long_picture(t, window)
   in_a_page(t)
   paintings(window, t)
   # Shaders in a canvas, which the next shader reads: where the mouse is.
@@ -506,6 +509,99 @@ fn models(window: noice.Window, t: Test)
   noice.finish_shaders(window)
   same(t, "after free_model", color_at(window, 120, 70), "11 10 20")
   noice.show(window)
+
+# What is freed in the frame that shows it stays until that is drawn.
+fn freed_early(t: Test, window: noice.Window)
+  let ui = noice.Ui()
+  for turn in 0..3
+    noice.next_input(window, noice.Input(), 1)
+    let file = noice.load_picture(window, "samples/cat.png", 20, 20) else 0
+    let canvas = noice.new_canvas(window, 20, 20)
+    noice.start_canvas(window, canvas, noice.View(), noice.rgb(0, 200, 0))
+    noice.finish_canvas(window)
+    noice.begin(ui, noice.Input())
+    noice.picture(ui, canvas.picture, 200.0, 50.0, 20.0, 20.0)
+    noice.picture_part(ui, file, [0.0, 0.0, 1.0, 1.0], 230.0, 50.0, 20.0, 20.0, 0.0, noice.rgb(0, 0, 200))
+    noice.finish(ui)
+    noice.forget_picture(window, file)
+    noice.free_canvas(window, canvas)
+    noice.clear(window, 0)
+    noice.draw_boxes(window, ui)
+    same(t, "a canvas that is freed before the end of the frame", color_at(window, 210, 60), "0 200 0")
+    same(t, "a picture that is freed before the end of the frame", text(part_of(color_at(window, 240, 60), 2) > 100), "true")
+    noice.show(window)
+    same(t, "what is left to free", text(length(window.gone)), "0")
+
+# Thousands of pieces of a model, and thousands of draws. Drivers that draw with the processor have room for only so many.
+fn thousands(t: Test, window: noice.Window)
+  let data = "{\"byteLength\": 36, \"uri\": \"data:application/octet-stream;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAA\"}"
+  let what = "{\"asset\": {\"version\": \"2.0\"}, \"scene\": 0, \"buffers\": [" + data + "], \"bufferViews\": [{\"buffer\": 0, \"byteLength\": 36}], "
+  what += "\"materials\": [{\"extensions\": {\"KHR_materials_unlit\": {}}, \"pbrMetallicRoughness\": {\"baseColorFactor\": [0, 0, 1, 1]}}], "
+  what += "\"accessors\": [{\"bufferView\": 0, \"componentType\": 5126, \"count\": 3, \"type\": \"VEC3\"}], "
+  let nodes: [text] = []
+  let numbers: [text] = []
+  let meshes: [text] = []
+  for i in 0..20000
+    push(numbers, text(i))
+    # Two in three are the same piece at another place.
+    push(nodes, f"{{\"mesh\": {i % 3 * i // 3}, \"translation\": [{i % 200}, {i // 200}, 0]}}")
+    if i < 14000
+      push(meshes, "{\"primitives\": [{\"attributes\": {\"POSITION\": 0}, \"material\": 0}]}")
+  what += "\"meshes\": [" + join(meshes, ", ") + "], \"nodes\": [" + join(nodes, ", ") + "], \"scenes\": [{\"nodes\": [" + join(numbers, ", ") + "]}]}"
+  write_file("build/many.gltf", what) else problem
+    print(problem.message)
+  let model = noice.load_model(window, "build/many.gltf") else problem
+    print(problem.message)
+    t.failed += 1
+    return
+  same(t, "how many pieces a large model has", f"{length(model.pieces)} {length(model.placed)}", "10000 20000")
+  noice.start_shaders(window, noice.View(turn=0.0, tilt=0.0))
+  noice.draw_model(window, model, noice.Spot())
+  noice.finish_shaders(window)
+  let blue = 0
+  for i in 0..20
+    if part_of(color_at(window, 125 + i * 4, 90), 2) > 100
+      blue += 1
+  same(t, "a model of thousands of pieces", text(blue > 5), "true")
+  noice.show(window)
+  noice.free_model(window, model)
+  let red = works(t, window, "Dot vs(Corner c) { return seen(c); }\nfloat4 ps(Dot p) : SV_Target\n{\n  return float4(1, 0, 0, 1);\n}\n")
+  let cube = noice.load_mesh(window, noice.cube())
+  for frame in 0..3
+    noice.start_shaders(window, noice.View())
+    for i in 0..7000
+      noice.draw_shader(window, red, cube, noice.Spot(size=0.01), [])
+    noice.finish_shaders(window)
+    same(t, "a cube that is drawn 7000 times", color_at(window, 160, 90), "255 0 0")
+    noice.show(window)
+  noice.free_mesh(window, cube)
+  noice.free_shader(window, red)
+
+# Smaller copies of a long picture, for something far away. Once one of its sides was less than a dot, they had what was in the memory before.
+fn long_picture(t: Test, window: noice.Window)
+  for turn in 0..3
+    # Something else in the memory first.
+    let other = noice.new_painting(window, 512, 512)
+    for i in 0..512 * 512
+      noice.set_dot(other, i % 512, i // 512, noice.rgb(0, 255, 0))
+    noice.save_painting(other, "build/other.png") else problem
+      print(problem.message)
+    let green = noice.load_shader_picture(window, "build/other.png") else noice.Picture()
+    noice.free_picture(window, green)
+    let long = noice.new_painting(window, 256, 4)
+    for i in 0..1024
+      noice.set_dot(long, i % 256, i // 256, noice.rgb(255, 0, 0))
+    noice.save_painting(long, "build/long.png") else problem
+      print(problem.message)
+    let picture = noice.load_shader_picture(window, "build/long.png") else noice.Picture()
+    let small = works(t, window, "float4 ps(Dot p) : SV_Target\n{\n  return picture0.SampleLevel(smooth, p.at, 9);\n}\n")
+    noice.start_shaders(window, noice.View())
+    noice.draw_shader(window, small, noice.Mesh(), noice.Spot(), [copy(picture)])
+    noice.finish_shaders(window)
+    same(t, "the smallest copy of a long picture", color_at(window, 160, 90), "255 0 0")
+    noice.show(window)
+    noice.free_picture(window, picture)
+    noice.free_shader(window, small)
 
 # The worm of samples/worm.glb hangs on three bones, stands from 0 to 3 and is 0.32 thick to each side. tools/worm.py says how it moves.
 fn moving_models(t: Test, window: noice.Window)
