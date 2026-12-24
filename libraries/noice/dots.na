@@ -18,6 +18,7 @@ use windows
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_fill_dots(to: int, color: int32, count: int) -> int = "SDL_memset4"
+  fn sdl_fill_surface(onto: int, place: bytes, color: int32) -> bool = "SDL_FillSurfaceRect"
   fn sdl_blit_surface(from: int, part: bytes, onto: int, place: bytes) -> bool = "SDL_BlitSurface"
   fn sdl_set_surface_blend_mode(surface: int, how: int32) -> bool = "SDL_SetSurfaceBlendMode"
   fn sdl_set_surface_clip_rect(surface: int, area: bytes) -> bool = "SDL_SetSurfaceClipRect"
@@ -102,12 +103,27 @@ fn draw_own(window: Window, ui: Ui)
         paint_box(glass, 0, glass.h - top, glass.w, glass.h, 0)
     show_glass(window, glass)
 
+const few_dots = 48
+
 fn paint_box(glass: Glass, left: int, top: int, right: int, bottom: int, color: int)
   let x = max(left, glass.left)
   let wide = min(right, glass.right) - x
   if wide > 0
-    for row in max(top, glass.top)..min(bottom, glass.bottom)
+    fill_part(glass, x, max(top, glass.top), wide, min(bottom, glass.bottom), color)
+
+# One color for these dots, all of which are there. SDL3 fills several at once, which pays for the call when there are many. Its way for
+# a whole box is the quickest for narrow ones, but from 16 dots on, it writes past the cache, which takes ten times as long here.
+fn fill_part(glass: Glass, x: int, y: int, wide: int, y_end: int, color: int)
+  if wide >= 16 or wide * (y_end - y) < few_dots
+    for row in y..y_end
       paint_many(glass, row * glass.w + x, wide, color)
+  else
+    let place = glass.place
+    put_int32(place, 0, x)
+    put_int32(place, 4, y)
+    put_int32(place, 8, wide)
+    put_int32(place, 12, y_end - y)
+    sdl_fill_surface(glass.surface, place, color)
 
 # One color for a part of a row. SDL3 fills several dots at once, which pays for the call when there are many.
 fn paint_many(glass: Glass, at: int, count: int, color: int)
@@ -273,8 +289,7 @@ fn draw_next(window: Window, glass: Glass, ui: Ui, i: int, scale: number, left: 
   if color >= 16777216
     much = int(alpha_of(color) * 256.0 + 0.5)
   if much >= 256
-    for row in y..y_end
-      paint_many(glass, row * glass.w + x, wide, color % 16777216)
+    fill_part(glass, x, y, wide, y_end, color % 16777216)
   else
     for row in y..y_end
       blend_row(glass.dots, (row * glass.w + x) * 4, wide, color % 16777216, much)
@@ -469,7 +484,14 @@ fn draw_run(glass: Glass, part: Stamps, runs: [number], at: int, scale: number, 
       let solid = bit_and(dot // 16777216, 255)
       if solid == 255
         solid = 256
-      blend_row(glass.dots, (row * glass.w + x) * 4, wide, color, solid * much // 256)
+      if solid * much == 65536
+        if down == 0.0
+          # Its middle, where all rows are the same.
+          fill_part(glass, x, row, wide, y_end, color)
+          return
+        paint_many(glass, row * glass.w + x, wide, color)
+      else
+        blend_row(glass.dots, (row * glass.w + x) * 4, wide, color, solid * much // 256)
       continue
     if much == 256 and color != 16777215 and begin >= 0 and begin + (wide - 1) * step >= 0 and max(begin, begin + (wide - 1) * step) < part.w * 65536
       color_picked_row(glass.dots, (row * glass.w + x) * 4, part.dots, from_y * part.w, begin, step, wide, color)
