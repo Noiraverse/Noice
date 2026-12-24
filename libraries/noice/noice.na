@@ -2944,10 +2944,10 @@ fn open_speaker() -> Speaker
 fn close_speaker(speaker: Speaker)
   do_close_speaker(speaker)
 
-# A .wav file, or an .ogg file with Vorbis in it, which is what most programs write. `free_sound` frees it, and otherwise
+# A .wav, .mp3 or .flac file, or an .ogg file with Vorbis in it. `free_sound` frees it, and otherwise
 # it stays until the program ends.
-# An .ogg file is unpacked as a whole, and the program waits for that. `play_music` is for long ones.
-# shortcut: no .mp3 and no .ogg files with Opus.
+# The file is unpacked as a whole, and the program waits for that. `play_music` is for long ones.
+# shortcut: no .ogg files with Opus, no .m4a, and no .mp3 files of layer 1 or 2.
 fn load_sound(file: text) -> Sound or mistake
   return try do_load_sound(file)
 
@@ -3003,7 +3003,7 @@ fn sound_length(speaker: Speaker, playing: int) -> number
 # What a song says about itself. A text is "" and a number is 0 when it doesn't say it.
 record Tags title="" artist="" album="" genre="" year=0 track=0 seconds=0.0
 
-# Reads that from an .ogg or .wav file without reading all of the song, so that a program can list thousands of them. The texts come
+# Reads that from an .ogg, .mp3, .flac or .wav file without reading all of the song, so that a program can list thousands of them. The texts come
 # from whoever made the file. They have no line breaks and up to 1,000 bytes.
 fn read_tags(file: text) -> Tags or mistake
   return try do_read_tags(file)

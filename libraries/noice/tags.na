@@ -1,12 +1,14 @@
 # What a song says about itself: title, artist and so on. Only the start and the end of the file are read.
 use files
 use font
+use mp3
+use music
 use noice
 use vorbis
 
 # A file that is read in small pieces. For an .ogg file, `rest` is how much of the packet is in this page, `last` whether it ends
 # there, `next` where the next page is, and `whose` the number of the sound in the file.
-record TagFile io=0 size=0 at=0 next=0 rest=0 last=false whose=""
+record TagFile io=0 size=0 at=0 next=0 rest=0 last=false whose="" held=""
 
 # The most bytes of one text. A longer one is cut.
 const longest_tag = 1000
@@ -24,13 +26,17 @@ fn do_read_tags(file: text) -> Tags or mistake
   else if slice(start, 0, min(length(start), 4)) == "RIFF" and slice(start, 8, 12) == "WAVE"
     fine = tags_of_wav(from, out)
   else
-    fine = false
+    fine = tags_of_mp3(from, out)
   close_growing(io)
   if not fine
-    fail "can't read what " + file + " says about itself. Noice reads .wav and .ogg with Vorbis"
+    fail "can't read what " + file + " says about itself. Noice reads .wav, .mp3, .flac and .ogg with Vorbis"
   return out
 
+# When `held` has a text, that is read instead of the file.
 fn piece_at(from: TagFile, at: int, count: int) -> text
+  if from.held != ""
+    let start = clamp(at, 0, length(from.held))
+    return slice(from.held, start, clamp(at + count, start, length(from.held)))
   if at < 0 or count <= 0 or at >= from.size
     return ""
   return growing_part(from.io, at, min(count, from.size - at))
@@ -92,6 +98,26 @@ fn tags_of_ogg(from: TagFile, out: Tags) -> bool
   let second = packet_part(from, 7, true)
   if length(second) < 7 or slice(second, 1, 7) != "vorbis"
     return false
+  tags_of_packet(from, out)
+  last_page(from, out, rate)
+  return true
+
+# The last page of the sound says how many frames there are.
+fn last_page(from: TagFile, out: Tags, rate: int)
+  let start = max(from.size - 66000, 0)
+  let end = piece_at(from, start, from.size - start)
+  let at = find(end, "OggS")
+  while at >= 0 and at + 27 <= length(end)
+    let frames = little(end, at + 6) + little(end, at + 10) * 4294967296
+    if slice(end, at + 14, at + 18) == from.whose and little(end, at + 10) < 65536 and rate > 0 and page_fits(end, at)
+      out.seconds = number(frames) / number(rate)
+    let next = find(slice(end, at + 4, length(end)), "OggS")
+    if next < 0
+      break
+    at += next + 4
+
+# Names and texts such as "TITLE=Sáng nay", from where the packet is now.
+fn tags_of_packet(from: TagFile, out: Tags)
   packet_part(from, little(packet_part(from, 4, true), 0), false)
   let count = little(packet_part(from, 4, true), 0)
   for i in 0..min(count, 10000)
@@ -104,19 +130,31 @@ fn tags_of_ogg(from: TagFile, out: Tags) -> bool
     let equals = find(tag, "=")
     if equals > 0
       note_tag(out, upper(slice(tag, 0, equals)), slice(tag, equals + 1, length(tag)))
-  # The last page of the sound says how many frames there are.
-  let start = max(from.size - 66000, 0)
-  let end = piece_at(from, start, from.size - start)
-  let at = find(end, "OggS")
-  while at >= 0 and at + 27 <= length(end)
-    let frames = little(end, at + 6) + little(end, at + 10) * 4294967296
-    if slice(end, at + 14, at + 18) == from.whose and little(end, at + 10) < 65536 and rate > 0 and page_fits(end, at)
-      out.seconds = number(frames) / number(rate)
-    let next = find(slice(end, at + 4, length(end)), "OggS")
-    if next < 0
+
+# The start of a .flac file is made of blocks, and one of them is the same as in an .ogg file.
+fn tags_of_flac(from: TagFile, out: Tags, start: int) -> bool
+  let at = start + 4
+  let rate = 0
+  for i in 0..1000
+    let head = piece_at(from, at, 22)
+    if length(head) < 4
       break
-    at += next + 4
-  return true
+    let size = big(head, 1, 3)
+    let kind = byte_at(head, 0) % 128
+    if kind == 0 and length(head) == 22
+      # 20 bits, and the number of frames has 36.
+      rate = big(head, 14, 3) // 16
+      if rate > 0
+        out.seconds = number(byte_at(head, 17) % 16 * 4294967296 + big(head, 18, 4)) / number(rate)
+    else if kind == 4
+      from.at = at + 4
+      from.rest = size
+      from.last = true
+      tags_of_packet(from, out)
+    if byte_at(head, 0) >= 128
+      break
+    at += 4 + size
+  return rate > 0
 
 # Whether all of a page is there. In a file that is cut off, the last one isn't, and what it says doesn't count.
 fn page_fits(what: text, at: int) -> bool
@@ -161,6 +199,211 @@ fn tags_of_list(from: TagFile, out: Tags, start: int, end: int)
       note_tag(out, name, piece_at(from, at + 8, min(size, longest_tag + 32)))
     at += 8 + size + size % 2
 
+# The names that the frames of an .mp3 file have, in both versions. The rest is ours.
+const mp3_tags = "TIT2 TITLE TT2 TITLE TPE1 ARTIST TP1 ARTIST TALB ALBUM TAL ALBUM TCON GENRE TCO GENRE TYER DATE TYE DATE TDRC DATE TRCK TRACKNUMBER TRK TRACKNUMBER"
+
+# The kinds of music that have a number in old files.
+const mp3_genres = "Blues,Classic Rock,Country,Dance,Disco,Funk,Grunge,Hip-Hop,Jazz,Metal,New Age,Oldies,Other,Pop,R&B,Rap,Reggae,Rock,Techno,Industrial,Alternative,Ska,Death Metal,Pranks,Soundtrack,Euro-Techno,Ambient,Trip-Hop,Vocal,Jazz+Funk,Fusion,Trance,Classical,Instrumental,Acid,House,Game,Sound Clip,Gospel,Noise,Alternative Rock,Bass,Soul,Punk,Space,Meditative,Instrumental Pop,Instrumental Rock,Ethnic,Gothic,Darkwave,Techno-Industrial,Electronic,Pop-Folk,Eurodance,Dream,Southern Rock,Comedy,Cult,Gangsta,Top 40,Christian Rap,Pop/Funk,Jungle,Native US,Cabaret,New Wave,Psychedelic,Rave,Showtunes,Trailer,Lo-Fi,Tribal,Acid Punk,Acid Jazz,Polka,Retro,Musical,Rock & Roll,Hard Rock"
+
+fn tags_of_mp3(from: TagFile, out: Tags) -> bool
+  let head = piece_at(from, 0, 10)
+  let start = 0
+  if length(head) == 10 and slice(head, 0, 3) == "ID3"
+    start = 10 + short_sevens(head, 6)
+    tags_of_id3(from, out, head, min(start, from.size))
+  if piece_at(from, start, 4) == "fLaC"
+    return tags_of_flac(from, out, start)
+  # The end of the file can have the short tags of old programs.
+  let end = from.size
+  let old = piece_at(from, from.size - 128, 128)
+  if length(old) == 128 and slice(old, 0, 3) == "TAG"
+    end -= 128
+    note_tag(out, "TITLE", slice(old, 3, 33))
+    note_tag(out, "ARTIST", slice(old, 33, 63))
+    note_tag(out, "ALBUM", slice(old, 63, 93))
+    note_tag(out, "DATE", slice(old, 93, 97))
+    if old[125] == 0 and old[126] > 0
+      note_tag(out, "TRACKNUMBER", text(old[126]))
+    note_tag(out, "GENRE", genre_of(text(old[127])))
+  # 64 KB of the sound are enough to know how long it is.
+  let some = piece_at(from, start, min(65536, end - start))
+  if some == ""
+    return false
+  let copy = bytes(length(some))
+  for i in 0..length(some)
+    put_byte(copy, i, some[i])
+  let data = keep(copy)
+  out.seconds = seconds_of_mp3(Music(data=data, size=length(some)), end - start)
+  sdl_free(data)
+  return out.seconds >= 0.0
+
+# How long an .mp3 file with `size` bytes of sound is, from its first piece. -1 when it is something else.
+fn seconds_of_mp3(m: Music, size: int) -> number
+  let first = first_frame(m, 0)
+  if first < 0
+    return -1.0
+  let d = Mp3()
+  start_mp3(m, d, first)
+  let note = note_of_encoder(m, d, first)
+  let long = d.halves * 576
+  if note[3] > 0
+    # A number that is too large for the file isn't true.
+    return number(clamp(note[3] * long - note[1] - note[2], 0, size * long)) / number(d.rate)
+  d.first = first
+  find_frames(m, d)
+  if d.frames < 1
+    return -1.0
+  # The rest of the file is like this.
+  return number(d.frames * long) / number(d.rate) * number(size - first) / number(max(d.at - first, 1))
+
+# A number with 7 bits in each of 4 bytes.
+fn short_sevens(what: text, at: int) -> int
+  return byte_at(what, at) % 128 * 2097152 + byte_at(what, at + 1) % 128 * 16384 + byte_at(what, at + 2) % 128 * 128 + byte_at(what, at + 3) % 128
+
+fn big(what: text, at: int, count: int) -> int
+  let out = 0
+  for i in 0..count
+    out = out * 256 + byte_at(what, at + i)
+  return out
+
+fn tags_of_id3(from: TagFile, out: Tags, head: text, end: int)
+  let version = byte_at(head, 3)
+  let flags = byte_at(head, 5)
+  let at = 10
+  let to = end
+  let split_up = flags >= 128
+  if split_up and version < 4
+    # In these, the sizes count without the zeros that were put in between.
+    from.held = without_zeros(piece_at(from, 0, min(end, 1048576)))
+    to = length(from.held)
+    split_up = false
+  if flags // 64 % 2 == 1 and version >= 3
+    let more = piece_at(from, 10, 4)
+    if length(more) == 4 and version == 3
+      at += 4 + big(more, 0, 4)
+    else if length(more) == 4
+      at += short_sevens(more, 0)
+  let names = split(mp3_tags, " ")
+  let wide = 10
+  if version == 2
+    wide = 6
+  for i in 0..1000
+    if at + wide > to
+      break
+    let what = piece_at(from, at, wide)
+    # Zeros fill the rest.
+    if length(what) < wide or byte_at(what, 0) == 0
+      break
+    let size = 0
+    let name = ""
+    let kind = 0
+    if version == 2
+      name = slice(what, 0, 3)
+      size = big(what, 3, 3)
+    else
+      name = slice(what, 0, 4)
+      kind = byte_at(what, 9)
+      size = big(what, 4, 4)
+      if version == 4
+        size = short_sevens(what, 4)
+    let which = -1
+    for k in 0..length(names)
+      if names[k] == name
+        which = k
+        break
+    # What is packed or locked isn't read, and neither has any program written that for a title.
+    let locked = version == 3 and kind >= 64 or version == 4 and kind // 4 % 4 > 0
+    if which >= 0 and which % 2 == 0 and not locked
+      let value = piece_at(from, at + wide, min(min(size, longest_tag * 2 + 32), to - at - wide))
+      if version == 4 and (split_up or kind // 2 % 2 == 1)
+        value = without_zeros(value)
+      if version == 4 and kind % 2 == 1
+        # Its size comes first.
+        value = slice(value, min(4, length(value)), length(value))
+      let said = text_of_id3(value)
+      if names[which + 1] == "GENRE"
+        said = genre_of(said)
+      note_tag(out, names[which + 1], said)
+    at += wide + size
+  from.held = ""
+
+# The first byte says how the letters are written.
+fn text_of_id3(value: text) -> text
+  if value == ""
+    return ""
+  let rest = slice(value, 1, length(value))
+  let kind = byte_at(value, 0)
+  if kind == 1 and length(rest) >= 2 and byte_at(rest, 0) == 255 and byte_at(rest, 1) == 254
+    return from_two_bytes(slice(rest, 2, length(rest)), 1)
+  if kind == 1 and length(rest) >= 2 and byte_at(rest, 0) == 254
+    return from_two_bytes(slice(rest, 2, length(rest)), 0)
+  if kind == 1
+    return from_two_bytes(rest, 1)
+  if kind == 2
+    return from_two_bytes(rest, 0)
+  return rest
+
+# Letters of two bytes, or four for rare ones. `high` is which one of the two counts 256.
+fn from_two_bytes(what: text, high: int) -> text
+  let out: [int] = []
+  let i = 0
+  while i + 1 < length(what)
+    let letter = what[i + high] * 256 + what[i + 1 - high]
+    i += 2
+    if letter == 0
+      break
+    if letter >= 55296 and letter < 56320 and i + 1 < length(what)
+      let low = what[i + high] * 256 + what[i + 1 - high]
+      if low >= 56320 and low < 57344
+        letter = 65536 + (letter - 55296) * 1024 + low - 56320
+        i += 2
+    if letter >= 55296 and letter < 57344
+      letter = 65533
+    if letter < 128
+      push(out, letter)
+    else if letter < 2048
+      push(out, 192 + letter // 64)
+      push(out, 128 + letter % 64)
+    else if letter < 65536
+      push(out, 224 + letter // 4096)
+      push(out, 128 + letter // 64 % 64)
+      push(out, 128 + letter % 64)
+    else
+      push(out, 240 + letter // 262144)
+      push(out, 128 + letter // 4096 % 64)
+      push(out, 128 + letter // 64 % 64)
+      push(out, 128 + letter % 64)
+  return from_bytes(out)
+
+# Old players took 255 for the start of the sound, so some programs write a zero behind each one.
+fn without_zeros(what: text) -> text
+  let out: [int] = []
+  for i in 0..length(what)
+    if i == 0 or what[i] != 0 or what[i - 1] != 255
+      push(out, what[i])
+  return from_bytes(out)
+
+# "17", "(17)" and "(17)Rock" are all Rock.
+fn genre_of(what: text) -> text
+  let start = 0
+  if starts_with(what, "(")
+    start = 1
+  let end = start
+  while end < length(what) and what[end] >= 48 and what[end] <= 57 and end < 4
+    end += 1
+  if end == start or start == 1 and (end >= length(what) or what[end] != 41)
+    return what
+  let rest = slice(what, end + start, length(what))
+  if rest != "" and (start == 1 or rest[0] != 0)
+    if start == 1 and rest[0] != 0
+      return rest
+    return what
+  let names = split(mp3_genres, ",")
+  let which = int(slice(what, start, end)) else 1000
+  if which < length(names)
+    return names[which]
+  return ""
+
 # The first one of each kind counts, because a song can have several artists and the first is the main one.
 fn note_tag(out: Tags, name: text, value: text)
   let what = plain_tag(value)
@@ -191,8 +434,10 @@ fn first_number(what: text, most: int) -> int
 # A text that can stand in one line: whole letters, no line breaks, and none of the signs that turn the direction of what comes
 # after them, which would mix up a table. Old programs wrote one byte for each letter, so what isn't UTF-8 is read that way.
 fn plain_tag(value: text) -> text
-  let what = slice(value, 0, min(length(value), longest_tag))
-  what = slice(what, 0, whole_letters(what))
+  let what = value
+  if length(value) > longest_tag
+    what = slice(value, 0, longest_tag)
+    what = slice(what, 0, whole_letters(what))
   let old = not is_utf8(what)
   let out: [int] = []
   let i = 0

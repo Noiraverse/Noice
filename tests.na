@@ -4039,7 +4039,33 @@ fn test_what_a_song_says_about_itself()
   try write_file("build/tags.wav", wav)
   tags = try noice.read_tags("build/tags.wav")
   expect(tags.title == "one two three" and tags.artist == "Café" and abs(tags.seconds - 0.5) < 0.001)
+  for file in ["samples/song.mp3", "samples/song.flac"]
+    tags = try noice.read_tags(file)
+    expect(tags.title == "Sáng" and tags.artist == "Noice" and tags.year == 2026 and tags.track == 5 and abs(tags.seconds - 0.8) < 0.001)
+  # An old .mp3 file with a kind as a number, letters of two bytes, and zeros in between that keep old players from
+  # taking them for sound. The sound comes from the other file.
+  let sound = try read_file("samples/song.mp3")
+  sound = slice(sound, 10 + sound[8] * 128 + sound[9], length(sound))
+  let frames = "TIT2" + from_bytes([0, 0, 0, 7, 0, 0, 1, 255, 254, 88, 0, 255, 0]) + "TCON" + from_bytes([0, 0, 0, 5, 0, 0, 0]) + "(17)"
+  let safe: [int] = []
+  for i in 0..length(frames)
+    push(safe, frames[i])
+    if frames[i] == 255
+      push(safe, 0)
+  let last = "TAG" + from_bytes(filled(30, 0)) + "Old artist" + from_bytes(filled(82, 0)) + from_bytes([0, 9, 8])
+  try write_file("build/old.mp3", "ID3" + from_bytes([3, 0, 128, 0, 0, 0, length(safe)]) + from_bytes(safe) + sound + last)
+  tags = try noice.read_tags("build/old.mp3")
+  expect(tags.title == "Xÿ" and tags.genre == "Rock" and tags.artist == "Old artist" and tags.track == 9 and abs(tags.seconds - 0.8) < 0.001)
   expect(says_nothing("samples/cat.png") and says_nothing("build") and says_nothing("samples/none.ogg"))
+
+# The third block says that it is the second one, so the blocks are longer together than the file says.
+fn test_a_song_whose_blocks_go_back()
+  let head = "fLaC" + from_bytes([128, 0, 0, 34]) + from_bytes([16, 0, 16, 0, 0, 0, 0, 0, 0, 0, 10, 196, 64, 240, 0, 0, 39, 16]) + from_bytes(filled(16, 0))
+  let first = from_bytes([255, 248, 201, 8, 0, 149, 0, 0, 0, 33, 189])
+  let second = from_bytes([255, 248, 201, 8, 1, 146, 0, 0, 0, 77, 197])
+  try write_file("build/back.flac", head + first + second + second)
+  let sound = try noice.load_sound("build/back.flac")
+  expect(sound.size == 20000)
 
 fn says_nothing(file: text) -> bool
   let tags = noice.read_tags(file) else problem

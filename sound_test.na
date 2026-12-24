@@ -93,8 +93,12 @@ fn main()
   noice.free_sound(speaker, tick)
   expect(not noice.is_playing(speaker, ticks))
   try music_works(speaker)
+  try other_files_work(speaker)
   noice.close_speaker(speaker)
   print("the sound works")
+
+library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
+  fn copy_from(to: bytes, from: int, size: int) -> int = "SDL_memcpy"
 
 # 4 seconds, unpacked while they play. This program has no window, so `is_playing` does that.
 fn music_works(speaker: noice.Speaker) or mistake
@@ -156,6 +160,51 @@ fn music_works(speaker: noice.Speaker) or mistake
     delete_file("build/slow.ogg")
     return
   expect(none_at_all < 0)
+
+# The same sound in both. A .flac file keeps every number, and an .mp3 file comes close.
+fn other_files_work(speaker: noice.Speaker) or mistake
+  let exact = try noice.load_sound("samples/song.flac")
+  let close = try noice.load_sound("samples/song.mp3")
+  expect(exact.size == 17640 * 4 and close.size == exact.size and abs(exact.seconds - 0.8) < 0.001)
+  let a = numbers_of(exact)
+  let b = numbers_of(close)
+  let loud = 0
+  let off = 0
+  for i in 0..length(a)
+    loud += abs(a[i])
+    off += abs(a[i] - b[i])
+  expect(loud > length(a) * 2000 and off * 10 < loud)
+  # These are numbers of the file that it was made from.
+  expect(a[2000] == 9447 and a[2001] == 3176 and a[30000] == -11048)
+  for file in ["samples/song.flac", "samples/song.mp3"]
+    let song = try noice.repeat_music(speaker, file, 0.5)
+    expect(abs(noice.sound_length(speaker, song) - 0.8) < 0.001)
+    noice.set_sound_place(speaker, song, 0.7)
+    sleep(300000)
+    expect(noice.is_playing(speaker, song) and noice.sound_place(speaker, song) < 0.7)
+    noice.stop_sound(speaker, song)
+    # Cut off, damaged and too short, none of them does any harm.
+    let whole = try read_file(file)
+    for i in 0..40
+      let at = (length(whole) - 200) * i // 40
+      try write_file("build/broken", slice(whole, 0, at) + from_bytes([255, 0, 255]) + slice(whole, at + i * 5, length(whole)))
+      let broken = noice.play_music(speaker, "build/broken", 0.1) else 0
+      noice.stop_sound(speaker, broken)
+      try write_file("build/broken", slice(whole, 0, at))
+      broken = noice.play_music(speaker, "build/broken", 0.1) else 0
+      noice.stop_sound(speaker, broken)
+  delete_file("build/broken")
+
+fn numbers_of(sound: noice.Sound) -> [int]
+  let what = bytes(sound.size)
+  copy_from(what, sound.data, sound.size)
+  let out: [int] = []
+  for i in 0..sound.size // 2
+    let n = get_byte(what, i * 2) + get_byte(what, i * 2 + 1) * 256
+    if n >= 32768
+      n -= 65536
+    push(out, n)
+  return out
 
 fn is_refused(file: text) -> bool
   let sound = noice.load_sound(file) else problem

@@ -1,6 +1,6 @@
 # Sound
 
-Sounds are .wav files, .ogg files with Vorbis in them, or numbers from -1 to 1 with 44,100 of them for each second. Many can play at once. Without a speaker, nothing is heard and nothing goes wrong. `load_sound` unpacks all of an .ogg file, which is right for short sounds. Load them before the loop:
+Sounds are .wav, .mp3 and .flac files, .ogg files with Vorbis in them, or numbers from -1 to 1 with 44,100 of them for each second. Many can play at once. Without a speaker, nothing is heard and nothing goes wrong. `load_sound` unpacks all of a file, which is right for short sounds. Load them before the loop:
 
 ```
 let speaker = noice.open_speaker()
