@@ -71,6 +71,10 @@ record Level
   foot_high=0.0
   foot_end=0.0
   stays=false
+  # Of a grid: the widths that the program asked for, and how wide what is in each column is by itself.
+  grid=false
+  asked:[number]
+  sizes:[number]
   # Its first widget, what was drawn before it, and its place if it's a list.
   first=0
   drawn_colors=0
@@ -95,6 +99,8 @@ record Room
   alone=false
   foot=-1
   foot_high=0.0
+  # Of a grid: how wide what is in each column was by itself.
+  sizes:[number]
 
 # The least that a table, a list or a text area gets.
 const least_wide = 120.0
@@ -128,6 +134,8 @@ fn open_level(ui: Ui, row: bool, place: [number], parts: [number])
 
 fn start_line(ui: Ui, level: Level)
   level.line_h = level.h
+  if level.grid and level.share < 0.0
+    level.line_h = 0.0
   if not level.row or level.given or level.share < 0.0
     return
   let mins = ui.rooms[level.room].mins
@@ -438,7 +446,7 @@ fn put_late(ui: Ui, level: Level)
 # Whatever comes after an empty part would stand in the wrong place, so this can't stay unseen.
 fn all_used(level: Level)
   let count = length(level.parts)
-  if level.next < count
+  if level.next < count and not level.grid
     stop(name_of(level) + f" got {count} parts, but only {level.next} came. When one stays empty, for example in an `else`, call noice.skip(ui) for it")
 
 fn name_of(level: Level) -> text
@@ -468,6 +476,92 @@ fn next_part(level: Level) -> number
       sharing += 1
   return max(floor(all / number(sharing)), 1.0)
 
+# A row that begins again under itself when all its columns are full. A width below 0 is as wide as what is in that column, which
+# the last frame found out.
+fn open_grid(ui: Ui, columns: [number])
+  if length(ui.levels) == 0
+    stop("noice.start_grid needs noice.start_layout before it")
+  let count = length(columns)
+  if count == 0
+    stop("noice.start_grid needs a width for each column, such as [-1.0, 0.0]")
+  let known: [number] = []
+  if ui.room < length(ui.rooms) and length(ui.rooms[ui.room].sizes) == count
+    known = copy(ui.rooms[ui.room].sizes)
+  let place = place_for_level(ui, 0.0)
+  let parts: [number] = []
+  let sizes: [number] = []
+  let room = place[2] - ui.gap * number(count - 1)
+  let asks = 0.0
+  for i, column in columns
+    push(sizes, 0.0)
+    push(parts, max(column, 0.0))
+    if column < 0.0
+      parts[i] = 60.0
+      if length(known) > 0
+        parts[i] = max(known[i], 1.0)
+      asks += parts[i]
+    else if column == 0.0
+      room -= 40.0
+    else
+      room -= column
+  if asks > room and asks > 0.0
+    # They don't all fit, so each gives something.
+    for i, column in columns
+      if column < 0.0
+        parts[i] = max(floor(parts[i] * max(room, 1.0) / asks), 20.0)
+  open_level(ui, true, place, parts)
+  opened(ui)
+  let level = ui.levels[length(ui.levels) - 1]
+  level.grid = true
+  level.given = false
+  level.asked = copy(columns)
+  level.sizes = sizes
+  start_line(ui, level)
+
+fn close_grid(ui: Ui)
+  let count = length(ui.levels)
+  if count < 2 or not ui.levels[count - 1].grid
+    stop("noice.end_grid has no start that belongs to it, or something in it wasn't ended")
+  let level = ui.levels[count - 1]
+  level.flat = 0.0
+  for i, column in level.asked
+    let wide = column
+    if column == 0.0
+      wide = max(level.sizes[i], 40.0)
+    else if column < 0.0
+      wide = level.sizes[i]
+    level.flat += wide + level.gap
+  let sizes = take level.sizes
+  let which = level.room
+  while length(ui.rooms) <= which
+    push(ui.rooms, Room())
+  let room = ui.rooms[which]
+  for i, column in level.asked
+    if column < 0.0 and (length(room.sizes) != length(sizes) or room.sizes[i] != sizes[i])
+      ui.unsettled = true
+  room.sizes = sizes
+  close_level(ui, true, "end_grid")
+
+# How wide the next widget gets. In a grid, `span_next` gives it several columns, and it goes into a new line when those that are
+# left are too few.
+fn grid_part(ui: Ui, level: Level, w: number) -> number
+  let span = ui.spans
+  ui.spans = 1
+  if not level.grid
+    return next_part(level)
+  let count = length(level.parts)
+  span = clamp(span, 1, count)
+  if level.next + span > count
+    next_line(ui, level)
+    level.next = 0
+  let column = level.next
+  let out = next_part(level)
+  if span == 1
+    level.sizes[column] = max(level.sizes[column], ceiling(w))
+  for i in 1..span
+    out += level.gap + next_part(level)
+  return out
+
 # The place of the next widget: left, top, width and height. `w` and `h` are how large it is by itself, and 0 when it takes
 # all that is left. `gap` is what stays free after it.
 fn find_place(ui: Ui, w: number, h: number, gap: number) -> [number]
@@ -492,7 +586,7 @@ fn place_for_text(ui: Ui) -> [number]
 # `takes_w` and `takes_h` say whether it shares what is left with others, and `least_w` and `least_h` how much it needs then.
 fn spot_for(ui: Ui, w: number, h: number, gap: number, takes_w: bool, takes_h: bool, least_w: number, least_h: number) -> [number]
   let level = ui.levels[length(ui.levels) - 1]
-  let part = next_part(level)
+  let part = grid_part(ui, level, w)
   level.count += 1
   level.wide = level.wide or takes_w and takes_h
   let left = level.left
@@ -540,6 +634,8 @@ fn spot_for(ui: Ui, w: number, h: number, gap: number, takes_w: bool, takes_h: b
         level.shared += high
         push(level.mins, least_h)
       gap_after(level, high, gap)
+  if level.grid
+    level.at += level.gap - gap
   ui.placed = [left, top, wide, high]
   ui.boxed = [left, top, wide, high]
   ui.boxed_first = ui.count

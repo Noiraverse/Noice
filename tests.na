@@ -5635,3 +5635,50 @@ fn test_messages_that_go_away()
   told_frame(ui, font, d, noice.Input(x=5.0, y=150.0, ok=true, key="Return"))
   told_frame(ui, font, d, noice.Input(x=5.0, y=150.0))
   expect(d.undone == 2 and ui.focus == 0 and d.kept == 0)
+
+fn grid_frame(ui: noice.Ui, names: [text], boxes: [[number]], h: number)
+  for turn in 0..4
+    while length(boxes) > 0
+      pop(boxes)
+    noice.begin(ui, noice.Input())
+    noice.start_layout(ui, [0.0, 0.0, 400.0, h], [])
+    noice.start_grid(ui, [-1.0, 0.0, 60.0])
+    for name in names
+      noice.label(ui, name, 1.0)
+      push(boxes, copy(ui.placed))
+      noice.edit(ui, "", "")
+      push(boxes, copy(ui.placed))
+      noice.button(ui, "x")
+      push(boxes, copy(ui.placed))
+    noice.span_next(ui, 2)
+    noice.button(ui, "Wide")
+    push(boxes, copy(ui.placed))
+    # Two don't fit beside it any more.
+    noice.span_next(ui, 2)
+    noice.button(ui, "Next line")
+    push(boxes, copy(ui.placed))
+    noice.end_grid(ui)
+    noice.button(ui, "Under it")
+    push(boxes, copy(ui.placed))
+    noice.end_layout(ui)
+    noice.finish(ui)
+
+fn test_grid()
+  let ui = noice.Ui(w=400, h=300)
+  let font = noice.pixel_letters("")
+  ui.font = font
+  let boxes: [[number]] = []
+  grid_frame(ui, ["A", "Longest of all"], boxes, 300.0)
+  expect(not ui.unsettled)
+  let wide = -floor(-noice.width_of(font, "Longest of all"))
+  let gap = ui.gap
+  # The first column is as wide as the longest text in it, and the second one takes what is left.
+  expect(boxes[0][2] == wide and boxes[3][2] == wide)
+  expect(boxes[1][0] == wide + gap and boxes[4][0] == boxes[1][0])
+  expect(boxes[2][0] == 340.0 and boxes[2][2] == 60.0 and boxes[1][2] == 340.0 - gap - boxes[1][0])
+  expect(boxes[3][1] == 26.0 + gap and boxes[6][1] == 2.0 * (26.0 + gap))
+  expect(boxes[6][2] == boxes[1][0] + boxes[1][2] and boxes[7][0] == 0.0 and boxes[7][1] == 3.0 * (26.0 + gap))
+  expect(boxes[8][1] == 4.0 * (26.0 + gap) and boxes[8][2] == 400.0)
+  # A shorter text makes it narrower again.
+  grid_frame(ui, ["A", "B"], boxes, 300.0)
+  expect(not ui.unsettled and boxes[1][0] < 40.0 and boxes[1][0] == boxes[4][0])

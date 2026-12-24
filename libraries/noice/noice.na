@@ -288,6 +288,8 @@ record Ui
   notice_old=false
   notice_from=-1
   on_notice=false
+  # How many columns of a grid the next widget gets.
+  spans=1
   skipped=0
   heard_enter=false
   kept_keys: Kept
@@ -1472,6 +1474,19 @@ fn start_row(ui: Ui, parts: [number])
 
 fn end_row(ui: Ui)
   close_level(ui, true, "end_row")
+
+# What comes next fills a grid from left to right, line by line, so that what is in a column stands under each other. `columns` are
+# their widths: a number, 0 for a share of what is left, or -1 for as wide as what is in it. After the last column, the next
+# widget begins a new line by itself.
+fn start_grid(ui: Ui, columns: [number])
+  open_grid(ui, columns)
+
+fn end_grid(ui: Ui)
+  close_grid(ui)
+
+# The next widget of a grid gets so many columns.
+fn span_next(ui: Ui, columns: int)
+  ui.spans = columns
 
 # What comes next goes from the top down again, inside a row.
 fn start_column(ui: Ui, parts: [number])

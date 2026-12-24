@@ -215,6 +215,8 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 
 - `start_row(ui, parts: [number])`, `end_row(ui)`: parts from left to right. The numbers are widths
 - `start_column(ui, parts: [number])`, `end_column(ui)`: parts from top to bottom inside a row. The numbers are heights
+- `start_grid(ui, columns: [number])`, `end_grid(ui)`: fills columns line by line, so that they stand under each other. The numbers are widths, 0 shares what is left, and -1 is as wide as what is in it
+- `span_next(ui, columns: int)`: the next widget of a grid gets several columns
 - `start_group(ui, name: text, parts: [number])`, `end_group(ui)`: a box with a name around parts from top to bottom
 - `start_list(ui)`, `end_list(ui)`: a part that scrolls, with any widgets in it
 - `stay_next(ui)`: the next list stays at its end when more comes, as in a chat

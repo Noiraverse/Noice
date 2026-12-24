@@ -65,6 +65,22 @@ if app.asks
     app.asks = false
 ```
 
+A grid keeps what is in its columns under each other. Its list has a width for each column: a number, 0 for a share of what is left, or -1 for as wide as what is in it. After the last column, the next widget begins a new line by itself:
+
+```
+noice.start_grid(ui, [-1.0, 0.0, 80.0])
+noice.label(ui, "Name", 1.0)
+app.name = noice.edit(ui, app.name, "Your name")
+if noice.button(ui, "Clear")
+  app.name = ""
+noice.label(ui, "Notes", 1.0)
+noice.span_next(ui, 2)
+app.search = noice.edit(ui, app.search, "Search")
+noice.end_grid(ui)
+```
+
+`span_next` gives the next widget several columns, and `skip` leaves one empty. Rows, columns and groups can stand in a grid as well, such as a card in each of `[0.0, 0.0, 0.0]`. For the keys of a calculator, `[0.0, 0.0, 0.0, 0.0]` and a loop over their names are enough. Rows of text that people sort or choose from belong into a table.
+
 A `start_column` goes into a row in the same way, and `start_list` shows a bar when what is in it doesn't fit. `noice.next_place(ui, 0.0, 0.0)` takes the next part and gives back left, top, width and height, so your own drawings can stand in a layout too. `app.paint = noice.color_box(ui, app.paint)` picks a color, which is the same kind of number that `noice.rgb` makes.
 
 `words` breaks a text into lines, and ends with "..." when its part has a fixed height that is too small. For a long text, such as a mail, `reader` scrolls, and the person can mark and copy the text but not change it. `start_group` puts a box with a name around widgets, and its list has heights, as in a column. `divider` is a line between two parts that the person can drag. Its own part is 6 wide, or 6 high in a column:
