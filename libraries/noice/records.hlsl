@@ -19,8 +19,11 @@ struct Dot
   float4 position : SV_Position;
   float2 at : TEXCOORD0;
   float4 color : TEXCOORD1;
-  // 1 for what has no picture, and the second one is `from.z`.
+  // 1 for what has no picture, 2 for a round box, and the second one is `from.z`.
   nointerpolation float2 how : TEXCOORD2;
+  // Of a round box: its size, that of a corner, and how far a corner reaches on the picture. Then where the corner begins there.
+  nointerpolation float4 round : TEXCOORD3;
+  nointerpolation float2 edge : TEXCOORD4;
 };
 
 float4 four(uint place)
@@ -42,6 +45,8 @@ Dot vs(uint i : SV_VertexID, uint n : SV_InstanceID)
   float2 at = way;
   Dot d;
   d.how = float2(kind == 0, from.z);
+  d.round = 0;
+  d.edge = 0;
   if (kind == 1)
   {
     // A letter: left, top, right and bottom, and the same on its picture.
@@ -49,6 +54,14 @@ Dot vs(uint i : SV_VertexID, uint n : SV_InstanceID)
     float4 part = four(place + 1);
     spot = float2(corner & 1 ? box.z : box.x, corner >> 1 ? box.w : box.y);
     at = float2(corner & 1 ? part.z : part.x, corner >> 1 ? part.w : part.y);
+    if (part.w < 0)
+    {
+      // A round box. The picture has a quarter of a circle, from its outer edge to its middle.
+      d.how.x = 2;
+      d.round = float4(box.zw - box.xy, -part.w, part.z);
+      d.edge = part.xy;
+      at = way * d.round.xy;
+    }
   }
   else if (kind == 2 || kind == 4)
   {
@@ -84,8 +97,12 @@ Dot vs(uint i : SV_VertexID, uint n : SV_InstanceID)
 
 float4 ps(Dot d) : SV_Target
 {
-  float4 color = picture0.SampleLevel(smooth, d.at, 0);
+  float2 at = d.at;
+  if (d.how.x > 1.5)
+    // The four corners are the same, and between them it stays as at their end.
+    at = d.edge + min(min(at, d.round.xy - at) / d.round.z, 1) * d.round.w;
+  float4 color = picture0.SampleLevel(smooth, at, 0);
   color.a = d.how.y > 1.5 ? 1 : color.a;
   color.rgb /= d.how.y == 1 ? max(color.a, 0.001) : 1;
-  return d.how.x > 0.5 ? d.color : d.color * color;
+  return d.how.x == 1 ? d.color : d.color * color;
 }

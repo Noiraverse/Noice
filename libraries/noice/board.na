@@ -74,6 +74,9 @@ fn do_end_board(ui: Ui, board: Board)
     ui.runs[k + 1] = ui.runs[k + 1] * board.zoom + board.top
     ui.runs[k + 2] = ui.runs[k + 2] * board.zoom + board.left
     ui.runs[k + 3] = ui.runs[k + 3] * board.zoom + board.top
+    if ui.runs[k + 7] < 0.0
+      # The corner of a round box.
+      ui.runs[k + 7] *= board.zoom
   for i in board.first..ui.count
     if ui.places[i * 4 + 2] >= 0.0
       off_board(board, ui.places, i * 4)

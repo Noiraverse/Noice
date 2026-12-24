@@ -50,6 +50,7 @@ fn is_own(window: Window) -> bool
   return false
 
 fn draw_own(window: Window, ui: Ui)
+  cut_wholes(ui)
   hand_letters(window, ui)
   window.picks = []
   let size = size_of(window)

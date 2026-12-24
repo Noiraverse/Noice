@@ -340,6 +340,9 @@ record Ui
   boxed_group=false
   boxed_colors=0
   boxed_runs=0
+  # Whether a round box is one entry in `runs`, which only works in windows on the GPU interface, and how many of these there are.
+  whole_rounds=false
+  wholes=0
   moves:Moves
   moves_for=""
   # Whether that is only for dragging rows out of a table.

@@ -53,6 +53,28 @@ fn are_pieces_drawn(ui: Ui, font: Font, left: number, top: number, w: number, h:
   let from = length(ui.runs)
   let right = left + w
   let bottom = top + h
+  if ui.whole_rounds and (at < 0 or left - half >= ui.clip[at] and right + half <= ui.clip[at + 2] and top - half >= ui.clip[at + 1] and bottom + half <= ui.clip[at + 3])
+    # The shader finds the pieces.
+    let begin = left - half
+    if ui.mirror > 0.0
+      begin = ui.mirror - right - half
+    add_letter(ui, begin, top - half, begin + w + half * 2.0, bottom + half, edge_u, edge_v, deep, -radius - half)
+    ui.wholes += 1
+    note_letters(ui, from, font.texture, paint)
+    return true
+  add_pieces(ui, left, top, right, bottom, radius, half, edge_u, edge_v, deep, thick > 0.0, scale)
+  if ui.mirror > 0.0
+    if length(ui.clip) > 0
+      cut_letters(ui, from)
+    mirror_runs(ui, from)
+    note_letters(ui, from, font.texture, paint)
+    return true
+  end_letters(ui, from, font.texture, paint)
+  return true
+
+# Up to nine pieces: the corners, the sides and the middle. `half` is half a dot, and `deep` how far the quarter reaches from its
+# edge on the picture. A line has no middle.
+fn add_pieces(ui: Ui, left: number, top: number, right: number, bottom: number, radius: number, half: number, edge_u: number, edge_v: number, deep: number, is_line: bool, scale: number)
   let x = left + radius
   let y = top + radius
   let x_end = max(right - radius, x)
@@ -63,7 +85,7 @@ fn are_pieces_drawn(ui: Ui, font: Font, left: number, top: number, w: number, h:
   add_letter(ui, x_end, y_end, right + half, bottom + half, edge_u + deep, edge_v + deep, edge_u, edge_v)
   let u = edge_u + deep
   let v = edge_v + deep
-  if thick <= 0.0 and on_dots(left * scale) and on_dots(top * scale) and on_dots(right * scale) and on_dots(bottom * scale)
+  if not is_line and on_dots(left * scale) and on_dots(top * scale) and on_dots(right * scale) and on_dots(bottom * scale)
     # Sharp sides need no soft edge, and the first dot of the picture is white.
     if x_end > x
       add_letter(ui, x, top, x_end, y, 0.0, 0.0, 0.0, 0.0)
@@ -77,16 +99,54 @@ fn are_pieces_drawn(ui: Ui, font: Font, left: number, top: number, w: number, h:
     if y_end > y
       add_letter(ui, left - half, y, x, y_end, edge_u, v, u, v)
       add_letter(ui, x_end, y, right + half, y_end, u, v, edge_u, v)
-    if thick <= 0.0 and x_end > x and y_end > y
+    if not is_line and x_end > x and y_end > y
       add_letter(ui, x, y, x_end, y_end, 0.0, 0.0, 0.0, 0.0)
-  if ui.mirror > 0.0
-    if length(ui.clip) > 0
-      cut_letters(ui, from)
-    mirror_runs(ui, from)
-    note_letters(ui, from, font.texture, paint)
-    return true
-  end_letters(ui, from, font.texture, paint)
-  return true
+
+# Only the shader in records.hlsl draws a round box from one entry of `ui.runs`, which has the size of a corner below 0 as its last
+# number. For everything else, those entries go to the end of the list as pieces. A line gets a middle here too, where its
+# quarter has faded out.
+fn cut_wholes(ui: Ui)
+  if ui.wholes == 0
+    return
+  ui.wholes = 0
+  for i in 0..length(ui.colors)
+    if ui.colors[i] != lettered
+      continue
+    let first = int(ui.boxes[i * 4])
+    let end = first + int(ui.boxes[i * 4 + 1])
+    let any = false
+    for n in first..end
+      if ui.runs[n * 8 + 7] < 0.0
+        any = true
+        break
+    if not any
+      continue
+    let from = length(ui.runs) // 8
+    for n in first..end
+      let k = n * 8
+      let corner = -ui.runs[k + 7]
+      if corner <= 0.0
+        add_letter(ui, ui.runs[k], ui.runs[k + 1], ui.runs[k + 2], ui.runs[k + 3], ui.runs[k + 4], ui.runs[k + 5], ui.runs[k + 6], ui.runs[k + 7])
+      else
+        add_whole(ui, copy(slice(ui.runs, k, k + 7)), corner)
+    ui.boxes[i * 4] = number(from)
+    ui.boxes[i * 4 + 1] = number(length(ui.runs) // 8 - from)
+
+fn add_whole(ui: Ui, run: [number], corner: number)
+  let x = run[0] + corner
+  let y = run[1] + corner
+  let x_end = max(run[2] - corner, x)
+  let y_end = max(run[3] - corner, y)
+  let u = run[4] + run[6]
+  let v = run[5] + run[6]
+  for row in 0..3
+    for column in 0..3
+      let a = [run[0], x, x_end, run[2]]
+      let b = [run[1], y, y_end, run[3]]
+      if a[column + 1] > a[column] and b[row + 1] > b[row]
+        let us = [run[4], u, u, run[4]]
+        let vs = [run[5], v, v, run[5]]
+        add_letter(ui, a[column], b[row], a[column + 1], b[row + 1], us[column], vs[row], us[column + 1], vs[row + 1])
 
 fn mirror_runs(ui: Ui, from: int)
   for i in from // 8..length(ui.runs) // 8

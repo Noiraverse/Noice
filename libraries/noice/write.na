@@ -41,6 +41,7 @@ fn do_add_font(font: Shapes, file: text) or mistake
   smooth.quick = filled(128, -1)
   smooth.letters = {}
   font.wides = {}
+  font.rows = {}
 
 # How wide a letter is, with its number in Unicode.
 fn letter_width(font: Shapes, letter: int) -> number

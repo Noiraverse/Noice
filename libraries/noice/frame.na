@@ -76,6 +76,7 @@ fn do_begin(ui: Ui, input: Input)
   empty(ui.corners)
   empty(ui.strips)
   empty(ui.runs)
+  ui.wholes = 0
   if length(ui.sheets) > 8
     drop_sheets(ui)
   while length(ui.inks) > 0

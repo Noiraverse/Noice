@@ -87,6 +87,8 @@ fn do_draw_boxes(window: Window, ui: Ui)
     window.editing = copy(ui.editing)
   if window.lost or window.handle == 0
     return
+  # For the next frame.
+  ui.whole_rounds = window.pass != 0 or window.card
   if window.pass != 0
     boxes_over(window, ui)
     return
@@ -120,6 +122,7 @@ fn draw_again(window: Window)
     ui.inks = copy(last.inks)
     ui.pictures = copy(last.pictures)
     window.back = last.back
+    ui.wholes = 1
     if is_own(window)
       draw_own(window, ui)
     else
@@ -132,6 +135,7 @@ const few_corners = 600
 # every picture of letters is white, and that's what a box shows of it.
 fn draw_all(window: Window, ui: Ui)
   to_renderer(window)
+  cut_wholes(ui)
   hand_letters(window, ui)
   window.picks = []
   if length(window.many) == 0

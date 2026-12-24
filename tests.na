@@ -1181,6 +1181,51 @@ fn test_drawing_in_parts()
   expect(fewer > 0 or not window.by_processor)
   noice.close_window(window)
 
+# On the GPU interface, a round box is one entry in the list. Elsewhere it's cut into pieces before it's drawn, and looks the same.
+fn test_whole_rounds_in_pieces()
+  let window = noice.open_window("Whole", 400, 300, 0)
+  let ui = noice.Ui()
+  let font = noice.system_letters(window, 14.0)
+  ui.font = font
+  let board = noice.Board(zoom=0.8)
+  let files = ["build/pieces.png", "build/whole.png"]
+  let counts: [int] = []
+  for turn in 0..2
+    expect(noice.next_input(window, noice.Input(), 1))
+    ui.whole_rounds = turn == 1
+    noice.begin(ui, noice.Input())
+    for i in 0..40
+      let x = number(i % 10) * 40.0 + number(i) * 0.03
+      let y = number(i // 10) * 30.0 + number(i) * 0.07
+      let color = noice.faded(noice.rgb(i * 6, 200, 90), 0.6)
+      if i % 3 == 0
+        noice.circle(ui, x + 15.0, y + 13.0, 2.0 + number(i % 11), color)
+      else if i % 3 == 1
+        noice.round_box(ui, x, y, 35.0, 25.0, number(i % 13), color)
+      else
+        noice.round_frame(ui, x, y, 35.0, 25.0, 3.0 + number(i % 9), 1.4, color)
+      noice.write(ui, font, "a", x, y, 1.0, color)
+    noice.start_board(ui, board, 20.0, 150.0, 300.0, 100.0)
+    for i in 0..12
+      noice.round_box(ui, number(i) * 40.0 - 15.0, 10.0, 34.0, 30.0, 8.0, noice.rgb(200, i * 20, 90))
+    noice.end_board(ui, board)
+    noice.finish(ui)
+    push(counts, length(ui.runs))
+    noice.clear(window, 0)
+    noice.draw_boxes(window, ui)
+    try noice.save_window(window, files[turn])
+    noice.show(window)
+  expect(counts[1] < counts[0] // 2)
+  let pieces = try noice.load_painting(window, files[0])
+  let whole = try noice.load_painting(window, files[1])
+  let others = 0
+  for y in 0..whole.h
+    for x in 0..whole.w
+      if noice.dot_at(pieces, x, y) != noice.dot_at(whole, x, y)
+        others += 1
+  expect(others == 0)
+  noice.close_window(window)
+
 # Two small changes far from each other are two parts, and what is between them isn't drawn again.
 fn test_two_changes_in_a_row()
   let window = noice.open_quick("Two", 600, 300)
