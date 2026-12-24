@@ -1228,13 +1228,14 @@ fn test_whole_rounds_in_pieces()
   let ui = noice.Ui()
   let font = noice.system_letters(window, 14.0)
   ui.font = font
+  let input = noice.Input()
   let board = noice.Board(zoom=0.8)
   let files = ["build/pieces.png", "build/whole.png"]
   let counts: [int] = []
   for turn in 0..2
-    expect(noice.next_input(window, noice.Input(), 1))
+    expect(noice.next_input(window, input, 1))
     ui.whole_rounds = turn == 1
-    noice.begin(ui, noice.Input())
+    noice.begin(ui, input)
     for i in 0..40
       let x = number(i % 10) * 40.0 + number(i) * 0.03
       let y = number(i // 10) * 30.0 + number(i) * 0.07
@@ -1271,12 +1272,17 @@ fn test_whole_rounds_in_pieces()
   expect(counts[1] < counts[0] // 2)
   let pieces = try noice.load_painting(window, files[0])
   let whole = try noice.load_painting(window, files[1])
+  # Not 0, because a card rounds corners to 1/256 of a dot, and a whole shape has other corners than its nine pieces. Where a dot of
+  # the screen is almost on the border between two dots of the picture, each way can take another one, and both are right.
   let others = 0
+  let all = 0
   for y in 0..whole.h
     for x in 0..whole.w
+      if noice.dot_at(pieces, x, y) % 16777216 != 0
+        all += 1
       if noice.dot_at(pieces, x, y) != noice.dot_at(whole, x, y)
         others += 1
-  expect(others == 0)
+  expect(all > 1000 and others * 100 < all)
   noice.close_window(window)
 
 # Circles look the same from all sides, also when their middle is between two dots or on a quarter of one.
