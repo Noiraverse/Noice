@@ -26,6 +26,11 @@ record Sign
   wide=0.0
   colored=false
   quarters=-1
+  # What each of the outlines says, for copying from a PDF, whether they go from right to left, and whether that only
+  # tells of several together.
+  says:[text]
+  back=false
+  mixed=false
   x=0
   y=0
   w=0

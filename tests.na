@@ -6578,3 +6578,15 @@ fn test_pictures_in_markdown()
     expect(kept.panes[0] == 0.0 and kept.panes[4] == 104.0 and kept.panes[1] == kept.panes[5])
   noice.end_layout(ui)
   noice.finish(ui)
+
+# Thick letters are one text on paper, and letters from right to left stand there as they are seen.
+fn test_letters_on_paper()
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  let paper = noice.new_paper(ui, "a4")
+  let sheet = noice.Ui()
+  while noice.fill_page(paper, sheet, [])
+    noice.rich(sheet, "**thick** and thin")
+  # Small drawings can't get thicker, so they come twice.
+  expect(length(split(paper.pages[0], " BT")) + length(split(paper.pages[0], "\nBT")) == 5)
+  expect(not contains(paper.pages[0], "2 Tr"))

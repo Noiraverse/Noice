@@ -133,12 +133,16 @@ fn lay_letters(font: Font, all: Laying, out: Laid, from: int, to: int, back: boo
     let which = max(all.codes[low], 32)
     if back
       which = mirrored(which)[0]
+    let says = sign_text(which)
     if high - low > 1
       let what = ""
       for k in low..high
         what += sign_text(all.codes[k])
       which = sign_in(font, what, 0)
+      says = what
     let sign = sign_of(font, which)
+    if length(font.signs[sign].says) == 0
+      push(font.signs[sign].says, says)
     out.wide += closer(font, before, which)
     before = which
     push(out.signs, sign)
@@ -238,7 +242,26 @@ fn lay_shapes(font: Font, from_font: Font, which: int, all: Laying, out: Laid, f
     let left = xs[i]
     for k in i..end
       left = min(left, xs[k])
-    push(out.signs, piece_of(font, from_font, which, row, xs, ys, i, end, left))
+    let sign = piece_of(font, from_font, which, row, xs, ys, i, end, left)
+    if length(font.signs[sign].says) == 0
+      let one = font.signs[sign]
+      one.back = back
+      one.mixed = script >= indian
+      for k in i..end
+        let says = ""
+        if k == i or row.of[k] != row.of[k - 1]
+          # Up to the next letter that has a shape of its own.
+          let next = k + 1
+          while next < count and row.of[next] == row.of[k]
+            next += 1
+          let last = all.of[to - 1] + 1
+          if next < count
+            last = max(row.of[next], row.of[k] + 1)
+          for n in from..to
+            if all.of[n] >= row.of[k] and all.of[n] < last
+              says += sign_text(all.codes[n])
+        push(one.says, says)
+    push(out.signs, sign)
     push(out.lefts, start + number(left) / em)
     i = end
   # The cursor. Letters that became one shape share its room.

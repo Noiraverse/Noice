@@ -1154,6 +1154,18 @@ fn next_to_the_clock(t: Test)
   noice.close_window(window)
 
 # A PDF with letters, a link and pictures of both kinds.
+# The first address in a PDF, which is written there as two digits for each letter.
+fn web_address_of(file: text) -> text
+  let at = find(file, "/URI <")
+  let out: [int] = []
+  if at < 0
+    return ""
+  let i = at + 6
+  while file[i] != 62
+    push(out, find("0123456789ABCDEF", slice(file, i, i + 1)) * 16 + find("0123456789ABCDEF", slice(file, i + 1, i + 2)))
+    i += 2
+  return from_bytes(out)
+
 fn pages(t: Test)
   let window = noice.open_quick("Pages", 320, 180)
   let ui = noice.Ui()
@@ -1164,7 +1176,8 @@ fn pages(t: Test)
   let photo = noice.load_picture(window, "samples/upright.jpg", 40, 40) else 0
   while noice.fill_page(paper, sheet, [])
     noice.words(sheet, "Hóa đơn 日本 😀 " + noice.icon(sheet, "samples/save.svg"), sheet.front)
-    noice.rich(sheet, "[a page](https://example.com) and [none](file:///etc)")
+    noice.rich(sheet, "[a page](https://example.com/ê) and [none](file:///etc) **thick**")
+    noice.words(sheet, "אב גד", sheet.front)
     noice.picture(sheet, painting.picture, 100.0, 300.0, 90.0, 90.0)
     noice.picture(sheet, photo, 300.0, 300.0, 90.0, 90.0)
     sheet.picture_folder = "samples"
@@ -1176,6 +1189,10 @@ fn pages(t: Test)
   same(t, "a PDF with one link", text(length(split(file, "/Subtype /Link"))), "2")
   same(t, "photos go in as they are, and once", text(length(split(file, "/DCTDecode"))), "3")
   same(t, "a painting in a PDF", text(length(split(file, "/Predictor 15")) > 1), "true")
+  if noice.system_font() != ""
+    same(t, "thick letters in a PDF", text(length(split(paper.pages[0], "2 Tr"))), "2")
+  same(t, "only the emoji needs a text beside it in a PDF", text(length(split(paper.pages[0], "ActualText")) <= 2), "true")
+  same(t, "an address in a PDF", web_address_of(file), "https://example.com/%C3%AA")
   noice.save_pdf(window, noice.new_paper(ui, "a4"), "build/none.pdf") else problem
     same(t, "a PDF without a page", problem.message, "can't save build/none.pdf: there is no page yet. Fill one with noice.fill_page")
   noice.free_painting(window, painting)

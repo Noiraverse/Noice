@@ -39,7 +39,8 @@ record Face plain=true em=1000 shapes:[text] wides:[number] sides:[int] says:[te
 #   clip        left, top, right and bottom of what can be seen of it, or nothing
 #   says        the text, where the letters alone don't say it
 #   back        the second color
-record Mark kind=0 color=0 back=0 size=0.0 slants=false closed=false points:[number] letters:[int] clip:[number] says="" picture=0
+#   strong      for thick letters: how much thicker they are
+record Mark kind=0 color=0 back=0 size=0.0 slants=false closed=false points:[number] letters:[int] clip:[number] says="" picture=0 strong=0.0
 
 const written_mark = 1
 const filled_mark = 2
@@ -109,6 +110,8 @@ fn do_fill_page(paper: Paper, ui: Ui, parts: [number]) -> bool
     if not ui.themed
       do_paper_theme(ui)
     if not ui.font
+      if not paper.font and not paper.lent
+        stop("noice.fill_page needs a font. Give noice.new_paper a `ui` that had a frame of noice.next_frame already, or set `ui.font` before")
       ui.font = take paper.font
       if not ui.code_font
         ui.code_font = take paper.code_font
@@ -274,9 +277,18 @@ fn mark_text(ui: Ui, font: Font, what: text, left: number, y: number, size: numb
   let mark = Mark(kind=written_mark, color=color, size=size)
   if is_laid(font, what)
     let row = laid(font, what)
-    for i, which in row.signs
-      add_sign(ui, mark, font, which, left + row.lefts[i] * size, y, "")
-    mark.says = copy(what)
+    # From left to right, as they are seen, because programs that read a PDF turn them around by themselves.
+    let i = 0
+    while i < length(row.signs)
+      let end = i + 1
+      while end < length(row.signs) and font.signs[row.signs[i]].back and font.signs[row.signs[end]].back and row.lefts[end] < row.lefts[end - 1]
+        end += 1
+      for k in i..end
+        let n = end - 1 - (k - i)
+        add_sign(ui, mark, font, row.signs[n], left + row.lefts[n] * size, y, "")
+        if font.signs[row.signs[n]].mixed
+          mark.says = copy(what)
+      i = end
   else
     let x = left
     let before = -1
@@ -292,11 +304,32 @@ fn mark_text(ui: Ui, font: Font, what: text, left: number, y: number, size: numb
       x += font.signs[which].wide * size
       i = next
   close_fonts(font)
-  if length(mark.letters) > 0
+  if length(mark.letters) > 0 and not makes_strong(ui, mark)
     add_mark(ui, mark)
   if length(font.lacks) > 0
     give_lacking(ui, font)
     ui.unsettled = true
+
+# Thick letters are the same ones again, a little further to the right. On paper that is one text with thicker lines, so that
+# nobody finds it twice.
+fn makes_strong(ui: Ui, mark: Mark) -> bool
+  let marks = ui.marks
+  if marks
+    if length(marks.items) == 0
+      return false
+    let last = marks.items[length(marks.items) - 1]
+    if last.kind != written_mark or last.strong > 0.0 or last.color != mark.color or last.size != mark.size or last.slants != mark.slants or last.letters != mark.letters
+      return false
+    let off = mark.points[0] - last.points[0]
+    if off <= 0.0 or off > mark.size * 0.1 or mark.points[1] != last.points[1]
+      return false
+    for i in 0..length(mark.letters) // 2
+      # Small drawings have no lines.
+      if not marks.faces[mark.letters[i * 2]].plain
+        return false
+    last.strong = off
+    return true
+  return false
 
 fn add_sign(ui: Ui, mark: Mark, font: Font, which: int, x: number, y: number, says: text)
   let sign = font.signs[which]
@@ -315,6 +348,9 @@ fn add_shapes(ui: Ui, mark: Mark, font: Font, from: Font, which: int, x: number,
   let plain = sign.icon == 0 and from.outlines > 0 and from.places > 0 and not from.steps
   let scale = mark.size / number(from.em)
   let pen = 0
+  let whole = says
+  if whole == ""
+    whole = join(sign.says, "")
   for n, shape in sign.outlines
     if plain and length(layers_of(from, shape)) > 0
       plain = false
@@ -331,14 +367,14 @@ fn add_shapes(ui: Ui, mark: Mark, font: Font, from: Font, which: int, x: number,
       let top = y - number(room[1]) * each
       let right = left + number(room[2]) * each
       let bottom = top + number(room[3]) * each
-      add_mark(ui, Mark(kind=picture_mark, picture=-1 - at, points=[left, top, right, top, left, bottom, left, top, right, top, right, bottom, left, bottom], color=mark.color, says=copy(says)))
+      add_mark(ui, Mark(kind=picture_mark, picture=-1 - at, points=[left, top, right, top, left, bottom, left, top, right, top, right, bottom, left, bottom], color=mark.color, says=copy(whole)))
       return
     pen += width_in(from, shape) + sign.moves[n * 3 + 2]
   if not plain
     let id = number_of_font(font)
     let name = f"{id} {which}"
     if not contains(marks.drawn_ones, name)
-      marks.drawn_ones[name] = add_drawing(marks, drawing_of_sign(font, from, sign), sign.wide * 1000.0, says)
+      marks.drawn_ones[name] = add_drawing(marks, drawing_of_sign(font, from, sign), sign.wide * 1000.0, whole)
     push(mark.letters, marks.drawn_ones[name] // 256)
     push(mark.letters, marks.drawn_ones[name] % 256)
     push(mark.points, x)
@@ -352,10 +388,18 @@ fn add_shapes(ui: Ui, mark: Mark, font: Font, from: Font, which: int, x: number,
   let at = marks.faces_of[id]
   let face = marks.faces[at]
   pen = 0
-  for n, shape in sign.outlines
+  let count = length(sign.outlines)
+  for k in 0..count
+    let n = k
+    if sign.back
+      n = count - 1 - k
+    let shape = sign.outlines[n]
     let place = plain_letter(face, from, shape, 0)
-    if n == 0 and face.says[place] == ""
-      face.says[place] = copy(says)
+    if face.says[place] == ""
+      if says == "" and n < length(sign.says)
+        face.says[place] = copy(sign.says[n])
+      else if n == 0
+        face.says[place] = copy(whole)
     push(mark.letters, at)
     push(mark.letters, place)
     push(mark.points, x + number(pen + sign.moves[n * 3]) * scale)
@@ -609,7 +653,7 @@ fn add_paper_page(paper: Paper, ui: Ui)
   if marks
     for i, address in marks.links
       let p = slice(marks.link_places, i * 4, i * 4 + 4)
-      push(links, f"<</Type /Annot /Subtype /Link /Border [0 0 0] /Rect [{point_text(p[0] * part, (number(paper.h) - p[3]) * part)} {point_text(p[2] * part, (number(paper.h) - p[1]) * part)}] /A <</S /URI /URI <{plain_hex(address)}>>>>>")
+      push(links, f"<</Type /Annot /Subtype /Link /Border [0 0 0] /Rect [{point_text(p[0] * part, (number(paper.h) - p[3]) * part)} {point_text(p[2] * part, (number(paper.h) - p[1]) * part)}] /A <</S /URI /URI <{plain_hex(web_letters(address))}>>>>>")
   push(paper.links, join(links, " "))
 
 fn place_picture(paper: Paper, s: Steps, number: int, p: [number])
@@ -647,7 +691,12 @@ fn write_mark(paper: Paper, marks: Marks, s: Steps, mark: Mark)
   let solid = s.solid
   if mark.kind == written_mark
     use_color(paper, s, mark.color, false)
+    if mark.strong > 0.0
+      use_color(paper, s, mark.color, true)
+      push(s.out, f"q {short_number_of(mark.strong * 0.8)} w 2 Tr 1 0 0 1 {point_text(mark.strong / 2.0, 0.0)} cm")
     write_marked(marks, s, mark)
+    if mark.strong > 0.0
+      push(s.out, "Q")
   else if mark.kind == picture_mark
     # Only how much of it can be seen, because a PDF can't give a picture another color.
     use_color(paper, s, mark.color - mark.color % 16777216 + max(s.fills, 0), false)
@@ -727,6 +776,16 @@ fn hex_digits(n: int, digits: int) -> text
   for i in 0..digits
     let digit = bit_and(shift_right(n, (digits - 1 - i) * 4), 15)
     out += from_bytes([digit + pick_int(digit < 10, 48, 55)])
+  return out
+
+# An address with only the letters that a PDF takes there. The others become such as %C3%AA.
+fn web_letters(address: text) -> text
+  let out = ""
+  for i in 0..length(address)
+    if address[i] <= 32 or address[i] >= 127
+      out += "%" + hex_digits(address[i], 2)
+    else
+      out += slice(address, i, i + 1)
   return out
 
 fn plain_hex(what: text) -> text
