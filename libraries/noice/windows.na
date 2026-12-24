@@ -465,6 +465,7 @@ fn do_close_window(window: Window)
     window.sources = {}
     window.renewed = {}
     window.sheets = {}
+    window.smaller = {}
   sdl_destroy_window(window.handle)
   window.handle = 0
   window.renderer = 0

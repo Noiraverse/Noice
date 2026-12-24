@@ -1,6 +1,7 @@
 # What shaders need of the graphics card: SDL3's GPU functions, and the shader compiler, which is a part
 # of Windows and the program glslc on Linux.
 use noice
+use shrink
 use tools
 use shapes
 use font
@@ -1099,6 +1100,8 @@ fn empty_picture(window: Window, w: int, h: int) -> int
 fn hand_painting(window: Window, painting: Painting)
   if window.device == 0
     let picture = real(window, painting.picture)
+    # Copies of what it was before.
+    drop_smaller(window, painting.picture)
     let area = bytes(16)
     put_int32(area, 8, painting.w)
     put_int32(area, 12, painting.h)

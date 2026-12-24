@@ -864,7 +864,10 @@ fn pair_rows(plane: Plane)
 # and then come the rows, 16 at once.
 fn colors_step(j: Jpeg)
   if j.y < 0
-    for plane in j.planes
+    # One color in each step, because one of a large photo takes about 15 milliseconds. `y` counts them down from -1.
+    let which = -1 - j.y
+    if which < length(j.planes)
+      let plane = j.planes[which]
       if plane.each > j.each
         plane.across *= 2
         if plane.down < j.most_down
@@ -873,6 +876,8 @@ fn colors_step(j: Jpeg)
           pair_rows(plane)
       else
         finer_plane(j, plane)
+      j.y -= 1
+      return
     j.out = bytes(j.w * j.h * 4)
     j.y = 0
     return

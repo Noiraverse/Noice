@@ -4,6 +4,7 @@
 use noice
 use font
 use gpu
+use shrink
 use preview
 use window
 use windows
@@ -143,6 +144,7 @@ fn renew(window: Window, no_card: bool)
   # These load again by themselves.
   drop_previews(window)
   free_gone(window)
+  drop_all_smaller(window, no_card)
   if no_card
     # The same way to draw as before comes first. When SDL3 tries one that this computer doesn't have, on a window that drew
     # already, it counts its Vulkan wrong and takes that away from the other windows, which crashes when they close.
@@ -187,6 +189,9 @@ fn try_again(window: Window) -> bool
 # Frees a picture of a window without shaders.
 fn end_picture(window: Window, number: int)
   let picture = real(window, number)
+  drop_smaller(window, number)
+  if contains(window.smaller, number)
+    remove(window.smaller, number)
   if picture != 0
     sdl_destroy_texture(picture)
   if contains(window.renewed, number)

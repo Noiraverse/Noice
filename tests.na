@@ -3846,6 +3846,105 @@ fn test_previews()
   noice.forget_previews(window)
   noice.close_window(window)
 
+# One frame with this picture in it, and nothing else.
+fn show_one(window: noice.Window, ui: noice.Ui, input: noice.Input, picture: int, w: number, h: number)
+  noice.next_input(window, input, 0)
+  noice.begin(ui, input)
+  noice.picture(ui, picture, 0.0, 0.0, w, h)
+  noice.finish(ui)
+  noice.clear(window, 0)
+  noice.draw_boxes(window, ui)
+
+# A card would skip most dots of a large picture, and thin lines with them.
+fn test_large_pictures_keep_thin_lines()
+  let window = noice.open_window("Lines", 100, 100, 0)
+  let ui = noice.Ui()
+  let input = noice.Input()
+  let art = noice.new_painting(window, 512, 512)
+  for y in 0..512
+    for x in 0..512
+      # One row in 8 is white.
+      if y % 8 == 3
+        noice.set_dot(art, x, y, noice.rgb(255, 255, 255))
+      else
+        noice.set_dot(art, x, y, noice.rgb(0, 0, 0))
+  noice.update_painting(window, art)
+  let scale = noice.scale_of(window)
+  show_one(window, ui, input, art.picture, 64.0 / scale, 64.0 / scale)
+  try noice.save_window(window, "build/small.png")
+  let small = try noice.load_painting(window, "build/small.png")
+  for y in 1..63
+    let gray = noice.dot_at(small, 20, y) % 256
+    expect(gray > 24 and gray < 40)
+  # Dots that nobody can see leave no trace in those beside them, and a change is seen at once.
+  for y in 0..512
+    for x in 0..512
+      if x % 2 == 0
+        noice.set_dot(art, x, y, noice.rgb(255, 0, 0))
+      else
+        noice.set_dot(art, x, y, noice.faded(noice.rgb(0, 255, 0), 0.0))
+  noice.update_painting(window, art)
+  show_one(window, ui, input, art.picture, 64.0 / scale, 64.0 / scale)
+  try noice.save_window(window, "build/small.png")
+  small = try noice.load_painting(window, "build/small.png")
+  let mixed = noice.dot_at(small, 20, 20)
+  expect(mixed // 65536 % 256 > 122 and mixed // 65536 % 256 < 133 and mixed // 256 % 256 < 3)
+  noice.free_painting(window, art)
+  noice.free_painting(window, small)
+  noice.close_window(window)
+
+fn preview_frame(window: noice.Window, ui: noice.Ui, input: noice.Input, file: text, w: number) -> bool
+  noice.next_input(window, input, 0)
+  noice.begin(ui, input)
+  let out = noice.preview(window, ui, file, 0.0, 0.0, w, w)
+  noice.finish(ui)
+  noice.clear(window, 0)
+  noice.draw_boxes(window, ui)
+  noice.show(window)
+  return out
+
+# A preview is there all the time while its size changes.
+fn test_previews_stretch()
+  let window = noice.open_window("Zoom", 200, 200, 0)
+  let ui = noice.Ui()
+  let input = noice.Input()
+  for i in 0..40
+    preview_frame(window, ui, input, "samples/wide.jpg", 30.0)
+  for i in 0..60
+    expect(preview_frame(window, ui, input, "samples/wide.jpg", 30.0 + number(i)))
+  noice.close_window(window)
+
+# The next photo loads while this one is seen, and those that nobody asks for go.
+fn test_whole_photos()
+  let window = noice.open_window("Photos", 200, 200, 0)
+  let ui = noice.Ui()
+  let input = noice.Input()
+  let got = [0, 0, 0, 0]
+  for i in 0..60
+    noice.next_input(window, input, 0)
+    noice.begin(ui, input)
+    for k, file in ["samples/wide.jpg", "samples/upright.jpg", "samples/ring.ogg", "samples/cat.png"]
+      got[k] = noice.photo(window, ui, file)
+    noice.picture(ui, got[0], 0.0, 0.0, 50.0, 50.0)
+    noice.finish(ui)
+    noice.clear(window, 0)
+    noice.draw_boxes(window, ui)
+    noice.show(window)
+  expect(got[0] > 0 and got[1] > 0 and got[2] == -1 and got[3] > 0)
+  # Nobody asks for the second one any more.
+  for i in 0..5
+    noice.next_input(window, input, 0)
+    noice.begin(ui, input)
+    expect(noice.photo(window, ui, "samples/wide.jpg") == got[0])
+    noice.finish(ui)
+    noice.clear(window, 0)
+    noice.draw_boxes(window, ui)
+    noice.show(window)
+  let left = window.previews
+  if left
+    expect(length(left.all) == 1)
+  noice.close_window(window)
+
 fn turning(ui: noice.Ui, input: noice.Input, view: noice.View)
   noice.begin(ui, input)
   noice.place(ui, 0.0, 0.0, 80.0, 20.0)

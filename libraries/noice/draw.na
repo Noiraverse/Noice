@@ -6,6 +6,7 @@ use noice
 use preview
 use reset
 use shapes
+use shrink
 use tools
 use window
 use windows
@@ -45,6 +46,7 @@ fn do_draw_boxes(window: Window, ui: Ui)
     return
   to_renderer(window)
   hand_letters(window, ui)
+  window.picks = []
   let scale = 0.0
   if window.by_processor
     scale = scale_of(window)
@@ -118,12 +120,14 @@ fn draw_pictures(window: Window, ui: Ui, i: int) -> int
   let end = min(length(ui.colors), i + many_at_once)
   let to = window.many
   let n = i
-  while n < end and ui.colors[n] == color
+  let w = ui.boxes[i * 4 + 2]
+  let h = ui.boxes[i * 4 + 3]
+  while n < end and ui.colors[n] == color and ui.boxes[n * 4 + 2] == w and ui.boxes[n * 4 + 3] == h
     let left = ui.boxes[n * 4]
     let top = ui.boxes[n * 4 + 1]
-    put_corners(to, (n - i) * 32, left, top, left + ui.boxes[n * 4 + 2], top + ui.boxes[n * 4 + 3])
+    put_corners(to, (n - i) * 32, left, top, left + w, top + h)
     n += 1
-  hand_many(window, ui.pictures[color - pictured], n - i)
+  hand_many(window, picked(window, ui, color - pictured, w, h), n - i)
   return n
 
 # The triangles that entry `i` of the boxes stands for.
@@ -131,11 +135,20 @@ fn draw_corners(window: Window, ui: Ui, i: int)
   let picture = 0
   if ui.boxes[i * 4 + 2] >= 0.0
     picture = ui.pictures[int(ui.boxes[i * 4 + 2])]
-  let canvas = picture != 0 and contains(window.canvases, picture)
+  let first = int(ui.boxes[i * 4])
   let there = real(window, picture)
   if picture != 0 and there == 0
     return
-  let first = int(ui.boxes[i * 4])
+  # Their colors have their alpha in them already.
+  let canvas = picture != 0 and contains(window.canvases, picture)
+  if picture != 0 and contains(window.smaller, picture)
+    let size = size_by_corners(ui, first)
+    let scale = dots_here(window)
+    let whole = there
+    there = shrunk(window, picture, whole, size[0] * scale, size[1] * scale)
+    canvas = there != whole
+    # That can have changed how its dots are mixed.
+    window.picks = []
   let end = first + int(ui.boxes[i * 4 + 1])
   while first < end
     let count = min(6000, end - first)
@@ -153,7 +166,9 @@ fn do_load_picture(window: Window, file: text, w: int, h: int) -> int or mistake
   if w < 1 or h < 1
     fail f"can't make the picture {file} {w} by {h} dots large"
   if window.device == 0
-    return numbered(window, try picture_in_file(window, file, w, h), Source(file=file, w=w, h=h))
+    let picture = numbered(window, try picture_in_file(window, file, w, h), Source(file=file, w=w, h=h))
+    can_shrink(window, picture, is_jpeg(bytes_in_file(file, 0, 3)), false)
+    return picture
   let from = try surface_of_size(window, file, w, h)
   # SDL3's own way waits for its next `show`, which windows for shaders rarely use.
   let out = shared_picture(window, from)
@@ -171,14 +186,15 @@ fn do_preview(window: Window, ui: Ui, file: text, left: number, top: number, w: 
     return false
   # As many dots as the screen has there.
   let scale = scale_of(window)
-  let one = preview_of(window, ui, file, int(w * scale + 0.5), int(h * scale + 0.5))
+  let one = preview_to_show(window, ui, file, int(w * scale + 0.5), int(h * scale + 0.5))
   if one.picture < 0
     no_picture(ui, left, top, w, h)
     return true
   if one.picture == 0
     return false
-  let wide = number(one.w) / scale
-  let high = number(one.h) / scale
+  let less = min(1.0, min(floor(w * scale + 0.5) / number(one.full_w), floor(h * scale + 0.5) / number(one.full_h)))
+  let wide = floor(number(one.full_w) * less + 0.5) / scale
+  let high = floor(number(one.full_h) * less + 0.5) / scale
   picture(ui, one.picture, left + floor((w - wide) / 2.0), top + floor((h - high) / 2.0), wide, high)
   return true
 
@@ -213,7 +229,7 @@ fn do_draw_picture(window: Window, picture: int, left: number, top: number, w: n
   put_number(to, 4, top)
   put_number(to, 8, w)
   put_number(to, 12, h)
-  let there = real(window, picture)
+  let there = shrunk(window, picture, real(window, picture), w * dots_here(window), h * dots_here(window))
   if there != 0
     worked(window, sdl_render_texture(window.renderer, there, 0, to))
 
@@ -232,8 +248,7 @@ fn put_corners(to: bytes, at: int, left: number, top: number, right: number, bot
 
 # The first `count` pictures in `window.many`. Their corners are the only thing that changes. All have the same color, so
 # it's there once.
-fn hand_many(window: Window, number: int, count: int)
-  let picture = real(window, number)
+fn hand_many(window: Window, picture: int, count: int)
   if picture == 0
     return
   worked(window, sdl_render_many(window.renderer, picture, window.many, 8, window.many_white, 0, window.many_parts, 8, count * 4, window.many_order, count * 6, 4))

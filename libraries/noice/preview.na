@@ -1,16 +1,24 @@
-# Photos as small pictures, which load a little in each frame, so that the program goes on meanwhile.
+# Photos as small pictures and whole ones, which load a little in each frame, so that the program goes on meanwhile.
 use files
 use gpu
 use jpeg
 use noice
 use reset
+use shrink
+use tools
+use window
 
-# `picture` is 0 until it is loaded, and -1 when the file can't be read. `turn` is the last frame that asked for it.
-record Preview picture=0 w=0 h=0 turn=0
+library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
+  fn sdl_update_texture_from(picture: int, area: bytes, dots: int, row: int32) -> bool = "SDL_UpdateTexture"
+
+# `picture` is 0 until it is loaded, and -1 when the file can't be read. `turn` is the last frame that asked for it, and `since`
+# when it was asked for first. `full_w` by `full_h` is the size of the picture in the file. `whole` is for one of that size.
+record Preview picture=0 w=0 h=0 turn=0 since=0 file="" full_w=0 full_h=0 whole=false
 
 # The one that loads now, by its key. `data` is its file, and `w` by `h` how large it becomes. The rest is how long loading took
-# in this frame, when the person last moved something, and how many dots all pictures have together.
-record Previews all:{text: Preview} loads="" data="" jpeg:Jpeg w=0 h=0 turn=-1 spent=0 moved=0 dots=0
+# in this frame, when the person last moved something, and how many dots all pictures have together, without the whole ones.
+# `picture` is on the graphics card already, with its first `row` rows. `latest` has the key of the newest picture of each file.
+record Previews all:{text: Preview} latest:{text: text} picture=0 row=0 swept=-1 loads="" data="" jpeg:Jpeg w=0 h=0 turn=-1 spent=0 moved=0 dots=0
 
 # How many microseconds of a frame loading may take, while the person moves something and while not.
 const short_time = 4000
@@ -18,6 +26,12 @@ const long_time = 10000
 
 # How many dots all of them can have before those that nobody sees any more go. This is 64 MB.
 const most_kept = 16777216
+
+# While a picture gets another size, the one from before is stretched. The new one loads once the size stays for so long.
+const calm_time = 100000
+
+# The size to ask for when all dots are wanted.
+const all_dots = 1048576
 
 fn previews_of(window: Window) -> Previews
   if window.previews
@@ -29,9 +43,10 @@ fn preview_of(window: Window, ui: Ui, file: text, w: int, h: int) -> Preview
   let all = previews_of(window)
   if all.dots > most_kept
     drop_unseen(window, all)
+  drop_whole(window, all)
   let key = f"{w} {h} {file}"
   if not contains(all.all, key)
-    all.all[key] = Preview()
+    all.all[key] = Preview(file=file, since=clock(), whole=w == all_dots)
   let one = all.all[key]
   one.turn = window.turn
   if one.picture != 0
@@ -42,6 +57,10 @@ fn preview_of(window: Window, ui: Ui, file: text, w: int, h: int) -> Preview
     all.spent = 0
     if ui.wheel != 0.0 or ui.wheel_x != 0.0 or ui.down or ui.key != ""
       all.moved = now
+  if not one.whole and now - one.since < calm_time and contains(all.latest, file)
+    if window.soon == 0 or window.soon > 20
+      window.soon = 20
+    return one
   # The next frame goes on with it.
   window.soon = 1
   let time = long_time
@@ -61,10 +80,13 @@ fn preview_of(window: Window, ui: Ui, file: text, w: int, h: int) -> Preview
 
 fn begin_preview(window: Window, all: Previews, one: Preview, key: text, file: text, w: int, h: int)
   all.loads = ""
+  drop_begun(all)
   let size = size_of_picture(file) else [0, 0]
   if size[0] < 1 or size[1] < 1
     one.picture = -1
     return
+  one.full_w = size[0]
+  one.full_h = size[1]
   # As large as fits, but not larger than it is.
   let less = min(1.0, min(number(w) / number(size[0]), number(h) / number(size[1])))
   all.w = max(int(number(size[0]) * less + 0.5), 1)
@@ -83,29 +105,115 @@ fn load_more(window: Window, all: Previews, one: Preview, file: text, until: int
         fine = false
       if fine and jpeg.step != Work.ready
         return
-      if fine
+      if fine and fits_exactly(jpeg, all) and window.device == 0
+        if not hand_rows(window, all, jpeg, until)
+          return
+      else if fine
         surface = surface_of_jpeg(jpeg) else 0
         surface = sized(surface, all.w, all.h)
   else
     # SDL3 reads the others, and only as a whole.
     surface = surface_of_size(window, file, all.w, all.h) else 0
   one.picture = -1
+  let picture = 0
   if surface != 0
-    let picture = picture_from(window, surface)
-    if picture != 0
-      one.picture = picture
-      one.w = all.w
-      one.h = all.h
+    picture = picture_from(window, surface)
+  else if all.picture != 0
+    picture = numbered(window, all.picture, Source())
+    all.picture = 0
+  if picture != 0
+    can_shrink(window, picture, is_jpeg(all.data), true)
+    one.picture = picture
+    one.w = all.w
+    one.h = all.h
+    if not one.whole
       all.dots += all.w * all.h
+    all.latest[file] = copy(all.loads)
   all.loads = ""
   all.data = ""
   all.jpeg = none
+
+# Whether the photo came out in the size that is wanted.
+fn fits_exactly(jpeg: Jpeg, all: Previews) -> bool
+  if jpeg.way > 4
+    return jpeg.h == all.w and jpeg.w == all.h
+  return jpeg.w == all.w and jpeg.h == all.h
+
+# Puts rows of the photo on the graphics card until the time is over, because all of a large one takes longer than a frame. True
+# when it is done.
+fn hand_rows(window: Window, all: Previews, jpeg: Jpeg, until: int) -> bool
+  if all.picture == 0
+    all.picture = plain_picture(window, all.w, all.h, false)
+    all.row = 0
+    if all.picture == 0
+      return true
+  # SDL3 says where the dots are, because a card can't be given a part of `bytes`.
+  let borrowed = sdl_create_surface_from(all.w, all.h, 376840196, jpeg.out, all.w * 4)
+  if borrowed == 0
+    drop_begun(all)
+    return true
+  let about = bytes(32)
+  sdl_memcpy_from(about, borrowed, 32)
+  let dots = address_in(about, 24)
+  sdl_destroy_surface(borrowed)
+  let step = max(262144 // all.w, 1)
+  while all.row < all.h
+    let rows = min(step, all.h - all.row)
+    let area = bytes(16)
+    put_int32(area, 4, all.row)
+    put_int32(area, 8, all.w)
+    put_int32(area, 12, rows)
+    if not sdl_update_texture_from(all.picture, area, dots + all.row * all.w * 4, all.w * 4)
+      drop_begun(all)
+      return true
+    all.row += rows
+    if clock() >= until
+      return all.row == all.h
+  return true
+
+fn drop_begun(all: Previews)
+  if all.picture != 0
+    sdl_destroy_texture(all.picture)
+    all.picture = 0
+
+# Whole pictures are large, so they go as soon as the program doesn't ask for them.
+fn drop_whole(window: Window, all: Previews)
+  if all.swept == window.turn
+    return
+  all.swept = window.turn
+  let old: [text] = []
+  for key, one in all.all
+    if one.turn < window.turn - 1 and (one.whole or one.picture == 0)
+      push(old, key)
+  for key in old
+    drop_preview(window, all, key)
+
+fn drop_preview(window: Window, all: Previews, key: text)
+  let one = all.all[key]
+  if one.picture > 0
+    forget_picture(window, one.picture)
+    if not one.whole
+      all.dots -= one.w * one.h
+  if get(all.latest, one.file, "") == key
+    remove(all.latest, one.file)
+  remove(all.all, key)
+
+# The picture to show for `preview`. Until it is there, that is another one of the same file, if there is one.
+fn preview_to_show(window: Window, ui: Ui, file: text, w: int, h: int) -> Preview
+  let there = preview_of(window, ui, file, w, h).picture
+  let all = previews_of(window)
+  let key = f"{w} {h} {file}"
+  if there != 0 or not contains(all.latest, file)
+    return all.all[key]
+  let other = all.all[all.latest[file]]
+  other.turn = window.turn
+  return other
 
 # Those that were seen the longest time ago go first, until a quarter is free. What is on the screen stays.
 fn drop_unseen(window: Window, all: Previews)
   let turns: [int] = []
   for key, one in all.all
-    if one.picture > 0
+    if one.picture > 0 and not one.whole
       push(turns, one.turn)
   sort(turns)
   for turn in turns
@@ -113,14 +221,14 @@ fn drop_unseen(window: Window, all: Previews)
       return
     let old: [text] = []
     for key, one in all.all
-      if one.turn == turn and one.picture > 0
+      if one.turn == turn and one.picture > 0 and not one.whole
         push(old, key)
     for key in old
-      forget_picture(window, all.all[key].picture)
-      all.dots -= all.all[key].w * all.all[key].h
-      remove(all.all, key)
+      drop_preview(window, all, key)
 
 fn drop_previews(window: Window)
+  if window.previews
+    drop_begun(window.previews)
   if window.previews
     for key, one in window.previews.all
       if one.picture > 0

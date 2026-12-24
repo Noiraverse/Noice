@@ -1,0 +1,211 @@
+# Large pictures that are drawn small. Without this, a card takes one dot of the picture for each dot of the screen and skips the
+# others, so thin lines vanish. A picture gets copies at a half, a quarter and so on when it is first drawn that small. All of
+# them together need a third of its memory. Windows for shaders don't have this.
+use gpu
+use draw
+use noice
+use reset
+use tools
+use window
+
+library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
+  fn sdl_get_render_target(renderer: int) -> int = "SDL_GetRenderTarget"
+  fn sdl_get_texture_blend_mode(texture: int, how: bytes) -> bool = "SDL_GetTextureBlendMode"
+
+# `copies` are the pictures at a half, a quarter and so on. `whole` is one of full size, or 0: it is only for small pictures with
+# dots that can be seen through, because those have to be multiplied by their alpha before they are mixed. `solid` says that all
+# dots are known to hide what is behind them. `fit` is one of exactly the size on the screen, because the processor doesn't mix dots
+# when it draws triangles. `soft` says that the picture has no hard edges when it is drawn larger.
+record Smaller solid=false soft=false whole=0 fit=0 copies:[int]
+
+# Pictures with more dots than this and see-through dots have no `whole`.
+const most_whole = 1048576
+
+# Lets this picture have copies. Letters and canvases have none.
+fn can_shrink(window: Window, picture: int, solid: bool, soft: bool)
+  if picture > 0 and window.device == 0
+    window.smaller[picture] = Smaller(solid=solid, soft=soft)
+
+fn drop_smaller(window: Window, number: int)
+  if not contains(window.smaller, number)
+    return
+  let one = window.smaller[number]
+  if one.whole != 0
+    sdl_destroy_texture(one.whole)
+  for copy in one.copies
+    if copy != 0
+      sdl_destroy_texture(copy)
+  if one.fit != 0
+    sdl_destroy_texture(one.fit)
+  one.whole = 0
+  one.fit = 0
+  one.copies = []
+
+# After a reset, or when SDL3 freed them with all others. `gone` says that they aren't there any more.
+fn drop_all_smaller(window: Window, gone: bool)
+  for number, one in window.smaller
+    if gone
+      one.whole = 0
+      one.fit = 0
+      one.copies = []
+  if gone
+    return
+  let all: [int] = []
+  for number, one in window.smaller
+    push(all, number)
+  for number in all
+    drop_smaller(window, number)
+
+fn size_of_texture(texture: int) -> [int]
+  # SDL3 has the format, the width and the height at the start of each.
+  let about = bytes(12)
+  sdl_memcpy_from(about, texture, 12)
+  return [get_int32(about, 4), get_int32(about, 8), get_int32(about, 0)]
+
+# Whether the dots of this format have an alpha.
+fn has_alpha(form: int) -> bool
+  # The kind and the order of the colors, as SDL3 puts them into the number. Kinds 4 to 6 are packed.
+  let kind = form // 16777216 % 16
+  let order = form // 1048576 % 16
+  return kind < 4 or kind > 6 or order == 3 or order == 4 or order == 7 or order == 8
+
+# The picture to draw in place of `there`, when it is `wide` by `high` dots of the screen large. It is `there` for one that isn't
+# drawn smaller, or has no copies.
+fn shrunk(window: Window, number: int, there: int, wide: number, high: number) -> int
+  if there == 0 or not contains(window.smaller, number)
+    return there
+  let size = size_of_texture(there)
+  let share = max(abs(wide) / number(size[0]), abs(high) / number(size[1]))
+  let one = window.smaller[number]
+  if share > 0.998 or share <= 0.0
+    # 0 takes the nearest dot, and 1 mixes them.
+    let mixes = 0
+    if one.soft and share > 1.002
+      mixes = 1
+    sdl_set_texture_scale_mode(there, mixes)
+    return there
+  if not window.by_processor
+    return nearest_copy(window, one, there, share)
+  let w = max(int(abs(wide) + 0.5), 1)
+  let h = max(int(abs(high) + 0.5), 1)
+  if one.fit != 0
+    let now = size_of_texture(one.fit)
+    if now[0] == w and now[1] == h
+      return one.fit
+    sdl_destroy_texture(one.fit)
+    one.fit = 0
+  let from = nearest_copy(window, one, there, share)
+  one.fit = copied_to(window, from, w, h, from == there and not one.solid)
+  if one.fit == 0
+    return from
+  return one.fit
+
+# The smallest one that isn't smaller than what is drawn. `share` is how many dots of the screen one of its dots gets.
+fn nearest_copy(window: Window, one: Smaller, there: int, share: number) -> int
+  let size = size_of_texture(there)
+  let steps = 0
+  while share <= 0.501 and (size[0] > 1 or size[1] > 1)
+    share *= 2.0
+    steps += 1
+    size[0] = (size[0] + 1) // 2
+    size[1] = (size[1] + 1) // 2
+  let solid = one.solid or not has_alpha(size[2])
+  if steps == 0
+    if solid
+      sdl_set_texture_scale_mode(there, 1)
+      return there
+    if one.whole == 0
+      let all = size_of_texture(there)
+      if all[0] * all[1] <= most_whole
+        one.whole = copied_to(window, there, all[0], all[1], true)
+    if one.whole != 0
+      return one.whole
+    steps = 1
+  while length(one.copies) < steps
+    let next = next_copy(window, one, there, solid)
+    if next == 0
+      # No memory for it, for example.
+      return there
+    push(one.copies, next)
+  return one.copies[steps - 1]
+
+fn next_copy(window: Window, one: Smaller, there: int, solid: bool) -> int
+  if length(one.copies) > 0
+    let last = one.copies[length(one.copies) - 1]
+    let size = size_of_texture(last)
+    return copied_to(window, last, (size[0] + 1) // 2, (size[1] + 1) // 2, false)
+  let size = size_of_texture(there)
+  if solid
+    return copied_to(window, there, (size[0] + 1) // 2, (size[1] + 1) // 2, false)
+  if one.whole != 0
+    return copied_to(window, one.whole, (size[0] + 1) // 2, (size[1] + 1) // 2, false)
+  let whole = copied_to(window, there, size[0], size[1], true)
+  if whole == 0
+    return 0
+  let out = copied_to(window, whole, (size[0] + 1) // 2, (size[1] + 1) // 2, false)
+  sdl_destroy_texture(whole)
+  return out
+
+# A copy with this size. With `multiplies`, its colors are multiplied by their alpha.
+fn copied_to(window: Window, from: int, w: int, h: int, multiplies: bool) -> int
+  let out = plain_picture(window, w, h, true)
+  if out == 0
+    return 0
+  let mode = bytes(4)
+  sdl_get_texture_blend_mode(from, mode)
+  let before = sdl_get_render_target(window.renderer)
+  let to = bytes(16)
+  put_number(to, 8, number(w))
+  put_number(to, 12, number(h))
+  let mix = 0
+  if multiplies
+    mix = 1
+  sdl_set_texture_blend_mode(from, mix)
+  sdl_set_texture_scale_mode(from, 1)
+  let fine = sdl_set_render_target(window.renderer, out)
+  if fine
+    sdl_set_render_draw_color_float(window.renderer, 0.0, 0.0, 0.0, 0.0)
+    fine = sdl_render_clear(window.renderer) and sdl_render_texture(window.renderer, from, 0, to)
+  sdl_set_texture_scale_mode(out, 1)
+  sdl_set_render_target(window.renderer, before)
+  sdl_set_texture_blend_mode(from, get_int32(mode, 0))
+  if not fine
+    sdl_destroy_texture(out)
+    return 0
+  return out
+
+# The picture to draw for number `at` of `ui.pictures`. Programs draw thousands with the same size in turn, so it looks only once.
+fn picked(window: Window, ui: Ui, at: int, w: number, h: number) -> int
+  if length(window.picks) != length(ui.pictures)
+    window.picks = filled(length(ui.pictures), 0)
+    window.pick_w = filled(length(ui.pictures), -1.0)
+    window.pick_h = filled(length(ui.pictures), -1.0)
+  if window.pick_w[at] == w and window.pick_h[at] == h
+    return window.picks[at]
+  let scale = dots_here(window)
+  let out = shrunk(window, ui.pictures[at], real(window, ui.pictures[at]), w * scale, h * scale)
+  window.picks[at] = out
+  window.pick_w[at] = w
+  window.pick_h[at] = h
+  return out
+
+# How large the whole picture of a triangle is on the screen, from the place of its corners on the picture. 0 when they don't say.
+fn size_by_corners(ui: Ui, first: int) -> [number]
+  let across = 0.0
+  let down = 0.0
+  for k in 1..3
+    let x = ui.corners[(first + k) * 8] - ui.corners[first * 8]
+    let y = ui.corners[(first + k) * 8 + 1] - ui.corners[first * 8 + 1]
+    let u = abs(ui.corners[(first + k) * 8 + 6] - ui.corners[first * 8 + 6])
+    let v = abs(ui.corners[(first + k) * 8 + 7] - ui.corners[first * 8 + 7])
+    if u > 0.0 and v == 0.0
+      across = hypot(x, y) / u
+    if v > 0.0 and u == 0.0
+      down = hypot(x, y) / v
+  return [across, down]
+
+# As many dots of the screen as one dot of what is drawn into now.
+fn dots_here(window: Window) -> number
+  if length(window.before) > 0
+    return 1.0
+  return scale_of(window)

@@ -11,6 +11,7 @@ use secret
 use dates
 use pixel
 use window
+use shrink
 use tools
 use act
 use who
@@ -1904,6 +1905,12 @@ record Window
   paper=-1
   # Whether the processor draws the window, what the last frame of `next_frame` drew, and when it was shown.
   by_processor=false
+  # The smaller copies of pictures, by their numbers.
+  smaller:{int: Smaller}
+  # What `picked` found for each of `ui.pictures` in this frame, and for which size.
+  picks:[int]
+  pick_w:[number]
+  pick_h:[number]
   last:Drawn
   shown_at=0
 
@@ -2102,6 +2109,12 @@ fn picture_size(file: text) -> [int] or mistake
 fn preview(window: Window, ui: Ui, file: text, left: number, top: number, w: number, h: number) -> bool
   return do_preview(window, ui, file, left, top, w, h)
 
+# A photo from a file with all of its dots, for a viewer. It loads while the program goes on. The number is 0 until it is there,
+# and -1 when the file can't be read. Ask for it in every frame, also for the next one before the person wants it: a photo that
+# the program doesn't ask for any more is freed. `picture_size` says how large it is.
+fn photo(window: Window, ui: Ui, file: text) -> int
+  return preview_of(window, ui, file, all_dots, all_dots).picture
+
 # Frees all previews. Those that are still asked for load again, so this also shows files that changed.
 fn forget_previews(window: Window)
   drop_previews(window)
@@ -2208,6 +2221,7 @@ fn new_painting(window: Window, w: int, h: int) -> Painting
   if window.lost
     return out
   out.picture = empty_picture(window, out.w, out.h)
+  can_shrink(window, out.picture, false, false)
   return out
 
 # A place outside of it changes nothing. The color can be a `faded` one, and takes the place of the one before.
