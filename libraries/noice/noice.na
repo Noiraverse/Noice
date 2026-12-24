@@ -1975,6 +1975,8 @@ record Window
   # `finish_canvas` puts back. Empty while nothing draws into one.
   back=-1
   behind=false
+  # True after `draw_boxes` left everything out, because the window shows it already.
+  skips=false
   mixes=false
   canvases:[int]
   before:[int]
@@ -2122,6 +2124,7 @@ fn is_settled(window: Window, ui: Ui) -> bool
   window.settling = ui.unsettled and window.unseen < 8
   if window.settling
     window.unseen += 1
+    wish_frame(window, 1)
     return false
   window.unseen = 0
   return true
@@ -2209,8 +2212,10 @@ fn clear(window: Window, back: int)
   if window.device != 0 and not is_there(window)
     return
   window.back = back
-  # Shaders cover all of it, so a window for them waits until something else is drawn.
-  if window.device == 0
+  window.skips = false
+  # Shaders cover all of it, so a window for them waits until something else is drawn. One beside the first waits too, because
+  # `draw_boxes` may find that nothing changed.
+  if window.device == 0 and window.beside == 0
     to_renderer(window)
 
 fn draw_boxes(window: Window, ui: Ui)

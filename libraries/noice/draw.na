@@ -14,6 +14,9 @@ use act
 
 # Before anything goes through SDL3's own drawing.
 fn to_renderer(window: Window)
+  if window.skips
+    # There is more to draw than before, so what was left out is needed after all.
+    draw_again(window)
   if window.back >= 0
     worked(window, sdl_set_render_draw_color_float(window.renderer, shade(window.back, 65536), shade(window.back, 256), shade(window.back, 1), 1.0))
     worked(window, sdl_render_clear(window.renderer))
@@ -26,6 +29,7 @@ fn to_renderer(window: Window)
 fn before_drawing(window: Window, ui: Ui)
   if ui.soon > 0 and (window.soon == 0 or ui.soon < window.soon)
     window.soon = ui.soon
+  wish_frame(window, ui.soon)
   if window.script
     let script = window.script
     for each in ui.said
@@ -50,6 +54,34 @@ fn do_draw_boxes(window: Window, ui: Ui)
   if window.pass != 0
     boxes_over(window, ui)
     return
+  # For a window beside the first one, when nothing else was drawn yet.
+  let back = window.back
+  let begins = window.beside != 0 and window.device == 0 and back >= 0
+  # `behind` is true when something was drawn that never came onto the screen.
+  if begins and not window.behind and shows_already(window, ui, back)
+    window.back = -1
+    window.skips = true
+    return
+  draw_all(window, ui)
+  if begins
+    keep_drawn(window, ui, back)
+
+# What `draw_boxes` left out in this frame.
+fn draw_again(window: Window)
+  window.skips = false
+  let ui = Ui()
+  let last = window.last
+  if last
+    ui.boxes = copy(last.boxes)
+    ui.colors = copy(last.colors)
+    ui.corners = copy(last.corners)
+    ui.runs = copy(last.runs)
+    ui.inks = copy(last.inks)
+    ui.pictures = copy(last.pictures)
+    window.back = last.back
+    draw_all(window, ui)
+
+fn draw_all(window: Window, ui: Ui)
   to_renderer(window)
   hand_letters(window, ui)
   window.picks = []

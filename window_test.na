@@ -174,6 +174,8 @@ fn main()
   quick(t)
   freed_early(t)
   secret(t)
+  other_windows(t)
+  left_out(t)
   # Sound goes on without a window, and in the next one.
   let speaker = noice.open_speaker()
   let beep = noice.make_sound([0.0, 0.1, 0.0, -0.1])
@@ -695,6 +697,132 @@ fn key(window: noice.Window, which: int, held: int)
   put_int32(e, 24, which)
   put_int32(e, 32, held)
   noice.must(sdl_push_event(e))
+
+# What happens in the last window while nothing happens in the first one, which is the only one that waits. The one in the
+# middle closes and opens in between.
+fn other_windows(t: Test)
+  let first = noice.open_quick("First", 200, 100)
+  let ui = noice.Ui()
+  let middle = noice.open_quick("Middle", 200, 100)
+  let last = noice.open_quick("Last", 200, 100)
+  let there = noice.Ui(font=noice.pixel_letters(""))
+  let input = noice.Input(x=-1.0, y=-1.0)
+  let spare = noice.Input(x=-1.0, y=-1.0)
+  # Almost a second each for something that moves, `every`, a held +, and a tip.
+  let turns = [0, 0, 0, 0]
+  let fired = 0
+  let passed = 0.0
+  let real = 0
+  let value = 0.0
+  let told = false
+  for part in 0..4
+    let began = clock()
+    if part == 1
+      noice.close_window(middle)
+      middle = noice.open_quick("Middle again", 200, 100)
+    else if part == 2
+      left_button(last, 1025, 178.0, 22.0)
+    else if part == 3
+      left_button(last, 1026, 60.0, 52.0)
+      noice.close_window(middle)
+    while clock() - began < 900000
+      noice.must(noice.next_frame(first, ui, []))
+      turns[part] += 1
+      if noice.other_input(first, middle, spare)
+        noice.clear(middle, 0)
+        noice.show(middle)
+      noice.must(noice.other_input(first, last, input))
+      noice.fit_window(last, 200, 100)
+      noice.begin(there, input)
+      noice.start_layout(there, noice.page(there, 10.0), [])
+      value = noice.number_box(there, "Many", value, 0.0, 99.0, 1.0)
+      noice.button(there, "Point here")
+      noice.tip(there, noice.pixel_letters(""), "A tip")
+      noice.end_layout(there)
+      if part == 0
+        there.soon = 1
+      if part == 1
+        passed += noice.frame_seconds(last)
+        if noice.every(last, 0.1)
+          fired += 1
+      if part == 3 and length(there.top_boxes) > 0
+        told = true
+      noice.finish(there)
+      noice.clear(last, there.back)
+      noice.draw_boxes(last, there)
+      noice.show(last)
+    if part == 1
+      real = clock() - began
+  same(t, f"something that moves in the last window, {turns[0]} frames", text(turns[0] >= 25 and turns[0] <= 65), "true")
+  same(t, f"every tenth of a second there, {fired} times", text(fired >= 7 and fired <= 10), "true")
+  let off = passed - number(real) / 1000000.0
+  same(t, f"the seconds of its frames, {off} off", text(off < 0.15 and off > -0.15), "true")
+  same(t, f"a held + there, {value}", text(value >= 5.0 and value <= 12.0), "true")
+  same(t, "a tip there", text(told), "true")
+  same(t, f"it still waits when nothing moves, {turns[3]} frames", text(turns[3] <= 12), "true")
+  noice.close_window(last)
+  noice.close_window(first)
+
+# The left button goes down or up at this place, in dots of the screen.
+fn left_button(window: noice.Window, kind: int, x: number, y: number)
+  let e = new_event(window, kind)
+  put_byte(e, 24, 1)
+  put_number(e, 28, x)
+  put_number(e, 32, y)
+  noice.must(sdl_push_event(e))
+
+# A window beside the first one leaves out what it shows already. When more is drawn on top after all, nothing is missing.
+fn left_out(t: Test)
+  let first = noice.open_quick("First", 200, 100)
+  let other = noice.open_quick("Other", 200, 100)
+  let input = noice.Input()
+  let boxes = noice.Ui()
+  let more = noice.Ui()
+  let letters = noice.pixel_letters("")
+  let written: [bool] = []
+  let drawn: [text] = []
+  let seen: [text] = []
+  for turn in 0..10
+    # The system says a few things about a new window at first, and then it is drawn again.
+    let wait = 0
+    if turn < 4
+      wait = 50
+    noice.must(noice.next_input(first, input, wait) and noice.other_input(first, other, input))
+    let color = noice.rgb(255, 0, 0)
+    if turn >= 7
+      color = noice.rgb(0, 0, 255)
+    noice.begin(boxes, noice.Input())
+    noice.box(boxes, 10.0, 10.0, 20.0, 20.0, color)
+    noice.write(boxes, letters, "I", 100.0, 40.0, 2.0, noice.rgb(255, 255, 255))
+    noice.finish(boxes)
+    noice.clear(other, 0)
+    noice.draw_boxes(other, boxes)
+    if turn >= 4 and not other.skips
+      push(drawn, text(turn))
+    if turn == 4
+      noice.begin(more, noice.Input())
+      noice.box(more, 50.0, 10.0, 20.0, 20.0, noice.rgb(0, 255, 0))
+      noice.finish(more)
+      noice.draw_boxes(other, more)
+      push(seen, color_at(other, 10, 10))
+      push(seen, color_at(other, 30, 10))
+    if turn == 3 or turn == 4
+      let found = false
+      # `color_at` counts in twos.
+      for x in 50..65
+        for y in 20..45
+          found = found or color_at(other, x, y) == "255 255 255"
+      push(written, found)
+    # The first one with the other color never comes onto the screen, so the next one can't be left out.
+    if turn == 7
+      push(seen, color_at(other, 10, 10))
+    else
+      noice.show(other)
+  same(t, "the frames that were drawn", join(drawn, " "), "5 7 8")
+  same(t, "a letter that was left out at first", text(written == [true, true]), "true")
+  same(t, "the colors with more on top", join(seen, ", "), "255 0 0, 0 255 0, 0 0 255")
+  noice.close_window(other)
+  noice.close_window(first)
 
 # Letting go of Ctrl right after V still pastes a block of cells, and not all of it into one.
 fn quick_paste(t: Test)

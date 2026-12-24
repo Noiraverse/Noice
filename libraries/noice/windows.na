@@ -159,11 +159,14 @@ fn do_next_input(window: Window, input: Input, longest: int) -> bool
     window.settling = false
     return true
   let out = wait_for_input(window, input, longest)
+  note_time(window)
+  return out
+
+fn note_time(window: Window)
   let now = clock_of(window)
   if window.last_at != 0
     window.passed = min(number(now - window.last_at) / 1000000.0, 0.1)
   window.last_at = now
-  return out
 
 fn wait_for_input(window: Window, input: Input, longest: int) -> bool
   if window.script
@@ -173,6 +176,11 @@ fn wait_for_input(window: Window, input: Input, longest: int) -> bool
   if window.soon > 0
     wait = min(wait, window.soon)
   window.soon = 0
+  let others = take_wish(window)
+  if others > 0
+    # Only the first window waits for the screen. When nothing changes in it, this holds back what moves in the others, to about
+    # 60 frames a second. What a person does still counts right away.
+    wait = min(wait, max(others, 15 - (clock() - window.last_at) // 1000))
   if window.again
     wait = 0
   let own = sdl_get_window_id(window.handle)
@@ -206,6 +214,11 @@ fn do_other_input(first: Window, window: Window, input: Input) -> bool
   if window.beside == 0
     window.beside = first.handle
     put_beside(window, first.handle)
+  window.turn += 1
+  window.soon = 0
+  if first.script and window.script
+    # A script only moves the clock of the first one.
+    window.script.skipped = first.script.skipped
   input.w = window.w
   input.h = window.h
   input.scale = scale_of(window)
@@ -220,6 +233,12 @@ fn do_other_input(first: Window, window: Window, input: Input) -> bool
     tell_typing(window, window.asked)
     window.asked = 0
   window.busy = false
+  window.passed = 0.0
+  if window.settling
+    # The same frame again. What happened meanwhile comes after it.
+    window.settling = false
+    return true
+  note_time(window)
   let own = sdl_get_window_id(window.handle)
   let i = 0
   while i < length(first.later)
@@ -276,7 +295,7 @@ fn do_next_frame(window: Window, ui: Ui, parts: [number]) -> bool
         clear(window, ui.back)
         draw_boxes(window, ui)
         show(window)
-        keep_drawn(window, ui)
+        keep_drawn(window, ui, ui.back)
       else
         free_gone(window)
       set_pointer(window, ui.pointer)
@@ -310,24 +329,29 @@ record Drawn boxes:[number] colors:[int] corners:[number] runs:[number] inks:[in
 # hardly waits has to draw, because waiting for the screen is what holds it back. What shaders draw isn't in `ui`, so nobody
 # knows whether that changed.
 fn is_shown(window: Window, ui: Ui) -> bool
-  if window.device != 0 or window.wait < 10 or window.script or window.failing != 0 or length(ui.fresh) > 0
+  if not shows_already(window, ui, ui.back)
+    return false
+  before_drawing(window, ui)
+  # Showing a picture waits for the screen, and without one, a fast mouse would bring many more frames than anyone can see.
+  let since = sdl_get_ticks() - window.shown_at
+  if since < 8
+    sdl_delay(8 - since)
+  window.shown_at = sdl_get_ticks()
+  return true
+
+fn shows_already(window: Window, ui: Ui, back: int) -> bool
+  if window.device != 0 or window.wait < 10 or window.script or window.failing != 0 or length(ui.fresh) > 0 or length(ui.full) > 0
     return false
   let last = window.last
   if last
-    if length(ui.colors) != length(last.colors) or last.back != ui.back or last.scale != scale_of(window)
+    if length(ui.colors) != length(last.colors) or last.back != back or last.scale != scale_of(window)
       return false
     if ui.colors != last.colors or ui.boxes != last.boxes or ui.corners != last.corners or ui.runs != last.runs or ui.inks != last.inks or ui.pictures != last.pictures
       return false
-    before_drawing(window, ui)
-    # Showing a picture waits for the screen, and without one, a fast mouse would bring many more frames than anyone can see.
-    let since = sdl_get_ticks() - window.shown_at
-    if since < 8
-      sdl_delay(8 - since)
-    window.shown_at = sdl_get_ticks()
     return true
   return false
 
-fn keep_drawn(window: Window, ui: Ui)
+fn keep_drawn(window: Window, ui: Ui, back: int)
   window.last = none
   if window.device != 0 or window.wait < 10 or window.handle == 0 or window.failing != 0
     return
@@ -335,7 +359,7 @@ fn keep_drawn(window: Window, ui: Ui)
     # What is on a picture can change without anything else. And what nobody knows here is drawn each time.
     if color >= drawn and color != lettered and (color != drawn or ui.boxes[i * 4 + 2] >= 0.0)
       return
-  window.last = Drawn(boxes=copy(ui.boxes), colors=copy(ui.colors), corners=copy(ui.corners), runs=copy(ui.runs), inks=copy(ui.inks), pictures=copy(ui.pictures), back=ui.back, scale=scale_of(window))
+  window.last = Drawn(boxes=copy(ui.boxes), colors=copy(ui.colors), corners=copy(ui.corners), runs=copy(ui.runs), inks=copy(ui.inks), pictures=copy(ui.pictures), back=back, scale=scale_of(window))
 
 fn do_start_page(ui: Ui, parts: [number])
   let at = page(ui, 10.0)
@@ -383,6 +407,26 @@ fn do_every(window: Window, seconds: number) -> bool
   let left = max((next - now + 999) // 1000, 1)
   if window.soon == 0 or left < window.soon
     window.soon = left
+  wish_frame(window, left)
+  return out
+
+# A window beside the first one tells it that the next frame has to come after so many milliseconds, because only the first one
+# waits. Neither knows the other's record, so SDL3 keeps the number with the first window.
+const wished = "noice.soon"
+
+fn wish_frame(window: Window, soon: int)
+  if window.beside == 0 or soon <= 0
+    return
+  let first = sdl_get_window_properties(window.beside)
+  let known = sdl_get_number_property(first, wished, 0)
+  if known == 0 or soon < known
+    sdl_set_number_property(first, wished, soon)
+
+fn take_wish(window: Window) -> int
+  let own = sdl_get_window_properties(window.handle)
+  let out = sdl_get_number_property(own, wished, 0)
+  if out > 0
+    sdl_set_number_property(own, wished, 0)
   return out
 
 fn do_set_icon(window: Window, file: text) or mistake
@@ -462,6 +506,10 @@ fn put_on_screen(window: Window)
       sdl_destroy_surface(sdl_render_read_dot(window.renderer, dot))
   if window.kept
     look(window)
+  if window.skips
+    # It is on the screen already.
+    window.skips = false
+    return
   if window.commands != 0
     if window.pass != 0
       sdl_end_gpu_render_pass(window.pass)
@@ -472,7 +520,9 @@ fn put_on_screen(window: Window)
     window.target = 0
     if not done_before(window, commands) or shaders
       return
-  to_renderer(window)
+  if window.back >= 0
+    # Nothing was drawn since `clear`.
+    to_renderer(window)
   worked(window, sdl_render_present(window.renderer))
   if not window.fails
     window.failing = 0

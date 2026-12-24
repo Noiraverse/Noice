@@ -159,3 +159,5 @@ if noice.other_input(window, tools, tools_input)
 else if noice.is_open(tools)
   noice.close_window(tools)
 ```
+
+Things that move, `noice.every(tools, 1.0)` and `noice.frame_seconds(tools)` work in each window. A window that looks the same as before isn't drawn again, so several of them cost little while nobody uses them. All of them take turns in one program, so when one needs long for its frame, the others wait for it.
