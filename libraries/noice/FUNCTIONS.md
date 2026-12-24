@@ -977,7 +977,7 @@ tab.text = noice.area(ui, tab.text)
 
 When the program changes such a text itself, its history begins again. `noice.can_undo(ui, tab.file)` and `noice.can_redo(ui, tab.file)` say whether Ctrl+Z and Ctrl+Y would do something, for a menu. `noice.forget_history(ui, tab.file)` frees the history of a tab that was closed, and `noice.set_history_limit(ui, tab.file, 1000000)` sets another limit in bytes.
 
-"Find" marks what it found with `noice.mark_next`, right before the text area. The text area scrolls to it, and the keys can stay in the box for what to find. `noice.cursor_of(ui, tab.file)` is where to look from, in bytes, and `noice.cursor_place(ui)` has the line and the column of the cursor, both from 1:
+"Find" marks what it found with `noice.mark_next`. It is for the next text area or `reader`, so other boxes, such as "Replace with", can come in between. The text area scrolls to it, and the keys can stay in the box for what to find. `noice.cursor_of(ui, tab.file)` is where to look from, in bytes, and `noice.cursor_place(ui)` has the line and the column of the cursor, both from 1. It keeps telling them while a text box has the keys:
 
 ```
 app.search = noice.edit(ui, app.search, "Find")
@@ -991,6 +991,15 @@ noice.type_tabs(ui)
 tab.text = noice.area(ui, tab.text)
 let place = noice.cursor_place(ui)
 noice.words(ui, f"Line {place[0]}, column {place[1]}", ui.quiet)
+```
+
+With more than one text area, or for a text in another tab, `noice.mark_in(ui, tab.file, 0, 5)` marks a part of the text with that name from `history_next`, as soon as it is on the screen.
+
+After "Save as", the file has another name. `rename_history` lets Ctrl+Z go on under it:
+
+```
+noice.rename_history(ui, tab.file, files.file)
+tab.file = files.file
 ```
 
 When the program changes the text itself, as "Replace all" does, `noice.add_change` makes that one step for Ctrl+Z. Without it, the history begins again:
@@ -1017,7 +1026,7 @@ while noice.next_frame(window, ui, [])
 
 `noice.code_letters` are letters of the system that are all equally wide. Enter keeps the distance from the left, Tab types what the language uses, and Tab and Shift+Tab move the lines that are marked. `history_next` and `mark_next` work as with `area`.
 
-`noice.read_code(ui, log, "log")` is the same for reading only. In a log, words such as ERROR and WARN have colors. For words of your own, add them to `ui.word_colors`:
+`noice.read_code(ui, log, "log")` is the same for reading only. In a log, words such as ERROR and WARN have colors. A person who scrolled to the end stays there when lines are added, and one who reads further up or marks something stays where they are. `reader` does the same. A long text begins at its start. To begin a log at its end, call `noice.mark_next(ui, length(log), length(log))` once, right before it. For words of your own, add them to `ui.word_colors`:
 
 ```
 ui.word_colors["TODO"] = noice.rgb(240, 160, 80)

@@ -115,9 +115,13 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   # and the number of the text area that had the keys last.
   found:[int]
   found_for=-1
+  # Whether that waited for a frame already, because no text area came after it.
+  found_late=false
   tabs_for=-1
   lines_id=-1
   lines_for=-1
+  # The lasting number of the last text area that can be changed.
+  area_id=-1
   letters:Shapes
   # The font for `code`, colors for words of your own in it, and what it knows about the languages.
   code_font:Shapes
@@ -549,7 +553,12 @@ fn finish(ui: Ui)
   ui.wrong = -1
   ui.given_for = -1
   ui.given = ""
-  ui.found_for = -1
+  if ui.found_for >= 0 and not ui.found_late
+    # The text area came before `mark_next`, so it is for the first one of the next frame.
+    ui.found_for = 0
+    ui.found_late = true
+  else
+    ui.found_for = -1
   ui.tabs_for = -1
   if length(ui.levels) > 0
     stop("noice.end_layout is missing before noice.finish")
@@ -686,8 +695,9 @@ record Awake click=false ok=false space=false left=false right=false step=0 type
 #                    newest one always stays
 #   steps, undone    what Ctrl+Z takes back, and what Ctrl+Y does again. `bytes` is what both take
 #   cursor, mark     where the cursor and the other end of what is marked were when the text last had the keys
+#   found            what `mark_in` marks as soon as the text is on the screen
 #   the others       for Noice: where the last typed letter ended, and how to tell that the text is still the same
-record History limit=8000000 steps:[Step] undone:[Step] bytes=0 cursor=0 mark=0 run=-1 size=-1 mix=0
+record History limit=8000000 steps:[Step] undone:[Step] bytes=0 cursor=0 mark=0 run=-1 size=-1 mix=0 found:[int]
 
 # Gives the next text box or text area a history of its own, which stays while another text box or another text has the
 # keys. So each tab of an editor takes back its own changes, and the cursor is where it was. `name` says which text it is,
@@ -708,15 +718,24 @@ fn add_change(ui: Ui, name: text, before: text, after: text)
   if before != after
     note_change(ui, name, before, after)
 
-# Marks a part of the next text area or text box, from one byte to another, and scrolls to it. That is for "Find": call it
-# once, when the program found something, right before the text area. The keys can stay where they are, such as in the box for
-# what to find, and with `focus_next` they go to the text:
+# Marks a part of the next text area or `reader`, from one byte to another, and scrolls to it. That is for "Find": call it once,
+# when the program found something. Text boxes with one line in between, such as "Replace with", don't count. The keys can stay
+# where they are, such as in the box for what to find, and with `focus_next` they go to the text:
 #   if at >= 0
 #     noice.mark_next(ui, at, at + length(app.find))
 #   app.text = noice.area(ui, app.text)
+# Right after `focus_next`, it marks a part of a text box with one line too, such as a name without its ending.
 fn mark_next(ui: Ui, from: int, to: int)
   ui.found = [from, to]
   ui.found_for = ui.count
+  ui.found_late = false
+
+# The same for the text with this name from `history_next`, from anywhere in the program. It waits until that text is on the
+# screen, so it works for a text in another tab or window part too.
+fn mark_in(ui: Ui, name: text, from: int, to: int)
+  if not contains(ui.kept, name)
+    ui.kept[name] = History()
+  ui.kept[name].found = [from, to]
 
 # Lets the person type Tab into the next text area. Without it, Tab goes to the next widget. With it, only Shift+Tab and the
 # mouse lead out of the text area, so use it where tabs belong into the text, as in an editor for programs. Call it right
@@ -732,10 +751,23 @@ fn cursor_of(ui: Ui, name: text) -> int
     return ui.kept[name].cursor
   return 0
 
-# The line and the column of the cursor in the text area that has the keys, both from 1, for the line at the bottom of an
-# editor. [0, 0] while no text area has them. Call it after the text area.
+# The line and the column of the cursor, both from 1, for the line at the bottom of an editor. They are those of the text area
+# that has the keys, or else of the last one before this call, where the cursor stays while a text box has the keys.
 fn cursor_place(ui: Ui) -> [int]
   return line_and_column(ui)
+
+# Gives the history `old` another name, for a program that names histories after files and saves one under a new name. Undo and
+# the cursor stay then. Call it before `history_next` gets the new name:
+#   noice.rename_history(ui, tab.file, files.file)
+#   tab.file = files.file
+fn rename_history(ui: Ui, old: text, new: text)
+  if old == new or not contains(ui.kept, old)
+    return
+  let history = ui.kept[old]
+  ui.kept[new] = copy(history)
+  remove(ui.kept, old)
+  if ui.history == old
+    ui.history = new
 
 # Frees the history with this name, for a tab that was closed.
 fn forget_history(ui: Ui, name: text)
@@ -1494,7 +1526,12 @@ fn pixel_slider(ui: Ui, font: Shapes, what: text, value: number, low: number, hi
 # all of it, Ctrl+C, X and V copy, cut and paste, and Ctrl+Z and Y go back and forward. Ctrl+Backspace takes a word away.
 fn pixel_edit(ui: Ui, font: Shapes, value: text, left: number, top: number, w: number) -> text
   let me = put_widget(ui, an_edit, "", left, top, w, box_high(font))
+  if ui.found_for == me and (ui.focus != me or ui.was_focus != -1)
+    # `mark_next` is for the text area after it.
+    ui.found_for = me + 1
   let out = edit_text(ui, me, value, false)
+  if ui.found_for == me
+    ui.found_for = -1
   if ui.tells
     say_value(ui, out)
   frame(ui, left, top, w, box_high(font), line_color(ui, me), ui.panel)
@@ -1548,10 +1585,16 @@ fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: n
 fn text_area(ui: Ui, font: Shapes, value: text, language: text, left: number, top: number, w: number, h: number) -> text
   let codes = language != ""
   let me = put_widget(ui, an_area, "", left, top, w, h)
-  find_marks(ui, me)
   let named = ""
   if ui.given_for == me
     named = copy(ui.given)
+  if ui.found_for >= 0 and ui.found_for < me
+    ui.found_for = me
+  if named != "" and contains(ui.kept, named) and length(ui.kept[named].found) == 2
+    ui.found = copy(ui.kept[named].found)
+    ui.found_for = me
+    ui.kept[named].found = []
+  find_marks(ui, me)
   let moved = -1
   let grammar = grammar_of(ui, language)
   if codes and ui.focus == me and ui.typing == me and not ui.fixed
@@ -1578,12 +1621,15 @@ fn text_area(ui: Ui, font: Shapes, value: text, language: text, left: number, to
     room -= aside
   let each_high = line_high(font)
   let high = h - 12.0
+  let stays = ui.fixed and stays_low(ui, ui.ids[me], out, language, high)
   let kept = lines_of(ui, font, ui.ids[me], out, room)
   if codes and kept.ends < 0
     kept.ends = lines - 1
   let starts = kept.starts
   let inside = number(length(starts)) * each_high
   let offset = kept.offset
+  if stays
+    offset = max(0.0, inside - high)
   if ui.over == me
     ui.pointer = Pointer.text
     offset -= ui.wheel * 48.0
@@ -1648,6 +1694,18 @@ fn text_area(ui: Ui, font: Shapes, value: text, language: text, left: number, to
       offset = clamp(offset, at + each_high - high, at)
   offset = clamp(offset, 0.0, max(0.0, inside - high))
   kept.offset = offset
+  kept.high = high
+  kept.low = offset >= inside - high - 1.0
+  if not ui.fixed
+    ui.area_id = ui.ids[me]
+    if ui.focus == me
+      kept.cursor = ui.cursor
+    else if named != "" and contains(ui.kept, named)
+      kept.cursor = ui.kept[named].cursor
+    else if named != ""
+      kept.cursor = 0
+    else if length(kept.marks) == 2
+      kept.cursor = kept.marks[1]
   let first = int(offset / each_high)
   if codes
     find_states(kept, grammar, language, first + int(high / each_high) + 3)

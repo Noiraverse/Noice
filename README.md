@@ -98,7 +98,7 @@ noira build tasks.na --window --out tasks.exe
 | Widgets in a layout | `button`, `main_button`, `label`, `words`, `words_right`, `edit`, `area`, `reader` for a long text that stays as it is, `check`, `choice`, `dropdown`, `slider`, `number_box`, `progress`, `tabs`, `item`, `fold`, `tree` for folders in folders, `table`, `start_rows` for a table with very many rows, `color_box`, `chart`, `line_chart`, `bar_chart`, `menu`, `context`, `hint` |
 | Dialogs | `ask`, `start_form`, `start_dialog`, `ask_open`, `ask_save`, `ask_folder` |
 | Widgets at places of your own | `pixel_button`, `pixel_edit` and so on, `start_scroll`, and `place` for a widget that you draw yourself |
-| Keys, names and states | `focus_next`, `entered`, `mark_next` for "Find", `history_next` for undo in each text, `type_tabs`, `code` and `read_code` for programs and logs, `set_name`, `step_next`, `start_off` to turn widgets off, `wrong_next` to mark a text box in red, `is_held` |
+| Keys, names and states | `focus_next`, `entered`, `mark_next` and `mark_in` for "Find", `history_next` and `rename_history` for undo in each text, `type_tabs`, `code` and `read_code` for programs and logs, `set_name`, `step_next`, `start_off` to turn widgets off, `wrong_next` to mark a text box in red, `is_held` |
 | Text and shapes | `draw_text`, `text_width`, `format_number`, `format_int`, `format_size`, `write`, `wrapped`, `width_of`, `box`, `round_box`, `line`, `lines_through`, `bend`, `polygon`, `circle`, `arc`, `start_clip`, `smooth_letters`, `add_font` |
 | Files and time | `save_text`, `file_time`, `now`, `moment_of` |
 | Pictures | `load_picture` for PNG, JPEG and BMP files, `picture`, `preview` for folders of photos, `picture_size`, `new_canvas` to draw into, `new_painting` to set dots |

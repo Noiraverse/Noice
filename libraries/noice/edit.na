@@ -626,10 +626,19 @@ fn write_wrapped(ui: Ui, font: Shapes, what: text, rows: [text], most: int, x: n
   any_way(font)
 
 fn line_and_column(ui: Ui) -> [int]
-  if ui.typing < 0 or ui.typing != ui.lines_for
-    return [0, 0]
-  let what = ui.wrote
-  let cursor = min(ui.cursor, length(what))
+  if ui.typing >= 0 and ui.typing == ui.lines_for
+    for each in ui.broken
+      if each.id == ui.lines_id and each.frame >= ui.frame - 1 and length(each.value) == length(ui.wrote)
+        # Its lines are known, so nobody has to go through all of a long text.
+        return line_place(each.value, min(ui.cursor, length(ui.wrote)), each.starts)
+    return line_place(ui.wrote, min(ui.cursor, length(ui.wrote)), [])
+  for each in ui.broken
+    if each.id == ui.area_id and each.frame >= ui.frame - 1
+      return line_place(each.value, letter_start(each.value, each.cursor), each.starts)
+  return [1, 1]
+
+# The line and the column of byte `cursor`. `starts` is where the lines on the screen begin, or empty.
+fn line_place(what: text, cursor: int, starts: [int]) -> [int]
   let from = cursor
   while from > 0 and what[from - 1] != 10
     from -= 1
@@ -639,19 +648,38 @@ fn line_and_column(ui: Ui) -> [int]
     i += bytes_at(what, i)
     column += 1
   let line = 1
-  for each in ui.broken
-    if each.id == ui.lines_id and each.frame >= ui.frame - 1 and length(each.value) == length(what)
-      # Its lines are known, so nobody has to go through all of a long text.
-      for start in each.starts
-        if start > from
-          break
-        if start > 0 and what[start - 1] == 10
-          line += 1
-      return [line, column]
+  if length(starts) > 0
+    for start in starts
+      if start > from
+        break
+      if start > 0 and what[start - 1] == 10
+        line += 1
+    return [line, column]
   for k in 0..from
     if what[k] == 10
       line += 1
   return [line, column]
+
+# Whether a text that can only be read goes on showing its end. It does when the person was there and has marked nothing, and
+# when something was added to it, or the text area got another height. In a log, the first lines may be gone too.
+fn stays_low(ui: Ui, id: int, what: text, language: text, high: number) -> bool
+  if ui.typing >= 0 and ui.typing == ui.focus and ui.cursor != ui.mark and ui.lines_id == id
+    return false
+  for each in ui.broken
+    if each.id == id and each.low and each.frame >= ui.frame - 2 and each.value != ""
+      let count = length(each.value)
+      if each.value == what
+        return each.offset > 0.0 and each.high != high
+      # Something was added. Its two ends are enough to see that, and comparing all of a long log would take a while.
+      let part = min(count, 4096)
+      if length(what) > count and slice(what, 0, part) == slice(each.value, 0, part) and slice(what, count - part, count) == slice(each.value, count - part, count)
+        return true
+      if language != "log"
+        return false
+      # The last lines that were there are still in it.
+      let most = min(count, 200)
+      return contains(slice(what, max(0, length(what) - count), length(what)), slice(each.value, count - most, count))
+  return false
 
 # Where each line begins when none may be wider than `room`. Lines break at spaces, or inside of a word that is too long.
 fn line_starts(font: Shapes, what: text, room: number) -> [int]
@@ -773,7 +801,8 @@ fn trim_end(what: text) -> text
 # The lines of a text area from the last frame, how far it is scrolled, and what `mark_next` marked in it.
 # For code.na: how each line begins, from which one on that isn't known yet, and from which one on it's as before the last change.
 # How many lines end, or -1, and the number of the line that `row` is in.
-record Broken id=0 value="" room=0.0 size=0.0 font=0 frame=0 offset=0.0 starts:[int] marks:[int] language="" states:[int] fresh=0 settled=0 ends=-1 row=0 line=1
+# Then where the cursor is, how high the text area was, and whether its end could be seen.
+record Broken id=0 value="" room=0.0 size=0.0 font=0 frame=0 offset=0.0 starts:[int] marks:[int] language="" states:[int] fresh=0 settled=0 ends=-1 row=0 line=1 cursor=0 high=0.0 low=false
 
 # The lines of a text area. Breaking a long text takes a while, so only the part that changed is broken again.
 fn lines_of(ui: Ui, font: Shapes, id: int, what: text, room: number) -> Broken
@@ -821,7 +850,7 @@ fn lines_of(ui: Ui, font: Shapes, id: int, what: text, room: number) -> Broken
     out.states = []
     out.row = 0
     out.line = 1
-  if out.value != what
+  if out.value != what and length(out.marks) == 2 and out.marks[1] > same_start(out.value, what)
     out.marks = []
   out.value = what
   out.room = room

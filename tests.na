@@ -3985,7 +3985,7 @@ fn test_finding_in_a_text()
   # The keys stay in the box, and the text shows the place.
   let first = offset_of(ui, 1) / 16.0
   expect(ui.focus == 0 and first > 72.0 and first < 77.0)
-  expect(noice.cursor_place(ui)[0] == 0)
+  expect(noice.cursor_place(ui)[0] == 78 and noice.cursor_place(ui)[1] == 8)
   # Going to the text goes on from there.
   steps(ui, input, d, ["key Tab", "type X"])
   expect(contains(d.value, "line 76\nX\nline 78\n"))
@@ -3996,6 +3996,121 @@ fn test_finding_in_a_text()
   d.marks = [0, 4]
   steps(ui, input, d, ["", "type L"])
   expect(starts_with(d.value, "L 0\nline 1\n"))
+
+# A box for "Replace with" stands between the search and the text, and a button stands below it.
+fn replacer(ui: noice.Ui, input: noice.Input, d: Pad, name: text)
+  let font = noice.pixel_letters("")
+  noice.begin(ui, input)
+  d.find = noice.pixel_edit(ui, font, d.find, 0.0, 0.0, 200.0)
+  if noice.entered(ui)
+    let at = find(slice(d.value, noice.cursor_of(ui, name), length(d.value)), d.find)
+    if at >= 0
+      at += noice.cursor_of(ui, name)
+      noice.mark_next(ui, at, at + length(d.find))
+  noice.pixel_edit(ui, font, "", 210.0, 0.0, 100.0)
+  noice.history_next(ui, name)
+  d.value = noice.pixel_area(ui, font, d.value, 0.0, 40.0, 300.0, 100.0)
+  if noice.pixel_button(ui, font, "First", noice.Look(), 0.0, 150.0, 80.0)
+    noice.mark_next(ui, 0, 1)
+  noice.finish(ui)
+
+fn test_finding_with_another_box_in_between()
+  let ui = noice.Ui(tells=true)
+  let input = noice.Input(w=400, h=300)
+  let d = Pad(value="a cat\nand a cat\n")
+  for step in ["", "click 20,10", "type cat", "key Enter"]
+    noice.act(ui, input, step)
+    replacer(ui, input, d, "a")
+  expect(ui.focus == 0 and noice.cursor_of(ui, "a") == 5)
+  expect(noice.cursor_place(ui)[0] == 1 and noice.cursor_place(ui)[1] == 6)
+  noice.act(ui, input, "key Enter")
+  replacer(ui, input, d, "a")
+  expect(noice.cursor_of(ui, "a") == 15 and noice.cursor_place(ui)[0] == 2)
+  # What a widget below the text marks is there in the next frame, and only once.
+  noice.act(ui, input, "click First")
+  replacer(ui, input, d, "a")
+  noice.act(ui, input, "")
+  replacer(ui, input, d, "a")
+  expect(noice.cursor_of(ui, "a") == 1)
+  # By its name, from anywhere, also before the text is there.
+  noice.mark_in(ui, "b", 2, 5)
+  noice.act(ui, input, "")
+  replacer(ui, input, d, "a")
+  expect(noice.cursor_of(ui, "a") == 1)
+  replacer(ui, input, d, "b")
+  expect(noice.cursor_of(ui, "b") == 5)
+
+fn test_a_history_gets_a_new_name()
+  let ui = noice.Ui(tells=true)
+  let input = noice.Input(w=400, h=300)
+  let d = Pad(value="one")
+  for step in ["", "click 200,55", "type !"]
+    noice.act(ui, input, step)
+    replacer(ui, input, d, "New")
+  expect(d.value == "one!")
+  noice.rename_history(ui, "New", "a.txt")
+  expect(not noice.can_undo(ui, "New") and noice.can_undo(ui, "a.txt"))
+  for step in ["", "key Ctrl+Z"]
+    noice.act(ui, input, step)
+    replacer(ui, input, d, "a.txt")
+  expect(d.value == "one")
+
+# How far a text for reading is scrolled after a frame.
+fn read_at(ui: noice.Ui, input: noice.Input, step: text, what: text, language: text) -> number
+  let font = noice.pixel_letters("")
+  noice.act(ui, input, step)
+  noice.begin(ui, input)
+  noice.reader_of(ui, font, what, language, 0.0, 0.0, 300.0, 100.0)
+  noice.finish(ui)
+  for each in ui.broken
+    if each.frame == ui.frame
+      return each.offset
+  return -1.0
+
+fn test_a_log_stays_at_its_end()
+  let ui = noice.Ui(tells=true)
+  let input = noice.Input(w=400, h=300)
+  let log = ""
+  for i in 0..50
+    log += f"{i} something happened\n"
+  # A long text begins at its start, and stays there when more comes.
+  expect(read_at(ui, input, "", log, "log") == 0.0)
+  expect(read_at(ui, input, "", log + "x\n", "log") == 0.0)
+  read_at(ui, input, "move 100,50", log, "log")
+  let end = read_at(ui, input, "scroll -1000", log, "log")
+  expect(end > 600.0)
+  log += "50\n51\n"
+  expect(read_at(ui, input, "", log, "log") == end + 32.0)
+  # Someone reads further up.
+  let up = read_at(ui, input, "scroll 3", log, "log")
+  expect(up < end)
+  log += "52\n"
+  expect(read_at(ui, input, "", log, "log") == up)
+  # Something is marked.
+  end = read_at(ui, input, "scroll -1000", log, "log")
+  read_at(ui, input, "press 40,50", log, "log")
+  read_at(ui, input, "move 60,60", log, "log")
+  read_at(ui, input, "release", log, "log")
+  expect(ui.cursor != ui.mark)
+  let marked = [ui.mark, ui.cursor]
+  log += "53\n"
+  expect(read_at(ui, input, "", log, "log") == end)
+  expect(ui.mark == marked[0] and ui.cursor == marked[1])
+  # The program keeps only the last lines of a log.
+  read_at(ui, input, "click 40,50", log, "log")
+  read_at(ui, input, "scroll -1000", log, "log")
+  let less = slice(log, 300, length(log)) + "54\n"
+  let there = read_at(ui, input, "", less, "log")
+  expect(there == number(length(split(less, "\n"))) * 16.0 - 88.0)
+  # Another text begins at its start, also with the same end.
+  let mail = noice.Ui(tells=true)
+  let one = "Hi\n" + log
+  read_at(mail, input, "move 100,50", one, "")
+  expect(read_at(mail, input, "scroll -1000", one, "") > 600.0)
+  let other = ""
+  for i in 0..60
+    other += f"line {i} of another mail\n"
+  expect(read_at(mail, input, "", other + slice(log, length(log) - 250, length(log)), "") == 0.0)
 
 fn test_one_step_for_a_change_of_the_program()
   let ui = noice.Ui(tells=true)
