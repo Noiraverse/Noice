@@ -113,6 +113,24 @@ fn plain_width(font: Font, what: text) -> number
     before = c
   return out
 
+# How many letters of a text that is too wide fit into the room, or -1 when it has more than ASCII.
+fn plain_end(font: Font, what: text, room: number, size: number) -> int
+  let wide = 0.0
+  for i in 0..length(what)
+    let c = what[i]
+    if c < 32 or c >= 128
+      return -1
+    let which = font.quick[c]
+    if which < 0
+      which = sign_of(font, c)
+    wide += font.signs[which].wide * size
+    if wide > room
+      # The next one can be an accent that belongs to this letter.
+      if i + 1 < length(what) and what[i + 1] >= 128
+        return -1
+      return i
+  return length(what)
+
 fn do_width_of(font: Shapes, what: text) -> number
   if font.smooth
     let smooth = font.smooth
@@ -221,6 +239,10 @@ fn do_start_of(font: Shapes, what: text, room: number) -> text
     return dots_in(font, room)
   if font.smooth and needs_order(what)
     return slice(what, 0, letter_that_fits(font, what, room - wide, true)) + "..."
+  if font.smooth
+    let plain = plain_end(font.smooth, what, room - wide, font.size)
+    if plain >= 0
+      return slice(what, 0, plain) + "..."
   let end = 0
   while end < length(what)
     let c = what[end]

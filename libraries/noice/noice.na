@@ -472,14 +472,16 @@ record Ui
   focus_before=0
   # The lines of each text area, and how far it is scrolled.
   broken:[Broken]
-  # For `known_at` and `is_soft_twice`, only when a widget isn't where it was. `guessed` has the places of those that are
-  # only a guess.
+  # For `known_at` and `is_soft_twice`, only when a widget isn't where it was. `guessed` has the widget of
+  # this frame for each one of the last frame that is only a guess.
   looked=false
   counted=false
-  first_of:{int: int}
+  first_of:[int]
   same_as:[int]
-  soft_counts:{int: int}
-  guessed:{int: int}
+  first_soft:[int]
+  next_soft:[int]
+  soft_twice:[int]
+  guessed:[int]
   # After how many milliseconds the next frame should come, or 0. For what moves by itself, such as a button that is held.
   soon=0
   # The number box that the person types into, as its lasting number, and what is typed. When a held button acts again.
