@@ -1,5 +1,6 @@
 # What begins and ends a frame of widgets, and what turns them off.
 use act
+use glide
 use keys
 use letters
 use moves
@@ -227,6 +228,7 @@ fn do_finish(ui: Ui)
   let old_spots = take ui.last_spots
   ui.last_spots = take ui.spots
   ui.spots = old_spots
+  forget_ways(ui)
   keep_known(ui)
 
 fn do_start_off(ui: Ui, off: bool)

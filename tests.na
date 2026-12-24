@@ -6031,6 +6031,28 @@ fn test_hint_under_an_unfinished_word()
   expect(ui.focus == 0 and with_hint == length(split(drawn(font, "iiii"))))
   expect(without == length(split(drawn(font, "i"))))
 
+fn smooth_frame(ui: noice.Ui, to: number, later: int) -> number
+  noice.begin(ui, noice.Input(skipped=later))
+  let out = noice.smooth(ui, "a", to, 100.0)
+  noice.finish(ui)
+  return out
+
+# 100 seconds long, so that a slow computer changes nothing. `skipped` moves the clock on.
+fn test_smooth_values()
+  let ui = noice.Ui()
+  expect(smooth_frame(ui, 5.0, 0) == 5.0 and ui.soon == 0)
+  expect(abs(smooth_frame(ui, 105.0, 0) - 5.0) < 1.0 and ui.soon == 1)
+  # Half of the time is more than half of the way.
+  expect(abs(smooth_frame(ui, 105.0, 50000000) - 92.5) < 1.0)
+  # Back again from there, and not from the end.
+  expect(abs(smooth_frame(ui, 5.0, 50000000) - 92.5) < 1.0)
+  expect(smooth_frame(ui, 5.0, 150100000) == 5.0 and ui.soon == 0)
+  # Forgotten once nobody asked for it.
+  for i in 0..3
+    noice.begin(ui, noice.Input())
+    noice.finish(ui)
+  expect(smooth_frame(ui, 77.0, 0) == 77.0)
+
 fn test_narrow_rows()
   let ui = noice.Ui(w=500, h=200, tells=true)
   let font = noice.pixel_letters("")

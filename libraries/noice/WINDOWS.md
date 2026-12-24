@@ -68,6 +68,39 @@ fn main()
 
 It is 0 in the first frame and never more than 0.1, so nothing jumps when the program had to wait. To measure how long something took, use `clock()`.
 
+A part of a window that opens, closes or changes looks calmer when it doesn't jump. `noice.smooth` gives a number on its way to a new value, here in 0.2 seconds, and asks for the frames in between by itself:
+
+```
+use noice
+
+fn main()
+  let window = noice.open_app("Folders", 500, 300)
+  let ui = noice.Ui()
+  let open = true
+  let wanted = 160.0
+  while noice.next_frame(window, ui, [26.0, 0.0])
+    if noice.button(ui, "Folders")
+      open = not open
+    if open
+      wanted = 160.0
+    else
+      wanted = 0.0
+    let wide = noice.smooth(ui, "folders", wanted, 0.2)
+    let parts = [0.0]
+    if wide >= 1.0
+      parts = [wide, 0.0]
+    noice.start_row(ui, parts)
+    if wide >= 1.0
+      noice.start_list(ui)
+      for name in ["Mail", "Drafts", "Sent"]
+        noice.item(ui, name, false)
+      noice.end_list(ui)
+    noice.words(ui, "The text takes the room that is left.", ui.front)
+    noice.end_row(ui)
+```
+
+A part that is 0.0 wide takes the rest of the row, so the closed one is left out. The first time, the value is there right away, so nothing moves when the window opens. Each value has a name of its own, and in a list `set_name` tells the rows apart. For a color, use it as the way between two: `noice.mixed(ui.raised, ui.main, noice.smooth(ui, "on", 1.0, 0.15))`.
+
 ## A loop of your own
 
 `open_app` and `next_frame` are enough for most programs. A loop of your own is for several windows, and for games that decide themselves when to draw:

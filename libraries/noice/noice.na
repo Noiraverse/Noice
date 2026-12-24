@@ -6,6 +6,7 @@
 # A program calls the widgets between `begin` and `finish` in every frame, in the same order. They say what happened, and
 # add what to draw to `ui.boxes` and `ui.colors`. They behave and look like NoirEngine's.
 use gif
+use glide
 use icons
 use rich
 use moves
@@ -299,6 +300,8 @@ record Ui
   # How many columns of a grid the next widget gets.
   spans=1
   skipped=0
+  # The values of `smooth` on their way, by name.
+  ways:{text: Way}
   heard_enter=false
   kept_keys: Kept
   # The widget that a helper asked to press, in the next frame and in this one.
@@ -2349,6 +2352,13 @@ fn end_page(ui: Ui)
 # computer. It is 0 in the first frame, and never more than 0.1, so nothing jumps when the program had to wait.
 fn frame_seconds(window: Window) -> number
   return window.passed
+
+# A number that goes to `to` in so many seconds instead of jumping there, for a part that slides open or a color that changes.
+# The first time it is there right away. `name` tells values apart, and `set_name` counts too. Call it in every frame.
+#
+#     let wide = noice.smooth(ui, "side", side_width, 0.2)
+fn smooth(ui: Ui, name: text, to: number, seconds: number) -> number
+  return do_smooth(ui, name, to, seconds)
 
 # True once in so many seconds, the first time right away. The window waits for exactly that long, so a clock or a chart that
 # changes once a second costs next to nothing. Call it in every frame.

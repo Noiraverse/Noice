@@ -208,6 +208,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `next_frame(window, ui, parts: [number]) -> bool`: shows the last frame and starts the next one, until the person closes the window. The numbers are the heights of the parts
 - `every(window, seconds) -> bool`: true once in so many seconds, for a clock or a measurement
 - `frame_seconds(window) -> number`: since the last frame, for what moves
+- `smooth(ui, name: text, to, seconds) -> number`: goes to a new value in so many seconds instead of jumping there
 - `set_name(ui, name: text)`: says which thing the next widgets belong to, for rows that come and go
 - `start_off(ui, off: bool)`, `end_off(ui)`: the widgets up to `end_off` are gray and don't work while `off` is true
 
