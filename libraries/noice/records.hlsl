@@ -51,6 +51,19 @@ Dot ready(uint i, uint n)
   uint4 what = lists.Load4((from.y + (from.x + n) * 2) * 16);
   uint4 rest = lists.Load4((from.y + (from.x + n) * 2 + 1) * 16);
   uint kind = what.x >> 28;
+  if (kind >= 12)
+  {
+    // A triangle with one color, and 12 bits of alpha for each corner.
+    if (i >= 3)
+      return (Dot)0;
+    float2 at = asfloat(i == 0 ? what.zw : i == 1 ? rest.xy : rest.zw);
+    uint much = i == 0 ? what.x & 4095 : i == 1 ? what.x >> 12 & 4095 : (what.x >> 24 & 15) + (what.y >> 24) * 16;
+    Dot t = (Dot)0;
+    t.position = float4(at * area.xy + area.zw, 0, 1);
+    t.color = float4((what.y >> uint3(16, 8, 0) & 255) / 255.0, much / 4095.0);
+    t.how = float2(1, from.z);
+    return t;
+  }
   if (kind >= 8)
   {
     // One of up to four letters. In the table are where it begins from its place in the record, its size, and both ends on the picture.

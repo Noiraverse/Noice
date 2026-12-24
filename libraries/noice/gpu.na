@@ -31,6 +31,7 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_convert_surface(surface: int, form: int32) -> int = "SDL_ConvertSurface"
   fn sdl_create_gpu_device(forms: int32, checks: bool, name: int) -> int = "SDL_CreateGPUDevice"
   fn sdl_destroy_gpu_device(device: int) = "SDL_DestroyGPUDevice"
+  fn sdl_wait_for_gpu_idle(device: int) -> bool = "SDL_WaitForGPUIdle"
   fn sdl_create_gpu_renderer(device: int, window: int) -> int = "SDL_CreateGPURenderer"
   fn sdl_destroy_renderer(renderer: int) = "SDL_DestroyRenderer"
   fn sdl_create_gpu_shader(device: int, what: bytes) -> int = "SDL_CreateGPUShader"
@@ -190,9 +191,9 @@ fn shader_name(source: text, start: text, form: text) -> text
 # The shaders of Noice itself are in the library, so what only draws shapes over shaders needs no compiler. After a change to
 # records.hlsl, model.hlsl or bones.hlsl, shader_test.na says that these don't fit any more, and how to make them again.
 fn own_code(name: text) -> text
-  if name == "vs-10753800625773-276814682956837.spv"
+  if name == "vs-162875622140218-149448480681192.spv"
     return embed("records-vs.spv")
-  if name == "ps-196018934411939-267623438608495.spv"
+  if name == "ps-159573556295920-138308231093426.spv"
     return embed("records-ps.spv")
   if name == "vs-69061389239664-20171059399509.spv"
     return embed("model-vs.spv")

@@ -5,6 +5,7 @@
 use strips
 use board
 use noice
+use packs
 use paper
 use tools
 use turned
@@ -60,6 +61,9 @@ fn note_shape(ui: Ui, from: int, picture: int)
   if ui.mirror > 0.0
     for i in from // 8..length(ui.corners) // 8
       ui.corners[i * 8] = ui.mirror - ui.corners[i * 8]
+  if picture == 0
+    if are_triangles_packed(ui, from)
+      return
   let which = -1
   if picture != 0
     which = find(ui.pictures, picture)

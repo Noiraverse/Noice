@@ -43,7 +43,7 @@ const many_frames = 240
 const most_moved = 100000000
 
 # With more changes between kinds of shapes than this, a frame goes to the card in several parts. Mesa's driver for the processor
-# ends the program at a bit more than 10,000 of them at once.
+# ended the program at a bit more than 10,000 of them at once, and on a real card, the picture was wrong from 14,340 on.
 const most_draws = 4000
 
 # Counts the frames with a lot in them.
@@ -433,6 +433,8 @@ fn are_parts_drawn(through: Window, held: Held, onto: int, pipeline: int) -> boo
     if held.batch
       held.batch.draws = slice(all, from * most_draws, min((from + 1) * most_draws, length(all)))
     good = is_held_drawn(through, held, onto, pipeline) and good
+    # Several of them on the way at once end the program just as one with everything in it.
+    sdl_wait_for_gpu_idle(through.device)
   return good
 
 # The picture covers all that SDL3 has for this frame so far. After a new size, SDL3 first has to show one with the old size, and

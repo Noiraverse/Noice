@@ -37,6 +37,11 @@ const gap_record = 1879048192
 # the text stands, which letters they are with 8 bits for each, and how far each one is from the left.
 const letters_record = 2147483648
 
+# A triangle without a picture, with one color but its own alpha at each corner, from 0 to 4095: that of the first one in the lowest
+# 12 bits, that of the second one in the next 12, and that of the third one in 4 more and the highest 8 of the color. Then come the
+# three corners.
+const triangle_record = 3221225472
+
 # So many fonts and sizes in one window have their letters there, with 4 KB each.
 const most_glyph_places = 64
 
@@ -260,6 +265,34 @@ fn unpack_records(ui: Ui)
   ui.packed_end = 0
   ui.packing = -1
 
+# Triangles without a picture, from `ui.corners`, when each of them has only one color. Cut lines would be a draw of their own each
+# otherwise, and more than about 14,000 in one frame come out wrong with some drivers.
+fn are_triangles_packed(ui: Ui, from: int) -> bool
+  if not ui.packs or ui.by_corners
+    return false
+  let count = (length(ui.corners) - from) // 24
+  for i in 0..count
+    let k = from + i * 24
+    for part in 2..5
+      if ui.corners[k + part] != ui.corners[k + part + 8] or ui.corners[k + part] != ui.corners[k + part + 16]
+        return false
+  let at = room_for_records(ui, count, 0)
+  let to = ui.packed
+  for i in 0..count
+    let k = from + i * 24
+    let last = int(ui.corners[k + 21] * 4095.0 + 0.5)
+    put_int32(to, at, triangle_record + last % 16 * 16777216 + int(ui.corners[k + 13] * 4095.0 + 0.5) * 4096 + int(ui.corners[k + 5] * 4095.0 + 0.5))
+    let color = int(ui.corners[k + 2] * 255.0 + 0.5) * 65536 + int(ui.corners[k + 3] * 255.0 + 0.5) * 256 + int(ui.corners[k + 4] * 255.0 + 0.5)
+    put_int32(to, at + 4, last // 16 * 16777216 + color)
+    for corner in 0..3
+      put_number(to, at + 8 + corner * 8, ui.corners[k + corner * 8])
+      put_number(to, at + 12 + corner * 8, ui.corners[k + corner * 8 + 1])
+    at += 32
+  ui.packed_end = at
+  while length(ui.corners) > from
+    pop(ui.corners)
+  return true
+
 # The way out of the line in this record, as in `sides_of`.
 fn line_side(from: bytes, at: int, far: number) -> [number]
   let x = get_number(from, at + 16) - get_number(from, at + 8)
@@ -278,6 +311,15 @@ fn way_between(from: bytes, one: int, two: int, far: number) -> [number]
 
 fn unpack_one(ui: Ui, from: bytes, at: int, picture: int)
   let what = bit_and(get_int32(from, at), 4294967295)
+  if what >= triangle_record
+    let color = bit_and(get_int32(from, at + 4), 4294967295)
+    let much = [what % 4096, what // 4096 % 4096, what // 16777216 % 16 + color // 16777216 * 16]
+    let first = length(ui.corners)
+    let paint = ink(color % 16777216)
+    for i in 0..3
+      add_corner(ui, get_number(from, at + 8 + i * 8), get_number(from, at + 12 + i * 8), paint, number(much[i]) / 4095.0, 0.0, 0.0)
+    note_shape(ui, first, 0)
+    return
   if what >= letters_record
     let first = length(ui.runs)
     for i in 0..4

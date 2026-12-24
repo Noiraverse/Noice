@@ -1244,11 +1244,62 @@ fn test_all_shapes_with_black_around()
       noice.free_painting(window, seen)
   noice.close_window(window)
 
+# Lines and polygons that are cut off need no draw of their own on the GPU way, and look the same when SDL draws them.
+fn test_cut_lines_and_polygons()
+  let window = noice.open_quick("Cut", 200, 120)
+  let input = noice.Input()
+  let ui = noice.Ui()
+  let seen: [noice.Painting] = []
+  # A `Ui` only knows after its first frame how its window draws.
+  for turn in 0..3
+    expect(noice.next_input(window, input, 1))
+    noice.clear(window, noice.rgb(20, 20, 30))
+    noice.begin(ui, input)
+    for i in 0..60
+      let x = number(i % 10) * 20.0
+      let y = number(i // 10) * 20.0
+      noice.start_clip(ui, x + 1.0, y + 1.0, 15.0, 13.0)
+      let color = noice.faded(noice.rgb(100 + i * 2, 250 - i * 3, i * 4), 1.0 - number(i % 3) * 0.3)
+      if i % 2 == 0
+        noice.line(ui, x - 5.0, y + 2.0, x + 25.0, y + number(i % 7) * 3.0, 1.0 + number(i % 5), color)
+      else
+        noice.polygon(ui, [x - 4.0, y + 8.0, x + 8.0, y - 4.0, x + 12.0, y + 20.0], color)
+      noice.end_clip(ui)
+      noice.box(ui, x + 17.0, y, 2.0, 18.0, color)
+    noice.finish(ui)
+    if window.card and turn > 0
+      expect(length(ui.colors) < 5)
+    # This way, SDL's renderer gets all of it.
+    window.by_sdl = turn == 2
+    noice.draw_boxes(window, ui)
+    try noice.save_window(window, "build/cut.png")
+    noice.show(window)
+    push(seen, try noice.load_painting(window, "build/cut.png"))
+  let lit = 0
+  let others = 0
+  for y in 0..seen[0].h
+    for x in 0..seen[0].w
+      let a = noice.dot_at(seen[1], x, y)
+      let b = noice.dot_at(seen[2], x, y)
+      if a % 16777216 != noice.rgb(20, 20, 30)
+        lit += 1
+      for part in [1, 256, 65536]
+        if abs(a // part % 256 - b // part % 256) > 3
+          others += 1
+  expect(lit > 6000)
+  # The edge of a shape can go just through the middle of a dot.
+  if others > 12
+    print(f"{others} dots differ")
+  # Without a card, Noice's own drawing has softer edges than that of SDL.
+  expect(others <= 12 or window.by_processor)
+  noice.close_window(window)
+
 # So many changes between kinds of shapes that the frame goes to the card in several parts. The last ones have to end on top.
 fn test_very_full_frame()
   let window = noice.open_quick("Full", 200, 120)
   let input = noice.Input()
   let ui = noice.Ui()
+  let picture = try noice.load_picture(window, "samples/cat.png", 12, 12)
   let many = 60000
   for again in 0..3
     expect(noice.next_input(window, input, 1))
@@ -1260,7 +1311,9 @@ fn test_very_full_frame()
       # Every part has its own color, and `again` changes all of them.
       let color = noice.rgb((i // 240 + again) % 256, i % 256, 200)
       noice.start_clip(ui, x, y, 9.0, 9.0)
-      if i % 2 == 0
+      if i % 3 == 0 and i < many - 240
+        noice.picture(ui, picture, x, y, 12.0, 12.0)
+      else if i % 2 == 0
         noice.box(ui, x - 3.0, y - 3.0, 20.0, 20.0, color)
       else
         noice.polygon(ui, [x - 20.0, y - 20.0, x + 40.0, y - 20.0, x + 40.0, y + 40.0, x - 20.0, y + 40.0], color)
