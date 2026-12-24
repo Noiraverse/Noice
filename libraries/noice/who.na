@@ -28,6 +28,8 @@ const missing_letters = 18
 const a_tree = 19
 const a_password = 20
 const a_link = 21
+const a_date = 22
+const a_time = 23
 
 fn key_of_text(from: int, what: text) -> int
   let out = from

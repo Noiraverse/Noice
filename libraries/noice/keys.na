@@ -80,7 +80,7 @@ fn enter_for_main(ui: Ui, me: int) -> bool
     kind = ui.kinds[ui.focus] % 32
   else if ui.focus < length(ui.last_kinds)
     kind = ui.last_kinds[ui.focus] % 32
-  return kind == an_edit or kind == a_password or kind == a_choice or kind == a_slider
+  return kind == an_edit or kind == a_password or kind == a_date or kind == a_time or kind == a_choice or kind == a_slider
 
 # Whether Ctrl+Tab is for this row of tabs: the last one before the widget that has the keys, or else the first one.
 fn turns_pages(ui: Ui, me: int) -> bool

@@ -4512,3 +4512,280 @@ fn test_things_move_into_another_order()
   let before = copy(d.rows)
   drag_on(ui, input, d, "100,412", "100,425", "100,451")
   expect(d.rows == before)
+
+# A box for a name, one for a date and one for a time.
+record Trip name="" day="" at=""
+
+fn trip(ui: noice.Ui, input: noice.Input, step: text, t: Trip, dates: noice.Dates, times: noice.Times)
+  let font = noice.pixel_letters("")
+  noice.act(ui, input, step)
+  noice.begin(ui, input)
+  t.name = noice.pixel_edit(ui, font, t.name, 0.0, 0.0, 200.0)
+  t.day = noice.pixel_date(ui, font, t.day, dates, 0.0, 40.0, 200.0)
+  t.at = noice.pixel_time(ui, font, t.at, times, 0.0, 80.0, 200.0)
+  noice.finish(ui)
+
+# A frame with what a gamepad sent.
+fn gamepad_frame(ui: noice.Ui, input: noice.Input, t: Trip, dates: noice.Dates, times: noice.Times)
+  let font = noice.pixel_letters("")
+  noice.begin(ui, input)
+  t.name = noice.pixel_edit(ui, font, t.name, 0.0, 0.0, 200.0)
+  t.day = noice.pixel_date(ui, font, t.day, dates, 0.0, 40.0, 200.0)
+  t.at = noice.pixel_time(ui, font, t.at, times, 0.0, 80.0, 200.0)
+  noice.finish(ui)
+
+fn trips(ui: noice.Ui, input: noice.Input, steps: [text], t: Trip, dates: noice.Dates, times: noice.Times)
+  for step in steps
+    trip(ui, input, step, t, dates, times)
+    trip(ui, input, "", t, dates, times)
+
+fn test_dates_are_read_in_the_order_that_was_asked_for()
+  let iso = noice.Dates()
+  let viet = noice.Dates(order="dmy", sign="/")
+  let us = noice.Dates(order="mdy", sign="/")
+  expect(noice.read_date("2026-12-24", iso) == "2026-12-24" and noice.read_date("24/12/2026", viet) == "2026-12-24")
+  expect(noice.read_date("12/24/2026", us) == "2026-12-24")
+  # The same text is two different days, and each box takes it its own way.
+  expect(noice.read_date("03/04/2026", viet) == "2026-04-03" and noice.read_date("03/04/2026", us) == "2026-03-04")
+  # One digit is enough for a day or a month, and other signs between them are fine.
+  expect(noice.read_date("3/4/2026", viet) == "2026-04-03" and noice.read_date(" 3.4.2026 ", viet) == "2026-04-03")
+  expect(noice.read_date("3-4-2026", viet) == "2026-04-03" and noice.read_date("3 4 2026", viet) == "2026-04-03")
+  # Nothing is made up: no year, a short year, the year at the wrong end, a day that isn't there.
+  for wrong in ["03/04", "3/4/26", "2026-12-24", "24/12/02026", "31/04/2026", "29/02/2025", "0/1/2026", "1/13/2026", "1/1/0000", "24//12/2026", "24/12/2026/", "/24/12/2026", "24/12/2026 x", "twelve", "", "24122026", "1/1/2026/5", "٣/٤/2026"]
+    expect(noice.read_date(wrong, viet) == "")
+  expect(noice.read_date("29/02/2024", viet) == "2024-02-29" and noice.read_date("29/02/2000", viet) == "2000-02-29")
+  expect(noice.read_date("29/02/1900", viet) == "" and noice.read_date("24/12/2026", iso) == "" and noice.read_date("24/12/2026", us) == "")
+  expect(noice.written_date("2026-04-03", viet) == "03/04/2026" and noice.written_date("2026-04-03", us) == "04/03/2026")
+  expect(noice.written_date("2026-04-03", noice.Dates(order="dmy", sign=".")) == "03.04.2026")
+  # Only a whole date in the program's own form is one.
+  for wrong in ["", "2026-4-3", "2026-02-30", "26-04-03", "2026/04/03", "2026-04-03 ", "2026-04-03T10:00"]
+    expect(noice.written_date(wrong, viet) == "" and noice.add_days(wrong, 1) == "" and noice.weekday_of(wrong) == 0)
+
+fn test_days_and_months_are_counted_right()
+  expect(noice.add_days("2026-12-31", 1) == "2027-01-01" and noice.add_days("2024-02-28", 1) == "2024-02-29")
+  expect(noice.add_days("2025-02-28", 1) == "2025-03-01" and noice.add_days("2024-03-01", -1) == "2024-02-29")
+  expect(noice.add_days("1900-02-28", 1) == "1900-03-01" and noice.add_days("2000-02-28", 1) == "2000-02-29")
+  expect(noice.add_days("0001-01-01", -1) == "" and noice.add_days("9999-12-31", 1) == "" and noice.add_days("9999-12-30", 1) == "9999-12-31")
+  expect(noice.add_months("2026-01-31", 1) == "2026-02-28" and noice.add_months("2024-01-31", 1) == "2024-02-29")
+  expect(noice.add_months("2026-03-31", -1) == "2026-02-28" and noice.add_months("2026-12-15", 1) == "2027-01-15")
+  expect(noice.add_months("2026-01-15", -1) == "2025-12-15" and noice.add_months("2024-02-29", 12) == "2025-02-28")
+  expect(noice.add_months("2024-02-29", 48) == "2028-02-29" and noice.add_months("9999-12-01", 1) == "" and noice.add_months("0001-01-31", -1) == "")
+  # 24 December 2026 is a Thursday, and 1 January 2000 was a Saturday.
+  expect(noice.weekday_of("2026-12-24") == 4 and noice.weekday_of("2000-01-01") == 6 and noice.weekday_of("2024-02-29") == 4)
+  expect(noice.weekday_of("0001-01-01") == 1 and noice.weekday_of("1970-01-01") == 4)
+  expect(noice.days_between("2026-12-24", "2027-01-01") == 8 and noice.days_between("2027-01-01", "2026-12-24") == -8)
+  expect(noice.days_between("1970-01-01", "2026-12-24") == 20811 and noice.days_between("", "2026-12-24") == 0)
+  expect(length(noice.today()) == 10 and noice.weekday_of(noice.today()) == noice.now().weekday)
+
+fn test_a_date_box_takes_only_whole_dates()
+  let ui = noice.Ui(tells=true)
+  let input = noice.Input(w=400, h=400)
+  let t = Trip()
+  let dates = noice.Dates(order="dmy", sign="/")
+  let times = noice.Times()
+  trips(ui, input, ["", "click 50,50"], t, dates, times)
+  expect(contains(noice.describe(ui), "date box = \"empty, written as DD/MM/YYYY\""))
+  trips(ui, input, ["type 3/4"], t, dates, times)
+  expect(t.day == "" and contains(noice.describe(ui), "date box = \"not a date: 3/4\""))
+  trips(ui, input, ["type /26"], t, dates, times)
+  expect(t.day == "" and contains(noice.describe(ui), "not a date: 3/4/26"))
+  trips(ui, input, ["key Backspace", "key Backspace", "type 2026"], t, dates, times)
+  expect(t.day == "2026-04-03" and contains(noice.describe(ui), "date box = \"3/4/2026\""))
+  # One more digit, and it is no date any more. The last good one stays.
+  trips(ui, input, ["type 7"], t, dates, times)
+  expect(t.day == "2026-04-03" and contains(noice.describe(ui), "not a date: 3/4/20267"))
+  # When the keys go elsewhere, the box shows what it has, in full.
+  trips(ui, input, ["click 50,10"], t, dates, times)
+  expect(t.day == "2026-04-03" and contains(noice.describe(ui), "date box = \"03/04/2026\""))
+  # Coming back, everything is marked, so typing begins a new date. An empty box is no date.
+  trips(ui, input, ["key Tab", "type 31/04/2026"], t, dates, times)
+  expect(t.day == "2026-04-03" and contains(noice.describe(ui), "not a date: 31/04/2026"))
+  trips(ui, input, ["key Ctrl+A", "key Delete"], t, dates, times)
+  expect(t.day == "" and contains(noice.describe(ui), "empty, written as DD/MM/YYYY"))
+  # The program changes it, and the box shows that.
+  t.day = "2024-02-29"
+  trips(ui, input, [""], t, dates, times)
+  expect(contains(noice.describe(ui), "date box = \"29/02/2024\""))
+  # Anything else from the program is no date.
+  t.day = "not one"
+  trips(ui, input, [""], t, dates, times)
+  expect(contains(noice.describe(ui), "empty, written as"))
+
+fn test_a_calendar_with_the_keys()
+  let ui = noice.Ui(tells=true)
+  let input = noice.Input(w=400, h=400)
+  let t = Trip(day="2024-01-31")
+  let dates = noice.Dates(order="dmy", sign="/")
+  let times = noice.Times()
+  trips(ui, input, ["", "click 50,50", "key F4"], t, dates, times)
+  expect(ui.open == 1 and contains(noice.describe(ui), "text \"January 2024\"") and contains(noice.describe(ui), "item \"31/01/2024\" = \"under the keys, chosen\""))
+  # The 31st has no place in February, so it is its last day: the 29th in this year.
+  trips(ui, input, ["key PageDown"], t, dates, times)
+  expect(contains(noice.describe(ui), "text \"February 2024\"") and contains(noice.describe(ui), "item \"29/02/2024\" = \"under the keys\""))
+  expect(t.day == "2024-01-31")
+  # A year on, there is no 29th.
+  trips(ui, input, ["key Shift+PageDown"], t, dates, times)
+  expect(contains(noice.describe(ui), "item \"28/02/2025\" = \"under the keys\"") and not contains(noice.describe(ui), "29/02/2025"))
+  trips(ui, input, ["key Home"], t, dates, times)
+  expect(contains(noice.describe(ui), "item \"01/02/2025\" = \"under the keys\""))
+  # The arrows go on into the month before.
+  trips(ui, input, ["key Left"], t, dates, times)
+  expect(contains(noice.describe(ui), "item \"31/01/2025\" = \"under the keys\""))
+  trips(ui, input, ["key Down", "key Right", "key Up", "key Up", "key End"], t, dates, times)
+  expect(contains(noice.describe(ui), "item \"31/01/2025\" = \"under the keys\""))
+  trips(ui, input, ["key Shift+PageUp", "key PageUp", "key Left"], t, dates, times)
+  expect(contains(noice.describe(ui), "item \"30/12/2023\" = \"under the keys\"") and t.day == "2024-01-31")
+  trips(ui, input, ["key Enter"], t, dates, times)
+  expect(t.day == "2023-12-30" and ui.open < 0 and ui.focus == 1 and contains(noice.describe(ui), "date box = \"30/12/2023\""))
+  # Escape leaves the date as it is. Alt with the down arrow opens too.
+  trips(ui, input, ["key Alt+Down", "key Right", "key Right", "key Escape"], t, dates, times)
+  expect(t.day == "2023-12-30" and ui.open < 0)
+  trips(ui, input, ["key Alt+Down", "key Right", "key Right", "key Space"], t, dates, times)
+  expect(t.day == "2024-01-01")
+  # Enter on the keyboard doesn't open it, because there it sends off what was typed.
+  trips(ui, input, ["key Enter"], t, dates, times)
+  expect(ui.open < 0 and t.day == "2024-01-01")
+  # A gamepad has no keys to type with, so its button opens the calendar and chooses.
+  gamepad_frame(ui, noice.Input(w=400, h=400, ok=true), t, dates, times)
+  gamepad_frame(ui, noice.Input(w=400, h=400), t, dates, times)
+  expect(ui.open == 1)
+  gamepad_frame(ui, noice.Input(w=400, h=400, under=true), t, dates, times)
+  gamepad_frame(ui, noice.Input(w=400, h=400, right=true), t, dates, times)
+  gamepad_frame(ui, noice.Input(w=400, h=400, ok=true), t, dates, times)
+  gamepad_frame(ui, noice.Input(w=400, h=400), t, dates, times)
+  expect(t.day == "2024-01-09" and ui.open < 0)
+  # An empty box opens at today.
+  t.day = ""
+  trips(ui, input, ["", "key F4"], t, dates, times)
+  expect(contains(noice.describe(ui), "item \"" + noice.written_date(noice.today(), dates) + "\" = \"under the keys, today\""))
+
+fn test_a_calendar_with_the_mouse()
+  let ui = noice.Ui(tells=true)
+  let input = noice.Input(w=400, h=400)
+  let t = Trip(day="2024-01-31")
+  let dates = noice.Dates(order="dmy", sign="/")
+  let times = noice.Times()
+  trips(ui, input, ["", "click 190,50"], t, dates, times)
+  expect(ui.open == 1 and ui.focus == 1)
+  trips(ui, input, ["click Next month", "click Next month", "click Next year", "click Month before", "click Year before"], t, dates, times)
+  expect(contains(noice.describe(ui), "text \"February 2024\"") and ui.open == 1 and t.day == "2024-01-31")
+  # The time box under the calendar doesn't get the click.
+  trips(ui, input, ["click 15/02/2024"], t, dates, times)
+  expect(t.day == "2024-02-15" and ui.open < 0 and ui.focus == 1 and t.at == "")
+  # The wheel turns the months, and a click beside the calendar closes it without a new date.
+  trips(ui, input, ["click 190,50", "move 100,150", "scroll -1", "scroll -1", "scroll 1"], t, dates, times)
+  expect(contains(noice.describe(ui), "text \"March 2024\""))
+  trips(ui, input, ["click 350,350"], t, dates, times)
+  expect(t.day == "2024-02-15" and ui.open < 0)
+  # A click into the text doesn't open it.
+  trips(ui, input, ["click 50,50"], t, dates, times)
+  expect(ui.open < 0 and ui.focus == 1)
+
+fn test_a_calendar_keeps_to_the_first_and_last_date()
+  let ui = noice.Ui(tells=true)
+  let input = noice.Input(w=400, h=400)
+  let t = Trip(day="2026-12-24")
+  let dates = noice.Dates(first="2026-12-10", last="2027-01-20")
+  let times = noice.Times()
+  trips(ui, input, ["", "click 50,50", "key F4", "key PageUp", "key PageUp"], t, dates, times)
+  expect(contains(noice.describe(ui), "item \"2026-12-10\" = \"under the keys\"") and not contains(noice.describe(ui), "\"2026-12-09\""))
+  trips(ui, input, ["key Left", "key Up", "key Shift+PageDown"], t, dates, times)
+  expect(contains(noice.describe(ui), "item \"2027-01-20\" = \"under the keys\"") and not contains(noice.describe(ui), "\"2027-01-21\""))
+  # A day that is out of them can't be clicked, and can't be typed.
+  trips(ui, input, ["click 137,202", "key Escape"], t, dates, times)
+  expect(t.day == "2026-12-24")
+  trips(ui, input, ["key Ctrl+A", "type 2027-01-21"], t, dates, times)
+  expect(t.day == "2026-12-24" and contains(noice.describe(ui), "not a date: 2027-01-21"))
+  trips(ui, input, ["key Backspace", "type 0"], t, dates, times)
+  expect(t.day == "2027-01-20")
+  # A date from the program that is out of them opens at the nearest one.
+  t.day = "2030-05-05"
+  trips(ui, input, ["", "key F4"], t, dates, times)
+  expect(contains(noice.describe(ui), "item \"2027-01-20\" = \"under the keys\""))
+
+fn test_a_calendar_in_another_language()
+  let ui = noice.Ui(tells=true)
+  let input = noice.Input(w=400, h=400)
+  let t = Trip(day="2024-09-01")
+  let months: [text] = []
+  for i in 1..13
+    push(months, f"Tháng {i}")
+  let dates = noice.Dates(order="dmy", sign="/", months=months, days=["T2", "T3", "T4", "T5", "T6", "T7", "CN"], hint="Ngày về")
+  let times = noice.Times()
+  trips(ui, input, ["", "click 50,50", "key F4"], t, dates, times)
+  let said = noice.describe(ui)
+  expect(contains(said, "date box \"Ngày về\" = \"01/09/2024\"") and contains(said, "text \"Tháng 9 2024\""))
+  # 1 September 2024 is a Sunday: the last place of a week that begins on Monday, and the first of one that begins on Sunday.
+  expect(contains(said, "item \"01/09/2024\" = \"under the keys, chosen\" at 184,118"))
+  dates.sunday = true
+  trips(ui, input, [""], t, dates, times)
+  expect(contains(noice.describe(ui), "item \"01/09/2024\" = \"under the keys, chosen\" at 4,118"))
+
+fn test_times_are_read_as_they_are_written()
+  let day = noice.Times()
+  let half = noice.Times(half=true)
+  let exact = noice.Times(seconds=true)
+  expect(noice.read_time("14:30", day) == "14:30" and noice.read_time("9:05", day) == "09:05" and noice.read_time(" 0:00 ", day) == "00:00")
+  expect(noice.read_time("23.59", day) == "23:59" and noice.read_time("14:30:05", exact) == "14:30:05" and noice.read_time("14:30", exact) == "14:30:00")
+  for wrong in ["", "14", "1430", "24:00", "14:60", "14:5", "14:30:05", "2:30 pm", "14:30 x", "-1:30", "14::30", ":30", "14:", "123:00"]
+    expect(noice.read_time(wrong, day) == "")
+  # With two halves of the day, a time that doesn't say which one is no time.
+  expect(noice.read_time("2:30 PM", half) == "14:30" and noice.read_time("2:30pm", half) == "14:30" and noice.read_time("02:30 p", half) == "14:30")
+  expect(noice.read_time("12:00 AM", half) == "00:00" and noice.read_time("12:30 pm", half) == "12:30" and noice.read_time("11:59 am", half) == "11:59")
+  for wrong in ["2:30", "14:30", "14:30 pm", "0:30 am", "13:00 pm", "pm", "2 pm", "2:30 xm"]
+    expect(noice.read_time(wrong, half) == "")
+  let viet = noice.Times(half=true, am="SA", pm="CH")
+  expect(noice.read_time("2:30 ch", viet) == "14:30" and noice.written_time("14:30", viet) == "2:30 CH" and noice.written_time("00:05", viet) == "12:05 SA")
+  expect(noice.written_time("14:30", day) == "14:30" and noice.written_time("14:30:05", day) == "14:30" and noice.written_time("14:30", exact) == "14:30:00")
+  expect(noice.written_time("12:00", half) == "12:00 PM" and noice.written_time("00:00", half) == "12:00 AM" and noice.written_time("23:59:59", noice.Times(half=true, seconds=true)) == "11:59:59 PM")
+  for wrong in ["", "9:05", "24:00", "14:30:", "14.30", "1430"]
+    expect(noice.written_time(wrong, day) == "")
+
+fn test_a_time_box()
+  let ui = noice.Ui(tells=true)
+  let input = noice.Input(w=400, h=400)
+  let t = Trip()
+  let dates = noice.Dates()
+  let times = noice.Times()
+  trips(ui, input, ["", "click 50,90"], t, dates, times)
+  expect(contains(noice.describe(ui), "time box = \"empty, written as HH:MM\""))
+  trips(ui, input, ["type 9:3"], t, dates, times)
+  expect(t.at == "" and contains(noice.describe(ui), "not a time: 9:3"))
+  trips(ui, input, ["type 2"], t, dates, times)
+  expect(t.at == "09:32" and contains(noice.describe(ui), "time box = \"9:32\""))
+  # Open, the up arrow adds an hour, and the minutes stop at whole steps of five.
+  trips(ui, input, ["key F4", "key Up"], t, dates, times)
+  expect(ui.open == 2 and t.at == "10:32" and contains(noice.describe(ui), "text \"Hours\" = \"10\""))
+  trips(ui, input, ["key Right", "key Up"], t, dates, times)
+  expect(t.at == "10:35")
+  trips(ui, input, ["key Down", "key Down"], t, dates, times)
+  expect(t.at == "10:25" and contains(noice.describe(ui), "text \"Minutes\" = \"25\""))
+  # Escape brings back what was there before it was opened, and Enter keeps the new time.
+  trips(ui, input, ["key Escape"], t, dates, times)
+  expect(t.at == "09:32" and ui.open < 0 and ui.focus == 2)
+  trips(ui, input, ["key Alt+Down", "key Down", "key Enter"], t, dates, times)
+  expect(t.at == "08:32" and ui.open < 0)
+  # With the mouse: the arrow at the right, and the arrows over and under each part.
+  trips(ui, input, ["click 190,90", "click Minutes up", "click Hours down", "click Hours down", "click 350,350"], t, dates, times)
+  expect(t.at == "06:35" and ui.open < 0)
+  # Hours go around midnight.
+  t.at = "23:58"
+  trips(ui, input, ["", "key F4", "key Up", "key Right", "key Up", "key Up"], t, dates, times)
+  expect(t.at == "00:05")
+  trips(ui, input, ["key Enter"], t, dates, times)
+  # Between a first and a last time, they stop.
+  let office = noice.Times(first="08:00", last="17:30", step=15)
+  t.at = "17:00"
+  trips(ui, input, ["", "key F4", "key Up", "key Right", "key Up", "key Up", "key Up"], t, dates, office)
+  expect(t.at == "17:30")
+  trips(ui, input, ["key Left", "key Down", "key Down", "key Down", "key Down", "key Down", "key Down", "key Down", "key Down", "key Down", "key Down", "key Down", "key Enter"], t, dates, office)
+  expect(t.at == "08:00")
+  trips(ui, input, ["key Ctrl+A", "type 7:59"], t, dates, office)
+  expect(t.at == "08:00" and contains(noice.describe(ui), "not a time: 7:59"))
+  # The two halves of the day are a part of their own.
+  let half = noice.Times(half=true)
+  t.at = "09:15"
+  trips(ui, input, ["", "click 50,10", "click 50,90"], t, dates, half)
+  expect(contains(noice.describe(ui), "time box = \"9:15 AM\""))
+  trips(ui, input, ["key F4", "key Right", "key Right", "key Up"], t, dates, half)
+  expect(t.at == "21:15" and contains(noice.describe(ui), "text \"Half of the day\" = \"PM\"") and contains(noice.describe(ui), "text \"Hours\" = \"9\""))

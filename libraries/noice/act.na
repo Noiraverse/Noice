@@ -17,7 +17,7 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
 record Said kind=0 name="" value="" left=0.0 top=0.0 w=0.0 h=0.0 widget=0 off=false keys=false behind=false inner=false front=false
 
 # In the order of their numbers in who.na.
-const kind_names = "area,button,slider,choice,check,text box,text area,tabs,number box,dropdown,menu,item,fold,table,color picker,divider,chart,reader,letters without a shape,tree,password box,link"
+const kind_names = "area,button,slider,choice,check,text box,text area,tabs,number box,dropdown,menu,item,fold,table,color picker,divider,chart,reader,letters without a shape,tree,password box,link,date box,time box"
 
 fn say_widget(ui: Ui, kind: int, name: text, left: number, top: number, w: number, h: number)
   let off = false
@@ -100,7 +100,7 @@ fn say_text(ui: Ui, what: text, left: number, top: number, w: number, h: number)
     let x = left + w / 2.0
     let y = top + h / 2.0
     inner = x >= last.left and x <= last.left + last.w and y >= last.top and y <= last.top + last.h
-    let whole = last.kind == a_button or last.kind == a_slider or last.kind == a_check or last.kind == an_edit or last.kind == a_password or last.kind == an_area or last.kind == a_number or last.kind == a_dropdown or last.kind == a_menu or last.kind == an_item or last.kind == a_fold
+    let whole = last.kind == a_button or last.kind == a_slider or last.kind == a_check or last.kind == an_edit or last.kind == a_password or last.kind == a_date or last.kind == a_time or last.kind == an_area or last.kind == a_number or last.kind == a_dropdown or last.kind == a_menu or last.kind == an_item or last.kind == a_fold
     if whole and inner
       return
   push(ui.said, Said(kind=-1, name=copy(what), left=left, top=top, w=w, h=h, widget=ui.count, inner=inner, front=ui.dialog >= 0))

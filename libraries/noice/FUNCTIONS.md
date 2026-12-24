@@ -220,6 +220,35 @@ if noice.main_button(ui, "Log in") or enter
   log_in(app)
 noice.end_layout(ui)
 ```
+A box for a date gives the program a text such as "2026-12-24", or "" for no date, whatever the person sees. A `noice.Dates` says how they see it: the order of day, month and year, the sign between them, whether weeks begin on Sunday, and the first and last date that can be chosen. A box for a time gives "14:30":
+
+```
+noice.start_layout(ui, noice.page(ui, 10.0), [])
+noice.words(ui, "Born on", ui.front)
+app.born = noice.date(ui, app.born, noice.Dates(order="dmy", sign="/", last=noice.today()))
+noice.words(ui, "Starts at", ui.front)
+app.starts = noice.time(ui, app.starts, noice.Times(first="08:00", last="17:30", step=15))
+noice.end_layout(ui)
+```
+
+People type the date or open a calendar: with the arrow at the right, Alt+Down, F4, or the button of a gamepad. In the calendar the arrows go through the days, PageUp and PageDown through the months, with Shift through the years, and Home and End to the ends of the month. Enter or a click chooses, and Escape leaves the date as it was. The small box of a time has a part for the hours and one for the minutes: left and right go from one to the other, up and down change it, and Escape brings back the old time.
+
+What is typed counts only when it is a whole date in the order that the program asked for, with a year of four digits. "03/04" and "3/4/26" are never taken for a date: the box turns red, the value stays as it was, and `describe` says `not a date: 3/4/26`. An empty box says how a date is written, such as DD/MM/YYYY, so nobody has to guess whether 03/04 is in March or in April. With `noice.Times(half=true)` a time is written as "2:30 PM", and "2:30" alone is no time.
+
+The names in the calendar are English unless the program gives its own, twelve months and seven short days from Monday to Sunday:
+
+```
+let months: [text] = []
+for i in 1..13
+  push(months, f"Tháng {i}")
+let viet = noice.Dates(order="dmy", sign="/", months=months, days=["T2", "T3", "T4", "T5", "T6", "T7", "CN"], hint="Ngày sinh")
+app.born = noice.date(ui, app.born, viet)
+app.starts = noice.time(ui, app.starts, noice.Times(half=true, am="SA", pm="CH"))
+```
+
+A program can count with these texts too. `noice.today()` is today, `add_days("2026-12-24", 10)` is "2027-01-03", and `add_months("2026-01-31", 1)` is "2026-02-28", because February has no 31st. `days_between(from, to)` counts the days, and `weekday_of` is 1 for Monday up to 7 for Sunday. `written_date(app.born, viet)` is the date as the person reads it, "24/12/2026", and `read_date("24/12/2026", viet)` is the way back, which gives "" for anything that isn't a whole date. `written_time` and `read_time` do the same for times. Dates sort right as texts, and can be saved as they are.
+
+In a script and in `describe`, the open calendar has a button for each arrow, "Month before", "Next month", "Year before" and "Next year", and an item for each day by its date, so `click 24/12/2026` chooses it. The box of a time has "Hours up", "Hours down", "Minutes up" and "Minutes down". `type 24/12/2026` into the box works as well.
 
 The program has the text itself, so don't print it, and don't save it as it is.
 
@@ -1014,6 +1043,7 @@ These have the look of the project manager, with a pixel font that has Vietnames
 | `pixel_slider`, `pixel_number` | A number, on a line or with - and +. In a `pixel_number`, the person can also type it |
 | `pixel_edit`, `pixel_area` | A text box with one line, or with several |
 | `pixel_password` | A text box for a password, which shows dots |
+| `pixel_date`, `pixel_time` | A box for a date with a calendar, and one for a time of day |
 | `pixel_progress` | How far something is |
 | `pixel_ask` | A question over everything else. `start_dialog` makes a dialog with widgets of your own |
 | `tip` | A hint for the last widget, when the mouse stays on it |

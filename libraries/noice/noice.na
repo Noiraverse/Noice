@@ -8,6 +8,7 @@
 use rich
 use moves
 use secret
+use dates
 use pixel
 use window
 use tools
@@ -130,6 +131,15 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   secret=false
   eye_for=-1
   eye_open=-1
+  # The box for a date or a time that somebody types in: which one, its text, and the value that this text is for. Then the day
+  # or the second that the open box is at, which part of a time the keys change, and the time from before it was opened.
+  date_for=-1
+  date_draft=""
+  date_from=""
+  date_pick=0
+  date_part=0
+  date_was=""
+  date_new=false
   # The lasting number of the last text area that can be changed.
   area_id=-1
   letters:Shapes
@@ -1358,6 +1368,85 @@ fn password(ui: Ui, value: text, hint: text) -> text
 # The same at a place of your own, 26 high.
 fn pixel_password(ui: Ui, font: Shapes, value: text, left: number, top: number, w: number) -> text
   return secret_box(ui, font, value, left, top, w)
+
+# How a box for a date shows and reads dates, and which ones it takes.
+#   order     "ymd" for 2026-12-24, "dmy" for 24/12/2026, or "mdy" for 12/24/2026. The year always has four digits
+#   sign      what stands between the parts: "-", "/", "." or " "
+#   sunday    true when a week begins on Sunday, and not on Monday
+#   months    twelve names, such as "Tháng 1". English without them
+#   days      seven short names from Monday to Sunday, such as "T2" to "CN"
+#   first, last    the first and the last date that can be chosen, such as "2026-01-01", or "" for any
+#   hint      what an empty box says, and its name for `describe`. Without it, the box says how a date is written
+record Dates order="ymd" sign="-" sunday=false months:[text] days:[text] first="" last="" hint=""
+
+# A box for a date with a calendar. The program gets and gives a text such as "2026-12-24", or "" for no date, however the
+# person sees and types it. What is typed counts only once it is a whole date between `first` and `last`, so "03/04" is never
+# taken for one. dates.na has the rest.
+#
+#   app.born = noice.date(ui, app.born, noice.Dates(order="dmy", sign="/"))
+fn date(ui: Ui, value: text, dates: Dates) -> text
+  after_label(ui)
+  let at = find_place(ui, 160.0, box_high(font_of(ui)), ui.gap)
+  return date_box(ui, font_of(ui), value, dates, at[0], at[1], at[2])
+
+# The same at a place of your own, 26 high.
+fn pixel_date(ui: Ui, font: Shapes, value: text, dates: Dates, left: number, top: number, w: number) -> text
+  return date_box(ui, font, value, dates, left, top, w)
+
+# A date as a person reads it with these `dates`, such as "24/12/2026" for "2026-12-24", and the way back from what a person
+# typed. Both give "" for what is no whole date.
+fn written_date(value: text, dates: Dates) -> text
+  return shown_day(dates, day_of(value))
+
+fn read_date(typed: text, dates: Dates) -> text
+  return date_or_none(typed_day(dates, typed))
+
+# Today as "2026-12-24".
+fn today() -> text
+  return date_text(today_number())
+
+# The date some days or months later, or earlier with less than 0. The 31st becomes the last day of a shorter month. ""
+# when `value` is no date, or the result is before the year 1 or after 9999.
+fn add_days(value: text, days: int) -> text
+  return days_later(value, days)
+
+fn add_months(value: text, months: int) -> text
+  return months_later(value, months)
+
+# How many days `to` is after `from`, or 0 when one of them is no date.
+fn days_between(from: text, to: text) -> int
+  return days_from_to(from, to)
+
+# 1 for Monday up to 7 for Sunday, or 0 when it is no date.
+fn weekday_of(value: text) -> int
+  return weekday_number(value)
+
+# How a box for a time shows and reads times, and which ones it takes.
+#   seconds   true to show and take seconds too
+#   half      true for "2:30 PM", and not "14:30". The person then has to type which half of the day it is
+#   am, pm    other words for the two halves, such as "SA" and "CH"
+#   step      how many minutes the arrows of the open box go at once
+#   first, last    the first and the last time that can be chosen, such as "08:00", or "" for any
+#   hint      what an empty box says, and its name for `describe`
+record Times seconds=false half=false am="AM" pm="PM" step=5 first="" last="" hint=""
+
+# A box for a time of day. The program gets and gives a text such as "14:30", with `seconds` "14:30:05", or "" for none.
+#
+#   app.starts = noice.time(ui, app.starts, noice.Times())
+fn time(ui: Ui, value: text, times: Times) -> text
+  after_label(ui)
+  let at = find_place(ui, 160.0, box_high(font_of(ui)), ui.gap)
+  return time_box(ui, font_of(ui), value, times, at[0], at[1], at[2])
+
+fn pixel_time(ui: Ui, font: Shapes, value: text, times: Times, left: number, top: number, w: number) -> text
+  return time_box(ui, font, value, times, left, top, w)
+
+# A time as a person reads it, such as "2:30 PM" for "14:30", and the way back. Both give "" for what is no whole time.
+fn written_time(value: text, times: Times) -> text
+  return shown_time(times, seconds_of(value))
+
+fn read_time(typed: text, times: Times) -> text
+  return time_or_none(times, typed_time(times, typed))
 
 # Puts an eye into the next box for a password, right before it. A click on it, or Alt+F8, shows the letters until the next
 # one, and at the latest until the keys go elsewhere.
