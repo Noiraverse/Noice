@@ -394,16 +394,22 @@ fn paragraph_from(value: text, at: int) -> int
 # Whether the paragraph that begins at `from` goes from right to left, which its first letter says.
 fn goes_back(value: text, from: int) -> bool
   let i = from
+  let open = 0
   while i < length(value) and value[i] != 10
     let c = value[i]
-    if c >= 65 and c <= 90 or c >= 97 and c <= 122
+    if open == 0 and (c >= 65 and c <= 90 or c >= 97 and c <= 122)
       return false
     if c >= 128
       let next = i + 1
       while next < length(value) and value[next] >= 128 and value[next] < 192
         next += 1
-      let kind = about(codes_of(slice(value, i, next))[0], about_order)
-      if kind <= of_arabic
+      let code = codes_of(slice(value, i, next))[0]
+      let kind = about(code, about_order)
+      if keeps_part(code)
+        # The letters of a part that is kept to itself say nothing about the rest.
+        open += pick_int(code == ends_part, -1, 1)
+        open = max(open, 0)
+      else if kind <= of_arabic and open == 0
         return kind != of_left
       i = next
     else

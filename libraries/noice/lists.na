@@ -238,7 +238,7 @@ fn sort_table(table: Table, rows: [[text]])
     # The other way around and back again leaves rows with the same value in their order.
     if table.down
       at = length(rows) - 1 - i
-    let what = trim(cell(rows[at], table.sort))
+    let what = trim(plain_digits(cell(rows[at], table.sort)))
     let size = size_of_text(what)
     if size >= 0.0
       push(keys, Key(at=at, value=size))
@@ -274,6 +274,39 @@ fn sort_table(table: Table, rows: [[text]])
   for at in empties
     if at >= table.top
       push(table.order, at)
+
+# The digits of Arabic, Persian and Urdu as 0 to 9, with their marks for decimals, thousands and percent, and without the signs that
+# only say in which order something is shown.
+fn plain_digits(what: text) -> text
+  let i = 0
+  while i < length(what) and what[i] < 128
+    i += 1
+  if i == length(what)
+    return what
+  let out = ""
+  let from = 0
+  while i < length(what)
+    let c = what[i]
+    let wide = 2
+    let sign = "-"
+    if i + 1 >= length(what)
+      break
+    if c == 217 and what[i + 1] >= 160 and what[i + 1] <= 169
+      sign = text(what[i + 1] - 160)
+    else if c == 219 and what[i + 1] >= 176 and what[i + 1] <= 185
+      sign = text(what[i + 1] - 176)
+    else if c == 217 and what[i + 1] >= 170 and what[i + 1] <= 172
+      sign = slice("%.,", what[i + 1] - 170, what[i + 1] - 169)
+    else if c == 226 and i + 2 < length(what) and (what[i + 1] == 128 and (what[i + 2] == 142 or what[i + 2] == 143) or what[i + 1] == 129 and what[i + 2] >= 166 and what[i + 2] <= 169)
+      wide = 3
+      sign = ""
+    else
+      i += 1
+      continue
+    out += slice(what, from, i) + sign
+    i += wide
+    from = i
+  return out + slice(what, from, length(what))
 
 # Each number in a text gets its length before it, so "cell 2" comes before "cell 10". Zeros in front don't count.
 fn sort_text(what: text) -> text

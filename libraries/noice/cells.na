@@ -537,7 +537,8 @@ fn after_cell(ui: Ui, table: Table, enter: bool, count: int, columns: int) -> bo
   return true
 
 # Numbers and what has them, such as "1,200", "-3.5 %" and "14.00 €".
-fn looks_like_number(what: text) -> bool
+fn looks_like_number(shown: text) -> bool
+  let what = plain_digits(shown)
   let digits = false
   let at = 0
   # The mark before the last digits, and how many digits those are: 28.04.2026 is a date, and 28.040.260 isn't.

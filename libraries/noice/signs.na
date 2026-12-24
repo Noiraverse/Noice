@@ -124,7 +124,7 @@ fn codes_of(what: text) -> [int]
 
 # Signs that nobody sees: those that join or part others, and those that say how one before them looks.
 fn is_unseen(code: int) -> bool
-  return code >= 8203 and code <= 8207 or code >= 8288 and code <= 8292 or code >= 65024 and code <= 65039 or code == 65279 or code >= 917504 and code < 918000
+  return code >= 8203 and code <= 8207 or code >= 8234 and code <= 8238 or code >= 8288 and code <= 8303 or code >= 65024 and code <= 65039 or code == 65279 or code >= 917504 and code < 918000
 
 fn look_for_sign(font: Font, letter: int) -> Sign
   let codes = [letter]

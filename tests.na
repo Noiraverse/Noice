@@ -7298,3 +7298,49 @@ fn test_a_small_button_for_a_color()
   asks_act(ui, input, a, "click Color")
   asks_act(ui, input, a, "click 380,85")
   expect(ui.open == -1 and a.color == noice.rgb(242, 242, 242) and ui.focus == 1)
+
+fn left_of(ui: noice.Ui, font: noice.Shapes, what: text) -> [number]
+  noice.begin(ui, noice.Input())
+  noice.write(ui, font, what, 0.0, 0.0, 1.0, 1)
+  noice.finish(ui)
+  let out: [number] = []
+  for i in 0..length(ui.runs) // 8
+    push(out, ui.runs[i * 8 + 4])
+  return out
+
+# U+2066 and U+2069 keep "12 34" in its order in Hebrew, where the two numbers would change places.
+fn test_a_part_of_a_line_that_is_kept_to_itself()
+  let window = noice.open_window("part", 400, 200, 0)
+  let font = noice.system_letters(window, 20.0)
+  if not font.smooth or not (exists("C:/Windows/Fonts/segoeui.ttf") or exists("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"))
+    noice.close_window(window)
+    return
+  let ui = noice.Ui()
+  let digits = left_of(ui, font, "1234")
+  expect(length(digits) == 4)
+  let plain = left_of(ui, font, "א 12 34")
+  let kept = left_of(ui, font, "א ⁦12 34⁩")
+  expect(slice(plain, 0, 4) == [digits[2], digits[3], digits[0], digits[1]])
+  expect(slice(kept, 0, 4) == digits)
+  expect(slice(left_of(ui, font, "א " + noice.keep_order("12 34")), 0, 4) == digits and noice.keep_order("") == "")
+  # An end without a start and a start without an end do no harm.
+  expect(slice(left_of(ui, font, "א ⁩12 34"), 0, 4) == slice(plain, 0, 4) and slice(left_of(ui, font, "א ⁦12 34"), 0, 4) == digits)
+  let deep = ""
+  for i in 0..500
+    deep += "⁧"
+  expect(length(left_of(ui, font, "א" + deep + "12")) == 3)
+  noice.close_window(window)
+
+fn test_arabic_digits_are_numbers_in_a_table()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let table = noice.Table(numbers=true, parts=[100.0], sort=0)
+  let rows = [["١٬٢٥٠"], ["۹٫۵"], ["12.5"], ["١٢٫٦"], ["-٣"]]
+  let input = noice.Input()
+  noice.begin(ui, input)
+  noice.pixel_table(ui, font, table, ["Price"], rows, 0.0, 0.0, 200.0, 200.0)
+  noice.finish(ui)
+  expect(table.order == [4, 1, 2, 3, 0])
+  let names = [noice.sort_key("باب ١٠"), noice.sort_key("باب ٢")]
+  sort(names)
+  expect(names[0] == noice.sort_key("باب ٢") and names[0] == noice.sort_key("باب 2"))

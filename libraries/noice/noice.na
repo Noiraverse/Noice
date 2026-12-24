@@ -1020,6 +1020,13 @@ fn write(ui: Ui, font: Shapes, what: text, left: number, top: number, size: numb
   else
     put_text(ui, font, what, left, top, size, color)
 
+# The same text with signs around it that nobody sees, so that it keeps its own order in a line that goes the other way: a phone
+# number, a price or a file name in Arabic or Hebrew, and an Arabic name in an English line. The signs are U+2068 and U+2069.
+fn keep_order(what: text) -> text
+  if what == ""
+    return ""
+  return from_bytes([226, 129, 168]) + what + from_bytes([226, 129, 169])
+
 fn width_of(font: Shapes, what: text) -> number
   return do_width_of(font, what)
 
@@ -2719,7 +2726,7 @@ record FolderEntry name="" folder=false hidden=false link=false size=0 time=0
 # A text to sort names by, so that they come in the order that people expect: "Part 2" before "Part 10", and large and small
 # letters and those with accents together. Tables, trees and `read_folder` go by it.
 fn sort_key(name: text) -> text
-  return sort_text(lower(without_accents(name)))
+  return sort_text(lower(without_accents(plain_digits(name))))
 
 # Everything in a folder, in the order of the names. It's much faster than `is_folder` and `file_time` for each name of
 # `list_folder`, above all in large folders on Windows. A link that leads nowhere is there with `link`, and is no folder.
