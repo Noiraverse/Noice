@@ -166,12 +166,13 @@ fn show_glass(window: Window, glass: Glass)
     glass.good = worked(window, sdl_blit_surface(glass.surface, area, onto, area)) and glass.good
 
 # Reads back what SDL3 drew.
-fn read_glass(window: Window, glass: Glass)
+fn read_glass(window: Window, glass: Glass, left: int, top: int)
   let seen = sdl_render_read_pixels(window.renderer, 0)
   if not worked(window, seen != 0)
     return
   sdl_set_surface_blend_mode(seen, 0)
-  sdl_blit_surface(seen, dots_area(0, 0, glass.w, glass.h), glass.surface, dots_area(0, 0, glass.w, glass.h))
+  # With black around the picture, SDL3 only gives what is inside of it.
+  sdl_blit_surface(seen, dots_area(0, 0, glass.w - left * 2, glass.h - top * 2), glass.surface, dots_area(left, top, glass.w, glass.h))
   sdl_destroy_surface(seen)
 
 fn dots_area(x: int, y: int, w: int, h: int) -> bytes
@@ -241,7 +242,7 @@ fn draw_next(window: Window, glass: Glass, ui: Ui, i: int, scale: number, left: 
         draw_corners(window, ui, n)
         n += 1
       glass.good = false
-      read_glass(window, glass)
+      read_glass(window, glass, int(left), int(top))
       return n
     let first = int(ui.boxes[i * 4])
     for n in 0..int(ui.boxes[i * 4 + 1]) // 3

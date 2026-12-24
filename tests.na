@@ -1034,6 +1034,37 @@ fn test_drawing_without_a_card()
       expect(false)
     noice.close_window(window)
 
+# SDL3 draws two parts of a picture in different colors, also without a card. Everything stays in its place then, in a window
+# that has black around the picture.
+fn test_parts_of_pictures_with_black_around()
+  let window = noice.open_quick("Black", 200, 120)
+  expect(set_window_size(window.handle, 517, 301))
+  let picture = try noice.load_picture(window, "samples/cat.png", 24, 24)
+  let ui = noice.Ui()
+  let input = noice.Input()
+  for turn in 0..3
+    expect(noice.next_input(window, input, 1))
+    noice.begin(ui, input)
+    noice.box(ui, 0.0, 0.0, 40.0, 40.0, noice.rgb(0, 200, 200))
+    noice.picture_part(ui, picture, [0.0, 0.0, 1.0, 1.0], 60.0, 34.0, 24.0, 24.0, 90.0, noice.rgb(255, 255, 255))
+    noice.picture_part(ui, picture, [0.0, 0.0, 1.0, 1.0], 100.0, 46.0, 36.0, 36.0, 0.0, noice.rgb(255, 120, 60))
+    noice.finish(ui)
+    noice.clear(window, 0)
+    noice.draw_boxes(window, ui)
+    try noice.save_window(window, "build/black.png")
+    noice.show(window)
+  let seen = try noice.load_painting(window, "build/black.png")
+  let much = seen.w // 200
+  for x in [1, 38]
+    for y in [1, 38]
+      expect(noice.dot_at(seen, x * much, y * much) % 16777216 == noice.rgb(0, 200, 200))
+  expect(noice.dot_at(seen, 42 * much, 42 * much) % 16777216 == 0)
+  noice.free_painting(window, seen)
+  noice.close_window(window)
+
+library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
+  fn set_window_size(window: int, w: int32, h: int32) -> bool = "SDL_SetWindowSize"
+
 # Without a card, only the parts of a window that changed are drawn again. That has to give the same as drawing all of it.
 fn test_drawing_in_parts()
   let window = noice.open_quick("Parts", 400, 300)
