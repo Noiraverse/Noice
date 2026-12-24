@@ -309,7 +309,7 @@ fn do_pixel_number(ui: Ui, font: Shapes, what: text, value: number, low: number,
     ui.soon = 30
   let out = value
   let typing = ui.number_id == ui.ids[me]
-  if typing and (ui.focus != me or ui.ok or way != 0.0)
+  if typing and (ui.focus != me or ui.ok or way != 0.0 or ui.leaves)
     out = number(ui.number_text) else value
     out = clamp(out, low, high)
     typing = false
@@ -360,6 +360,7 @@ fn do_pixel_number(ui: Ui, font: Shapes, what: text, value: number, low: number,
   let shown = text(round(out * 1000.0) / 1000.0)
   if typing
     ui.types = true
+    ui.editing = [left, top, w, box_high(font)]
     shown = ui.number_text
   if ui.tells
     say_value(ui, shown)

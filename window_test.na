@@ -186,6 +186,7 @@ fn main()
     noice.copy_text("đi")
     same(t, "copying", noice.copied_text(), "đi")
     quick_paste(t)
+    switched_while_typing(t)
     pictures_between_programs(window, t)
   words_in_cells(t)
   settings_stay(t)
@@ -1033,6 +1034,41 @@ fn quick_paste(t: Test)
       noice.must(sdl_push_event(release))
   same(t, "a block with Ctrl up at once", join(rows[0], ",") + ";" + join(rows[1], ","), "a,b;c,d")
   noice.close_window(window)
+
+# Somebody types into a cell and clicks on another entry, whose cells are in the same table then. And closes the window with a
+# number that isn't done.
+fn switched_while_typing(t: Test)
+  # `mouse` doubles its places, and this window doesn't.
+  let window = noice.open_app("Entries", 320, 240)
+  let ui = noice.Ui()
+  let table = noice.Table(edits=true, chosen=0)
+  let cells = ["a", "b"]
+  let sizes = [1.0, 2.0]
+  let at = 0
+  let turn = 0
+  while noice.next_frame(window, ui, []) and turn < 60
+    if noice.button(ui, "Other")
+      at = 1 - at
+    let button = copy(ui.placed)
+    sizes[at] = noice.number_box(ui, "Size", sizes[at], 0.0, 100.0, 1.0)
+    let box = copy(ui.placed)
+    if turn == 2
+      noice.focus_next(ui)
+    if noice.table(ui, table, ["What"], [[cells[at]]])
+      cells[at] = copy(table.changes[0].text)
+    if turn == 4 or turn == 24
+      composing(window, 771, "new")
+      mouse(window, 1025, button[0] * 0.5 + 2.0, button[1] * 0.5 + 2.0)
+    else if turn == 14
+      mouse(window, 1025, box[0] * 0.5 + 2.0, box[1] * 0.5 + 2.0)
+      composing(window, 771, "42")
+      mouse(window, 1025, button[0] * 0.5 + 2.0, button[1] * 0.5 + 2.0)
+    else if turn == 34
+      mouse(window, 1025, box[0] * 0.5 + 2.0, box[1] * 0.5 + 2.0)
+      composing(window, 771, "7")
+      noice.must(sdl_push_event(new_event(window, 528)))
+    turn += 1
+  same(t, "typing before a click on another entry", f"{cells[0]} {cells[1]} {sizes[0]} {sizes[1]} {turn < 60}", "new b 1 7 true")
 
 # Two copies of a program are open, and each saves what it changed and nothing else.
 fn two_copies(t: Test, file: text)

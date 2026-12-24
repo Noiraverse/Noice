@@ -207,8 +207,10 @@ fn is_word_of_before(window: Window, input: Input, kind: int, whose: int, own: i
 # Puts the event of the window into `input`.
 fn look_at(window: Window, input: Input, said: text) -> Next
   let e = window.event
-  if input.composing != "" and window.typed_in and ends_word(e)
-    # What is there already goes into the text box before a click moves the keys away, and before Ctrl+S saves the text.
+  let ends = get_int32(e, 0) == quit_event or get_int32(e, 0) == close_event
+  if input.composing != "" and window.typed_in and (ends_word(e) or ends)
+    # What is there already goes into the text box before a click moves the keys away, and before Ctrl+S or the end saves the
+    # text.
     input.typed += input.composing
     window.handed = input.composing
     window.handed_at = clock()
@@ -219,10 +221,17 @@ fn look_at(window: Window, input: Input, said: text) -> Next
     sdl_start_text_input(window.handle)
     window.typing = types_text
     return Next.once_more
-  if input.typed != "" and (ends_word(e) or get_int32(e, 0) == key_down and contains([40, 43, 88], get_int32(e, 24)))
+  if input.typed != "" and (ends_word(e) or ends or get_int32(e, 0) == key_down and contains([40, 43, 88], get_int32(e, 24)))
     # What was typed goes into its text box first here too, and before Enter and Tab. With them in one frame, a table
     # wouldn't know that the letters came first.
     return Next.once_more
+  if length(window.editing) > 0 and not window.asked_out and leaves_box(window, e)
+    # The program gets what is in the box first. A click on another entry of a list would put it into that one, and closing
+    # the window or Ctrl+S would leave it out.
+    window.asked_out = true
+    input.leaves = true
+    return Next.once_more
+  window.asked_out = false
   sdl_convert_event_to_render_coordinates(window.renderer, e)
   let kind = get_int32(e, 0)
   if kind >= first_of_windows and kind < key_down or kind >= targets_reset and kind <= card_lost
@@ -403,6 +412,31 @@ fn ends_word(e: bytes) -> bool
   let held = get_byte(e, 32) + get_byte(e, 33) * 256
   # Not Ctrl on its own, and not the right Alt key.
   return bit_and(held, any_ctrl) != 0 and bit_and(held, right_alt) == 0 and get_int32(e, 24) < 224
+
+# Whether this event leads away from the box in which somebody types: a click beside it, the end of the window, or a key that
+# means something for the program.
+fn leaves_box(window: Window, e: bytes) -> bool
+  let kind = get_int32(e, 0)
+  if kind == mouse_down
+    # On a copy, because the event itself comes again.
+    let click = bytes(128)
+    for i in 0..32
+      put_int32(click, i * 4, get_int32(e, i * 4))
+    sdl_convert_event_to_render_coordinates(window.renderer, click)
+    return not in_box(window.editing, get_number(click, 28), get_number(click, 32))
+  if kind != key_down
+    return kind == quit_event or kind == close_event
+  let which = get_int32(e, 24)
+  return is_for_program(sdl_get_key_name(sdl_get_key_from_scancode(which, 0, true)), ends_word(e))
+
+fn in_box(box: [number], x: number, y: number) -> bool
+  return x >= box[0] and x < box[0] + box[2] and y >= box[1] and y < box[1] + box[3]
+
+# F1 to F12 but F2, and Ctrl with a key that does nothing in a text box.
+fn is_for_program(key: text, ctrl: bool) -> bool
+  if length(key) > 1 and key[0] == 70 and is_digit(key, 1)
+    return key != "F2"
+  return ctrl and not contains(["A", "C", "V", "X", "Z", "Y", "Left", "Right", "Up", "Down", "Home", "End", "Backspace", "Delete", "Insert", "Return"], key)
 
 # Whether these letters are those that a click already gave to their text box. Some input methods, such as Unikey with ibus, send
 # them too when they have to stop, and by then the keys are in another box.

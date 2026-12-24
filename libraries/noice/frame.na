@@ -32,6 +32,8 @@ fn do_begin(ui: Ui, input: Input)
   ui.composing = input.composing
   ui.composed = input.composed
   ui.types = false
+  ui.editing = []
+  ui.leaves = input.leaves
   ui.key = input.key
   ui.ctrl = input.ctrl
   ui.shift = input.shift

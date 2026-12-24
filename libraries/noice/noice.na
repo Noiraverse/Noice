@@ -136,6 +136,8 @@ record Input
   skipped=0
   tapped=-1
   brief=false
+  # Whether a click elsewhere or the like comes next, so that a box which waits for its end gives what is in it now.
+  leaves=false
 
 # Whether a key or a button of a gamepad is down, for moving something as long as it is. The names are those of `key`:
 # the letters and digits, "Space", "Return", "Escape", "Tab", "Left", "Right", "Up", "Down", "Left Shift", "Left Ctrl",
@@ -244,6 +246,9 @@ record Ui
   # or the second that the open box is at, which part of a time the keys change, and the time from before it was opened.
   date_for=-1
   date_draft=""
+  # The place of a box whose text the program gets only when the person is done, such as a cell of a table.
+  editing:[number]
+  leaves=false
   date_from=""
   date_pick=0
   date_part=0
@@ -2163,6 +2168,9 @@ record Window
   # What the system knows of it, which is `types_text` of window.na at first, and what this frame wants.
   typing=2
   asked=0
+  # The box of `ui.editing` in the last frame, and whether its text was asked for before the event that comes next.
+  editing:[number]
+  asked_out=false
   lines:[int]
   put_back=false
   later:[bytes]
@@ -2710,6 +2718,7 @@ fn clear(window: Window, back: int)
     return
   window.back = back
   window.skips = false
+  window.editing = []
   # Shaders cover all of it, so a window for them waits until something else is drawn. One beside the first waits too, because
   # `draw_boxes` may find that nothing changed.
   if window.device == 0 and window.beside == 0

@@ -75,6 +75,8 @@ fn before_drawing(window: Window, ui: Ui)
 fn do_draw_boxes(window: Window, ui: Ui)
   grant_wishes(window, ui)
   before_drawing(window, ui)
+  if length(ui.editing) > 0
+    window.editing = copy(ui.editing)
   if window.lost or window.handle == 0
     return
   if window.pass != 0

@@ -725,7 +725,8 @@ fn wide_in(ui: Ui, level: Level, w: number, takes: bool, least: number) -> numbe
     let out = min(w, max(level.w, 1.0))
     if level.grows
       level.grows = false
-      return max(out, min(left, most_wide))
+      if out <= left + 0.5
+        return max(out, min(left, most_wide))
     if out > left + 0.5 and level.at > 0.0 and (not level.given or level.each_h > 0.0)
       next_line(ui, level)
     return out

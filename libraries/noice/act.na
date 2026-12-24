@@ -588,6 +588,22 @@ fn step_said(said: [Said], step: text) -> text
           return slice(line, 0, find(line, " ")) + " (hidden)"
   return copy(step)
 
+fn step_leaves(window: Window, script: Script, input: Input, step: text) -> bool
+  let parts = split(step, " ")
+  let rest = trim(slice(step, length(parts[0]), length(step)))
+  if contains(["click", "double", "press", "right"], parts[0])
+    if rest == ""
+      return not in_box(window.editing, input.x, input.y)
+    let place = place_said(script.said, rest)
+    return not in_box(window.editing, place[0], place[1])
+  if parts[0] == "key" or parts[0] == "down"
+    let keys = split(rest, "+")
+    let key = keys[length(keys) - 1]
+    if length(key) == 1
+      key = upper(key)
+    return is_for_program(key, starts_with(lower(rest), "ctrl+"))
+  return parts[0] == "close"
+
 # In place of what the person does. False when the script closes the window. `longest` is how many milliseconds without a
 # step make the window not busy, as they do without a person.
 fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
@@ -624,6 +640,14 @@ fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
       script.rest = 2
       return false
     let step = script.steps[script.next]
+    if length(window.editing) > 0 and not window.asked_out and step_leaves(window, script, input, trim(step))
+      # As `look_at` does it.
+      window.asked_out = true
+      act_on([], input, "")
+      input.leaves = true
+      script.said = []
+      return true
+    window.asked_out = false
     script.next += 1
     if step != "again"
       print("> " + step_said(script.said, step))

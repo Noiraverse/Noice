@@ -130,6 +130,7 @@ fn do_forget_input(input: Input)
   input.jump = 0
   input.wheel = 0.0
   input.typed = ""
+  input.leaves = false
   input.key = ""
   input.again = false
   input.clicks = 0
@@ -325,6 +326,7 @@ fn do_next_frame(window: Window, ui: Ui, parts: [number]) -> bool
   if window.input
     window.paper = ui.back
     let input = window.input
+    window.editing = copy(ui.editing)
     window.closes = not window.quits and not next_input(window, input, window.wait)
     window.began = not window.quits and (window.asks or not window.closes)
     if window.began

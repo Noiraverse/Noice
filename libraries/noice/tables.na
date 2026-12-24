@@ -36,7 +36,11 @@ fn do_pixel_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[tex
 
 # The text box over a cell, if there is one now. True when the person is done with it.
 fn cell_box(ui: Ui, font: Shapes, table: Table) -> bool
-  if not table.editing or table.begins or table.chosen < 0
+  if not table.editing or table.chosen < 0
+    return false
+  if table.begins
+    # What was typed first comes into it in the next frame.
+    ui.editing = [0.0, 0.0, 0.0, 0.0]
     return false
   let still = still_width(table)
   start_clip(ui, table.left + 2.0 + still, table.rows_top, table.w - 12.0 - still, table.high)
@@ -548,8 +552,14 @@ fn edit_cell(ui: Ui, font: Shapes, table: Table, me: int, left: number, top: num
     ui.cursor = nearest(font, table.draft, ui.mouse_x - left - 10.0 + max(ui.aside, 0.0))
     ui.mark = ui.cursor
   let enter = entered(ui)
+  if ui.leaves
+    table.editing = false
+    ui.focus = me
+    return true
+  ui.editing = copy(ui.boxed)
   if ui.escape
     table.editing = false
+    ui.editing = []
     ui.escape = false
     ui.focus = me
     return false

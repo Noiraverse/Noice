@@ -6778,3 +6778,29 @@ fn test_words_at_the_right_of_a_row()
       noice.finish(ui)
       expect(abs(right - wide) < 1.0)
       expect((top < 10.0) == (wide > 200.0))
+
+# In a narrow column, a text box goes below its label and isn't cut off.
+fn test_a_form_in_a_narrow_column()
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  for wide in [400.0, 180.0, 120.0]
+    let before = -1.0
+    for i in 0..6
+      noice.begin(ui, noice.Input(w=400, h=300))
+      noice.start_layout(ui, [0.0, 0.0, wide, 300.0], [])
+      let right = 0.0
+      let top = 0.0
+      for name in ["Customer", "Address"]
+        noice.start_row(ui, [])
+        noice.label(ui, name, 1.0)
+        noice.edit(ui, "", name)
+        top = ui.placed[1]
+        right = max(right, ui.placed[0] + ui.placed[2])
+        noice.end_row(ui)
+      noice.end_layout(ui)
+      noice.finish(ui)
+      expect(right <= wide + 0.5)
+      # It stands still after the first frames.
+      if i > 3
+        expect(top == before)
+      before = top
