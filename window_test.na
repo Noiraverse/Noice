@@ -1014,6 +1014,7 @@ fn other_windows(t: Test)
   let turns = [0, 0, 0, 0]
   let fired = 0
   let passed = 0.0
+  let from = 0
   let real = 0
   let value = 0.0
   let told = false
@@ -1044,7 +1045,11 @@ fn other_windows(t: Test)
       if part == 0
         there.soon = 1
       if part == 1
-        passed += noice.frame_seconds(last)
+        # The first frame also has the time that a new window takes, and how long that is depends on the graphics card.
+        if turns[1] == 1
+          from = clock()
+        else
+          passed += noice.frame_seconds(last)
         if noice.every(last, 0.1)
           fired += 1
       if part == 3 and length(there.top_boxes) > 0
@@ -1054,7 +1059,7 @@ fn other_windows(t: Test)
       noice.draw_boxes(last, there)
       noice.show(last)
     if part == 1
-      real = clock() - began
+      real = clock() - from
   same(t, f"something that moves in the last window, {turns[0]} frames", text(turns[0] >= 25 and turns[0] <= 200), "true")
   same(t, f"every tenth of a second there, {fired} times", text(fired >= 7 and fired <= 10), "true")
   let off = passed - number(real) / 1000000.0

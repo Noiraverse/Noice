@@ -94,12 +94,29 @@ fn is_stream_there(window: Window) -> bool
     return has_pipeline(window, window.stream)
   return false
 
+# Compiling takes most of the time that a window on the GPU interface needs to open on Windows, so all windows of a program share
+# what the first one made. It stays until the program ends.
+fn shared_part(window: Window, source: text, start: text, form: text) -> Part
+  if platform() != "windows"
+    return compiled(window, source, start, form)
+  let name = f"noice.{form}"
+  let known = sdl_get_pointer_property(sdl_get_global_properties(), name, 0)
+  if known != 0
+    # One more that uses it, for `let_go`.
+    ask_object(known, 1)
+    return Part(code=known, start=start)
+  let out = compiled(window, source, start, form)
+  if out.code != 0 and out.mistakes == ""
+    if sdl_set_pointer_property(sdl_get_global_properties(), name, out.code)
+      ask_object(out.code, 1)
+  return out
+
 # For the form of colors that `window` has at the moment.
 fn stream_pipeline(window: Window) -> int
   let out = 0
   let source = embed("records.hlsl")
-  let corners = compiled(window, replace(source, "VALUES)", "b0, space1)"), "vs", "vs_5_1")
-  let dots = compiled(window, replace(source, "VALUES)", "b0, space3)"), "ps", "ps_5_1")
+  let corners = shared_part(window, replace(source, "VALUES)", "b0, space1)"), "vs", "vs_5_1")
+  let dots = shared_part(window, replace(source, "VALUES)", "b0, space3)"), "ps", "ps_5_1")
   if corners.mistakes + dots.mistakes != ""
     stop(corners.mistakes + dots.mistakes)
   let first = on_card(window.device, corners, 0, 0, 1)

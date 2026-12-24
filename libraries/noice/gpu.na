@@ -139,7 +139,7 @@ fn keep_text(what: text) -> int
     put_byte(out, i, what[i])
   return keep(out)
 
-# What an object of D3DCompile holds. Its functions are 8 bytes each: 2 is Release, 3 is GetBufferPointer and 4 is
+# What an object of D3DCompile holds. Its functions are 8 bytes each: 1 is AddRef, 2 is Release, 3 is GetBufferPointer and 4 is
 # GetBufferSize. In the call, 4 is the usual way to call functions in Windows, and 21 is a whole number with 64 bits.
 fn ask_object(object: int, which: int) -> int
   let out = bytes(24)
