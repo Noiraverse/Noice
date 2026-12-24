@@ -117,7 +117,7 @@ noice.end_row(ui)
 noice.end_layout(ui)
 ```
 
-The list at the end of `start_layout`, `start_row` and `start_column` says how large each part is: heights in a layout and in a column, widths in a row. Parts with 0 share what is left. With `[]`, everything gets the size that it needs, and tables, lists, text areas and charts share what is left after that, also when buttons come below them. In a row without sizes, what doesn't fit goes into the next line. When rows begin with a label and a box to fill in, the boxes stand under each other. A box that is alone with its label takes the room that is left, up to 320. A page that is still too small for its window scrolls. Each widget, row, column or list takes the next part. This is a window with menus, a list at the left, a text box that fills the rest, and a line at the bottom:
+The list at the end of `start_layout`, `start_row` and `start_column` says how large each part is: heights in a layout and in a column, widths in a row. Parts with 0 share what is left. With `[]`, everything gets the size that it needs, and tables, lists, text areas and charts share what is left after that, also when buttons come below them. In a row without sizes, a text box takes the room that the others leave, and what doesn't fit goes into the next line. When rows begin with a label and a box to fill in, the boxes stand under each other and get at most 320 wide. A page that is still too small for its window scrolls. Each widget, row, column or list takes the next part. This is a window with menus, a list at the left, a text box that fills the rest, and a line at the bottom:
 
 ```
 noice.start_layout(ui, noice.page(ui, 10.0), [26.0, 0.0, 16.0])

@@ -3916,10 +3916,10 @@ fn test_boxes_that_fill_a_row()
   let ui = noice.Ui()
   ui.font = noice.pixel_letters("")
   let wide = form_widths(ui, 800)
-  expect(wide[0] == 320.0 and wide[1] == 320.0 and wide[2] == 160.0)
+  expect(wide[0] == 320.0 and wide[1] == 320.0 and wide[2] == 320.0)
   # Both end at the edge of the page.
   let narrow = form_widths(ui, 360)
-  expect(narrow[0] == narrow[1] and narrow[0] > 200.0 and narrow[0] < 320.0 and narrow[2] == 160.0)
+  expect(narrow[0] == narrow[1] and narrow[0] > 200.0 and narrow[0] < 320.0 and narrow[2] > 160.0 and narrow[2] < narrow[0])
 
 record Pad value="" find="" type_in=false marks:[int]
 
@@ -4823,3 +4823,42 @@ fn test_marking_from_between_texts_and_over_the_edge()
       expect(noice.rich_marked(ui) == "Text 1.\n\nText 2.")
   expect(starts_with(noice.rich_marked(ui), "Text 1.\n\nText 2."))
   expect(contains(noice.rich_marked(ui), "Text 14."))
+
+# The places of the text boxes and the button of a row in a window `w` wide.
+fn text_row(w: int, kind: text) -> [number]
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  let input = noice.Input(w=w, h=300)
+  let out: [number] = []
+  for i in 0..6
+    noice.begin(ui, input)
+    noice.start_layout(ui, noice.page(ui, 10.0), [])
+    noice.start_row(ui, [])
+    if kind == "after a label"
+      noice.label(ui, "Name", 1.0)
+    noice.edit(ui, "", "Ask something")
+    if kind == "two"
+      noice.password(ui, "", "Password")
+    if kind != "after a label"
+      noice.button(ui, "Send")
+    noice.end_row(ui)
+    noice.end_layout(ui)
+    out = copy(ui.places)
+    noice.finish(ui)
+  expect(not ui.unsettled)
+  return out
+
+fn test_a_text_box_takes_what_its_row_leaves()
+  # The box and then the button, up to the right edge.
+  let one = text_row(600, "")
+  expect(one[0] == 10.0 and one[2] > 400.0)
+  expect(one[4] == one[0] + one[2] + 6.0 and one[4] + one[6] == 590.0 and one[5] == one[1])
+  # Two share it.
+  let two = text_row(600, "two")
+  expect(two[2] == two[6] and two[2] > 200.0 and two[8] + two[10] <= 590.0 and two[8] + two[10] > 588.0)
+  # Alone after a label, it gets as wide as in a form.
+  let form = text_row(900, "after a label")
+  expect(form[2] == 320.0)
+  # In a narrow window, it keeps its width, and what doesn't fit goes under it.
+  let narrow = text_row(200, "two")
+  expect(narrow[2] == 160.0 and narrow[5] > narrow[1])

@@ -479,6 +479,16 @@ fn find_place(ui: Ui, w: number, h: number, gap: number) -> [number]
     least += 3.0 * taller(ui.font)
   return spot_for(ui, w, h, gap, w <= 0.0, h <= 0.0, least_wide, least)
 
+# The place of a text box with one line. In a row without sizes, it takes what the others leave, and several of them share that.
+fn place_for_text(ui: Ui) -> [number]
+  after_label(ui)
+  let high = box_high(font_of(ui))
+  if length(ui.levels) > 0
+    let level = ui.levels[length(ui.levels) - 1]
+    if level.row and length(level.parts) == 0 and not level.grows
+      return spot_for(ui, 160.0, high, ui.gap, true, false, 160.0, least_high)
+  return find_place(ui, 160.0, high, ui.gap)
+
 # `takes_w` and `takes_h` say whether it shares what is left with others, and `least_w` and `least_h` how much it needs then.
 fn spot_for(ui: Ui, w: number, h: number, gap: number, takes_w: bool, takes_h: bool, least_w: number, least_h: number) -> [number]
   let level = ui.levels[length(ui.levels) - 1]
@@ -540,7 +550,8 @@ fn spot_for(ui: Ui, w: number, h: number, gap: number, takes_w: bool, takes_h: b
 # How wide the next widget of a row without sizes gets. When it doesn't fit any more, it begins a new line.
 fn wide_in(ui: Ui, level: Level, w: number, takes: bool, least: number) -> number
   let left = level.w - level.at
-  if not takes
+  if not takes or w > 0.0 and level.share_w <= 0.0
+    # A text box keeps its own width when the row is full.
     let out = min(w, max(level.w, 1.0))
     if level.grows
       level.grows = false
@@ -549,6 +560,9 @@ fn wide_in(ui: Ui, level: Level, w: number, takes: bool, least: number) -> numbe
       next_line(ui, level)
     return out
   if level.share_w > 0.0
+    if w > 0.0 and level.paired
+      # After a label, it stays as wide as the boxes of a form.
+      return max(min(level.share_w, most_wide), least)
     return max(level.share_w, least)
   if least > left + 0.5 and level.at > 0.0 and not level.given
     next_line(ui, level)

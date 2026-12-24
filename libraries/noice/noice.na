@@ -1480,9 +1480,8 @@ fn edit(ui: Ui, value: text, hint: text) -> text
 # `describe` and scripts only say "hidden". The system hears that it is a password where SDL tells it, so that an input method
 # doesn't learn it. What happens to the text after that is up to the program, so don't print it or save it.
 fn password(ui: Ui, value: text, hint: text) -> text
-  after_label(ui)
   let font = font_of(ui)
-  let at = find_place(ui, 160.0, box_high(font), ui.gap)
+  let at = place_for_text(ui)
   let out = secret_box(ui, font, value, at[0], at[1], at[2])
   name_last(ui, a_password, hint)
   if out == ""
