@@ -325,6 +325,11 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 
 ### Files and time
 
+- `open_settings(window, app: text) -> Settings`: what the app keeps for the next time, and the window opens where it was. Changes are saved by themselves
+- `setting(settings: Settings, name: text, otherwise: text) -> text`: a value from an earlier run, or `otherwise`
+- `set_setting(settings: Settings, name: text, value: text)`: changes it. The same value again costs nothing
+- `open_settings_in(window, file: text) -> Settings`: the same with a file of your own
+- `app_folder(app: text) -> text or mistake`: a folder of the user for the app's own files
 - `save_text(file: text, what: text) or mistake`: writes a file. The old one stays whole when something goes wrong
 - `read_from(file: text, place: int) -> Grown or mistake`: what came to a file after `place`, such as in a log
 - `file_time(file: text) -> int`: when it was changed, or 0

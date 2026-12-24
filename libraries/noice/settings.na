@@ -1,0 +1,214 @@
+# What a program keeps for the next time: values that it sets, and where its window was. They are in a file with one line for each.
+use noice
+use files
+use folders
+use gpu
+use window
+use windows
+
+library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
+  fn sdl_get_pref_path(maker: int, app: text) -> int = "SDL_GetPrefPath"
+  fn sdl_get_displays(count: bytes) -> int = "SDL_GetDisplays"
+  fn sdl_maximize_window(window: int) -> bool = "SDL_MaximizeWindow"
+
+# The value with the place of the window. No program can set it, because of the brackets.
+const of_window = "(window)"
+
+fn do_app_folder(app: text) -> text or mistake
+  let name = trim(app)
+  for sign in ["/", "\\", ":", "*", "?", "\"", "<", ">", "|", "\n", "\r", "\t"]
+    name = replace(name, sign, "-")
+  # Windows takes none at the end, and one with only dots would be another folder.
+  while ends_with(name, ".") or ends_with(name, " ")
+    name = slice(name, 0, length(name) - 1)
+  if name == ""
+    fail "an app needs a name for its folder"
+  let place = sdl_get_pref_path(0, name)
+  if place == 0
+    fail "can't make a folder for " + name + ": " + sdl_get_error()
+  let at = bytes(8)
+  put_address(at, 0, place)
+  let out = tidy(get_text(at, 0))
+  sdl_free(place)
+  return out
+
+fn do_open_settings(window: Window, app: text) -> Settings
+  if window.script
+    return settings_in(window, "")
+  let folder = do_app_folder(app) else problem
+    let out = settings_in(window, "")
+    out.problem = problem.message
+    return out
+  return settings_in(window, folder + "/settings.txt")
+
+fn settings_in(window: Window, file: text) -> Settings
+  let out = Settings(file=file)
+  if window.script
+    # Trying a program changes nothing that the person has.
+    out.file = ""
+  if out.file != "" and exists(out.file)
+    load_settings(out) else problem
+      # It may only be locked for now, and writing would lose what is in it.
+      out.problem = problem.message
+      out.file = ""
+  window.settings = out
+  return out
+
+fn load_settings(settings: Settings) or mistake
+  for line in split(replace(try read_file(settings.file), "\r\n", "\n"), "\n")
+    let at = find(line, " = ")
+    if at > 0 and not starts_with(line, "#")
+      settings.values[plain_again(slice(line, 0, at))] = plain_again(slice(line, at + 3, length(line)))
+
+fn written_settings(settings: Settings) -> text
+  let out = ["# What the program keeps for the next time."]
+  for name, value in settings.values
+    push(out, replace(in_a_line(name), "=", "\\e") + " = " + in_a_line(value))
+  return join(out, "\n") + "\n"
+
+fn in_a_line(what: text) -> text
+  return replace(replace(replace(replace(what, "\\", "\\\\"), "\n", "\\n"), "\r", "\\r"), "#", "\\h")
+
+fn plain_again(what: text) -> text
+  if find(what, "\\") < 0
+    return what
+  let parts: [text] = []
+  let from = 0
+  let i = 0
+  while i < length(what)
+    if what[i] == 92 and i + 1 < length(what)
+      push(parts, slice(what, from, i))
+      let kind = what[i + 1]
+      if kind == 110
+        push(parts, "\n")
+      else if kind == 114
+        push(parts, "\r")
+      else if kind == 101
+        push(parts, "=")
+      else if kind == 104
+        push(parts, "#")
+      else
+        push(parts, "\\")
+      i += 2
+      from = i
+    else
+      i += 1
+  push(parts, slice(what, from, length(what)))
+  return join(parts, "")
+
+fn change_setting(settings: Settings, name: text, value: text)
+  if contains(settings.values, name) and settings.values[name] == value
+    return
+  settings.values[name] = value
+  settings.changed = true
+  settings.changed_at = clock()
+  if settings.ended
+    write_settings(settings)
+
+fn write_settings(settings: Settings)
+  settings.changed = false
+  if settings.file == ""
+    return
+  settings.problem = ""
+  save_whole(settings.file, written_settings(settings)) else problem
+    settings.problem = problem.message
+
+# Once a frame: saves what changed half a second ago or earlier, so a slider doesn't write a file for each step.
+fn watch_settings(window: Window)
+  if window.settings
+    let settings = window.settings
+    let now = clock()
+    let place = window_place(window)
+    if length(place) == 4 and place != settings.place
+      settings.place = copy(place)
+      settings.placed_at = now
+      settings.moved = true
+    else if settings.moved and length(place) == 4 and now - settings.placed_at > 300000
+      # A window that is on its way to fill the screen has other sizes for a moment.
+      settings.moved = false
+      note_window(window, settings)
+    if settings.changed and now - settings.changed_at > 500000
+      write_settings(settings)
+
+fn end_settings(window: Window)
+  if window.settings
+    let settings = window.settings
+    let place = window_place(window)
+    if length(place) == 4
+      settings.place = copy(place)
+    note_window(window, settings)
+    if settings.changed
+      write_settings(settings)
+    settings.ended = true
+
+# Left, top, width and height of a window that people can move, or nothing while it fills the screen or is hidden.
+fn window_place(window: Window) -> [int]
+  if window.scale <= 0.0 or bit_and(sdl_get_window_flags(window.handle), 193) != 0
+    return []
+  let x = bytes(4)
+  let y = bytes(4)
+  if not sdl_get_window_position(window.handle, x, y)
+    return []
+  # Its size counts in dots of the program, because it can come back on a screen with another scale.
+  return [get_int32(x, 0), get_int32(y, 0), window.w, window.h]
+
+fn note_window(window: Window, settings: Settings)
+  let p = settings.place
+  if length(p) != 4
+    return
+  let full = bit_and(sdl_get_window_flags(window.handle), 128) != 0
+  change_setting(settings, of_window, f"{p[0]} {p[1]} {p[2]} {p[3]} {full}")
+
+# Puts a new window where it was the last time. False when there was none, or when nobody could reach it there.
+fn put_back_window(window: Window) -> bool
+  if window.settings
+    let settings = window.settings
+    if not contains(settings.values, of_window)
+      return false
+    let parts = split(settings.values[of_window], " ")
+    if length(parts) != 5
+      return false
+    let place: [int] = []
+    for i in 0..4
+      let each = int(parts[i]) else -100000
+      push(place, each)
+    if place[2] < 1 or place[3] < 1 or place[2] > 20000 or place[3] > 20000
+      return false
+    let reached = can_be_reached(place)
+    if reached
+      sdl_set_window_position(window.handle, place[0], place[1])
+      sdl_sync_window(window.handle)
+    let scale = max(sdl_get_window_display_scale(window.handle), 0.1)
+    let dense = max(sdl_get_window_pixel_density(window.handle), 0.1)
+    let area = bytes(16)
+    let w = max(place[2], window.least_w)
+    let h = max(place[3], window.least_h)
+    if sdl_get_display_usable_bounds(sdl_get_display_for_window(window.handle), area)
+      w = min(w, int(number(get_int32(area, 8)) * dense / scale))
+      h = min(h, int(number(get_int32(area, 12)) * dense / scale))
+    sdl_set_window_size(window.handle, int(number(w) * scale / dense + 0.5), int(number(h) * scale / dense + 0.5))
+    if not reached
+      sdl_set_window_position(window.handle, 805240832, 805240832)
+    settings.place = copy(place)
+    if parts[4] == "true"
+      sdl_maximize_window(window.handle)
+    return true
+  return false
+
+# Whether enough of its top is on a screen to drag it. A screen can be gone since the last time.
+fn can_be_reached(place: [int]) -> bool
+  let count = bytes(4)
+  let list = sdl_get_displays(count)
+  if list == 0
+    return false
+  let out = false
+  for i in 0..get_int32(count, 0)
+    let which = bytes(4)
+    sdl_memcpy_from(which, list + i * 4, 4)
+    let area = bytes(16)
+    if sdl_get_display_usable_bounds(get_int32(which, 0), area)
+      let left = get_int32(area, 0)
+      let top = get_int32(area, 4)
+      out = out or place[0] + 100 > left and place[0] + 60 < left + get_int32(area, 8) and place[1] >= top and place[1] + 30 < top + get_int32(area, 12)
+  sdl_free(list)
+  return out

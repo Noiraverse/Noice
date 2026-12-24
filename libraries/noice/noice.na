@@ -8,6 +8,7 @@
 use rich
 use moves
 use secret
+use settings
 use dates
 use pixel
 use window
@@ -1980,6 +1981,7 @@ record Window
   timers:{int: int}
   fired:{int: int}
   script:Script
+  settings:Settings
   # Drawing without shaders: what is behind everything, whether colors mix with it, the pictures of all canvases, and what
   # `finish_canvas` puts back. Empty while nothing draws into one.
   back=-1
@@ -2201,6 +2203,43 @@ fn moment_of(when: int) -> Moment
 # into a new file first, which then takes the place of the old one.
 fn save_text(file: text, what: text) or mistake
   try save_whole(file, what)
+
+# What an app keeps for the next time. Read and change it with `setting` and `set_setting`.
+#   problem      why the file with them couldn't be read or saved, or ""
+record Settings
+  problem=""
+  file=""
+  values:{text:text}
+  changed=false
+  changed_at=0
+  ended=false
+  # Where the window was seen last, and when.
+  place:[int]
+  placed_at=0
+  moved=false
+
+# The settings of an app, from the user's own folder. Call it right after opening the window, which then opens where it was the last
+# time and as large. Changes are saved by themselves. `app` is a name such as "My notes", and the same one each time.
+fn open_settings(window: Window, app: text) -> Settings
+  return do_open_settings(window, app)
+
+# The same with a file of your own, for an app that keeps everything next to itself.
+fn open_settings_in(window: Window, file: text) -> Settings
+  return settings_in(window, file)
+
+# The value that `set_setting` gave this name, also in an earlier run, or else `otherwise`.
+fn setting(settings: Settings, name: text, otherwise: text) -> text
+  if contains(settings.values, name)
+    return settings.values[name]
+  return otherwise
+
+# It can be called in every frame, because the same value again costs nothing.
+fn set_setting(settings: Settings, name: text, value: text)
+  change_setting(settings, name, value)
+
+# A folder of the user where the app can keep its own files. It is made when it isn't there yet.
+fn app_folder(app: text) -> text or mistake
+  return try do_app_folder(app)
 
 # What is new in a file: `text`, the `place` to go on from the next time, and `again`, which is true when the file has become
 # shorter than it was, so that `text` is all of it.

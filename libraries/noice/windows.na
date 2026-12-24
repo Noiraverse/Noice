@@ -7,6 +7,7 @@ use layout
 use noice
 use reset
 use scroll
+use settings
 use shapes
 use small
 use sound
@@ -160,6 +161,7 @@ fn do_next_input(window: Window, input: Input, longest: int) -> bool
     return true
   let out = wait_for_input(window, input, longest)
   note_time(window)
+  watch_settings(window)
   return out
 
 fn note_time(window: Window)
@@ -536,6 +538,7 @@ fn put_on_screen(window: Window)
 fn do_close_window(window: Window)
   if window.handle == 0
     return
+  end_settings(window)
   if window.device != 0
     leave_card(window)
   else
@@ -568,12 +571,16 @@ fn do_fit_window(window: Window, w: int, h: int)
   if window.scale == 0.0
     let dense = max(sdl_get_window_pixel_density(window.handle), 0.1)
     sdl_set_window_minimum_size(window.handle, 1, 1)
-    sdl_set_window_size(window.handle, int(number(w) * scale / dense), int(number(h) * scale / dense))
-    # It gets smaller from its top left corner, so it has to go back to the middle of the screen.
-    sdl_set_window_position(window.handle, 805240832, 805240832)
-    if window.beside != 0
-      put_beside(window, window.beside)
-    sdl_sync_window(window.handle)
+    if put_back_window(window)
+      sdl_sync_window(window.handle)
+      scale = max(sdl_get_window_display_scale(window.handle), 0.1)
+    else
+      sdl_set_window_size(window.handle, int(number(w) * scale / dense), int(number(h) * scale / dense))
+      # It gets smaller from its top left corner, so it has to go back to the middle of the screen.
+      sdl_set_window_position(window.handle, 805240832, 805240832)
+      if window.beside != 0
+        put_beside(window, window.beside)
+      sdl_sync_window(window.handle)
   if window.scale != scale
     let before = window.scale
     window.scale = scale

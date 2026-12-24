@@ -22,7 +22,8 @@ fn main()
     app.said = problem.message
   let ui = noice.Ui()
   ui.font = font
-  app.light = noice.system_is_light()
+  let settings = noice.open_settings(window, "Noice notes")
+  app.light = noice.setting(settings, "light", text(noice.system_is_light())) == "true"
   let input = noice.Input(x=-1.0, y=-1.0)
   while not app.quits
     if not noice.next_input(window, input, 500)
@@ -34,6 +35,7 @@ fn main()
     if not window.busy
       save(app)
     draw(window, ui, input, app)
+    noice.set_setting(settings, "light", text(app.light))
     noice.set_pointer(window, ui.pointer)
   noice.close_window(window)
 

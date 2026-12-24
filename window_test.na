@@ -176,6 +176,7 @@ fn main()
     same(t, "copying", noice.copied_text(), "đi")
     quick_paste(t)
   words_in_cells(t)
+  settings_stay(t)
   word_between_windows(t)
   reset(t)
   quick(t)
@@ -914,6 +915,42 @@ fn quick_paste(t: Test)
       noice.must(sdl_push_event(release))
   same(t, "a block with Ctrl up at once", join(rows[0], ",") + ";" + join(rows[1], ","), "a,b;c,d")
   noice.close_window(window)
+
+# What a program keeps for the next time, and where its window was.
+fn settings_stay(t: Test)
+  let file = "build/settings_test.txt"
+  delete_file(file)
+  let odd = "two\nlines \\n = #1, Tiếng Việt "
+  let kept: [text] = []
+  for turn in 0..3
+    let window = noice.open_quick("Settings", 300, 200)
+    let settings = noice.open_settings_in(window, file)
+    let ui = noice.Ui()
+    push(kept, noice.setting(settings, "a = b", "none"))
+    for i in 0..3
+      noice.next_frame(window, ui, [])
+      noice.set_setting(settings, "a = b", odd)
+      noice.set_setting(settings, "times", text(turn))
+      if turn == 0
+        noice.must(sdl_set_window_size(window.handle, 411, 322))
+    push(kept, f"{window.w} {window.h}")
+    noice.close_window(window)
+    # After the window, a change is saved at once.
+    noice.set_setting(settings, "late", text(turn))
+    same(t, "saving settings", settings.problem, "")
+  same(t, "settings", text(kept == ["none", "411 322", odd, "411 322", odd, "411 322"]), "true")
+  let all = read_file(file) else ""
+  same(t, "the last settings", text(contains(all, "\ntimes = 2\n") and contains(all, "\nlate = 2\n")), "true")
+  # A damaged file and a window that would be nowhere.
+  write_file(file, "(window) = 90000 -5 200000 0 maybe\n(window\nlate = \\\n = x\nlate\n") else problem
+    same(t, "a damaged file", problem.message, "")
+  let window = noice.open_quick("Settings", 300, 200)
+  let settings = noice.open_settings_in(window, file)
+  let ui = noice.Ui()
+  noice.next_frame(window, ui, [])
+  same(t, "damaged settings", f"{window.w} {window.h} {noice.setting(settings, "late", "")}", "300 200 \\")
+  noice.close_window(window)
+  delete_file(file)
 
 # Words that an input method for Vietnamese writes into a chosen cell, with Enter after each. They take the place of the old text.
 fn words_in_cells(t: Test)

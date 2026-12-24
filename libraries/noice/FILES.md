@@ -1,6 +1,6 @@
 # Files, the clipboard and the clock
 
-[Dialogs](#dialogs) · [saving](#saving) · [files that grow](#files-that-grow) · [folders](#folders) · [the clock](#the-clock) · [other programs](#other-programs)
+[Dialogs](#dialogs) · [saving](#saving) · [settings](#settings) · [files that grow](#files-that-grow) · [folders](#folders) · [the clock](#the-clock) · [other programs](#other-programs)
 
 ## Dialogs
 
@@ -34,6 +34,33 @@ if window.woke and noice.file_time(app.file) != app.time
 ```
 
 `window.woke` is true when the person comes back to the window. Set `app.time = noice.file_time(app.file)` each time the app reads or saves the file.
+
+## Settings
+
+This keeps what the person chose for the next time. The window also opens where it was and as large, or fills the screen again. Call `open_settings` right after opening the window:
+
+```
+use noice
+
+fn main()
+  let window = noice.open_app("My notes", 640, 400)
+  let settings = noice.open_settings(window, "My notes")
+  let ui = noice.Ui()
+  let name = noice.setting(settings, "name", "")
+  let dark = noice.setting(settings, "dark", "true") == "true"
+  let size = number(noice.setting(settings, "size", "0.5")) else 0.5
+  while noice.next_frame(window, ui, [])
+    name = noice.edit(ui, name, "Your name")
+    dark = noice.check(ui, "Dark", dark)
+    size = noice.slider(ui, "Size", size, 0.0, 1.0)
+    noice.set_setting(settings, "name", name)
+    noice.set_setting(settings, "dark", text(dark))
+    noice.set_setting(settings, "size", text(size))
+```
+
+All values are texts. `set_setting` can stand in every frame, because the same value again does nothing. A change is saved half a second later, and what is left when the window closes. The file is `settings.txt` in a folder with the app's name, in `%APPDATA%` on Windows and `~/.local/share` on Linux. When it couldn't be read or saved, `settings.problem` says why, and the app goes on without it. Programs that a script tries begin without settings and save none.
+
+`noice.app_folder("My notes")` gives that folder, for files that the app keeps by itself. `noice.open_settings_in(window, "settings.txt")` takes a file of your own, such as next to the program. Passwords don't belong into either, because every program of the person can read them.
 
 ## Files that grow
 
