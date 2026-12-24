@@ -431,6 +431,9 @@ fn file_dialog(ui: Ui, files: Files, title: text, ends: [text], goal: int) -> in
       if now < grid.top
         list_it(files, ends, goal, marked_folder(files), "")
       else
+        if goal == to_save
+          # It can be the one that was marked already, with another name typed since.
+          files.name = files.rows[now][0]
         out = choose_files(files, ends, goal)
     else if ui.focus == grid_me and ui.key == "Backspace"
       go_up(files, ends, goal)

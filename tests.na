@@ -7370,3 +7370,30 @@ fn test_a_board_fits_after_the_layout_settled()
   expect(turns > 1)
   expect(abs(board.zoom - min(board.h / 100.0, 1.0)) < 0.001 and board.h < 120.0)
   expect(abs(board.y + board.h / board.zoom / 2.0 - 50.0) < 0.01)
+
+fn save_frame(ui: noice.Ui, files: noice.Files, input: noice.Input) -> int
+  noice.begin(ui, input)
+  let out = noice.ask_save(ui, files, "Save", [".txt"])
+  noice.finish(ui)
+  return out
+
+# A file is marked, another name is typed, and then the marked file gets a double click.
+fn test_a_double_click_saves_under_the_name_that_was_clicked()
+  if not exists("build/save_names")
+    expect(create_folder("build/save_names"))
+  try noice.save_text("build/save_names/a.txt", "a")
+  let ui = noice.Ui(follow=false)
+  ui.font = noice.pixel_letters("")
+  let files = noice.Files(folder="build/save_names")
+  save_frame(ui, files, noice.Input())
+  save_frame(ui, files, noice.Input())
+  # The table is the fourth widget, and its first row is under the names of its columns.
+  let row = noice.Input(x=ui.last[12] + 20.0, y=ui.last[13] + 31.0, click=true, down=true, clicks=1)
+  save_frame(ui, files, row)
+  save_frame(ui, files, noice.Input())
+  expect(files.name == "a.txt")
+  files.name = "other"
+  row.clicks = 2
+  save_frame(ui, files, row)
+  expect(files.name == "a.txt" and files.replaces and files.shown)
+  expect(files.file == "")
