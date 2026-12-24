@@ -41,7 +41,7 @@ record Copied w=0 h=0 surface=0 mode=0 dots:bytes stamp=0
 
 # Whether this frame can be drawn here: not into a canvas, and only when what is in the window is known.
 fn is_own(window: Window) -> bool
-  if not window.by_processor or length(window.before) > 0 or window.on_trial or window.trial != 0 or window.lost
+  if not window.by_processor or window.by_sdl or length(window.before) > 0 or window.on_trial or window.trial != 0 or window.lost
     return false
   if window.back >= 0
     return true

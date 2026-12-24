@@ -233,7 +233,7 @@ fn count_corners(glass: Glass, corners: [number], at: int, paint: int, scale: nu
 
 # Shows only the parts that were drawn. False when SDL3 has to show the whole window.
 fn is_shown_in_parts(window: Window) -> bool
-  if window.glass
+  if window.glass and not window.by_sdl
     let glass = window.glass
     if not glass.good
       return false

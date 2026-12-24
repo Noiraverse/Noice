@@ -392,7 +392,7 @@ fn is_shown(window: Window, ui: Ui) -> bool
   return true
 
 fn shows_already(window: Window, ui: Ui, back: int) -> bool
-  if window.device != 0 or window.wait < 10 or window.script or window.failing != 0 or length(ui.fresh) > 0 or length(ui.full) > 0
+  if window.device != 0 or window.by_sdl or window.wait < 10 or window.script or window.failing != 0 or length(ui.fresh) > 0 or length(ui.full) > 0
     return false
   let last = window.last
   if last
