@@ -4384,3 +4384,131 @@ fn test_a_list_that_stays_at_its_end()
       expect(contains(shown, f"Line {count - 1}."))
     if frame > 20
       expect(not contains(shown, f"Line {count - 1}.") and contains(shown, "Line 25."))
+
+record Board one:[text] two:[text] tabs:[text] tab=0 rows:[[text]] table:noice.Table
+
+fn board(ui: noice.Ui, input: noice.Input, step: text, d: Board)
+  noice.act(ui, input, step)
+  noice.begin(ui, input)
+  noice.start_layout(ui, noice.page(ui, 10.0), [26.0, 0.0, 120.0])
+  noice.moves_next(ui, "tabs")
+  d.tab = noice.tabs(ui, d.tabs, d.tab)
+  noice.start_row(ui, [0.0, 0.0])
+  for list in 0..2
+    noice.start_list(ui)
+    let cards = d.one
+    if list == 1
+      cards = d.two
+    for i, card in cards
+      noice.start_group(ui, "", [])
+      noice.label(ui, card, 1.0)
+      noice.button(ui, "Open " + card)
+      noice.end_group(ui)
+      noice.movable(ui, "cards", list, i)
+    noice.end_list(ui)
+    noice.move_into(ui, "cards", list)
+  noice.end_row(ui)
+  noice.moves_next(ui, "rows")
+  if d.table
+    noice.table(ui, d.table, ["Name"], d.rows)
+  noice.end_layout(ui)
+  let move = noice.moved(ui, "tabs")
+  if move.from >= 0
+    let tab = remove(d.tabs, move.from)
+    insert(d.tabs, move.to, tab)
+    d.tab = noice.after_move(move, 0, d.tab)
+  move = noice.moved(ui, "rows")
+  if move.from >= 0
+    let row = remove(d.rows, move.from)
+    insert(d.rows, move.to, row)
+  move = noice.moved(ui, "cards")
+  if move.from >= 0
+    let card = ""
+    if move.from_list == 0
+      card = remove(d.one, move.from)
+    else
+      card = remove(d.two, move.from)
+    if move.to_list == 0
+      insert(d.one, move.to, card)
+    else
+      insert(d.two, move.to, card)
+  noice.finish(ui)
+
+fn chosen_row(d: Board) -> int
+  if d.table
+    return d.table.chosen
+  return -1
+
+fn sort_rows(d: Board)
+  if d.table
+    d.table.sort = 0
+    d.table.offset = 0.0
+
+fn drag_on(ui: noice.Ui, input: noice.Input, d: Board, from: text, middle: text, to: text)
+  for step in ["press " + from, "move " + middle, "move " + to, "release " + to, "", ""]
+    board(ui, input, step, d)
+
+fn test_things_move_into_another_order()
+  let ui = noice.Ui(tells=true)
+  ui.font = noice.pixel_letters("")
+  let input = noice.Input(w=420, h=500)
+  let d = Board(one=["a", "b", "c"], tabs=["One", "Two", "Three"], table=noice.Table())
+  for i in 0..30
+    push(d.rows, [f"Row {i}"])
+  board(ui, input, "", d)
+  board(ui, input, "", d)
+  # Cards in one list: the first behind the second. Each is 66 high.
+  drag_on(ui, input, d, "100,52", "100,70", "100,170")
+  expect(d.one == ["b", "a", "c"] and length(d.two) == 0)
+  # A little is only a click.
+  drag_on(ui, input, d, "100,52", "101,53", "101,53")
+  expect(d.one == ["b", "a", "c"])
+  # Into the empty list, and then before the one in there.
+  drag_on(ui, input, d, "100,52", "200,70", "300,200")
+  expect(d.one == ["a", "c"] and d.two == ["b"])
+  drag_on(ui, input, d, "100,120", "200,70", "300,52")
+  expect(d.one == ["a"] and d.two == ["c", "b"])
+  # Far away from every list, or with Escape, nothing changes.
+  for step in ["press 300,52", "move 300,70", "move 100,60", "key Escape", "release 100,60", ""]
+    board(ui, input, step, d)
+  expect(d.one == ["a"] and d.two == ["c", "b"])
+  # A button in a card stays a button.
+  drag_on(ui, input, d, "300,80", "200,80", "100,60")
+  expect(d.one == ["a"])
+  # With the keys, from the button in the card.
+  board(ui, input, "click Open c", d)
+  board(ui, input, "key Alt+Down", d)
+  expect(d.two == ["b", "c"])
+  board(ui, input, "", d)
+  board(ui, input, "key Alt+Down", d)
+  expect(d.two == ["b", "c"])
+  board(ui, input, "key Alt+Left", d)
+  expect(d.one == ["a", "c"] and d.two == ["b"])
+  # Tabs, and the page stays the same.
+  board(ui, input, "click 25,20", d)
+  drag_on(ui, input, d, "25,20", "40,20", "150,20")
+  expect(d.tabs == ["Two", "Three", "One"] and d.tab == 2 or d.tabs == ["Two", "One", "Three"] and d.tab == 1)
+  board(ui, input, "click 25,20", d)
+  board(ui, input, "key Alt+Right", d)
+  expect(d.tabs[1] == "Two" and d.tab == 1)
+  # Rows, and the chosen one stays chosen.
+  drag_on(ui, input, d, "100,412", "100,425", "100,451")
+  expect(d.rows[0] == ["Row 1"] and d.rows[1] == ["Row 0"] and chosen_row(d) == 1)
+  board(ui, input, "key Alt+Down", d)
+  board(ui, input, "", d)
+  expect(d.rows[2] == ["Row 0"] and chosen_row(d) == 2)
+  # At the lower edge, the table goes on.
+  for step in ["press 100,412", "move 100,430", "move 100,482"]
+    board(ui, input, step, d)
+  for i in 0..60
+    board(ui, input, "", d)
+    expect(ui.soon > 0)
+  board(ui, input, "release 100,482", d)
+  board(ui, input, "", d)
+  expect(chosen_row(d) > 20 and d.rows[chosen_row(d)] == ["Row 1"])
+  # Not while it is sorted.
+  sort_rows(d)
+  board(ui, input, "", d)
+  let before = copy(d.rows)
+  drag_on(ui, input, d, "100,412", "100,425", "100,451")
+  expect(d.rows == before)

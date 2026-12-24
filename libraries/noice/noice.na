@@ -5,6 +5,7 @@
 # A program calls the widgets between `begin` and `finish` in every frame, in the same order. They say what happened, and
 # add what to draw to `ui.boxes` and `ui.colors`. They behave and look like NoirEngine's.
 use rich
+use moves
 use marks
 use secret
 use pixel
@@ -38,7 +39,7 @@ use sound
 use vorbis
 use gpu
 use models
-use moves
+use poses
 use reset
 
 # Buttons, sliders and lists. A program calls them between `begin` and `finish` in every frame, in the same order. They
@@ -135,6 +136,14 @@ record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false l
   code_font:Shapes
   copy_name="Copy"
   riches:Riches
+  # Of the last widget or group: its place, its first widget, and what was drawn before it.
+  boxed:[number]
+  boxed_first=0
+  boxed_group=false
+  boxed_colors=0
+  boxed_runs=0
+  moves:Moves
+  moves_for=""
   stays=false
   at_ends:{int: bool}
   fixed=false
@@ -559,6 +568,7 @@ fn begin(ui: Ui, input: Input)
       ui.kept_focus = ui.focus
   start_known(ui)
   copy_rich(ui)
+  begin_moves(ui)
 
 fn finish(ui: Ui)
   if length(ui.offs) > 0
@@ -578,6 +588,8 @@ fn finish(ui: Ui)
     stop("noice.end_layout is missing before noice.finish")
   if ui.unsettled
     ui.soon = 1
+  ui.moves_for = ""
+  show_moves(ui)
   for x in ui.top_boxes
     push(ui.boxes, x)
   for color in ui.top_colors
@@ -1121,6 +1133,11 @@ fn place(ui: Ui, left: number, top: number, w: number, h: number) -> int
 # The same for a widget that has a kind and a text, so that it is recognized in the next frame.
 fn put_widget(ui: Ui, kind: int, what: text, left: number, top: number, w: number, h: number) -> int
   meet(ui, kind, what, left, top, w, h)
+  ui.boxed = [left, top, w, h]
+  ui.boxed_first = ui.count
+  ui.boxed_group = false
+  ui.boxed_colors = length(ui.colors)
+  ui.boxed_runs = length(ui.runs) // 8
   let from_x = left
   let from_y = top
   let wide = w
@@ -1838,6 +1855,12 @@ fn pixel_tabs(ui: Ui, font: Shapes, names: [text], chosen: int, left: number, to
     wide += width_of(font, name) + 24.0
   let me = put_widget(ui, a_tab, "", left, top, wide, box_high(font))
   let out = chosen
+  let moves = ui.moves_for
+  ui.moves_for = ""
+  if moves != "" and ui.focus == me and ui.alt and not ui.ctrl and not ui.shift and ui.left != ui.right
+    move_with_keys(ui, moves, chosen, pick_int(ui.right, 1, -1), length(names))
+    ui.left = false
+    ui.right = false
   if ui.focus == me and ui.left != ui.right
     if ui.left
       out -= 1
@@ -1877,12 +1900,16 @@ fn pixel_tabs(ui: Ui, font: Shapes, names: [text], chosen: int, left: number, to
     let color = ui.quiet
     if i == out or i == under
       color = ui.front
+    let colors = length(ui.colors)
+    let runs = length(ui.runs) // 8
     put_text(ui, font, name, x + 12.0, top + 5.0, 1.0, color)
     if i == out
       let line = ui.quiet
       if ui.focus == me
         line = ui.main
       box(ui, x, top + box_high(font) - 2.0, w, 2.0, line)
+    if moves != ""
+      move_spot(ui, moves, 0, i, [x, top, w, box_high(font)], true, colors, runs)
     x += w
   return out
 
@@ -2579,6 +2606,8 @@ record Table chosen=-1 sort=-1 down=false offset=0.0 aside=0.0 widths:[number] o
   colors_of:{text: int}
   strong_of:{text: bool}
   sorts=false
+  # The name for `moved`, or "".
+  moves=""
   # How wide each column wants to be, whether that is known, and whether the person moved a line.
   needs:[number]
   measured=false
@@ -2685,6 +2714,16 @@ fn end_rows(ui: Ui, table: Table) -> bool
 # Everything of a table but the texts in its rows.
 fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]], count: int, left: number, top: number, w: number, h: number)
   let me = put_widget(ui, a_table, "", left, top, w, h)
+  table_after_move(ui, table)
+  table.moves = ui.moves_for
+  ui.moves_for = ""
+  if table.sort >= 0
+    # The rows are in the order of a column then, so there is no other one.
+    table.moves = ""
+  if table.moves != "" and ui.focus == me and ui.alt and not ui.ctrl and not ui.shift and ui.step != 0
+    if table.chosen >= 0
+      move_with_keys(ui, table.moves, table.chosen, ui.step, count)
+    ui.step = 0
   let room = w - 12.0
   fit_columns(font, table, names, rows, room)
   if table.sort >= length(names)
@@ -2771,6 +2810,8 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
     table.turned = turned - whole
     scrolled += int(whole)
     ui.turns = ui.turns or inside_h > high
+  if table.moves != ""
+    scrolled += int(scroll_for_move(ui, left, y, w, high))
   scroll_table(table, scrolled, most)
   let dragged = scroll_bar(ui, me, ui.count > ui.modal, left + w - 8.0, y + 2.0, high - 4.0, table.offset, inside_h + 4.0)
   if ui.bar == me
@@ -2911,6 +2952,8 @@ fn place_in(table: Table, row: int) -> int
 fn put_row(ui: Ui, font: Shapes, table: Table, i: int, cells: [text], strong: bool, color: int)
   let which = row_at(table, i)
   let top = row_top(table, font, i) + 4.0
+  let colors = length(ui.colors)
+  let runs = length(ui.runs) // 8
   let still = still_width(table)
   # Those that scroll sideways first, and then the ones that stay.
   for part in 0..2
@@ -2951,6 +2994,10 @@ fn put_row(ui: Ui, font: Shapes, table: Table, i: int, cells: [text], strong: bo
       x += table.widths[k]
     if first < length(ui.said) and (which == table.chosen and not table.several or is_marked(table, which))
       ui.said[first].value = "chosen"
+    end_clip(ui)
+  if table.moves != ""
+    start_clip(ui, table.left + 2.0, table.rows_top, table.w - 12.0, table.high)
+    move_spot(ui, table.moves, 0, i, [table.left + 2.0, top - 4.0, table.w - 12.0, row_high(font)], false, colors, runs)
     end_clip(ui)
 
 # How far letters are drawn a second time to make them thicker.
@@ -3395,6 +3442,7 @@ fn start_list(ui: Ui)
   let me = ui.areas
   let tall = get(ui.tall, me, 0.0)
   let offset = get(ui.lists, me, 0.0)
+  offset += scroll_for_move(ui, at[0], at[1], at[2], at[3])
   if ui.stays and get(ui.at_ends, me, true)
     offset = max(tall - at[3], 0.0)
   offset = start_scroll(ui, offset, at[0], at[1], at[2], at[3], tall)
@@ -3404,6 +3452,7 @@ fn start_list(ui: Ui)
   open_level(ui, false, [at[0], at[1] - offset, at[2] - 10.0, 0.0], [])
   ui.levels[length(ui.levels) - 1].list = me
   ui.levels[length(ui.levels) - 1].stays = ui.stays
+  ui.levels[length(ui.levels) - 1].around = copy(at)
   ui.stays = false
 
 fn end_list(ui: Ui)
@@ -3419,6 +3468,7 @@ fn end_list(ui: Ui)
     ui.unsettled = true
   ui.tall[me] = tall
   end_scroll(ui)
+  box_was(ui, level, copy(level.around))
 
 # A place for something that you draw yourself, or for a widget that needs one: its left, top, width and height. `w` and
 # `h` are what it needs, and 0 takes all that is left.
@@ -3586,6 +3636,8 @@ fn start_group(ui: Ui, name: text, parts: [number])
   if length(ui.levels) == 0
     stop("noice.start_group needs noice.start_layout before it")
   let head = pick(name != "", 10.0 + line_high(font_of(ui)), 10.0)
+  let colors = length(ui.colors)
+  let runs = length(ui.runs) // 8
   let place = place_for_level(ui, head + 10.0)
   let font = font_of(ui)
   if name != ""
@@ -3596,6 +3648,8 @@ fn start_group(ui: Ui, name: text, parts: [number])
   open_level(ui, false, [place[0] + 10.0, place[1] + head, place[2] - 20.0, high], parts)
   opened(ui)
   ui.levels[length(ui.levels) - 1].head = head
+  ui.levels[length(ui.levels) - 1].drawn_colors = colors
+  ui.levels[length(ui.levels) - 1].drawn_runs = runs
 
 fn end_group(ui: Ui)
   let count = length(ui.levels)
@@ -3605,6 +3659,7 @@ fn end_group(ui: Ui)
   all_used(inner)
   let high = closed(ui, inner, inner.head + 10.0)
   frame(ui, inner.left - 10.0, inner.top - inner.head, inner.w + 20.0, high, ui.edge, -1)
+  box_was(ui, inner, [inner.left - 10.0, inner.top - inner.head, inner.w + 20.0, high])
 
 # How far down a line of text begins, to be on one line with the text of a button or a text box beside it. Next to something
 # high, it stays at the top.
@@ -3639,6 +3694,46 @@ fn write_rows(ui: Ui, font: Shapes, what: text, rows: [text], at: [number], colo
     return
   let most = max(int((at[3] + 2.0) / line_high(font)), 1)
   write_wrapped(ui, font, what, rows, most, at[0], at[1] + 1.0, at[2], color)
+
+# Lets the person move the last widget, or everything in the last group, column or row that ended, into another order: with the
+# mouse, or with Alt and the arrows while it has the keys. `name` is for all that can change places with each other, `list` is
+# the number of the list that it is in, and `i` its place there.
+#
+#   for i, task in app.tasks
+#     if noice.item(ui, task.name, i == app.chosen)
+#       app.chosen = i
+#     noice.movable(ui, "tasks", 0, i)
+#   let move = noice.moved(ui, "tasks")
+#   if move.from >= 0
+#     let task = remove(app.tasks, move.from)
+#     insert(app.tasks, move.to, task)
+#     app.chosen = noice.after_move(move, 0, app.chosen)
+fn movable(ui: Ui, name: text, list: int, i: int)
+  if not ui.moves
+    ui.moves = Moves()
+  can_move(ui, name, list, i)
+
+# Lets things fall into a list that may be empty. It comes after the end of the list or column that they are in.
+fn move_into(ui: Ui, name: text, list: int)
+  if not ui.moves
+    ui.moves = Moves()
+  move_spot(ui, name, list, -1, copy(ui.boxed), false, 0, 0)
+
+# Lets the person move the tabs or the rows of the table that come next. The list is 0 then, and a table that is sorted by a
+# column stays as it is.
+fn moves_next(ui: Ui, name: text)
+  if not ui.moves
+    ui.moves = Moves()
+  ui.moves_for = copy(name)
+
+# What the person moved in this frame. Call it in each frame, after everything with this name.
+fn moved(ui: Ui, name: text) -> Move
+  return moved_now(ui, name)
+
+# Where the thing at `place` in the list `list` is after the program moved another one, or -1 when it's in another list now. A
+# table does this by itself for `chosen` and `marked`.
+fn after_move(move: Move, list: int, place: int) -> int
+  return place_after(move, list, place)
 
 # A text box. `hint` is shown while it is empty.
 fn edit(ui: Ui, value: text, hint: text) -> text
@@ -5925,7 +6020,7 @@ fn fit_model(parts: [ModelPart])
 # A model on the graphics card, with all of its materials. Its size in its file is `wide`, `high` and `deep`. `draw_model` moves its middle
 # (`x`, `y`, `z`) into the spot and makes it `fit` times as large, so that it is as large as `cube` where it is longest. For the size and the
 # place that the file says, set `fit` to 1 and the middle to 0.
-record Model wide=0.0 high=0.0 deep=0.0 fit=1.0 x=0.0 y=0.0 z=0.0 pieces:[Piece] placed:[Placed] stuffs:[Stuff] pictures:[int] commands=0 waiting=0 places=0 places_through=0 buffers:[int] shelves:[Shelf] moves:[Move] nodes:[Node] skins:[Skin] skin_numbers:[int] shaped:[Shaped]
+record Model wide=0.0 high=0.0 deep=0.0 fit=1.0 x=0.0 y=0.0 z=0.0 pieces:[Piece] placed:[Placed] stuffs:[Stuff] pictures:[int] commands=0 waiting=0 places=0 places_through=0 buffers:[int] shelves:[Shelf] moves:[ModelMove] nodes:[Node] skins:[Skin] skin_numbers:[int] shaped:[Shaped]
 
 # Loads a .gltf, .glb or .obj file with its pictures, for `draw_model`. A model can only name files in its own folder and those below it.
 # A model stands still until `move_model`.

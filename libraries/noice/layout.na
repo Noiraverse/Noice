@@ -66,6 +66,11 @@ record Level
   foot_high=0.0
   foot_end=0.0
   stays=false
+  # Its first widget, what was drawn before it, and its place if it's a list.
+  first=0
+  drawn_colors=0
+  drawn_runs=0
+  around:[number]
 
 # What a level needs: `fixed` is the height of all that has one, with the gaps, and `mins` the least for each of the others.
 # In a row, `mins` has a number for each line, below 0 when nothing in it takes the height that is left, and `across` and
@@ -97,7 +102,7 @@ const most_wide = 320.0
 record Late what="" left=0.0 top=0.0 size=1.0 color=0 told=-1
 
 fn open_level(ui: Ui, row: bool, place: [number], parts: [number])
-  let out = Level(row=row, left=place[0], top=place[1], w=place[2], h=place[3], gap=ui.gap, room=ui.room)
+  let out = Level(row=row, left=place[0], top=place[1], w=place[2], h=place[3], gap=ui.gap, room=ui.room, first=ui.count, drawn_colors=length(ui.colors), drawn_runs=length(ui.runs) // 8)
   for part in parts
     push(out.parts, part)
   ui.room += 1
@@ -354,7 +359,16 @@ fn close_level(ui: Ui, row: bool, what: text)
   let inner = pop(ui.levels)
   all_used(inner)
   put_late(ui, inner)
-  closed(ui, inner, 0.0)
+  let high = closed(ui, inner, 0.0)
+  box_was(ui, inner, [inner.left, inner.top, inner.w, high])
+
+# For `movable` after the end of a level.
+fn box_was(ui: Ui, inner: Level, take place: [number])
+  ui.boxed = place
+  ui.boxed_first = inner.first
+  ui.boxed_group = true
+  ui.boxed_colors = inner.drawn_colors
+  ui.boxed_runs = inner.drawn_runs
 
 # Tells the level around it what it took, with `more` for a box around it. Gives back how high it is.
 fn closed(ui: Ui, inner: Level, more: number) -> number
@@ -512,6 +526,10 @@ fn spot_for(ui: Ui, w: number, h: number, gap: number, takes_w: bool, takes_h: b
         push(level.mins, least_h)
       gap_after(level, high, gap)
   ui.placed = [left, top, wide, high]
+  ui.boxed = [left, top, wide, high]
+  ui.boxed_first = ui.count
+  ui.boxed_colors = length(ui.colors)
+  ui.boxed_runs = length(ui.runs) // 8
   return [left, top, wide, high]
 
 # How wide the next widget of a row without sizes gets. When it doesn't fit any more, it begins a new line.

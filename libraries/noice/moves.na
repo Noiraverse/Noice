@@ -1,346 +1,396 @@
-# Models that move: what a .gltf file says about it, and how a model comes to look as it does at a moment. The bones are on the
-# graphics card, which moves the corners itself, so only the places of the bones change from frame to frame.
+# Moving things into another order, with the mouse or with Alt and the arrows: rows, tabs, and cards from one list to another.
+# The program says after each thing that it can be moved, and `moved` tells where the person put it.
 use noice
-use json
-use gltf
-use gpu
-use models
+use tools
+use letters
+use layout
 
-# A node of the file: its place, turn and size in the one that it's in, `parent`, or a `matrix` that never moves. `now_` is
-# the same at the moment, and `world` where it is in the model. `weights` are for the shapes that its mesh can take on.
-record Node
-  parent=-1
-  at:[number]
-  turn:[number]
-  size:[number]
-  weights:[number]
-  matrix:[number]
-  now_at:[number]
-  now_turn:[number]
-  now_size:[number]
-  now_weights:[number]
-  world:[number]
+# What the person moved. `from` was its place in the list `from_list`, and `to` is where it goes in `to_list`, after it was taken
+# out. `from` is -1 when nothing was moved.
+record Move from_list=0 from=-1 to_list=0 to=-1
 
-# The nodes that are bones of a mesh, and what brings a corner to each of them. `buffer` has them on the card.
-record Skin nodes:[int] before:[[number]] buffer=0 through=0
+# What there is to know from one frame to the next.
+#   spots, last      eight numbers for each thing that can be moved, of this frame and of the one before: the place of its name in
+#                    `names`, its list, its place there or -1 for the list itself, its left, top, width and height, and 1 when
+#                    those of its list lie next to each other
+#   name, list, i    what the mouse holds, or "". `x` and `y` are where it was pressed, and `on` says whether it moved since
+#   to_list, to      where it would go now, or -1 for nowhere. It is counted with the thing itself still in there
+#   ended            what was moved, until `moved` tells it. `told` has the name of the one that was told, for a table
+#   ghost            the boxes of the thing, which follow the mouse
+record Moves names:[text] spots:[number] last:[number] name="" list=0 i=-1 x=0.0 y=0.0 on=false to_list=-1 to=-1 ended:Move ended_name="" ended_at=0 told:Move told_name="" scrolled=0 ghost:[number] ghost_colors:[int]
 
-# Something that a model can do, which takes so many `seconds`.
-record Move name="" seconds=0.0 tracks:[Track]
+# How far outside of a list something still falls into it.
+const near_list = 40.0
 
-# How one thing of a node changes: 0 is its place, 1 its turn, 2 its size and 3 its weights. `how` is 0 when it goes evenly from
-# one time to the next, 1 when it jumps, and 2 for a curve, which has three times as many numbers.
-record Track node=0 what=0 how=0 times:[number] values:[number] each=1
+fn moves_of(ui: Ui) -> Moves
+  while true
+    if ui.moves
+      return ui.moves
+    stop("nothing can be moved")
 
-# A piece that takes on other shapes. `what` is all that its corners have. The shapes say how far a corner and its normal go.
-record Shaped piece=0 node=0 places:[number] normals:[number] more:[[number]] more_normals:[[number]] what:bytes corner=44 weights:[number] through=0
-
-# The skin of the model for this one of the file. Those that several meshes share are there once.
-fn skin_in(window: Window, out: Model, json: Json, model: Gltf, which: int, places: [int]) -> int or mistake
-  for i, known in out.skin_numbers
-    if known == which
-      return i
-  let skins = all_in(json, inside_of(json, 0, "skins"))
-  if which >= length(skins)
-    fail "this file names bones that aren't there"
-  let skin = Skin()
-  let before: [number] = []
-  let accessor = int_of(json, inside_of(json, skins[which], "inverseBindMatrices"), -1)
-  if accessor >= 0
-    before = try numbers_at(json, model, accessor, 16)
-  for i, joint in all_in(json, inside_of(json, skins[which], "joints"))
-    let node = int_of(json, joint, -1)
-    if node < 0 or node >= length(places) or places[node] < 0
-      fail "this file names a bone that isn't there"
-    push(skin.nodes, places[node])
-    if length(before) >= i * 16 + 16
-      push(skin.before, slice(before, i * 16, i * 16 + 16))
-    else
-      push(skin.before, unmoved())
-  if length(skin.nodes) == 0
-    fail "this file names bones that aren't there"
-  let size = length(skin.nodes) * 48
-  skin.buffer = room_for(window, size, 8)
-  skin.through = handed_over(window, bytes(size))
-  worked(window, skin.buffer != 0 and skin.through != 0)
-  push(out.skins, skin)
-  push(out.skin_numbers, which)
-  return length(out.skins) - 1
-
-fn unmoved() -> [number]
-  return [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
-
-# Where each bone moves what hangs on it.
-fn bones_now(model: Model, skin: Skin) -> [[number]]
-  let out: [[number]] = []
-  for i, node in skin.nodes
-    push(out, both(model.nodes[node].world, skin.before[i]))
+fn name_place(all: Moves, name: text) -> int
+  let out = find(all.names, name)
+  if out < 0
+    push(all.names, copy(name))
+    out = length(all.names) - 1
   return out
 
-# All that the file says about moving.
-fn read_moves(json: Json, model: Gltf, out: Model, places: [int]) or mistake
-  for i, each in all_in(json, inside_of(json, 0, "animations"))
-    let move = Move(name=text_of(json, inside_of(json, each, "name")))
-    if move.name == ""
-      move.name = f"Move {i + 1}"
-    let samplers = all_in(json, inside_of(json, each, "samplers"))
-    for channel in all_in(json, inside_of(json, each, "channels"))
-      let target = inside_of(json, channel, "target")
-      let node = int_of(json, inside_of(json, target, "node"), -1)
-      let what = find(["translation", "rotation", "scale", "weights"], text_of(json, inside_of(json, target, "path")))
-      let sampler = int_of(json, inside_of(json, channel, "sampler"), -1)
-      # shortcut: files can also move colors and lights, by a newer way that few programs write.
-      if node < 0 or node >= length(places) or places[node] < 0 or what < 0 or sampler < 0 or sampler >= length(samplers)
-        continue
-      let track = Track(node=places[node], what=what)
-      let how = text_of(json, inside_of(json, samplers[sampler], "interpolation"))
-      if how == "STEP"
-        track.how = 1
-      else if how == "CUBICSPLINE"
-        track.how = 2
-      track.times = try numbers_at(json, model, int_of(json, inside_of(json, samplers[sampler], "input"), -1), 1)
-      track.each = [3, 4, 3, length(out.nodes[track.node].weights)][what]
-      if length(track.times) == 0 or track.each == 0
-        continue
-      track.values = try numbers_at(json, model, int_of(json, inside_of(json, samplers[sampler], "output"), -1), pick_int(what == 3, 1, track.each))
-      let needs = length(track.times) * track.each
-      if track.how == 2
-        needs *= 3
-      if length(track.values) < needs
-        fail "this file has fewer numbers than it says"
-      move.seconds = max(move.seconds, track.times[length(track.times) - 1])
-      push(move.tracks, track)
-    push(out.moves, move)
-
-# All nodes as the file has them.
-fn stand_still(model: Model)
-  for node in model.nodes
-    node.now_at = copy(node.at)
-    node.now_turn = copy(node.turn)
-    node.now_size = copy(node.size)
-    node.now_weights = copy(node.weights)
-
-# Puts all nodes where they are at this moment of a move. It begins again after its end.
-fn put_moment(model: Model, move: Move, seconds: number)
-  stand_still(model)
-  let at = seconds
-  if move.seconds > 0.0 and (at > move.seconds or at < 0.0)
-    at -= floor(at / move.seconds) * move.seconds
-  for track in move.tracks
-    let node = model.nodes[track.node]
-    let value = value_at(track, at)
-    if track.what == 0
-      node.now_at = value
-    else if track.what == 1
-      node.now_turn = value
-    else if track.what == 2
-      node.now_size = value
-    else
-      node.now_weights = value
-
-fn value_at(track: Track, at: number) -> [number]
-  let times = track.times
-  let each = track.each
-  let step = each
-  let from = 0
-  if track.how == 2
-    # Each has the slope before it, the value, and the slope after it.
-    step = each * 3
-    from = each
-  let low = 0
-  let high = length(times) - 1
-  if at <= times[0]
-    return slice(track.values, from, from + each)
-  if at >= times[high]
-    return slice(track.values, high * step + from, high * step + from + each)
-  while high - low > 1
-    let middle = (low + high) // 2
-    if times[middle] <= at
-      low = middle
-    else
-      high = middle
-  let a = low * step + from
-  let b = high * step + from
-  if track.how == 1
-    return slice(track.values, a, a + each)
-  let long = times[high] - times[low]
-  let way = 0.0
-  if long > 0.0
-    way = (at - times[low]) / long
-  if track.how == 2
-    let out: [number] = []
-    let two = way * way
-    let three = two * way
-    for k in 0..each
-      push(out, (2.0 * three - 3.0 * two + 1.0) * track.values[a + k] + (three - 2.0 * two + way) * long * track.values[a + each + k] + (3.0 * two - 2.0 * three) * track.values[b + k] + (three - two) * long * track.values[b - each + k])
-    if track.what == 1
-      return as_long_as_1(out)
-    return out
-  return between_values(slice(track.values, a, a + each), slice(track.values, b, b + each), way, track.what == 1)
-
-# From one value to another. A turn goes the short way around.
-fn between_values(a: [number], b: [number], way: number, turns: bool) -> [number]
-  let out: [number] = []
-  if not turns
-    for i in 0..min(length(a), length(b))
-      push(out, a[i] + (b[i] - a[i]) * way)
-    return out
-  let same = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]
-  let to = 1.0
-  if same < 0.0
-    to = -1.0
-    same = -same
-  let much = 1.0 - way
-  let more = way
-  if same < 0.9995
-    # At an even speed. With less between them, nobody sees the difference.
-    let angle = angle_of(same)
-    let all = sin(angle)
-    much = sin((1.0 - way) * angle) / all
-    more = sin(way * angle) / all
-  for i in 0..4
-    push(out, a[i] * much + b[i] * more * to)
-  return as_long_as_1(out)
-
-# The angle whose cosine is `c`, from 0 to a quarter of a turn: halved until it is small, where the first parts of the series do.
-fn angle_of(c: number) -> number
-  let cosine = clamp(c, 0.0, 1.0)
-  let times = 1.0
-  for i in 0..5
-    cosine = sqrt((1.0 + cosine) / 2.0)
-    times *= 2.0
-  let s = sqrt(max(1.0 - cosine * cosine, 0.0))
-  return times * (s + s * s * s / 6.0)
-
-fn as_long_as_1(q: [number]) -> [number]
-  let sum = 0.0
-  for n in q
-    sum += n * n
-  let out: [number] = []
-  if sum <= 0.0
-    return [0.0, 0.0, 0.0, 1.0]
-  let by = 1.0 / sqrt(sum)
-  for n in q
-    push(out, n * by)
-  return out
-
-# All nodes some of the way from where they are to where they are at this moment of another move.
-fn go_over(model: Model, to: Move, seconds: number, way: number)
-  let ats: [[number]] = []
-  let turns: [[number]] = []
-  let sizes: [[number]] = []
-  let weights: [[number]] = []
-  for node in model.nodes
-    push(ats, copy(node.now_at))
-    push(turns, copy(node.now_turn))
-    push(sizes, copy(node.now_size))
-    push(weights, copy(node.now_weights))
-  put_moment(model, to, seconds)
-  for i, node in model.nodes
-    node.now_at = between_values(ats[i], node.now_at, way, false)
-    node.now_turn = between_values(turns[i], node.now_turn, way, true)
-    node.now_size = between_values(sizes[i], node.now_size, way, false)
-    node.now_weights = between_values(weights[i], node.now_weights, way, false)
-
-# Works out where everything is, from the places of the nodes. A node always comes after the one that it's in.
-fn find_places(model: Model)
-  for node in model.nodes
-    let here = copy(node.matrix)
-    if length(here) == 0
-      here = placed_by(node.now_at, node.now_turn, node.now_size)
-    if node.parent >= 0
-      here = both(model.nodes[node.parent].world, here)
-    node.world = here
-
-# Brings the moment to the graphics card.
-fn show_moment(window: Window, model: Model)
-  find_places(model)
-  for each in model.placed
-    if each.node >= 0 and each.skin < 0
-      each.matrix = copy(model.nodes[each.node].world)
-      if length(each.inside) > 0
-        each.matrix = both(each.matrix, each.inside)
-      each.mirror = is_mirror(each.matrix)
-  if not is_there(window)
+# After the last widget or group.
+fn can_move(ui: Ui, name: text, list: int, i: int)
+  let first = ui.boxed_first
+  let at = copy(ui.boxed)
+  if length(at) != 4
+    stop("noice.movable comes after a widget, or after the end of a group")
+  move_spot(ui, name, list, i, at, false, ui.boxed_colors, ui.boxed_runs)
+  let step = ui.step
+  if not ui.alt or ui.ctrl or ui.shift or ui.focus < first or ui.focus >= ui.count
     return
-  new_on_card(window, model.places_through, model.places, places_of(model))
-  for skin in model.skins
-    let what = bytes(length(skin.nodes) * 48)
-    for i, bone in bones_now(model, skin)
-      for row in 0..3
-        for column in 0..4
-          put_number(what, i * 48 + row * 16 + column * 4, bone[column * 4 + row])
-    new_on_card(window, skin.through, skin.buffer, what)
-  for each in model.shaped
-    let weights = model.nodes[each.node].now_weights
-    if weights != each.weights
-      take_shape(each, weights)
-      new_on_card(window, each.through, model.pieces[each.piece].corners, each.what)
+  let all = moves_of(ui)
+  let across = goes_across(all, name_place(all, name), list)
+  let side = 0
+  if ui.left != ui.right
+    side = pick_int(ui.right, 1, -1)
+  if across
+    step = side
+    side = 0
+  if step == 0 and side == 0
+    return
+  ui.step = 0
+  ui.left = false
+  ui.right = false
+  if step != 0
+    move_by_key(all, name, list, i, list, i + step, items_in(all, name, list))
+    return
+  # To the list beside this one.
+  let lists: [int] = []
+  let which = number(name_place(all, name))
+  for k in 0..length(all.last) // 8
+    if all.last[k * 8] == which and not contains(lists, int(all.last[k * 8 + 1]))
+      push(lists, int(all.last[k * 8 + 1]))
+  let there = find(lists, list) + side
+  if there >= 0 and there < length(lists)
+    let count = items_in(all, name, lists[there])
+    move_by_key(all, name, list, i, lists[there], min(i, count), count + 1)
 
-# Puts other bytes into a buffer, as many as before. What the card draws already keeps the old ones.
-fn new_on_card(window: Window, through: int, buffer: int, what: bytes) -> bool
-  if through == 0 or buffer == 0
-    return false
-  let place = sdl_map_gpu_transfer_buffer(window.device, through, true)
-  if not worked(window, place != 0)
-    return false
-  sdl_memcpy(place, what, length(what))
-  sdl_unmap_gpu_transfer_buffer(window.device, through)
-  # Together with the frame, unless its shaders began already.
-  if window.pass == 0
-    if of_frame(window) == 0
-      return false
-    put_into(window.commands, through, buffer, length(what), true)
-    return true
-  let commands = send(window, through, buffer, length(what), true)
-  return commands != 0 and handed_in(window, commands)
+# The same for tabs and tables.
+fn move_with_keys(ui: Ui, name: text, i: int, step: int, count: int)
+  move_by_key(moves_of(ui), name, 0, i, 0, i + step, count)
 
-fn take_shape(each: Shaped, weights: [number])
-  let places = copy(each.places)
-  let normals = copy(each.normals)
-  for i, much in weights
-    if much == 0.0 or i >= length(each.more)
-      continue
-    add_to(places, each.more[i], much)
-    add_to(normals, each.more_normals[i], much)
-  for i in 0..length(places) // 3
-    for k in 0..3
-      put_number(each.what, i * each.corner + k * 4, places[i * 3 + k])
-      if length(normals) > 0
-        put_number(each.what, i * each.corner + 12 + k * 4, normals[i * 3 + k])
-  each.weights = copy(weights)
+fn move_by_key(all: Moves, name: text, list: int, i: int, to_list: int, to: int, count: int)
+  if to >= 0 and to < count
+    end_move(all, name, Move(from_list=list, from=i, to_list=to_list, to=to))
 
-fn end_moves(window: Window, model: Model)
-  for skin in model.skins
-    if skin.buffer != 0
-      sdl_release_gpu_buffer(window.device, skin.buffer)
-    if skin.through != 0
-      sdl_release_gpu_transfer_buffer(window.device, skin.through)
-  for each in model.shaped
-    if each.through != 0
-      sdl_release_gpu_transfer_buffer(window.device, each.through)
-  model.skins = []
-  model.skin_numbers = []
-  model.shaped = []
-  model.moves = []
-  model.nodes = []
+fn end_move(all: Moves, name: text, take move: Move)
+  all.ended = move
+  all.ended_name = copy(name)
+  all.ended_at = 0
 
-# The number of the move with this name, or that has it in its name, or -1.
-fn move_named(model: Model, name: text) -> int
-  if name == "" and length(model.moves) > 0
-    return 0
-  for i, move in model.moves
-    if move.name == name
-      return i
-  for i, move in model.moves
-    if contains(lower(move.name), lower(name))
-      return i
-  return -1
-
-fn move_or_stop(model: Model, name: text) -> int
-  let out = move_named(model, name)
-  if out < 0 and length(model.moves) > 0
-    let names: [text] = []
-    for move in model.moves
-      push(names, copy(move.name))
-    stop(f"this model has no move \"{name}\". It has {join(names, ", ")}")
+fn items_in(all: Moves, name: text, list: int) -> int
+  let which = number(name_place(all, name))
+  let out = 0
+  for k in 0..length(all.last) // 8
+    if all.last[k * 8] == which and int(all.last[k * 8 + 1]) == list
+      out = max(out, int(all.last[k * 8 + 2]) + 1)
   return out
+
+# Whether what is in the list lies next to each other.
+fn goes_across(all: Moves, which: int, list: int) -> bool
+  let first = -1
+  for k in 0..length(all.last) // 8
+    if int(all.last[k * 8]) != which or int(all.last[k * 8 + 1]) != list or all.last[k * 8 + 2] < 0.0
+      continue
+    if all.last[k * 8 + 7] > 0.0
+      return true
+    if first >= 0
+      return abs(all.last[k * 8 + 3] - all.last[first * 8 + 3]) > abs(all.last[k * 8 + 4] - all.last[first * 8 + 4])
+    first = k
+  return false
+
+# Notes something that can be moved, and takes hold of it when it's pressed. What it is made of begins with box `colors` and
+# letter `runs`.
+fn move_spot(ui: Ui, name: text, list: int, i: int, at: [number], across: bool, colors: int, runs: int)
+  if not ui.moves
+    ui.moves = Moves()
+  let all = moves_of(ui)
+  let left = at[0]
+  let top = at[1]
+  let w = at[2]
+  let h = at[3]
+  let cut = length(ui.clip) - 4
+  if cut >= 0
+    let right = min(left + w, ui.clip[cut + 2])
+    let bottom = min(top + h, ui.clip[cut + 3])
+    left = max(left, ui.clip[cut])
+    top = max(top, ui.clip[cut + 1])
+    w = max(right - left, 0.0)
+    h = max(bottom - top, 0.0)
+  push(all.spots, number(name_place(all, name)))
+  push(all.spots, number(list))
+  push(all.spots, number(i))
+  push(all.spots, left)
+  push(all.spots, top)
+  push(all.spots, w)
+  push(all.spots, h)
+  push(all.spots, pick(across, 1.0, 0.0))
+  if i < 0
+    return
+  let here = ui.mouse_x >= left and ui.mouse_x < left + w and ui.mouse_y >= top and ui.mouse_y < top + h
+  if here and ui.click and all.name == "" and not ui.covered and ui.count > ui.modal and (ui.over < 0 or ui.over == ui.count - 1 and not ui.boxed_group or is_only_shown(ui, ui.over))
+    all.name = copy(name)
+    all.list = list
+    all.i = i
+    all.x = ui.mouse_x
+    all.y = ui.mouse_y
+    all.on = false
+    if ui.riches
+      # The mouse can't mark a text at the same time.
+      ui.riches.marking = false
+      ui.riches.first = -1
+  if all.name == "" or all.name != name or all.list != list or all.i != i or not all.on
+    return
+  # A copy of what it looks like goes with the mouse, and it's pale where it was.
+  all.ghost = []
+  all.ghost_colors = []
+  push(all.ghost_colors, faded(ui.back, 0.15))
+  push(all.ghost, left + ui.mouse_x - all.x)
+  push(all.ghost, top + ui.mouse_y - all.y)
+  push(all.ghost, w)
+  push(all.ghost, h)
+  keep_ghost(ui, all, colors, runs, ui.mouse_x - all.x, ui.mouse_y - all.y)
+  box(ui, left, top, w, h, faded(ui.back, 0.4))
+
+# Whether pressing this widget does nothing that dragging would disturb.
+fn is_only_shown(ui: Ui, which: int) -> bool
+  if which >= length(ui.kinds)
+    return false
+  let kind = ui.kinds[which] % 32
+  return kind == a_place or kind == an_item or kind == a_chart
+
+fn keep_ghost(ui: Ui, all: Moves, colors: int, runs: int, x: number, y: number)
+  # Letters can have been added to those of the thing before it.
+  for n in max(colors - 1, 0)..length(ui.colors)
+    let color = ui.colors[n]
+    let a = ui.boxes[n * 4]
+    let b = ui.boxes[n * 4 + 1]
+    if color == lettered
+      let first = max(int(a), runs)
+      let end = int(a) + int(b)
+      if first >= end
+        continue
+      let new = length(ui.runs) // 8
+      for k in first..end
+        for part in 0..8
+          let value = ui.runs[k * 8 + part]
+          if part == 0 or part == 2
+            value += x
+          if part == 1 or part == 3
+            value += y
+          push(ui.runs, value)
+      push(all.ghost, number(new))
+      push(all.ghost, number(end - first))
+      push(all.ghost, ui.boxes[n * 4 + 2])
+      push(all.ghost, ui.boxes[n * 4 + 3])
+    else if n >= colors and color < drawn
+      push(all.ghost, a + x)
+      push(all.ghost, b + y)
+      push(all.ghost, ui.boxes[n * 4 + 2])
+      push(all.ghost, ui.boxes[n * 4 + 3])
+    else
+      continue
+    push(all.ghost_colors, color)
+
+# From `begin`, with what was there in the last frame.
+fn begin_moves(ui: Ui)
+  if not ui.moves
+    return
+  let all = moves_of(ui)
+  let old = take all.last
+  all.last = take all.spots
+  all.spots = old
+  empty(all.spots)
+  all.ghost = []
+  all.ghost_colors = []
+  if all.ended_name != ""
+    all.ended_at += 1
+    if all.ended_at > 2
+      # Nobody asked.
+      all.ended_name = ""
+  if all.name == ""
+    return
+  if ui.escape and all.on
+    ui.escape = false
+    all.name = ""
+    return
+  if abs(ui.mouse_x - all.x) + abs(ui.mouse_y - all.y) > 4.0
+    all.on = true
+  if all.on
+    find_target(ui, all)
+    ui.pointer = Pointer.move
+    if ui.down
+      # Nothing else hears of the mouse.
+      ui.over = -1
+  if ui.down
+    return
+  if all.on and all.to >= 0
+    let to = all.to
+    if all.to_list == all.list and to > all.i
+      to -= 1
+    if all.to_list != all.list or to != all.i
+      end_move(all, all.name, Move(from_list=all.list, from=all.i, to_list=all.to_list, to=to))
+  all.name = ""
+  all.on = false
+
+fn find_target(ui: Ui, all: Moves)
+  let which = name_place(all, all.name)
+  let x = ui.mouse_x
+  let y = ui.mouse_y
+  all.to = -1
+  # The list that the mouse is in, or the nearest one.
+  let best = near_list
+  let found = false
+  for k in 0..length(all.last) // 8
+    if int(all.last[k * 8]) != which or all.last[k * 8 + 5] <= 0.0 or all.last[k * 8 + 6] <= 0.0
+      continue
+    let left = all.last[k * 8 + 3]
+    let top = all.last[k * 8 + 4]
+    let far = max(max(left - x, x - left - all.last[k * 8 + 5]), 0.0) + max(max(top - y, y - top - all.last[k * 8 + 6]), 0.0)
+    if far < best or far == 0.0 and not found
+      best = far
+      found = true
+      all.to_list = int(all.last[k * 8 + 1])
+  if not found
+    return
+  let across = goes_across(all, which, all.to_list)
+  all.to = 0
+  let first = true
+  for k in 0..length(all.last) // 8
+    if int(all.last[k * 8]) != which or int(all.last[k * 8 + 1]) != all.to_list or all.last[k * 8 + 2] < 0.0
+      continue
+    if all.last[k * 8 + 5] <= 0.0 or all.last[k * 8 + 6] <= 0.0
+      # It's scrolled away. What is after those can only be known from the others.
+      continue
+    let i = int(all.last[k * 8 + 2])
+    let after = y > all.last[k * 8 + 4] + all.last[k * 8 + 6] / 2.0
+    if across
+      after = x > all.last[k * 8 + 3] + all.last[k * 8 + 5] / 2.0
+    if after
+      all.to = i + 1
+    else if first
+      all.to = i
+    first = false
+
+# From `finish`: the thing at the mouse, and a line where it would go.
+fn show_moves(ui: Ui)
+  if not ui.moves
+    return
+  let all = moves_of(ui)
+  if all.name == "" or not all.on
+    return
+  # A list goes on when the mouse stays at its edge, so there have to be frames.
+  ui.soon = 16
+  start_top(ui)
+  if all.to >= 0
+    show_target(ui, all)
+  for n, color in all.ghost_colors
+    for part in 0..4
+      push(ui.boxes, all.ghost[n * 4 + part])
+    push(ui.colors, color)
+  end_top(ui)
+
+fn show_target(ui: Ui, all: Moves)
+  let which = name_place(all, all.name)
+  let across = goes_across(all, which, all.to_list)
+  let before = -1
+  let after = -1
+  let around = -1
+  for k in 0..length(all.spots) // 8
+    if int(all.spots[k * 8]) != which or int(all.spots[k * 8 + 1]) != all.to_list or all.spots[k * 8 + 5] <= 0.0 or all.spots[k * 8 + 6] <= 0.0
+      continue
+    let i = int(all.spots[k * 8 + 2])
+    if i < 0
+      around = k
+    if i == all.to - 1
+      before = k
+    if i == all.to
+      after = k
+  if before < 0 and after < 0
+    if around >= 0
+      frame(ui, all.spots[around * 8 + 3], all.spots[around * 8 + 4], all.spots[around * 8 + 5], all.spots[around * 8 + 6], ui.main, -1)
+    return
+  let one = pick_int(after >= 0, after, before) * 8
+  let part = 4
+  if across
+    part = 3
+  let at = all.spots[one + part]
+  if after < 0
+    at += all.spots[one + part + 2]
+  else if before >= 0
+    # In the middle between the two.
+    at = (at + all.spots[before * 8 + part] + all.spots[before * 8 + part + 2]) / 2.0
+  at = floor(at) - 1.0
+  if across
+    box(ui, at, all.spots[one + 4], 2.0, all.spots[one + 6], ui.main)
+  else
+    box(ui, all.spots[one + 3], at, all.spots[one + 5], 2.0, ui.main)
+
+# How far a list goes on in this frame, because the mouse holds something at its upper or lower edge.
+fn scroll_for_move(ui: Ui, left: number, top: number, w: number, h: number) -> number
+  if not ui.moves
+    return 0.0
+  let all = moves_of(ui)
+  if all.name == "" or not all.on or ui.mouse_x < left or ui.mouse_x >= left + w
+    return 0.0
+  if abs(ui.mouse_y - top - 6.0) < 18.0
+    return -8.0
+  if abs(ui.mouse_y - top - h + 6.0) < 18.0
+    return 8.0
+  return 0.0
+
+fn moved_now(ui: Ui, name: text) -> Move
+  if not ui.moves
+    return Move()
+  let all = moves_of(ui)
+  if all.ended_name != name or name == ""
+    return Move()
+  let out = Move()
+  if all.ended
+    out = copy(all.ended)
+  all.ended_name = ""
+  all.told_name = copy(name)
+  all.told = copy(out)
+  return out
+
+# Where something at `place` in list `list` is after the move.
+fn place_after(move: Move, list: int, place: int) -> int
+  if move.from < 0 or place < 0
+    return place
+  let out = place
+  if move.from_list == list
+    if place == move.from
+      if move.to_list == list
+        return move.to
+      return -1
+    if place > move.from
+      out -= 1
+  if move.to_list == list and out >= move.to
+    out += 1
+  return out
+
+# What is chosen and marked in a table stays on its rows after the program moved one.
+fn table_after_move(ui: Ui, table: Table)
+  if not ui.moves
+    return
+  let all = moves_of(ui)
+  if all.told_name == "" or all.told_name != table.moves
+    return
+  if all.told
+    let told = copy(all.told)
+    table.chosen = place_after(told, 0, table.chosen)
+    let marked: [int] = []
+    for row in table.marked
+      push(marked, place_after(told, 0, row))
+    sort(marked)
+    table.marked = marked
+    table.start = table.chosen
+    table.last = table.chosen
+  all.told_name = ""

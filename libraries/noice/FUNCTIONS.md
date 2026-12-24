@@ -325,6 +325,30 @@ for i, task in ["Buy milk", "Call An"]
 noice.set_name(ui, "")
 ```
 
+A person can bring things into another order with the mouse, or with Alt and the arrows while they have the keys. Say `movable` after each thing, with a name for all that can change places, the number of its list and its place there. `moved` tells what went where, and the program moves it:
+
+```
+noice.start_layout(ui, noice.page(ui, 10.0), [])
+noice.start_list(ui)
+for i, task in app.chat
+  if noice.item(ui, task, i == app.folder)
+    app.folder = i
+  noice.movable(ui, "tasks", 0, i)
+noice.end_list(ui)
+let move = noice.moved(ui, "tasks")
+if move.from >= 0
+  let task = remove(app.chat, move.from)
+  insert(app.chat, move.to, task)
+  app.folder = noice.after_move(move, 0, app.folder)
+noice.end_layout(ui)
+```
+
+- After `end_group`, `end_column` or `end_row`, `movable` is for everything in there, such as a card with buttons in it. The buttons still work.
+- For several lists, give each a number. The card goes from list `move.from_list` to `move.to_list`. Say `noice.move_into(ui, "cards", 1)` after `end_list` or `end_column`, so that something can fall into the list while it's empty.
+- For tabs and tables, `noice.moves_next(ui, "tabs")` right before them is enough. The rows of a table can only be moved while it isn't sorted by a column.
+- `after_move` says where something is after the move, for what the program has chosen. A table does this for `chosen` and `marked` by itself.
+- Escape stops it, and so does letting go far away from every list. A list goes on when the mouse stays at its upper or lower edge.
+
 A drawing area is a widget too. `noice.place` makes one, and `ui.over` says whether the mouse is on it, but not while a menu or a dialog covers it. Set something of your own to true at the click, and keep it until the button comes up, so the mouse can leave the area while it drags:
 
 ```

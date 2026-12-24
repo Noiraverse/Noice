@@ -95,6 +95,7 @@ noira build tasks.na --window --out tasks.exe
 |---|---|
 | The frame | `open_app`, `open_quick` for small programs that start fast, `next_frame`. For a loop of your own: `open_window`, `next_input`, `fit_window`, `begin`, `finish`, `clear`, `draw_boxes`, `show` |
 | Layouts | `start_layout`, `page`, `start_row`, `start_column`, `start_list` for a part that scrolls, `stay_next` for one that stays at its end, `start_group` for a box with a name, `divider` for a line that the person can drag, `skip`, `next_place` |
+| Moving things | `movable`, `moves_next` for tabs and tables, `move_into`, `moved`, `after_move` |
 | Widgets in a layout | `button`, `main_button`, `label`, `words`, `words_right`, `rich` for text with headings, links, lists and tables in Markdown, `edit`, `password`, `area`, `reader` for a long text that stays as it is, `check`, `choice`, `dropdown`, `slider`, `number_box`, `progress`, `tabs`, `item`, `fold`, `tree` for folders in folders, `table`, `start_rows` for a table with very many rows, `color_box`, `chart`, `line_chart`, `bar_chart`, `menu`, `context`, `hint` |
 | Dialogs | `ask`, `start_form`, `start_dialog`, `ask_open`, `ask_save`, `ask_folder` |
 | Widgets at places of your own | `pixel_button`, `pixel_edit` and so on, `start_scroll`, and `place` for a widget that you draw yourself |

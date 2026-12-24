@@ -8,7 +8,7 @@ use tools
 use files
 use gpu
 use shapes
-use moves
+use poses
 
 # How large the values for one piece are: those of every shader, and then the ones that model.hlsl adds.
 const model_values = 560
