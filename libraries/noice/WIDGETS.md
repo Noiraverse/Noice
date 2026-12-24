@@ -115,7 +115,6 @@ if noice.main_button(ui, "Log in") or enter
   log_in(app)
 noice.end_layout(ui)
 ```
-A box for a date gives the program a text such as "2026-12-24", or "" for no date, whatever the person sees. A `noice.Dates` says how they see it: the order of day, month and year, the sign between them, whether weeks begin on Sunday, and the first and last date that can be chosen. A box for a time gives "14:30":
 
 The program has the text itself, so don't print it, and don't save it as it is.
 
@@ -139,11 +138,23 @@ noice.step_next(ui, 1.0)
 app.red = noice.slider(ui, f"Red: {app.red}", app.red, 0.0, 255.0)
 ```
 
+`suggest` is a text box with a list of what the person could mean. It shows the items that have what was typed in them, those that begin with it first. Case and accents don't matter, so "ha noi" finds "Hà Nội":
+
+```
+app.name = noice.suggest(ui, app.name, "City", ["Berlin", "Bern", "Hà Nội", "Đà Nẵng"])
+if noice.entered(ui)
+  save(app)
+```
+
+Down and Up go through the list, and Enter, Tab or a click takes an item. That Enter isn't for the program, so `entered` is true only for an Enter without a choice in the list. Alt+Down or F4 shows all items. People can also type something that isn't in the list, so compare with the items when only those are allowed, or use a dropdown. The items can change in every frame, for example when they come from a search. With 10,000 items, a frame takes about 3 ms longer while the list is open.
+
 Longer texts, undo and "Find" are in [TEXT.md](TEXT.md).
 
 A `hint` comes when the mouse stays for `ui.patience` seconds, which is half a second.
 
 ## Dates and times
+
+A box for a date gives the program a text such as "2026-12-24", or "" for no date, whatever the person sees. A `noice.Dates` says how they see it: the order of day, month and year, the sign between them, whether weeks begin on Sunday, and the first and last date that can be chosen. A box for a time gives "14:30":
 
 ```
 noice.start_layout(ui, noice.page(ui, 10.0), [])

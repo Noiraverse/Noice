@@ -96,7 +96,7 @@ To give the app to someone, put SDL3 and `libraries/noice/NOTICES.txt` next to i
 1. **Every frame asks for every widget.** A widget draws itself and gives back its value, changed or not. Keep the values in a record and hand them in again. Only a `noice.Table()`, a `noice.Tree()`, a `noice.Files()` and what is loaded from files are made once, before the loop.
 2. **The list of a layout is a promise.** `[26.0, 0.0, 16.0]` means that exactly three things come, with these heights, or widths in a row. Parts with `0.0` share what is left. The program stops with a message when more or fewer come, so call `noice.skip(ui)` for a part that is empty this time. With `[]`, any number of things can come, and each gets the size that it needs. Buttons and text boxes are 26 high, and a line of text 16.
 3. **Numbers need their point**, as in `26.0`. Only what counts something has none, such as the size of a window or the item that is chosen.
-4. **The order is `ui`, the name, the value, the limits:** `check(ui, "Done", done)`, `slider(ui, "Size", size, 0.0, 10.0)`. In `edit(ui, value, hint)` and `password`, the value comes first.
+4. **The order is `ui`, the name, the value, the limits:** `check(ui, "Done", done)`, `slider(ui, "Size", size, 0.0, 10.0)`. In `edit(ui, value, hint)`, `suggest` and `password`, the value comes first.
 5. **Enter in a text box** is `noice.entered(ui)`, asked right after that box. The box keeps the keys, so the person can type the next thing.
 6. **Rows that come and go** need `noice.set_name(ui, something_that_stays)` before each and `noice.set_name(ui, "")` after the last. Otherwise two buttons "Delete" are the same one for Noice.
 7. **The first text box has the keys** when the app starts, and Enter leaves them there. After a click on a button, they are at the button. To give them back, keep a bool such as `app.again`, set it to true at the click, and write this right before the text box, where the next frame finds it: `if app.again`, then `noice.focus_next(ui)` and `app.again = false`.
@@ -244,6 +244,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `slider(ui, label: text, value, low, high) -> number`: a number on a line
 - `step_next(ui, step)`: how far an arrow moves the next slider
 - `number_box(ui, what: text, value, low, high, step) -> number`: a number with - and +, which can also be typed
+- `suggest(ui, value: text, hint: text, items: [text]) -> text`: a text box that shows which of the items have what was typed in them
 - `date(ui, value: text, dates: Dates) -> text`: a date with a calendar, as a text such as "2026-12-24"
 - `time(ui, value: text, times: Times) -> text`: a time of day such as "14:30"
 - `progress(ui, what: text, done)`: how far something is, from 0.0 to 1.0
@@ -457,6 +458,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `pixel_progress(ui, font, what: text, done, left, top, w)`: 26 high
 - `pixel_edit(ui, font, value: text, left, top, w) -> text`: 26 high. It has no hint
 - `pixel_password(ui, font, value: text, left, top, w) -> text`: 26 high
+- `pixel_suggest(ui, font, value: text, items: [text], left, top, w) -> text`: 26 high
 - `pixel_date(ui, font, value: text, dates: Dates, left, top, w) -> text`: 26 high
 - `pixel_time(ui, font, value: text, times: Times, left, top, w) -> text`: 26 high
 - `pixel_area(ui, font, value: text, left, top, w, h) -> text`

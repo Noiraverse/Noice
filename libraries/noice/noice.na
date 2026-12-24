@@ -9,6 +9,7 @@ use rich
 use moves
 use secret
 use settings
+use suggest
 use dates
 use pixel
 use window
@@ -272,6 +273,10 @@ record Ui
   tab_rows_before:[int]
   menus_at=-1
   sought_pick=false
+  # What is open are the suggestions of a text box, which leave everything else working.
+  offers=false
+  offers_all=false
+  offers_for=""
   heard_enter=false
   kept_keys: Kept
   # The drawings of `start_board` that are open, each with its zoom, left and top.
@@ -1606,6 +1611,18 @@ fn after_move(move: Move, list: int, place: int) -> int
 # A text box. `hint` is shown while it is empty.
 fn edit(ui: Ui, value: text, hint: text) -> text
   return do_edit(ui, value, hint)
+
+# A text box that shows which of the `items` have what was typed in them, for a city or a name. The down and up arrows, Enter
+# or a click take one, and any other text stays as it was typed. Case and accents don't matter: "ha noi" finds "Hà Nội".
+fn suggest(ui: Ui, value: text, hint: text, items: [text]) -> text
+  let at = place_for_text(ui)
+  let out = do_suggest(ui, font_of(ui), value, items, at[0], at[1], at[2])
+  draw_hint(ui, out, hint, at)
+  return out
+
+# The same at a place of your own, 26 high.
+fn pixel_suggest(ui: Ui, font: Shapes, value: text, items: [text], left: number, top: number, w: number) -> text
+  return do_suggest(ui, font, value, items, left, top, w)
 
 # A text box for a password, which shows a dot for each letter. The text can't be copied out of it, Ctrl+Z doesn't keep it, and
 # `describe` and scripts only say "hidden". The system hears that it is a password where SDL tells it, so that an input method

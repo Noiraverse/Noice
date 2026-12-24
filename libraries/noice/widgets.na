@@ -72,6 +72,10 @@ fn do_pixel_slider(ui: Ui, font: Shapes, what: text, value: number, low: number,
 
 fn do_pixel_edit(ui: Ui, font: Shapes, value: text, left: number, top: number, w: number) -> text
   let me = put_widget(ui, an_edit, "", left, top, w, box_high(font))
+  return edit_in_box(ui, font, me, value, left, top, w)
+
+# The text box `me`, whose place the Ui knows already.
+fn edit_in_box(ui: Ui, font: Shapes, me: int, value: text, left: number, top: number, w: number) -> text
   if ui.found_for == me and (ui.focus != me or ui.was_focus != -1)
     # `mark_next` is for the text area after it.
     ui.found_for = me + 1
@@ -362,6 +366,13 @@ fn do_pixel_dropdown(ui: Ui, font: Shapes, items: [text], chosen: int, left: num
   point_down(ui, left + w - 15.0 - size, top + floor((box_high(font) - size) / 2.0), size)
   if ui.open != me
     return out
+  open_items(ui, font, items, left, top, w)
+  return out
+
+# The items under a dropdown or a text box, or over it where there's more room, with `ui.pick` the one that Enter takes.
+fn open_items(ui: Ui, font: Shapes, items: [text], left: number, top: number, w: number)
+  let count = length(items)
+  let each_high = row_high(font)
   ui.shown = true
   # As many as there is room for, below or above.
   let below = 8.0 * each_high
@@ -379,7 +390,7 @@ fn do_pixel_dropdown(ui: Ui, font: Shapes, items: [text], chosen: int, left: num
     y = top - high
   ui.first = clamp(ui.first, 0, count - rows)
   if ui.step != 0 or length(ui.cover) == 0 or ui.sought_pick
-    ui.first = clamp(ui.first, ui.pick - rows + 1, ui.pick)
+    ui.first = clamp(ui.first, ui.pick - rows + 1, max(ui.pick, 0))
   ui.sought_pick = false
   ui.step = 0
   empty(ui.cover)
@@ -398,7 +409,6 @@ fn do_pixel_dropdown(ui: Ui, font: Shapes, items: [text], chosen: int, left: num
     let all_of_it = high - 8.0
     box(ui, left + w - 6.0, y + 4.0 + all_of_it * number(ui.first) / number(count), 2.0, all_of_it * number(rows) / number(count), ui.quiet)
   end_top(ui)
-  return out
 
 # What the person did to the open dropdown.
 fn work_dropdown(ui: Ui, me: int, items: [text], chosen: int, each_high: number) -> int

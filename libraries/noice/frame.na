@@ -91,17 +91,21 @@ fn do_begin(ui: Ui, input: Input)
     ui.bar = -1
   # Later widgets are on top, and they aren't known yet. So the mouse works what was there in the last frame, which is
   # also what the person saw.
-  ui.over = -1
-  for i in max(ui.modal, 0)..length(ui.last) // 4
-    if x >= ui.last[i * 4] and x <= ui.last[i * 4] + ui.last[i * 4 + 2]
-      if y >= ui.last[i * 4 + 1] and y <= ui.last[i * 4 + 1] + ui.last[i * 4 + 3]
-        ui.over = i
+  ui.over = widget_under(ui, x, y)
   # The items of an open dropdown are over everything, and nothing else works until it closes.
   ui.covered = ui.open >= 0
   if ui.covered and (ui.over != ui.open or length(ui.cover) == 4 and inside(ui.cover, x, y))
     ui.over = -1
     if length(ui.cover) == 4 and inside(ui.cover, x, y)
       ui.over = ui.open
+  let offered = ui.offers
+  ui.offers = false
+  if offered and ui.open >= 0 and not (length(ui.cover) == 4 and inside(ui.cover, x, y))
+    # What a text box suggests is only in the way where it is, and everything else goes on working.
+    ui.covered = false
+    ui.over = widget_under(ui, x, y)
+    if input.click and ui.over != ui.open
+      ui.open = -1
   ui.kept_keys = none
   if ui.open >= 2000000
     keep_keys(ui)
@@ -122,6 +126,14 @@ fn do_begin(ui: Ui, input: Input)
   start_known(ui)
   copy_rich(ui)
   begin_moves(ui)
+
+fn widget_under(ui: Ui, x: number, y: number) -> int
+  let out = -1
+  for i in max(ui.modal, 0)..length(ui.last) // 4
+    if x >= ui.last[i * 4] and x <= ui.last[i * 4] + ui.last[i * 4 + 2]
+      if y >= ui.last[i * 4 + 1] and y <= ui.last[i * 4 + 1] + ui.last[i * 4 + 3]
+        out = i
+  return out
 
 fn do_finish(ui: Ui)
   if length(ui.boards) > 0
