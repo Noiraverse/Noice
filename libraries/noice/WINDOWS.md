@@ -159,6 +159,8 @@ noice.save_window(window, "picture.png") else problem
   print(problem.message)
 ```
 
+When a file or a folder is dropped on the window, its name is in `window.dropped` for one frame, and `ui.mouse_x` and `ui.mouse_y` are where it was dropped. Several files come one after the other, each in a frame of its own. `window.drops` is true while the person still holds them over the window, which is a good moment to show where they can go.
+
 ## An icon next to the clock
 
 A program that goes on without its window, such as a timer or a chat, has an icon next to the clock. A click on it opens a menu:

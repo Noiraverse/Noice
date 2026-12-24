@@ -21,6 +21,7 @@ A script does what a person would do. The environment variable `NOICE_SCRIPT` na
 | `wait 500` | Lets milliseconds go by, for something that loads or moves, or for a program that saves by itself |
 | `skip 60000` | Moves the clock of `noice.every` and `noice.frame_seconds` ahead by so many milliseconds, without waiting. `clock()` stays as it is |
 | `size 800 600` | Makes the window another size, in the dots that the program counts with. In a loop of your own, `window.w` and `ui.w` follow it only after `noice.fit_window`, as when a person does it |
+| `drop 120,40 cat.png` | Drops a file from another program at this place |
 | `tray Quit` | Chooses this entry in the menu next to the clock |
 | `expect Saved`, `missing Error` | Ends the program with the exit code 1 when this text isn't on the screen, or when it is. `expect check "Sound" = "on"` compares with the beginning of a line of `show`, and `expect An \| 28` with the cells of a row |
 | `close` | Closes the window as a person would. The end of the script does it too |

@@ -434,7 +434,22 @@ theme.main = noice.rgb(47, 91, 208)
 noice.set_theme(ui, theme)
 ```
 
-Write with these colors too, so that the text fits every theme: `ui.back` is behind everything, `ui.front` is for text and `ui.quiet` for text that matters less. There are also `ui.panel`, `ui.raised`, `ui.edge`, `ui.rim` for the frame of what can be changed, `ui.main` and `ui.on_main`. `noice.night()` and `noice.cream()` in the examples below are `ui.back` and `ui.front` of the dark theme, and never change.
+Write with these colors too, so that the text fits every theme: `ui.back` is behind everything, `ui.front` is for text and `ui.quiet` for text that matters less. There are also `ui.panel`, `ui.raised`, `ui.edge`, `ui.rim` for the frame of what can be changed, `ui.main` and `ui.on_main`.
+
+They can also be changed for a single widget and put back after it, for a text box on a yellow note, for example. `ui.edge` is behind letters that are marked there:
+
+```
+let was = [ui.panel, ui.front, ui.edge]
+ui.panel = noice.rgb(255, 230, 140)
+ui.front = noice.rgb(40, 36, 30)
+ui.edge = noice.rgb(230, 190, 90)
+app.notes = noice.area(ui, app.notes)
+ui.panel = was[0]
+ui.front = was[1]
+ui.edge = was[2]
+```
+
+`noice.night()` and `noice.cream()` in the examples below are `ui.back` and `ui.front` of the dark theme, and never change.
 
 ## Menus of games
 

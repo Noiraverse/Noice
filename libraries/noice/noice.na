@@ -2078,7 +2078,8 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
 # 2D drawing. The widgets know nothing of it, so another way to draw can take its place.
 
 # `w` and `h` are the size that a program draws in.
-#   dropped   a file or folder that was dropped on the window, or ""
+#   dropped   a file or folder that was dropped on the window, or "". The mouse is where it was dropped then
+#   drops     whether the person holds something from another program over the window
 #   busy      whether anything happened in the last call
 #   woke      whether the window got the keyboard back since the last call
 #   by_keys          whether Noice works out the typed letters from the keys, because the system doesn't send any
@@ -2102,6 +2103,7 @@ record Window
   w=0
   h=0
   dropped=""
+  drops=false
   busy=false
   woke=false
   by_keys=false

@@ -35,6 +35,8 @@ record Level
   room=0
   given=false
   counted=false
+  # The sizes that the program gave a column, which `parts` can have more of when a row in one needs a second line.
+  asks:[number]
   # Its share for each that takes what is left, or -1 when nobody knows yet. `tight` says that not even the least fits.
   share=-1.0
   share_w=-1.0
@@ -47,11 +49,12 @@ record Level
   wides:[number]
   wide=false
   was_wide=false
-  # Of a row: how far down its line is, how many are before it, how high it has to be, or 0 when it grows, how much it needs,
-  # and whether something in it takes the height that is left.
+  # Of a row: how far down its line is, how many are before it, how high it has to be, or 0 when it grows, how high each line
+  # is when the program gave the row a height, or 0, how much it needs, and whether something in it takes the height that is left.
   down=0.0
   line=0
   line_h=0.0
+  each_h=0.0
   line_need=0.0
   line_tall=false
   # How wide it is when nothing in it has to go into a new line.
@@ -101,6 +104,8 @@ record Room
   alone=false
   foot=-1
   foot_high=0.0
+  # Of a column with sizes: how high its rows were that went into a second line, and 0 for all others.
+  grown:[number]
   # Of a grid: how wide what is in each column was by itself.
   sizes:[number]
 
@@ -120,6 +125,10 @@ fn open_level(ui: Ui, row: bool, place: [number], parts: [number])
     push(out.parts, part)
   if row and length(parts) > 0 and out.w > 0.0
     fit_parts(out)
+  if not row
+    out.asks = copy(out.parts)
+    for i in 0..length(parts)
+      out.parts[i] += grown_by(ui, i, parts[i])
   ui.room += 1
   if out.room < length(ui.rooms)
     let room = ui.rooms[out.room]
@@ -135,6 +144,28 @@ fn open_level(ui: Ui, row: bool, place: [number], parts: [number])
         out.share = max(floor((out.h - room.fixed) / number(length(room.mins))), 40.0)
   start_line(ui, out)
   push(ui.levels, out)
+
+# How much more than its size a part of the next column needs, for a row in it that has a second line.
+fn grown_by(ui: Ui, which: int, part: number) -> number
+  if ui.room >= length(ui.rooms) or part <= 0.0
+    return 0.0
+  let grown = ui.rooms[ui.room].grown
+  if which >= length(grown)
+    return 0.0
+  return max(grown[which] - part, 0.0)
+
+# After a row with a size: how high it was with all its lines, or 0 for one line. The next frame gives it that.
+fn grew(ui: Ui, outer: Level, high: number)
+  while length(ui.rooms) <= outer.room
+    push(ui.rooms, Room())
+  let room = ui.rooms[outer.room]
+  if length(room.grown) != length(outer.parts)
+    room.grown = []
+    for part in outer.parts
+      push(room.grown, 0.0)
+  if room.grown[outer.next - 1] != high
+    room.grown[outer.next - 1] = high
+    ui.unsettled = true
 
 # When a row with sizes is wider than its place, its wide parts give up some of theirs, so that the last one can be seen and
 # those that share the rest keep something too. A part never gets smaller than this by it.
@@ -160,6 +191,9 @@ fn start_line(ui: Ui, level: Level)
   level.line_h = level.h
   if level.grid and level.share < 0.0
     level.line_h = 0.0
+  if level.each_h > 0.0
+    level.line_h = level.each_h
+    return
   if not level.row or level.given or level.share < 0.0
     return
   let mins = ui.rooms[level.room].mins
@@ -387,6 +421,10 @@ fn opened(ui: Ui)
   inner.given = inner.counted and (outer.next > 0 and length(outer.parts) > 0 and not outer.row or outer.row and outer.given)
   if inner.given
     inner.line_h = inner.h
+    if inner.row and not outer.row and length(inner.parts) == 0 and outer.asks[outer.next - 1] > 0.0
+      # Each of its lines is as high as the program said.
+      inner.line_h = outer.asks[outer.next - 1]
+      inner.each_h = inner.line_h
   inner.was_wide = inner.room < length(ui.rooms) and ui.rooms[inner.room].wide
 
 fn close_level(ui: Ui, row: bool, what: text)
@@ -418,6 +456,8 @@ fn closed(ui: Ui, inner: Level, more: number) -> number
   if inner.h > 0.0
     high = inner.h
   high = max(high, 0.0) + more
+  if inner.each_h > 0.0
+    grew(ui, outer, pick(inner.line > 0, inner.down + inner.each_h, 0.0))
   let need = needs(room) + more
   let flat = inner.flat
   if inner.row
@@ -686,7 +726,7 @@ fn wide_in(ui: Ui, level: Level, w: number, takes: bool, least: number) -> numbe
     if level.grows
       level.grows = false
       return max(out, min(left, most_wide))
-    if out > left + 0.5 and level.at > 0.0 and not level.given
+    if out > left + 0.5 and level.at > 0.0 and (not level.given or level.each_h > 0.0)
       next_line(ui, level)
     return out
   if level.share_w > 0.0
@@ -694,7 +734,7 @@ fn wide_in(ui: Ui, level: Level, w: number, takes: bool, least: number) -> numbe
       # After a label, it stays as wide as the boxes of a form.
       return max(min(level.share_w, most_wide), least)
     return max(level.share_w, least)
-  if least > left + 0.5 and level.at > 0.0 and not level.given
+  if least > left + 0.5 and level.at > 0.0 and (not level.given or level.each_h > 0.0)
     next_line(ui, level)
     left = level.w
   return max(left, 40.0)

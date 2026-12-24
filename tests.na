@@ -4811,6 +4811,39 @@ fn test_a_list_that_stays_at_its_end()
     if frame > 20
       expect(not contains(shown, f"Line {count - 1}.") and contains(shown, "Line 25."))
 
+# How many lines the buttons take, and how high the text area under them is.
+fn bar_of(ui: noice.Ui, w: int, names: [text]) -> [int]
+  let input = noice.Input(w=w, h=240)
+  let tops: [number] = []
+  let high = 0.0
+  for frame in 0..4
+    noice.begin(ui, input)
+    noice.start_layout(ui, noice.page(ui, 10.0), [26.0, 0.0, 16.0])
+    noice.start_row(ui, [])
+    tops = []
+    for name in names
+      noice.button(ui, name)
+      if not contains(tops, ui.boxed[1])
+        push(tops, ui.boxed[1])
+    noice.end_row(ui)
+    high = noice.next_place(ui, 0.0, 0.0)[3]
+    noice.words(ui, "At the end", ui.quiet)
+    noice.end_layout(ui)
+    noice.finish(ui)
+  expect(not ui.unsettled)
+  return [length(tops), int(high)]
+
+fn test_a_bar_of_buttons_goes_into_a_second_line()
+  let ui = noice.Ui(tells=true)
+  ui.font = noice.pixel_letters("")
+  let names = ["Note", "Picture", "Undo", "Redo", "Show all", "PDF"]
+  let wide = bar_of(ui, 700, names)
+  expect(wide[0] == 1)
+  let narrow = bar_of(ui, 200, names)
+  expect(narrow[0] > 1 and narrow[1] == wide[1] - (narrow[0] - 1) * 32)
+  # The room comes back.
+  expect(bar_of(ui, 700, names) == wide)
+
 fn test_a_list_opens_at_a_place_and_goes_on_at_its_edge()
   let ui = noice.Ui(tells=true)
   ui.font = noice.pixel_letters("")

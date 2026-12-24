@@ -27,6 +27,9 @@ const pad_up = 1618
 const pad_found = 1619
 const pad_lost = 1620
 const file_dropped = 4096
+const drop_begins = 4098
+const drop_ends = 4099
+const drop_moves = 4100
 const targets_reset = 8192
 const card_lost = 8194
 
@@ -145,7 +148,7 @@ fn says_letters(how: text) -> bool
 
 # The number of the window that an event is for. 0 is for those that aren't for one, such as from gamepads.
 fn window_of(e: bytes, kind: int) -> int
-  if kind >= first_of_windows and kind < key_down or kind >= key_down and kind <= letters_typed or kind >= mouse_moved and kind <= wheel_turned or kind >= file_dropped and kind <= 4100 or kind >= targets_reset and kind <= card_lost or kind == typing_changed
+  if kind >= first_of_windows and kind < key_down or kind >= key_down and kind <= letters_typed or kind >= mouse_moved and kind <= wheel_turned or kind >= file_dropped and kind <= drop_moves or kind >= targets_reset and kind <= card_lost or kind == typing_changed
     return get_int32(e, 16)
   return 0
 
@@ -342,9 +345,18 @@ fn take(window: Window, input: Input, kind: int, said: text) -> bool
       take_stick(input, axis, 0)
   else if kind == pad_found
     sdl_open_gamepad(get_int32(e, 16))
-  else if kind == file_dropped
-    window.dropped = said
-    return true
+  else if kind == file_dropped or kind == drop_moves
+    # The system sends no moves of the mouse meanwhile.
+    input.outside = false
+    input.x = get_number(e, 20)
+    input.y = get_number(e, 24)
+    note_place(input)
+    window.drops = true
+    if kind == file_dropped
+      window.dropped = said
+      return true
+  else if kind == drop_begins or kind == drop_ends
+    window.drops = kind == drop_begins
   else if kind >= targets_reset and kind <= card_lost and window.device == 0
     # The first only empties what the program drew into. After the last one, there is no card any more.
     renew(window, kind == card_lost)
