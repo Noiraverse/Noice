@@ -27,7 +27,8 @@ record Sheet frame=0 w=0 h=0 dots:bytes
 # Finds a place on the picture for each letter, with an empty dot between two of them. `places` has 6 numbers for each: left
 # and top on the picture, width and height, and where the letter begins from its own left and top.
 fn place_letters(font: Shapes)
-  let x = 0
+  # The first dot is the white one for boxes.
+  let x = 2
   let y = 0
   let row = 0
   let s = font.source
@@ -64,6 +65,7 @@ fn sheet_of(font: Shapes) -> Sheet
   # White that can't be seen, so that nothing dark gets into the edges.
   for i in 0..sheet_wide * font.sheet_h
     put_int32(out.dots, i * 4, 16777215)
+  put_int32(out.dots, 0, -1)
   let s = font.source
   for which, start in font.starts
     if start < 0
@@ -98,6 +100,7 @@ fn smooth_sheet(font: Shapes, dots: number) -> Sheet
   let h = font.sheet_h * times
   let much = filled(w * h, 0.0)
   let out = Sheet(w=w, h=h, dots=bytes(w * h * 4))
+  put_int32(out.dots, 0, -1)
   let s = font.source
   for which, start in font.starts
     if start < 0

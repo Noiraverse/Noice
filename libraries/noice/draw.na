@@ -110,14 +110,19 @@ fn draw_again(window: Window)
     window.back = last.back
     draw_all(window, ui)
 
+# Boxes and letters go to the card together, because each change between them would be another call for it. The first dot of
+# every picture of letters is white, and that's what a box shows of it.
 fn draw_all(window: Window, ui: Ui)
   to_renderer(window)
   hand_letters(window, ui)
   window.picks = []
+  if length(window.many) == 0
+    fill_known(window)
   let scale = 0.0
   if window.by_processor
     scale = scale_of(window)
   let at = 0
+  let held = 0
   let next = 0
   while next < length(ui.colors)
     let i = next
@@ -125,15 +130,37 @@ fn draw_all(window: Window, ui: Ui)
     let color = ui.colors[i]
     if color >= pictured
       if at > 0
-        worked(window, sdl_render_geometry(window.renderer, 0, window.corners, at, 0, 0))
+        hand_held(window, held, at)
         at = 0
       next = draw_pictures(window, ui, i)
       continue
     if color == lettered
-      if at > 0
-        worked(window, sdl_render_geometry(window.renderer, 0, window.corners, at, 0, 0))
+      if window.by_processor or ui.boxes[i * 4 + 1] >= 200.0
+        # SDL3 draws plain boxes faster without a picture when the processor does it. And many letters of one color are faster by
+        # themselves everywhere.
+        if at > 0
+          hand_held(window, held, at)
+          at = 0
+        held = 0
+        next = draw_letters(window, ui, i)
+        continue
+      let there = picture_for(window, ui.pictures[int(ui.boxes[i * 4 + 2])])
+      if there == 0
+        continue
+      if held != 0 and held != there and at > 0
+        hand_held(window, held, at)
         at = 0
-      next = draw_letters(window, ui, i)
+      held = there
+      let paint = ink(ui.inks[int(ui.boxes[i * 4 + 3])])
+      let from = int(ui.boxes[i * 4]) * 8
+      let end = from + int(ui.boxes[i * 4 + 1]) * 8
+      while from < end
+        if at == 6000
+          hand_held(window, held, at)
+          at = 0
+        letter_corners(window.corners, at, ui.runs, from, paint)
+        from += 8
+        at += 4
       continue
     if color >= 16777216 and not window.mixes
       # Only when something needs it, because plain boxes are faster without.
@@ -141,10 +168,13 @@ fn draw_all(window: Window, ui: Ui)
       sdl_set_render_draw_blend_mode(window.renderer, 1)
     if color == drawn
       if at > 0
-        worked(window, sdl_render_geometry(window.renderer, 0, window.corners, at, 0, 0))
+        hand_held(window, held, at)
         at = 0
       draw_corners(window, ui, i)
       continue
+    if at == 6000
+      hand_held(window, held, at)
+      at = 0
     let left = ui.boxes[i * 4]
     let top = ui.boxes[i * 4 + 1]
     let right = left + ui.boxes[i * 4 + 2]
@@ -161,18 +191,40 @@ fn draw_all(window: Window, ui: Ui)
     corner(window.corners, at, left, top, red, green, blue, alpha)
     corner(window.corners, at + 1, right, top, red, green, blue, alpha)
     corner(window.corners, at + 2, left, bottom, red, green, blue, alpha)
-    corner(window.corners, at + 3, right, top, red, green, blue, alpha)
-    corner(window.corners, at + 4, right, bottom, red, green, blue, alpha)
-    corner(window.corners, at + 5, left, bottom, red, green, blue, alpha)
-    at += 6
-    if at == 6000
-      worked(window, sdl_render_geometry(window.renderer, 0, window.corners, at, 0, 0))
-      at = 0
+    corner(window.corners, at + 3, right, bottom, red, green, blue, alpha)
+    for k in 0..4
+      put_number(window.corners, (at + k) * 32 + 24, 0.0)
+      put_number(window.corners, (at + k) * 32 + 28, 0.0)
+    at += 4
   if at > 0
-    worked(window, sdl_render_geometry(window.renderer, 0, window.corners, at, 0, 0))
+    hand_held(window, held, at)
   if window.mixes
     window.mixes = false
     sdl_set_render_draw_blend_mode(window.renderer, 0)
+
+# Four corners for the letter that begins at `from` in the list, in the order that `hand_held` knows.
+fn letter_corners(to: bytes, at: int, runs: [number], from: int, paint: [number])
+  let left = runs[from]
+  let top = runs[from + 1]
+  let right = runs[from + 2]
+  let bottom = runs[from + 3]
+  let u = runs[from + 4]
+  let v = runs[from + 5]
+  let u_end = runs[from + 6]
+  let v_end = runs[from + 7]
+  letter_corner(to, at, left, top, paint, u, v)
+  letter_corner(to, at + 1, right, top, paint, u_end, v)
+  letter_corner(to, at + 2, left, bottom, paint, u, v_end)
+  letter_corner(to, at + 3, right, bottom, paint, u_end, v_end)
+
+fn letter_corner(to: bytes, n: int, x: number, y: number, paint: [number], u: number, v: number)
+  corner(to, n, x, y, paint[0], paint[1], paint[2], paint[3])
+  put_number(to, n * 32 + 24, u)
+  put_number(to, n * 32 + 28, v)
+
+# The first `count` corners in `window.corners`, four for each box or letter.
+fn hand_held(window: Window, picture: int, count: int)
+  worked(window, sdl_render_ordered(window.renderer, picture, window.corners, count, window.many_order, count // 4 * 6))
 
 # Where a card draws the edge of a box: a dot of the screen belongs to it when its middle does. SDL3 cuts off what is less than a
 # dot when the processor draws.

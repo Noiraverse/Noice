@@ -723,6 +723,13 @@ fn small_picture(picture: text, scale: number) -> Dots
 fn has_room(ui: Ui, font: Font, sign: Sign, w: int, h: int) -> bool
   if w > sheet or h > sheet
     return false
+  if font.x == 0 and font.y == 0
+    # The first dot of a new picture is white, for the boxes between the letters.
+    let white = bytes(16)
+    for i in 0..4
+      put_int32(white, i * 4, 4294967295)
+    push(ui.fresh, Dots(texture=font.texture, x=0, y=0, w=2, h=2, dots=white))
+    font.x = 2
   if font.x + w > font.side
     font.x = 0
     font.y += font.row

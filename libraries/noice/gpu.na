@@ -977,6 +977,8 @@ fn boxes_over(window: Window, ui: Ui)
   let count = 0
   # What is on the boxes that wait: white, or the picture that they are.
   let texture = window.white
+  # Plain boxes can use the picture of the letters too, because its first dot is white. So they go to the card together.
+  let written = false
   for i in 0..length(ui.colors)
     let color = ui.colors[i]
     let needs = window.white
@@ -984,6 +986,13 @@ fn boxes_over(window: Window, ui: Ui)
       needs = texture_of(ui.pictures[color - pictured])
     if color == lettered
       needs = texture_of(picture_for(window, ui.pictures[int(ui.boxes[i * 4 + 2])]))
+      if texture == window.white
+        texture = needs
+      written = true
+    else if color < drawn and written
+      needs = texture
+    else
+      written = false
     if count > 0 and (color == drawn or needs != texture)
       draw_over(window, what, count, texture)
       count = 0
@@ -1013,9 +1022,12 @@ fn boxes_over(window: Window, ui: Ui)
         picture_part(one, ui.pictures[color - pictured], [0.0, 0.0, 1.0, 1.0], ui.boxes[i * 4], ui.boxes[i * 4 + 1], ui.boxes[i * 4 + 2], ui.boxes[i * 4 + 3], 0.0, 16777215)
         corners_over(window, one, 0)
         continue
-      color = 16777215
-    put_box(what, count, ui.boxes, i * 4, color)
-    put_whole(what, count)
+      put_box(what, count, ui.boxes, i * 4, 16777215)
+      put_whole(what, count)
+    else
+      put_box(what, count, ui.boxes, i * 4, color)
+      for k in 0..4
+        put_number(what, 4016 + count * 16 + k * 4, 0.0)
     count += 1
     if count == 200
       draw_over(window, what, count, texture)
