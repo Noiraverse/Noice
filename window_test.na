@@ -1617,12 +1617,14 @@ fn finger(window: noice.Window, kind: int, which: int, x: number, y: number)
   put_int32(e, 52, sdl_get_window_id(window.handle))
   noice.must(sdl_push_event(e))
 
-# Goes on for so many milliseconds.
+# Goes on for so many milliseconds. A tap takes up to 4 frames until its button hears of it, also where frames are slow.
 fn go_on(window: noice.Window, ui: noice.Ui, app: Touched, table: noice.Table, board: noice.Board, long: int)
   let from = clock()
   touched_frame(window, ui, app, table, board)
-  while clock() - from < long * 1000
+  let frames = 1
+  while clock() - from < long * 1000 or long >= 30 and frames < 4
     touched_frame(window, ui, app, table, board)
+    frames += 1
 
 # A finger goes from one place to another after it waited there for so many milliseconds.
 fn sweep(window: noice.Window, ui: noice.Ui, app: Touched, table: noice.Table, board: noice.Board, name: text, by_x: number, by_y: number, waits: int)
