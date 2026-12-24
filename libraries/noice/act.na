@@ -1,5 +1,6 @@
 # What is on the screen as text, and an `Input` made from a line such as "click Add". So a program can be tried without
 # anyone who sees it or works its mouse.
+use tray
 use icons
 use cells
 use noice
@@ -533,7 +534,7 @@ fn act_on(said: [Said], input: Input, step: text)
     let_up(input, key_number(rest, said))
     note_down(input)
   else
-    give_up(f"\"{what}\" isn't a step. There are click, double, right, press, move, release, type, key, down, up and scroll, and in a script also drag, wait, skip, show, save, expect, missing, size and close.", said)
+    give_up(f"\"{what}\" isn't a step. There are click, double, right, press, move, release, type, key, down, up and scroll, and in a script also drag, wait, skip, show, save, expect, missing, size, tray and close.", said)
 
 fn pick_text(yes: bool, a: text, b: text) -> text
   if yes
@@ -648,6 +649,9 @@ fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
       script.said = []
       act_on([], input, "")
       return true
+    else if what == "tray"
+      choose_in_tray(window, script, unquoted(script.said, rest))
+      script.rest = 1
     else if what == "size"
       let size = two_numbers(replace(rest, " ", ","))
       if length(size) != 2

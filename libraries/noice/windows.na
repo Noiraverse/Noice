@@ -5,6 +5,7 @@ use files
 use gpu
 use layout
 use noice
+use tray
 use reset
 use scroll
 use settings
@@ -186,7 +187,13 @@ fn wait_for_input(window: Window, input: Input, longest: int) -> bool
   if window.again
     wait = 0
   let own = sdl_get_window_id(window.handle)
-  let more = window.put_back or sdl_wait_event_timeout(e, wait)
+  let more = window.put_back
+  if not more
+    let tray = window.tray
+    if tray and tray.handle != 0
+      more = wait_with_tray(tray, e, wait)
+    else
+      more = sdl_wait_event_timeout(e, wait)
   window.put_back = false
   if window.again and not more
     # The first look can end where SDL3 marked the end of the last one, with newer events after that.
@@ -541,6 +548,7 @@ fn do_close_window(window: Window)
   if window.handle == 0
     return
   end_settings(window)
+  close_tray(window)
   if window.device != 0
     leave_card(window)
   else

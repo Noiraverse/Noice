@@ -23,6 +23,7 @@ use cells
 use shrink
 use board
 use tools
+use tray
 use act
 use who
 use edit
@@ -2096,6 +2097,8 @@ record Window
   quits=false
   asks=false
   closes=false
+  hidden=false
+  tray: Tray
   # The rest is for Noice itself. What SDL says about an event, and the corners of what goes to the card.
   event:bytes
   corners:bytes
@@ -2713,6 +2716,28 @@ fn set_title(window: Window, title: text)
 # The picture for the window in its corner and in the bar of the system, from a PNG file. 64 by 64 dots are enough.
 fn set_icon(window: Window, file: text) or mistake
   try do_set_icon(window, file)
+
+# An icon next to the clock, with a menu, for an app that goes on without its window. Call it in every frame. Gives back which of
+# `items` was chosen, counted from 0, or -1. "-" is a line between them. `file` is a picture or a .svg, and `tip` is what shows
+# when the mouse is over it. On Linux, not every desktop shows such icons.
+#
+#   window.asks = true
+#   let chosen = noice.tray_menu(window, "icon.png", "My app", ["Open", "-", "Quit"])
+#   if window.closes and not noice.hide_window(window) or chosen == 2
+#     window.quits = true
+#   if chosen == 0
+#     noice.show_window(window)
+fn tray_menu(window: Window, file: text, tip: text, items: [text]) -> int
+  return do_tray_menu(window, file, tip, items)
+
+# Hides the window while its icon next to the clock stays. On Linux it is minimized, because the icon can be missing there. False
+# without an icon, and the window stays then.
+fn hide_window(window: Window) -> bool
+  return do_hide_window(window)
+
+# Brings a hidden or minimized window back, in front of the others.
+fn show_window(window: Window)
+  do_show_window(window)
 
 # Lets the window cover the whole screen, or makes it a window again. False when the system refuses.
 fn set_full(window: Window, full: bool) -> bool

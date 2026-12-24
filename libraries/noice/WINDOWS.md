@@ -159,6 +159,30 @@ noice.save_window(window, "picture.png") else problem
   print(problem.message)
 ```
 
+## An icon next to the clock
+
+A program that goes on without its window, such as a timer or a chat, has an icon next to the clock. A click on it opens a menu:
+
+```
+use noice
+
+fn main()
+  let window = noice.open_app("Timer", 300, 120)
+  let ui = noice.Ui()
+  window.asks = true
+  while noice.next_frame(window, ui, [])
+    noice.label(ui, "Runs until you choose Quit", 1.0)
+    let chosen = noice.tray_menu(window, "icon.png", "Timer", ["Open", "-", "Quit"])
+    if chosen == 0
+      noice.show_window(window)
+    if window.closes and not noice.hide_window(window) or chosen == 2
+      window.quits = true
+```
+
+Call `tray_menu` in every frame. It gives the number of the item that was chosen, counted from 0 with the lines `-` among them, or -1. The items, the picture and the tip can change at any time. A menu is made of texts only, so an item that turns something on and off changes its name, such as "Sound off" and "Sound on".
+
+`hide_window` hides the window on Windows. On Linux it is minimized, because some desktops, such as GNOME without an extension, show no such icons, and a hidden window would be lost. It is false when there is no icon at all, and the program should end then, as above. On Linux, the icon needs the library `libayatana-appindicator3`, which most desktops have. The program goes on in small steps of up to half a second while its window is hidden, so `noice.every` works as before.
+
 ## Sizes
 
 A window of `open_window` starts with 2 dots of the screen for each of its own, and with more where the person set a larger scale. With `noice.fit_window`, everything has the size that the person chose in the settings of the system, and letters and shapes are sharp there. `noice.set_smallest(window, 400, 240)`, once before the loop, keeps the person from making such a window too small for its widgets. `noice.fill_window` is for pixel art: it makes everything larger by a whole number.

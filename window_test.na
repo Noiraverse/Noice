@@ -183,6 +183,7 @@ fn main()
   reset(t)
   quick(t)
   freed_early(t)
+  next_to_the_clock(t)
   pages(t)
   secret(t)
   other_windows(t)
@@ -1135,6 +1136,21 @@ fn word_between_windows(t: Test)
   same(t, "a word and a click into another window", join(seen, " "), "|hai ba|hai ba|haixx")
   noice.close_window(other)
   noice.close_window(first)
+
+# Where nothing can show an icon, nothing is chosen and the window stays.
+fn next_to_the_clock(t: Test)
+  let window = noice.open_quick("Clock", 320, 180)
+  let ui = noice.Ui()
+  same(t, "hiding a window without an icon", f"{noice.hide_window(window)}", "false")
+  for turn in 0..3
+    noice.next_frame(window, ui, [])
+    ui.soon = 1
+    same(t, "nobody chose anything", text(noice.tray_menu(window, "samples/cat.png", f"Turn {turn}", ["Open", "-", "Quit"])), "-1")
+  noice.end_page(ui)
+  noice.finish(ui)
+  window.began = false
+  noice.show_window(window)
+  noice.close_window(window)
 
 # A PDF with letters, a link and pictures of both kinds.
 fn pages(t: Test)
