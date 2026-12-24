@@ -21,7 +21,7 @@ A small program, such as a list of tasks or a form, can use `noice.open_quick` i
 
 On a computer without a graphics card, `open_app` and `open_window` use the processor by themselves. It draws only what changed since the last frame. To try both ways on one computer, start the app with `SDL_RENDER_DRIVER=software` or, on Linux, `SDL_RENDER_DRIVER=opengles2`.
 
-A window with thousands of shapes in a frame moves to a faster way to draw, with Direct3D 12 on Windows and Vulkan on Linux. It does that by itself, once, and best while nothing happens, because the picture stands still for about a quarter of a second. It then takes about 70 MB more. Pictures and canvases keep their numbers. With `SDL_RENDER_DRIVER` set, a window stays with that way, and `SDL_RENDER_DRIVER=gpu` starts with the fast one.
+A window with so many shapes in a frame that it gains from it, such as 10,000 boxes, 15,000 letters or 3,000 lines, moves to a faster way to draw, with Direct3D 12 on Windows and Vulkan on Linux. It does that by itself, once, and best while nothing happens, because the picture stands still for about a quarter of a second. It then takes about 70 MB more. Pictures and canvases keep their numbers. With `SDL_RENDER_DRIVER` set, a window stays with that way, and `SDL_RENDER_DRIVER=gpu` starts with the fast one.
 
 ## What the person did
 

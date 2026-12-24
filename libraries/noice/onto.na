@@ -5,6 +5,7 @@ use dots
 use gpu
 use letters
 use noice
+use preview
 use records
 use reset
 use shrink
@@ -18,10 +19,14 @@ use windows
 # all.
 record Card through:Window onto=0 size:[int] begun=false waits=false fails=false
 
-# So many shapes in one frame, and so many frames like that within ten seconds, are enough for a window to move here: `some_frames`
+# So much work in one frame, and so many frames like that within ten seconds, are enough for a window to move here: `some_frames`
 # when nothing happens for a moment, and `many_frames` when something always does. A small program never moves, because this way
 # starts slower and takes about 70 MB more.
-const many_shapes = 3000
+#
+# The work is what the new way saves, measured on a fast card in units of 10 nanoseconds: 1 for a picture, 2 for a letter or one of the
+# nine pieces of a round box, 3 for a box or a triangle, and 10 for a line. Each frame costs about 200 microseconds more there, so
+# this is where a window gets faster and not slower.
+const much_work = 30000
 const some_frames = 30
 const many_frames = 240
 
@@ -35,12 +40,23 @@ fn note_shapes(window: Window, ui: Ui)
   let now = clock()
   if window.first_drawn == 0
     window.first_drawn = now
-  if length(ui.runs) // 8 + length(ui.colors) + length(ui.corners) // 24 + length(ui.strips) // 8 < many_shapes
+  if work_for_card(ui) < much_work
     return
   if window.full_frames == 0 or now - window.full_since > 10000000
     window.full_since = now
     window.full_frames = 0
   window.full_frames += 1
+
+fn work_for_card(ui: Ui) -> int
+  let some = length(ui.runs) // 8 * 2 + length(ui.corners) // 24 * 3 + length(ui.strips) // 8 * 10
+  if some + length(ui.colors) * 3 < much_work
+    return some
+  for color in ui.colors
+    if color < drawn
+      some += 3
+    else if color >= pictured
+      some += 1
+  return some
 
 # Whether the window waits for a moment without anything new, to move in it.
 fn wants_quiet(window: Window) -> bool
@@ -72,6 +88,9 @@ fn move_to_card(window: Window)
   if dots > most_moved
     return
   drop_all_smaller(window, false)
+  # A photo that is only half on the card starts again on the new one.
+  if window.previews
+    drop_begun(window, window.previews)
   let all: [Moved] = []
   let good = true
   let how = bytes(4)

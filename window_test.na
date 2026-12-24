@@ -419,8 +419,8 @@ fn moves_over(t: Test)
     noice.next_input(window, input, 1)
     noice.clear(window, noice.rgb(20, 60, 40))
     noice.begin(ui, noice.Input())
-    for i in 0..3200
-      noice.box(ui, number(i % 80) * 5.0, 150.0 + number(i // 80) * 3.0, 4.0, 2.0, noice.faded(noice.rgb(i % 256, 120, 200), 0.3))
+    for i in 0..11200
+      noice.box(ui, number(i % 160) * 2.5, 150.0 + number(i // 160) * 2.0, 2.0, 1.5, noice.faded(noice.rgb(i % 256, 120, 200), 0.3))
     noice.picture(ui, canvas.picture, 10.0, 10.0, 40.0, 30.0)
     noice.picture(ui, painting.picture, 60.0, 10.0, 20.0, 20.0)
     noice.picture_part(ui, painting.picture, [0.0, 0.0, 1.0, 1.0], 90.0, 10.0, 60.0, 60.0, 0.0, noice.rgb(255, 255, 255))
