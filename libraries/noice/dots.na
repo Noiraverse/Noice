@@ -37,7 +37,7 @@ record Glass w=0 h=0 dots:bytes surface=0 good=false parts:{int: Stamps} looks:{
 record Stamps w=0 h=0 dots:bytes stamp=0
 
 # A picture, and its dots once it was drawn with another size.
-record Copied w=0 h=0 surface=0 dots:bytes stamp=0
+record Copied w=0 h=0 surface=0 mode=0 dots:bytes stamp=0
 
 # Whether this frame can be drawn here: not into a canvas, and only when what is in the window is known.
 fn is_own(window: Window) -> bool
@@ -278,7 +278,7 @@ fn draw_look(window: Window, glass: Glass, picture: int, x: int, y: int, w: int,
     return
   # SDL3 gets the colors of see-through pictures wrong when they need another size.
   if length(look.dots) == 0
-    look.dots = surface_dots(look.surface, look.w, look.h)
+    look.dots = multiplied_dots(look)
   let first = max(x, glass.left)
   let wide = min(x + w, glass.right) - first
   if wide <= 0
@@ -298,7 +298,7 @@ fn keep_look(window: Window, glass: Glass, picture: int)
   look.stamp = glass.stamps
   glass.looks[picture] = look
 
-# The dots of a picture of SDL3, with the alpha in the colors.
+# The dots of a picture of SDL3.
 fn read_look(window: Window, picture: int) -> Copied
   let size = size_of_texture(picture)
   let out = Copied(w=size[0], h=size[1])
@@ -326,13 +326,24 @@ fn read_look(window: Window, picture: int) -> Copied
   sdl_destroy_surface(seen)
   if out.surface == 0
     return out
-  if get_int32(mode, 0) == 1
-    sdl_premultiply_surface_alpha(out.surface, false)
+  out.mode = get_int32(mode, 0)
   # One without see-through dots is only copied, which is faster.
   if is_solid(surface_dots(out.surface, out.w, out.h))
-    sdl_set_surface_blend_mode(out.surface, 0)
-  else
-    sdl_set_surface_blend_mode(out.surface, 16)
+    out.mode = 0
+  # SDL3 mixes one whose colors don't have their alpha in them several times faster, so they stay as they are.
+  sdl_set_surface_blend_mode(out.surface, out.mode)
+  return out
+
+# The dots of a picture, with the alpha in the colors.
+fn multiplied_dots(look: Copied) -> bytes
+  if look.mode != 1
+    return surface_dots(look.surface, look.w, look.h)
+  let plain = sdl_convert_surface(look.surface, clear_dots)
+  if plain == 0
+    return bytes(look.w * look.h * 4)
+  sdl_premultiply_surface_alpha(plain, false)
+  let out = surface_dots(plain, look.w, look.h)
+  sdl_destroy_surface(plain)
   return out
 
 # The dots of a surface, with no gaps between the rows.
@@ -368,7 +379,7 @@ fn part_of(window: Window, glass: Glass, which: int, there: int) -> Stamps
     part.w = look.w
     part.h = look.h
     if look.surface != 0
-      part.dots = surface_dots(look.surface, look.w, look.h)
+      part.dots = multiplied_dots(look)
       sdl_destroy_surface(look.surface)
     else
       part.dots = bytes(part.w * part.h * 4)

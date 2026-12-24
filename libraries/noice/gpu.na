@@ -1148,12 +1148,23 @@ fn hand_painting(window: Window, painting: Painting, part: [int])
   let borrowed = sdl_create_surface_from(painting.w, painting.h, 376840196, painting.dots, painting.w * 4)
   if not worked(window, borrowed != 0)
     return
+  let picture = 0
+  if window.device == 0
+    picture = real(window, painting.picture)
+    if picture != 0
+      # SDL3 chose the order of the colors for a picture from a file, such as a .gif that moves.
+      let form = size_of_texture(picture)[2]
+      if form != 376840196
+        let turned = sdl_convert_surface(borrowed, form)
+        sdl_destroy_surface(borrowed)
+        if not worked(window, turned != 0)
+          return
+        borrowed = turned
   let about = bytes(32)
   sdl_memcpy_from(about, borrowed, 32)
-  let row = painting.w * 4
+  let row = get_int32(about, 16)
   let first = address_in(about, 24) + part[1] * row + part[0] * 4
   if window.device == 0
-    let picture = real(window, painting.picture)
     let area = bytes(16)
     for i in 0..4
       put_int32(area, i * 4, part[i])
