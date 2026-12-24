@@ -26,6 +26,8 @@ A script does what a person would do. The environment variable `NOICE_SCRIPT` na
 
 A widget without a name, such as a `pixel_edit`, has the name of the text right before it. In a dialog, only what is in the dialog can be clicked. An app for others can call `noice.ignore_scripts()` before it opens its window, and then `NOICE_SCRIPT` does nothing.
 
+In a real window on Linux, `xdotool click 1` often arrives as two clicks, because both come within a millisecond. A person's click is `xdotool mousedown 1; sleep 0.08; xdotool mouseup 1`. Scripts don't have that problem.
+
 Tests do the same without a window. `noice.act` puts one step into an `Input`, and `noice.describe` gives the text that `show` prints. Both need `tells=true`, and one frame before the first step:
 
 ```

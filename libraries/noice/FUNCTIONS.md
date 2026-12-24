@@ -97,11 +97,41 @@ noira build tasks.na --window --out tasks.exe
 4. **The order is `ui`, the name, the value, the limits:** `check(ui, "Done", done)`, `slider(ui, "Size", size, 0.0, 10.0)`. In `edit(ui, value, hint)` and `password`, the value comes first.
 5. **Enter in a text box** is `noice.entered(ui)`, asked right after that box. The box keeps the keys, so the person can type the next thing.
 6. **Rows that come and go** need `noice.set_name(ui, something_that_stays)` before each and `noice.set_name(ui, "")` after the last. Otherwise two buttons "Delete" are the same one for Noice.
-7. **Dialogs come last in the frame.** Keep a bool, call `ask` while it is true, and act when the answer is 0 or more.
-8. **A shortcut** is `if ui.ctrl and ui.key == "S" and ui.modal < 0`, after the widgets. The last part keeps it quiet while a dialog is open. A widget that used a key empties `ui.key`.
-9. **Colors** come from the theme: `ui.front` for text and `ui.quiet` for text that matters less. `noice.rgb(220, 60, 60)` makes others.
-10. **The program sleeps** until something happens. For a clock, put what changes into `if noice.every(window, 1.0)`. For something that moves, set `ui.soon = 1` in each frame and move it by `speed * noice.frame_seconds(window)`.
-11. **Files** are read with Noira's `read_file` and written with `noice.save_text`, and both need an `else`. `lines(source)` takes away the `\r` of files from Windows, and `split(source, "\n")` doesn't.
+7. **The first text box has the keys** when the app starts, and Enter leaves them there. After a click on a button, they are at the button. To give them back, keep a bool such as `app.again`, set it to true at the click, and write this right before the text box, where the next frame finds it: `if app.again`, then `noice.focus_next(ui)` and `app.again = false`.
+8. **Dialogs come last in the frame.** Keep a bool, call `ask` while it is true, and act when the answer is 0 or more.
+9. **A shortcut** is `if ui.ctrl and ui.key == "S" and ui.modal < 0`, after the widgets. The last part keeps it quiet while a dialog is open. A widget that used a key empties `ui.key`.
+10. **Colors** come from the theme: `ui.front` for text and `ui.quiet` for text that matters less. `noice.rgb(220, 60, 60)` makes others.
+11. **The program sleeps** until something happens. For a clock, put what changes into `if noice.every(window, 1.0)`. For something that moves, set `ui.soon = 1` in each frame and move it by `speed * noice.frame_seconds(window)`. After a click or a key, one more frame comes by itself, so what your program changed is on the screen at once and needs no `ui.soon`.
+12. **Letters** are those of the system, 13 large. For larger ones, write `ui.font = noice.system_letters(window, 16.0)` once before the loop, and the widgets grow along.
+13. **Files** are read with Noira's `read_file` and written with `noice.save_text`, and both need an `else`. `lines(source)` takes away the `\r` of files from Windows, and `split(source, "\n")` doesn't.
+
+A form has the names at the left of its boxes. With `[]`, boxes that follow each other begin at the same place, whatever the names are:
+
+```
+use noice
+
+record Person name="" city="" age=30.0 news=true
+
+fn main()
+  let window = noice.open_app("Person", 360, 190)
+  let ui = noice.Ui()
+  let one = Person()
+  let said = ""
+  while noice.next_frame(window, ui, [])
+    noice.start_row(ui, [])
+    noice.label(ui, "Name", 1.0)
+    one.name = noice.edit(ui, one.name, "")
+    noice.end_row(ui)
+    noice.start_row(ui, [])
+    noice.label(ui, "City or town", 1.0)
+    one.city = noice.edit(ui, one.city, "")
+    noice.end_row(ui)
+    one.age = noice.number_box(ui, "Age", one.age, 0.0, 120.0, 1.0)
+    one.news = noice.check(ui, "Send me news", one.news)
+    if noice.main_button(ui, "Send")
+      said = f"Thank you, {one.name}"
+    noice.words(ui, said, ui.quiet)
+```
 
 This app asks before it closes with something unsaved. While `window.asks` is true, the window stays when the person closes it, and `window.closes` is true for one frame. `window.quits = true` ends the loop:
 
@@ -270,7 +300,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 ### Keys
 
 - `is_held(input: Input, name: text) -> bool`: true as long as a key is down, for games
-- `focus_next(ui)`: gives the keys to the next widget. Call it once
+- `focus_next(ui)`: gives the keys to the next widget. Call it right before that widget, in one frame only
 - `focus_on(ui, which: int)`: gives them to a widget by its number from 0
 
 ### Texts and programs
@@ -394,9 +424,9 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 
 ### Letters
 
-- `system_letters(window, size) -> Shapes`: smooth letters in the font of the system. 13.0 is the usual size
+- `system_letters(window, size) -> Shapes`: smooth letters in the font of the system. Apps have these by themselves, 13.0 large
 - `smooth_letters(window, file: text, size, more: text) -> Shapes or mistake`: from a .ttf or .otf file
-- `pixel_letters(more: text) -> Shapes`: those that widgets have without a font. `more` has shapes of your own, or ""
+- `pixel_letters(more: text) -> Shapes`: small letters made of squares, which look the same everywhere. `more` has shapes of your own, or ""
 - `add_font(font, file: text) or mistake`: another file for letters that the font lacks
 - `system_font() -> text`: the file of the system's font, or ""
 - `write(ui, font, what: text, left, top, size, color: int)`: text at a place of your own, in any font

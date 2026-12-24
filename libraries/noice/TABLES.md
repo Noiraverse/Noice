@@ -4,13 +4,35 @@
 
 ## Tables
 
-A table needs a `noice.Table()` that the program makes once, before its loop. It sorts by itself when somebody clicks on a name, and `table.chosen` is still the place in `rows`. When the columns don't fit, it scrolls sideways:
+A table needs a `noice.Table()` that the program makes once, before its loop. It takes all of the room in its part of the layout, scrolls, sorts and remembers where it is, without anything more in the program:
 
 ```
 let rows = [["cat.png", "812"], ["dog.png", "96"]]
 if noice.table(ui, table, ["Name", "Size"], rows)
   open_file(rows[table.chosen][0])
 ```
+
+- A click on a row chooses it. `table.chosen` is its place in `rows`, also when the table shows them in another order, and -1 when nothing is chosen. The program can set both.
+- `noice.table` is true for a double click or Enter, and not for a simple click. To show something about the chosen row, look at `table.chosen` in every frame.
+- The first click on a name sorts from the smallest to the largest, and the next one turns that around. Only the order on the screen changes, and `rows` stays as it is. `table.sort` is the column, or -1 for the order of `rows`, and `table.down` whether the largest is first. Set them before the loop to begin with an order. `table.sorts` is true in the frame of such a click, which only `start_rows` needs.
+- When `rows` change, the table sorts again, and it stays where it was scrolled to.
+- When the columns don't fit, it scrolls sideways, and the person can drag the lines between them.
+- A million rows are fine once they are in memory: a frame takes about 6 ms then, and 10,000 rows take less than 1 ms. What costs memory is the text for each cell. With more, or when making them takes long, use [`start_rows`](#very-long-tables).
+
+These are all fields that a program uses. They are written into `noice.Table(...)` or set later, and what stands after them is what they are without that:
+
+| Field | What it does |
+|---|---|
+| `chosen=-1`, `sort=-1`, `down=false` | The row, the order, and whether the largest is first |
+| `sorts` | True in the frame in which the person chose an order |
+| `parts=[]` | The widths of the columns: a number, 0.0 to share what is left, or -1.0 for as wide as what is in it |
+| `right=[]`, `numbers=false` | Columns that end at the right, or every cell that is a number |
+| `several=false`, `marked=[]` | Lets the person mark several rows, and which those are |
+| `key=-1` | The column that says which row is which, so that the chosen row stays the same when `rows` change |
+| `strong`, `colors`, `strong_of`, `colors_of` | Rows with thicker letters or another color, by their place or by the text in `key` |
+| `top=0`, `still=0` | So many first rows stay above the others, and so many first columns at the left |
+| `edits=false`, `changes`, `column`, `begins`, `draft`, `grows=false`, `left_out`, `works` | [Cells that can be changed](#cells-that-can-be-changed) |
+| `offset`, `aside` | How far it is scrolled down and to the side, in dots |
 
 Numbers are sorted as numbers, so "cell 2" comes before "cell 10", 900 KB before 2 MB, and "950" before "1,000". Empty cells are always last. With `noice.Table(several=true)`, Ctrl, Shift and Ctrl+A mark several rows, and `table.marked` has their places in `rows`, the smallest first. Remove rows from the last one up, and empty the list then:
 
@@ -68,6 +90,8 @@ for i in block[0]..block[2]
     sum += number(rows[i][k]) else 0.0
 app.said = f"Sum: {sum}"
 ```
+
+A cell that begins with = becomes a formula when somebody pastes it into Excel or LibreOffice. When texts come from strangers, a program can put an apostrophe before those.
 
 `noice.text_of_cells(rows)` makes the text that other programs understand on the clipboard, and `noice.cells_of_text(noice.copied_text())` reads it.
 
