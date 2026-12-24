@@ -18,6 +18,7 @@ use dates
 use pixel
 use panels
 use paper
+use turned
 use window
 use cells
 use shrink
@@ -196,6 +197,13 @@ record Ui
   step=0
   places:[number]
   last:[number]
+  # For Arabic and Hebrew: turns the window around. `mirrored` is how wide it is then, or 0. `mirror` is the same, but 0 while
+  # something stays as it is, and `lefts` counts how deep that goes. `seen_x` is where the mouse is in the window.
+  from_right=false
+  mirrored=0.0
+  mirror=0.0
+  lefts=0
+  seen_x=-1.0
   mouse_x=-1.0
   mouse_y=-1.0
   # Every place where the mouse was since the last frame, like `trail` of `Input`. On a board, these are places on it.
@@ -624,6 +632,14 @@ fn picture(ui: Ui, which: int, left: number, top: number, w: number, h: number)
 fn picture_part(ui: Ui, which: int, area: [number], left: number, top: number, w: number, h: number, turn: number, color: int)
   do_picture_part(ui, which, area, left, top, w, h, turn, color)
 
+# In a window with `ui.from_right`, what comes up to `end_unturned` stays as it is: a clock, a painting, or the progress of a
+# song. Both the mouse and the places that `next_place` gives go from left to right there. Everywhere else, it changes nothing.
+fn start_unturned(ui: Ui)
+  start_left(ui, 0.0, 0.0)
+
+fn end_unturned(ui: Ui)
+  end_left(ui)
+
 fn begin(ui: Ui, input: Input)
   do_begin(ui, input)
 
@@ -819,7 +835,10 @@ fn box(ui: Ui, left: number, top: number, w: number, h: number, color: int)
   if length(ui.clip) > 0
     cut_box(ui, left, top, w, h, color)
     return
-  push(ui.boxes, left)
+  if ui.mirror > 0.0
+    push(ui.boxes, ui.mirror - left - w)
+  else
+    push(ui.boxes, left)
   push(ui.boxes, top)
   push(ui.boxes, w)
   push(ui.boxes, h)
@@ -1564,12 +1583,14 @@ fn chart(ui: Ui, chart: Chart)
   pixel_chart(ui, font_of(ui), chart, at[0], at[1], at[2], at[3])
 
 fn pixel_chart(ui: Ui, font: Shapes, chart: Chart, left: number, top: number, w: number, h: number)
+  let x = start_left(ui, left, w)
   if chart.bars
-    bars_in(ui, font, chart.series, chart.labels, chart.low, chart.high, left, top, w, h)
+    bars_in(ui, font, chart.series, chart.labels, chart.low, chart.high, x, top, w, h)
   else
-    lines_in(ui, font, chart.series, chart.labels, chart.zero, chart.low, chart.high, left, top, w, h)
+    lines_in(ui, font, chart.series, chart.labels, chart.zero, chart.low, chart.high, x, top, w, h)
   if ui.tells
-    say_chart(ui, chart.series, left, top, w, h)
+    say_chart(ui, chart.series, x, top, w, h)
+  end_left(ui)
   chart.series = []
 
 # A name and its values, for charts. What isn't a number, such as `0.0 / 0.0`, is a gap.
@@ -1587,16 +1608,20 @@ fn chart_color(ui: Ui, i: int) -> int
 # A chart with a line for each series. `labels` are the names along the bottom, one for each value, or [] for none. With the
 # mouse on it, it shows the values there. Keys can't reach them, so show a table too when each number matters.
 fn pixel_line_chart(ui: Ui, font: Shapes, series: [Series], labels: [text], left: number, top: number, w: number, h: number)
-  lines_in(ui, font, series, labels, false, 0.0, 0.0, left, top, w, h)
+  let x = start_left(ui, left, w)
+  lines_in(ui, font, series, labels, false, 0.0, 0.0, x, top, w, h)
   if ui.tells
-    say_chart(ui, series, left, top, w, h)
+    say_chart(ui, series, x, top, w, h)
+  end_left(ui)
 
 # The same with bars, which stand next to each other when there are several series. They start at 0.
 # shortcut: with more values than there are dots, bars cover each other. A line chart is better for that many.
 fn pixel_bar_chart(ui: Ui, font: Shapes, series: [Series], labels: [text], left: number, top: number, w: number, h: number)
-  bars_in(ui, font, series, labels, 0.0, 0.0, left, top, w, h)
+  let x = start_left(ui, left, w)
+  bars_in(ui, font, series, labels, 0.0, 0.0, x, top, w, h)
   if ui.tells
-    say_chart(ui, series, left, top, w, h)
+    say_chart(ui, series, x, top, w, h)
+  end_left(ui)
 
 # Layouts. Between `start_layout` and `end_layout`, the widgets below find their own places, from the top down. So do
 # `button`, `slider`, `choice` and `label`, which look like the others there. They need `ui.font = font`, once.
@@ -2623,6 +2648,8 @@ record Paper
   h=0
   font: Shapes
   code_font: Shapes
+  # As the window that it was made with.
+  from_right=false
   lent=false
   marks: Marks
   icons:[Icon]

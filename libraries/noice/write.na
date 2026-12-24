@@ -12,6 +12,7 @@ use noice
 use order
 use pixel
 use signs
+use turned
 
 fn do_smooth_letters(window: Window, file: text, size: number, more: text) -> Shapes or mistake
   let font = font_in(file, 0) else problem
@@ -56,6 +57,15 @@ fn between_letters(font: Shapes, before: int, letter: int) -> number
 # The same for the widgets, where the feet of the letters are 13 below `top`, in the middle of a box. Those of letters larger
 # than 16 are lower, because the boxes are higher then.
 fn put_text(ui: Ui, font: Shapes, what: text, left: number, top: number, size: number, color: int)
+  if ui.mirror > 0.0
+    # The line begins at the right, and its letters stay as they are.
+    let was = ui.mirror
+    ui.mirror = 0.0
+    flip_clip(ui)
+    put_text(ui, font, what, was - left - width_of(font, what) * size, top, size, color)
+    flip_clip(ui)
+    ui.mirror = was
+    return
   let from = left - 1.0
   let end = 0.0
   let at = length(ui.clip) - 4

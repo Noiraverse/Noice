@@ -14,6 +14,7 @@ use shapes
 use small
 use tools
 use tree
+use turned
 use who
 use write
 
@@ -132,25 +133,27 @@ fn edit_in_box(ui: Ui, font: Shapes, me: int, value: text, left: number, top: nu
   frame(ui, left, top, w, box_high(font), line_color(ui, me), ui.panel)
   if ui.over == me
     ui.pointer = Pointer.text
-  let x = left + 10.0
   let room = w - 24.0
   if ui.focus != me
+    let x = left + 10.0
     # The end of a path says more than its start.
     let there = end_of(font, out, room)
-    put_text(ui, font, there, x + aside_of(font, out, width_of(font, there), room), top + 6.0, 1.0, ui.front)
+    put_text(ui, font, there, x + box_aside(ui, font, out, width_of(font, there), room), top + 6.0, 1.0, ui.front)
     return out
   let shown = with_composing(ui, me, out)
   let wide = width_of(font, shown)
   let most = max(0.0, wide - room)
-  x += aside_of(font, shown, wide, room)
+  let begins = start_left(ui, left + 10.0, room)
+  let x = begins + box_aside(ui, font, shown, wide, room)
   if ui.aside < 0.0
     ui.aside = most
   point_at(ui, me, shown, nearest(font, shown, ui.mouse_x - x + ui.aside))
   let cursor = cursor_in(font, shown, ui.cursor)
   ui.aside = clamp(clamp(ui.aside, cursor - room, cursor), 0.0, most)
-  start_clip(ui, left + 9.0, top + 3.0, room + 5.0, 20.0 + taller(font))
-  write_edited(ui, font, shown, 0, x - ui.aside, top + 6.0, left, w, room)
+  start_clip(ui, begins - 1.0, top + 3.0, room + 5.0, 20.0 + taller(font))
+  write_edited(ui, font, shown, 0, x - ui.aside, top + 6.0, begins - 10.0, w, room)
   end_clip(ui)
+  end_left(ui)
   end_composing(ui)
   use_key(ui, true)
   return out

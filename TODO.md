@@ -1,12 +1,13 @@
 # What is left to do
 
-This is the state after v0.0.195. The first two parts come before anything new.
+This is the state after v0.0.197. The first two parts come before anything new.
 
 ## Not tried yet
 
 - On Windows, v0.0.181 and everything after it. The steps are in the CHECK.md that comes with the bundle. The most important ones are programs beside the app (`runner.na`), websites (`asks.na`, which starts the curl.exe in System32 now), and buttons that act when the mouse is let go.
 - On a real graphics card, v0.0.181 and later. Linux only had a software one.
 - A real touch screen and a real pen.
+- A window that begins at the right, with an input method or a real screen reader. Nobody who reads Arabic or Hebrew has looked at one yet.
 - The helper for screen readers with a shortcut box. Its kind has the number 24, and `role_of` in `access/src/lib.rs` doesn't know it, so it is read as a group. It should be a button.
 
 ## To decide
@@ -49,7 +50,6 @@ Found in the last reviews. Those with "read" were seen in the code and not tried
 
 ## Wishes
 
-- Windows that begin at the right, for Arabic and Hebrew.
 - Recording from a microphone, and pictures from a camera.
 - Real gradients in .svg pictures, and turning photos in .webp by what the camera noted.
 - Glass, lights from the file, and lines and points in 3D models.

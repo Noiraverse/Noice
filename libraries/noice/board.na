@@ -4,13 +4,15 @@
 use noice
 use shapes
 use letters
+use turned
 use widgets
 use windows
 
-fn do_start_board(ui: Ui, board: Board, left: number, top: number, w: number, h: number)
+fn do_start_board(ui: Ui, board: Board, x_there: number, top: number, w: number, h: number)
   board.w = w
   board.h = h
-  board.me = place(ui, left, top, w, h)
+  board.me = place(ui, x_there, top, w, h)
+  let left = start_left(ui, x_there, w)
   let x = ui.mouse_x - left
   let y = ui.mouse_y - top
   let over = ui.over == board.me
@@ -75,6 +77,8 @@ fn do_end_board(ui: Ui, board: Board)
   for i in board.first..ui.count
     if ui.places[i * 4 + 2] >= 0.0
       off_board(board, ui.places, i * 4)
+      if ui.mirrored > 0.0
+        ui.places[i * 4] = ui.mirrored - ui.places[i * 4] - ui.places[i * 4 + 2]
   for i in board.said..length(ui.said)
     let said = ui.said[i]
     said.left = said.left * board.zoom + board.left
@@ -107,6 +111,7 @@ fn do_end_board(ui: Ui, board: Board)
     ui.turns = true
   ui.turns = ui.turns or board.turns
   ui.scrolls = ui.scrolls or board.scrolls
+  end_left(ui)
 
 # The corners of a new shape, right after they were made. Later, they would come from the memory again.
 fn corners_off_boards(ui: Ui, from: int)

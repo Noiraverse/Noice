@@ -7,6 +7,7 @@ use noice
 use pages
 use scroll
 use small
+use turned
 use who
 use widgets
 use windows
@@ -235,7 +236,7 @@ fn put_line(ui: Ui, what: text, left: number, at: [number], size: number, color:
     # Before the widget that it may be the name of.
     told = length(ui.said)
     note_missing(ui, font_of(ui), what)
-    say_text(ui, what, left, at[1] + 1.0, width_of(font_of(ui), what) * size, line_high(font_of(ui)) * size)
+    say_text(ui, what, seen_left(ui, left, width_of(font_of(ui), what) * size), at[1] + 1.0, width_of(font_of(ui), what) * size, line_high(font_of(ui)) * size)
     if length(ui.said) == told
       told = -1
   push(level.late, Late(what=copy(what), left=left, top=at[1], size=size, color=color, told=told))
@@ -243,7 +244,7 @@ fn put_line(ui: Ui, what: text, left: number, at: [number], size: number, color:
 fn write_rows(ui: Ui, font: Shapes, what: text, rows: [text], at: [number], color: int)
   if length(rows) == 1
     let left = at[0]
-    if font.smooth and goes_back(what, 0)
+    if font.smooth and ui.mirror <= 0.0 and goes_back(what, 0)
       left += max(at[2] - width_of(font, rows[0]), 0.0)
     put_line(ui, rows[0], left, at, 1.0, color)
     return
@@ -267,4 +268,4 @@ fn draw_hint(ui: Ui, out: text, hint: text, at: [number])
   name_last(ui, an_edit, hint)
   if out == "" and not is_composing(ui)
     let there = start_of(font, hint, at[2] - 24.0)
-    put_text(ui, font, there, at[0] + 12.0 + aside_of(font, hint, width_of(font, there), at[2] - 24.0), at[1] + 6.0, 1.0, ui.quiet)
+    put_text(ui, font, there, at[0] + 12.0 + box_aside(ui, font, hint, width_of(font, there), at[2] - 24.0), at[1] + 6.0, 1.0, ui.quiet)

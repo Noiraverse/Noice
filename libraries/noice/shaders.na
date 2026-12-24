@@ -7,6 +7,7 @@ use obj
 use poses
 use shapes
 use tools
+use turned
 use widgets
 use window
 use windows
@@ -106,8 +107,9 @@ fn picture_on_shaders(window: Window, surface: int, file: text, form: int) -> Pi
     fail "can't read the picture " + file + ": " + sdl_get_error()
   return Picture(texture=out)
 
-fn do_turn_view(ui: Ui, view: View, left: number, top: number, w: number, h: number)
-  let me = place(ui, left, top, w, h)
+fn do_turn_view(ui: Ui, view: View, x_there: number, top: number, w: number, h: number)
+  let me = place(ui, x_there, top, w, h)
+  let left = start_left(ui, x_there, w)
   if ui.click and ui.over == me
     ui.held = me
     view.x = ui.mouse_x
@@ -141,6 +143,7 @@ fn do_turn_view(ui: Ui, view: View, left: number, top: number, w: number, h: num
     box(ui, left, top + h - 1.0, w, 1.0, ui.quiet)
     box(ui, left, top, 1.0, h, ui.quiet)
     box(ui, left + w - 1.0, top, 1.0, h, ui.quiet)
+  end_left(ui)
 
 fn do_start_shaders(window: Window, view: View)
   needs_card(window, "start_shaders")

@@ -9,6 +9,7 @@ use pages
 use pixel
 use places
 use tools
+use turned
 use who
 use widgets
 use write
@@ -249,6 +250,11 @@ fn is_plain(what: text) -> bool
 
 fn do_write_centered(ui: Ui, what: text, x: number, y: number, size: number, color: int)
   let font = dots()
+  if ui.mirror > 0.0
+    let there = start_left(ui, x, 0.0)
+    do_write_centered(ui, what, there, y, size, color)
+    end_left(ui)
+    return
   let left = x - number(letters(what) * 6 - 1) * size / 2.0
   let top = y - 3.5 * size
   if ui.tells
@@ -275,8 +281,9 @@ fn do_write_centered(ui: Ui, what: text, x: number, y: number, size: number, col
 
 # The same for a widget that has a kind and a text, so that it is recognized in the next frame.
 fn put_widget(ui: Ui, kind: int, what: text, left: number, top: number, w: number, h: number) -> int
-  meet(ui, kind, what, left, top, w, h)
-  note_box(ui, left, top, w, h)
+  let place = widget_left(ui, left, w)
+  meet(ui, kind, what, place, top, w, h)
+  note_box(ui, place, top, w, h)
   ui.boxed_first = ui.count
   ui.boxed_group = false
   if ui.over == ui.count
@@ -297,12 +304,12 @@ fn put_widget(ui: Ui, kind: int, what: text, left: number, top: number, w: numbe
     if wide <= 0.0 or high <= 0.0
       wide = -1.0
       high = -1.0
-  push(ui.places, from_x)
+  push(ui.places, pick(wide < 0.0, from_x, widget_left(ui, from_x, wide)))
   push(ui.places, from_y)
   push(ui.places, wide)
   push(ui.places, high)
   if ui.tells
-    say_widget(ui, kind, what, from_x, from_y, wide, high)
+    say_widget(ui, kind, what, seen_left(ui, from_x, wide), from_y, wide, high)
   let area = length(ui.around) - 2
   if area >= 0
     push(ui.spots, ui.around[area])

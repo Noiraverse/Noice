@@ -3,6 +3,7 @@ use noice
 use chart
 use laid
 use places
+use turned
 use widgets
 use windows
 use write
@@ -15,7 +16,9 @@ use write
 # Without sizes, what takes all that is left shares it. How much that is depends on what comes later, so each level looks into
 # its `Room`, which has what the last frame found out, and writes there again at its end.
 record Level
+  # `unturned` says that it began between `start_unturned` and `end_unturned`.
   row=false
+  unturned=false
   left=0.0
   top=0.0
   w=0.0
@@ -131,7 +134,7 @@ const most_wide = 320.0
 record Late what="" left=0.0 top=0.0 size=1.0 color=0 told=-1
 
 fn open_level(ui: Ui, row: bool, place: [number], parts: [number])
-  let out = Level(row=row, left=place[0], top=place[1], w=place[2], h=place[3], gap=ui.gap, room=ui.room, first=ui.count, drawn_colors=length(ui.colors), drawn_runs=length(ui.runs) // 8)
+  let out = Level(row=row, unturned=ui.lefts > 0, left=place[0], top=place[1], w=place[2], h=place[3], gap=ui.gap, room=ui.room, first=ui.count, drawn_colors=length(ui.colors), drawn_runs=length(ui.runs) // 8)
   for part in parts
     push(out.parts, part)
   if row and length(parts) > 0 and out.w > 0.0
@@ -496,6 +499,8 @@ fn close_level(ui: Ui, row: bool, what: text)
 
 # For `movable` after the end of a level.
 fn box_was(ui: Ui, inner: Level, take place: [number])
+  if inner.unturned
+    turn_place(ui, place)
   ui.boxed = place
   ui.boxed_first = inner.first
   ui.boxed_group = true
@@ -778,6 +783,8 @@ fn spot_for(ui: Ui, w: number, h: number, gap: number, takes_w: bool, takes_h: b
   ui.boxed_first = ui.count
   ui.boxed_colors = length(ui.colors)
   ui.boxed_runs = length(ui.runs) // 8
+  if ui.lefts > 0 and not level.unturned
+    return [ui.mirrored - left - wide, top, wide, high]
   return [left, top, wide, high]
 
 # How wide the next widget of a row without sizes gets. When it doesn't fit any more, it begins a new line.

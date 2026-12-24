@@ -102,4 +102,21 @@ With a size above 16, buttons, rows, lines and all other widgets get higher, so 
 
 ## Languages
 
-Hebrew and Arabic go from right to left, and Latin words and numbers in them from left to right. The letters of Arabic, Persian and Urdu join, and those of Hindi, Bengali, Tamil and the other languages of India form syllables. In Thai and Lao, vowels and tones stand over and under their letters. `width_of` and `wrapped` know this, and so do text boxes: a click, the arrows and marking go by what is on the screen. The first letter of a paragraph says which way it goes, on all of its lines. A phone number such as `+966 50 123 4567` turns around in a line like that. `noice.keep_order(phone)` puts signs around it that nobody sees and that keep it as it is, also in an Arabic name in an English line. Those from right to left begin at the right in `words`, text boxes and text areas. The widgets stay where they are, and `write` always begins at the left that it's given.
+Hebrew and Arabic go from right to left, and Latin words and numbers in them from left to right. The letters of Arabic, Persian and Urdu join, and those of Hindi, Bengali, Tamil and the other languages of India form syllables. In Thai and Lao, vowels and tones stand over and under their letters. `width_of` and `wrapped` know this, and so do text boxes: a click, the arrows and marking go by what is on the screen. The first letter of a paragraph says which way it goes, on all of its lines. A phone number such as `+966 50 123 4567` turns around in a line like that. `noice.keep_order(phone)` puts signs around it that nobody sees and that keep it as it is, also in an Arabic name in an English line. Those from right to left begin at the right in `words`, text boxes and text areas. `write` always begins at the left that it's given.
+
+For a program in Arabic, Hebrew, Persian or Urdu, `ui.from_right = true` turns the whole window around. Set it once before the loop, or change it when the person picks another language. Rows then begin at the right, labels stand at the right of their boxes, tables have their first column there, and scroll bars, menus and dialogs change sides too. The program stays the same: places in the code still count from the left, and Noice puts what is drawn there, and the mouse, at the other side. All texts begin at the right, also English ones, except for English paragraphs in a text area. Left and Right go where they point.
+
+Charts, boards, code boxes, pictures and 3D views aren't turned around, only where they stand. What you draw yourself is, so put a clock, a painting or the progress of a song between `start_unturned` and `end_unturned`. There, `next_place`, `ui.mouse_x` and everything you draw count from the left of the window:
+
+```
+ui.from_right = true
+while noice.next_frame(window, ui, [-1.0, -1.0, 0.0])
+  noice.label(ui, "أغنية", 1.0)
+  noice.start_unturned(ui)
+  app.volume = noice.slider(ui, "Song", app.volume, 0.0, 1.0)
+  let at = noice.next_place(ui, 0.0, 0.0)
+  noice.box(ui, at[0], at[1], at[2] * app.volume, 4.0, ui.main)
+  noice.end_unturned(ui)
+```
+
+A page of a PDF is turned around when the `ui` of `new_paper` was. `describe`, scripts and screen readers get the places that a person sees.

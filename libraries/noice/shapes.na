@@ -6,6 +6,7 @@ use board
 use noice
 use paper
 use tools
+use turned
 use window
 use windows
 
@@ -55,6 +56,9 @@ fn note_shape(ui: Ui, from: int, picture: int)
     return
   if length(ui.boards) > 0
     corners_off_boards(ui, from)
+  if ui.mirror > 0.0
+    for i in from // 8..length(ui.corners) // 8
+      ui.corners[i * 8] = ui.mirror - ui.corners[i * 8]
   let which = -1
   if picture != 0
     which = find(ui.pictures, picture)
@@ -373,7 +377,7 @@ fn cut_box(ui: Ui, left: number, top: number, w: number, h: number, color: int)
   let high = min(top + h, ui.clip[at + 3]) - from_y
   if wide <= 0.0 or high <= 0.0
     return
-  push(ui.boxes, from_x)
+  push(ui.boxes, seen_left(ui, from_x, wide))
   push(ui.boxes, from_y)
   push(ui.boxes, wide)
   push(ui.boxes, high)

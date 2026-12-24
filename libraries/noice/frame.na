@@ -10,15 +10,16 @@ use noice
 use notices
 use rich
 use tools
+use turned
 use who
 use windows
 
 fn do_begin(ui: Ui, input: Input)
-  let x = input.x
+  let seen = input.x
   let y = input.y
   if input.outside and not input.down
     # Nothing is under a mouse that left the window.
-    x = -1.0
+    seen = -1.0
     y = -1.0
   ui.click = input.click
   ui.ok = input.ok
@@ -62,6 +63,7 @@ fn do_begin(ui: Ui, input: Input)
   ui.w = input.w
   ui.h = input.h
   ui.scale = input.scale
+  let x = turn_window(ui, seen)
   ui.frame += 1
   ui.soon = 0
   ui.tells = ui.tells or input.tells
@@ -182,6 +184,11 @@ fn do_finish(ui: Ui)
     stop("a noice.end_board is missing")
   if length(ui.offs) > 0
     stop("noice.end_off is missing before noice.finish")
+  if ui.lefts > 0
+    stop("noice.end_unturned is missing before noice.finish")
+  if ui.from_right != (ui.mirrored > 0.0) and ui.w > 0
+    # It was set in the middle of a frame.
+    ui.unsettled = true
   ui.wrong = -1
   ui.given_for = -1
   ui.given = ""

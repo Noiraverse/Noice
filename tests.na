@@ -7573,3 +7573,133 @@ fn test_a_button_that_changed_isnt_pressed()
     task_frame(ui, input, d)
   # Only the last one is still the same button.
   expect(d.done == 1)
+
+# The same page twice, once turned around. `x_of` says where the mouse has to be.
+record Twin side=100.0 text="ab" level=0.5 count=3.0 tab=0 rows:[text] row=-1 clock=-1.0 code="x" link=0 places:[number]
+
+fn twin_page(ui: noice.Ui, a: Twin, board: noice.Board, table: noice.Table, input: noice.Input)
+  noice.begin(ui, input)
+  noice.start_layout(ui, [10.0, 10.0, 380.0, 480.0], [26.0, 26.0, 26.0, 26.0, 80.0, 60.0, 100.0, 0.0])
+  a.tab = noice.tabs(ui, ["One", "Two", "Three"], a.tab)
+  a.text = noice.edit(ui, a.text, "")
+  a.level = noice.slider(ui, "Level", a.level, 0.0, 1.0)
+  a.count = noice.number_box(ui, "Count", a.count, 0.0, 9.0, 1.0)
+  noice.start_list(ui)
+  for i, row in a.rows
+    noice.button(ui, row)
+    noice.movable(ui, "rows", 0, i)
+  noice.end_list(ui)
+  let move = noice.moved(ui, "rows")
+  if move.from >= 0
+    insert(a.rows, move.to, remove(a.rows, move.from))
+  noice.start_row(ui, [a.side, 6.0, 0.0, 60.0])
+  noice.button(ui, "Side")
+  a.side = noice.divider(ui, a.side, 50.0, 200.0)
+  let at = noice.next_place(ui, 0.0, 0.0)
+  noice.start_board(ui, board, at[0], at[1], at[2], at[3])
+  if noice.place(ui, 0.0, 0.0, 20.0, 20.0) == ui.over and ui.click
+    a.row = 7
+  noice.end_board(ui, board)
+  noice.start_unturned(ui)
+  let clock = noice.next_place(ui, 0.0, 0.0)
+  if noice.place(ui, clock[0], clock[1], clock[2], clock[3]) == ui.over and ui.click
+    a.clock = ui.mouse_x - clock[0]
+  a.places = clock
+  noice.end_unturned(ui)
+  noice.end_row(ui)
+  noice.table(ui, table, ["Name", "Number"], [["b", "1"], ["a", "2"]])
+  if noice.rich(ui, "> [link](https://example.com)") != ""
+    a.link += 1
+  noice.end_layout(ui)
+  noice.finish(ui)
+
+fn twin_act(ui: noice.Ui, a: Twin, board: noice.Board, table: noice.Table, input: noice.Input, step: text)
+  for each in [step, "", ""]
+    noice.act(ui, input, each)
+    twin_page(ui, a, board, table, input)
+
+# What is on the board isn't turned around, so it isn't where the widgets think.
+fn same_places(a: [number], b: [number], but: int) -> bool
+  return length(a) == length(b) and slice(a, 0, but * 4) == slice(b, 0, but * 4) and slice(a, but * 4 + 4, length(a)) == slice(b, but * 4 + 4, length(b))
+
+fn test_a_window_that_is_turned_around()
+  let uis = [noice.Ui(tells=true), noice.Ui(tells=true)]
+  uis[1].from_right = true
+  let twins = [Twin(rows=["Red", "Blue", "Gray"]), Twin(rows=["Red", "Blue", "Gray"])]
+  let tables = [noice.Table(parts=[200.0, 0.0]), noice.Table(parts=[200.0, 0.0])]
+  let boards = [noice.Board(), noice.Board()]
+  let inputs = [noice.Input(w=400, h=500, x=-1.0, y=-1.0), noice.Input(w=400, h=500, x=-1.0, y=-1.0)]
+  for k in 0..2
+    uis[k].font = noice.pixel_letters("")
+    twin_act(uis[k], twins[k], boards[k], tables[k], inputs[k], "move 200,499")
+  # The widgets themselves notice nothing, and what they draw is at the other side.
+  expect(same_places(uis[0].last, uis[1].last, boards[0].me + 1) and uis[0].colors == uis[1].colors)
+  let ends = noice.describe(uis[1])
+  expect(contains(noice.describe(uis[0]), "divider = \"100\" at 116,") and contains(ends, "divider = \"100\" at 278,"))
+  # A row is still read from its first column to its last.
+  expect(contains(ends, "\"b | 1\""))
+  # Each step is where the mouse is in the usual window, and "" is for keys. What isn't turned around has a place of its own.
+  let steps = ["click 60,20", "click 385,120", "click 40,88", "press 40,140", "move 40,170", "move 40,192", "release", "press 119,250", "move 125,250", "move 139,250", "release", "click 60,302", "click 40,415", "click 40,56"]
+  for step in steps
+    let parts = split(step, " ")
+    for k in 0..2
+      let now = copy(step)
+      if k == 1 and length(parts) == 2
+        let place = split(parts[1], ",")
+        let x = number(place[0]) else 0.0
+        now = parts[0] + " " + text(400.0 - x) + "," + place[1]
+      twin_act(uis[k], twins[k], boards[k], tables[k], inputs[k], now)
+    expect(same_places(uis[0].last, uis[1].last, boards[0].me + 1))
+    expect(uis[0].focus == uis[1].focus and uis[0].over == uis[1].over)
+  for a in twins
+    expect(a.tab == 1 and a.count == 4.0 and a.side == 120.0 and a.rows == ["Blue", "Red", "Gray"] and a.link == 1)
+  expect(tables[0].sort == 0 and tables[1].sort == 0)
+  expect(abs(twins[0].level - twins[1].level) < 0.001 and twins[0].level != 0.5)
+  # An arrow goes where it points, in a text too.
+  for k in 0..2
+    twin_act(uis[k], twins[k], boards[k], tables[k], inputs[k], "click " + ["40", "360"][k] + ",56")
+    for key in ["End", "Left"]
+      twin_act(uis[k], twins[k], boards[k], tables[k], inputs[k], "key " + key)
+    twin_act(uis[k], twins[k], boards[k], tables[k], inputs[k], "type X")
+    expect(twins[k].text == "aXb")
+    twin_act(uis[k], twins[k], boards[k], tables[k], inputs[k], "click " + ["60", "340"][k] + ",20")
+    twin_act(uis[k], twins[k], boards[k], tables[k], inputs[k], "key " + ["Right", "Left"][k])
+    expect(twins[k].tab == 2)
+    # From left to right in both.
+    let clock = copy(twins[k].places)
+    twin_act(uis[k], twins[k], boards[k], tables[k], inputs[k], f"click {clock[0] + 15.0},{clock[1] + 5.0}")
+    expect(twins[k].clock == 15.0)
+    twin_act(uis[k], twins[k], boards[k], tables[k], inputs[k], f"click {[142.0, 76.0][k] + 10.0},{clock[1] + 5.0}")
+    expect(twins[k].row == 7)
+  expect(twins[0].places[0] == 330.0 and twins[1].places[0] == 10.0)
+  # Back again.
+  uis[1].from_right = false
+  twin_act(uis[1], twins[1], boards[1], tables[1], inputs[1], "move 200,499")
+  expect(contains(noice.describe(uis[1]), "divider = \"120\" at 136,"))
+
+fn test_what_is_drawn_in_a_window_that_is_turned_around()
+  let ui = noice.Ui(from_right=true)
+  let font = noice.pixel_letters("")
+  noice.begin(ui, noice.Input(w=400, h=300, x=399.0, y=5.0, left=true))
+  expect(ui.right and not ui.left and ui.mouse_x > 0.0 and ui.mouse_x <= 1.0)
+  noice.start_clip(ui, 10.0, 0.0, 50.0, 100.0)
+  noice.box(ui, 0.0, 0.0, 30.0, 10.0, 1)
+  noice.end_clip(ui)
+  expect(ui.boxes == [370.0, 0.0, 20.0, 10.0])
+  # A line of text as a whole.
+  noice.write(ui, font, "ab", 10.0, 20.0, 1.0, 1)
+  let first = length(ui.runs) - 16
+  expect(ui.runs[first] < ui.runs[first + 8] and ui.runs[first] >= 389.0 - noice.width_of(font, "ab") and ui.runs[first + 10] <= 391.0)
+  # A picture has another place, and isn't turned itself.
+  noice.picture_part(ui, 5, [0.0, 0.0, 1.0, 1.0], 10.0, 0.0, 20.0, 20.0, 0.0, 1)
+  let at = length(ui.corners) - 48
+  expect(ui.corners[at] == 370.0 and ui.corners[at + 6] == 0.0)
+  noice.start_unturned(ui)
+  expect(ui.mouse_x == 399.0 and ui.left and not ui.right)
+  noice.start_unturned(ui)
+  noice.box(ui, 1.0, 0.0, 30.0, 10.0, 2)
+  noice.end_unturned(ui)
+  expect(ui.mouse_x == 399.0)
+  noice.end_unturned(ui)
+  expect(ui.boxes[length(ui.boxes) - 4] == 1.0 and ui.right and ui.mouse_x <= 1.0)
+  noice.finish(ui)

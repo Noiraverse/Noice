@@ -4,6 +4,7 @@
 use noice
 use edit
 use act
+use turned
 use who
 use tools
 use areas
@@ -303,19 +304,20 @@ fn draw_typed(ui: Ui, font: Shapes, me: int, shown: text, hint: text, wrong: boo
   ui.wrong = was
   let size = 4.0 + floor(taller(font) / 6.0)
   point_down(ui, left + w - 15.0 - size, top + floor((box_high(font) - size) / 2.0), size)
-  let x = left + 10.0
   let room = w - 44.0
   if ui.over == me and not on_arrow
     ui.pointer = Pointer.text
   if ui.focus != me or ui.open == me
     if shown == ""
-      put_text(ui, font, start_of(font, hint, room), x + 2.0, top + 6.0, 1.0, ui.quiet)
+      put_text(ui, font, start_of(font, hint, room), left + 12.0, top + 6.0, 1.0, ui.quiet)
     else
-      put_text(ui, font, start_of(font, shown, room), x, top + 6.0, 1.0, ui.front)
+      put_text(ui, font, start_of(font, shown, room), left + 10.0, top + 6.0, 1.0, ui.front)
   else
     let all = with_composing(ui, me, shown)
     if all == ""
-      put_text(ui, font, start_of(font, hint, room), x + 2.0, top + 6.0, 1.0, ui.quiet)
+      put_text(ui, font, start_of(font, hint, room), left + 12.0, top + 6.0, 1.0, ui.quiet)
+    let begins = start_left(ui, left + 10.0, room)
+    let x = begins + box_aside(ui, font, "", width_of(font, all), room)
     let most = max(0.0, width_of(font, all) - room)
     if ui.aside < 0.0
       ui.aside = most
@@ -323,9 +325,10 @@ fn draw_typed(ui: Ui, font: Shapes, me: int, shown: text, hint: text, wrong: boo
       point_at(ui, me, all, nearest(font, all, ui.mouse_x - x + ui.aside))
     let cursor = cursor_in(font, all, ui.cursor)
     ui.aside = clamp(clamp(ui.aside, cursor - room, cursor), 0.0, most)
-    start_clip(ui, left + 9.0, top + 3.0, room + 5.0, 20.0 + taller(font))
-    write_edited(ui, font, all, 0, x - ui.aside, top + 6.0, left, w, room)
+    start_clip(ui, begins - 1.0, top + 3.0, room + 5.0, 20.0 + taller(font))
+    write_edited(ui, font, all, 0, x - ui.aside, top + 6.0, begins - 10.0, w, room)
     end_clip(ui)
+    end_left(ui)
     end_composing(ui)
     use_key(ui, true)
   ui.tells = tells
@@ -333,7 +336,7 @@ fn draw_typed(ui: Ui, font: Shapes, me: int, shown: text, hint: text, wrong: boo
 # Something in the open box that `describe` names and a script can click.
 fn say_part(ui: Ui, kind: int, name: text, value: text, left: number, top: number, w: number, h: number)
   if ui.tells
-    push(ui.said, Said(kind=kind, name=copy(name), value=copy(value), left=left, top=top, w=w, h=h, widget=-1, front=ui.dialog >= 0))
+    push(ui.said, Said(kind=kind, name=copy(name), value=copy(value), left=seen_left(ui, left, w), top=top, w=w, h=h, widget=-1, front=ui.dialog >= 0))
 
 fn date_box(ui: Ui, font: Shapes, value: text, dates: Dates, left: number, top: number, w: number) -> text
   let high = box_high(font)

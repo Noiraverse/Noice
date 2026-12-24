@@ -7,6 +7,7 @@ use tools
 use code
 use accents
 use layout
+use turned
 use write
 
 # One change of a text, for Ctrl+Z and Ctrl+Y: at byte `at`, `old` became `new`. The cursor and the mark are those from before
@@ -360,7 +361,8 @@ fn move_cursor(ui: Ui, value: text, many: bool)
   let low = min(ui.cursor, ui.mark)
   let high = max(ui.cursor, ui.mark)
   # In a line from right to left, the left arrow goes on.
-  if (ui.left or ui.right) and goes_back(value, paragraph_from(value, ui.cursor))
+  # In a window that is turned around, both keys changed places already.
+  if (ui.left or ui.right) and goes_back(value, paragraph_from(value, ui.cursor)) != (ui.mirror > 0.0)
     let left = ui.left
     ui.left = ui.right
     ui.right = left
@@ -627,7 +629,10 @@ fn write_wrapped(ui: Ui, font: Shapes, what: text, rows: [text], most: int, x: n
     let row = rows[i]
     if i == most - 1 and i < length(rows) - 1
       row = start_of(font, row + " " + rows[i + 1], room)
-    put_text(ui, font, row, x + part_left(font, row, 0.0, room), y + number(i) * line_high(font), 1.0, color)
+    let left = x
+    if ui.mirror <= 0.0
+      left += part_left(font, row, 0.0, room)
+    put_text(ui, font, row, left, y + number(i) * line_high(font), 1.0, color)
     at += length(rows[i])
     if at + 1 < length(what) and what[at] == 13 and what[at + 1] == 10
       at += 1
@@ -973,6 +978,14 @@ fn line_of(starts: [int], at: int) -> int
 fn aside_of(font: Shapes, what: text, wide: number, room: number) -> number
   if wide < room and font.smooth and goes_back(what, 0)
     return room - wide
+  return 0.0
+
+# The same for a text box, which begins at the right in a window that is turned around, whatever is in it.
+fn box_aside(ui: Ui, font: Shapes, what: text, wide: number, room: number) -> number
+  if ui.mirrored <= 0.0
+    return aside_of(font, what, wide, room)
+  if ui.lefts > 0
+    return max(room - wide, 0.0)
   return 0.0
 
 # The cursor in this line, when it's there, and a line under what an input method works on.

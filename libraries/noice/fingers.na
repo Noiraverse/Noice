@@ -5,6 +5,7 @@
 use gpu
 use noice
 use tools
+use turned
 use who
 use window
 
@@ -116,6 +117,8 @@ fn tell_fingers(window: Window, ui: Ui)
   f.box = []
   if ui.over >= 0 and ui.over * 4 + 3 < length(ui.places)
     f.box = slice(ui.places, ui.over * 4, ui.over * 4 + 4)
+    if ui.mirrored > 0.0
+      turn_place(ui, f.box)
 
 # A place in the window, as in the events of SDL, in dots of `ui`.
 fn in_dots(window: Window, x: number, y: number) -> [number]

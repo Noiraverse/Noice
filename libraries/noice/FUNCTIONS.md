@@ -507,6 +507,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `write(ui, font, what: text, left, top, size, color: int)`: text at a place of your own, in any font. A size of 1.0 is as large as the font, and 2.0 twice that
 - `width_of(font, what: text) -> number`: how wide it is
 - `keep_order(what: text) -> text`: a phone number, price or name that keeps its own order in a line that goes the other way, as in Arabic
+- `start_unturned(ui)`, `end_unturned(ui)`: in a window with `ui.from_right = true`, for Arabic and Hebrew, what is between them isn't turned around, such as a clock, a painting or the progress of a song
 - `start_of(font, what: text, room) -> text`: the start of a text and "..." when it is too long
 - `end_of(font, what: text, room) -> text`: "..." and the end of it
 - `wrapped(font, what: text, room) -> [text]`: breaks it into lines

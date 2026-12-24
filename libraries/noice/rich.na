@@ -12,6 +12,7 @@ use paper
 use files
 use gltf
 use preview
+use turned
 use who
 use act
 use chart
@@ -35,6 +36,8 @@ use write
 #   ends        how much there was of all that before the last part, and `at` is where that begins in `value`
 record Rich
   value=""
+  # Whether it is laid out for a window that is turned around: each line, sign and pane stands at the other side.
+  turned=false
   room=0.0
   size=0.0
   made=0
@@ -153,6 +156,9 @@ fn kept_rich(ui: Ui, what: text, room: number) -> Rich
   if out.folder != ui.picture_folder
     out.folder = copy(ui.picture_folder)
     out.made = -1
+  if out.turned != (ui.mirrored > 0.0)
+    out.turned = ui.mirrored > 0.0
+    out.made = -1
   if out.room == wide and out.size == font.size and out.made == font.made and out.code_made == code_font.made
     if out.value == what
       return out
@@ -200,7 +206,7 @@ fn copy_rich(ui: Ui)
     all.first = -1
     all.marking = false
     all.pressed = ui.over < 0 and not ui.covered
-    all.x = ui.mouse_x
+    all.x = ui.seen_x
     all.y = ui.mouse_y
   if not ui.down
     all.marking = false
@@ -445,7 +451,7 @@ fn rich_blocks(ui: Ui, out: Rich, what: text, from: int, left: number, room: num
       i = end + 1
     else if rule
       start_block(out)
-      add_pane(out, pane_line, left, out.high + 3.0, room, 1.0)
+      add_pane(out, pane_line, side(out, left, room), out.high + 3.0, room, 1.0)
       end_block(out, left, room, 7.0)
       i = end + 1
     else if line[0] == 62 and deep < deepest
@@ -467,7 +473,7 @@ fn rich_blocks(ui: Ui, out: Rich, what: text, from: int, left: number, room: num
       let high = out.high - top
       out.high = top
       add_block(out)
-      add_pane(out, pane_bar, left, top, 3.0, high)
+      add_pane(out, pane_bar, side(out, left, 3.0), top, 3.0, high)
       end_block(out, left, room, high)
     else if item > 0
       i = read_item(ui, out, what, i, item, left, room, look, deep)
@@ -577,7 +583,7 @@ fn lay_pictures(ui: Ui, out: Rich, line: text, left: number, room: number)
     out.plain += all[i * 2]
     push(out.pictures, file)
     push(out.picture_panes, length(out.pane_kinds))
-    add_pane(out, pane_picture, left + x, out.high + y, w, h)
+    add_pane(out, pane_picture, side(out, left + x, w), out.high + y, w, h)
     x += w + 8.0
     high = max(high, h)
   end_block(out, left, room, y + high)
@@ -613,18 +619,18 @@ fn read_item(ui: Ui, out: Rich, what: text, from: int, item: int, left: number, 
   let wide = 16.0
   if sign[0] >= 48 and sign[0] <= 57
     wide = max(width_of(font, sign) + 6.0, 20.0)
-    add_rich(out, sign, left, out.high, width_of(font, sign), 1.0, is_quiet, 0, -1, length(out.plain))
+    add_rich(out, sign, side(out, left, width_of(font, sign)), out.high, width_of(font, sign), 1.0, is_quiet, 0, -1, length(out.plain))
     out.lead += sign + " "
   else if length(inner) >= 3 and inner[0] == 91 and inner[2] == 93 and contains(" xX", slice(inner, 1, 2)) and (length(inner) == 3 or inner[3] == 32)
     wide = 22.0
     if inner[1] == 32
-      add_pane(out, pane_tick, left, middle - 7.0, 14.0, 14.0)
+      add_pane(out, pane_tick, side(out, left, 14.0), middle - 7.0, 14.0, 14.0)
     else
-      add_pane(out, pane_ticked, left, middle - 7.0, 14.0, 14.0)
+      add_pane(out, pane_ticked, side(out, left, 14.0), middle - 7.0, 14.0, 14.0)
     out.lead += "- " + slice(inner, 0, 3) + " "
     inner = trim(slice(inner, 3, length(inner)))
   else
-    add_pane(out, pane_dot, left + 4.0, middle - 2.0, 4.0, 4.0)
+    add_pane(out, pane_dot, side(out, left + 4.0, 4.0), middle - 2.0, 4.0, 4.0)
     out.lead += "- "
   if trim(inner) == ""
     start_block(out)
@@ -722,7 +728,7 @@ fn read_table(ui: Ui, out: Rich, what: text, from: int, ways: [int], left: numbe
         how = bit_or(look, is_bold)
       high = max(high, lay_words(ui, out, cells[r * columns + k], x + 8.0, out.high + 4.0, widths[k], 1.0, how, ways[k]))
       x += widths[k] + 16.0
-    add_pane(out, pane_line, left, out.high + high + 7.0, min(wide, room), 1.0)
+    add_pane(out, pane_line, side(out, left, min(wide, room)), out.high + high + 7.0, min(wide, room), 1.0)
     end_block(out, left, min(wide, room), high + 8.0)
   return i
 
@@ -746,7 +752,7 @@ fn share_room(widths: [number], room: number)
       widths[i] = max(floor(left / number(open)), 1.0)
 
 # A program, up to the line that closes it, or up to the end while that is still missing.
-fn read_program(ui: Ui, out: Rich, what: text, from: int, first: text, before: int, fence: int, left: number, room: number) -> int
+fn read_program(ui: Ui, out: Rich, what: text, from: int, first: text, before: int, fence: int, from_left: number, room: number) -> int
   let info = split(trim(slice(first, fence, length(first))))
   let name = ""
   if length(info) > 0
@@ -763,6 +769,7 @@ fn read_program(ui: Ui, out: Rich, what: text, from: int, first: text, before: i
     push(lines, line)
   let font = code_font_of(ui)
   let grammar = grammar_of(ui, name)
+  let left = side(out, from_left, room)
   start_block(out)
   let top = out.high
   add_pane(out, pane_code, left, top, room, 0.0)
@@ -813,7 +820,7 @@ fn read_program(ui: Ui, out: Rich, what: text, from: int, first: text, before: i
         at = to
       y += step
   out.panes[pane] = y + 7.0 - top
-  end_block(out, left, room, y + 7.0 - top)
+  end_block(out, from_left, room, y + 7.0 - top)
   return i
 
 fn start_block(out: Rich)
@@ -839,7 +846,7 @@ fn end_block(out: Rich, left: number, room: number, high: number)
   out.blocks[at + 5] = length(out.pane_kinds)
   out.words_used = length(out.words)
   out.panes_used = length(out.pane_kinds)
-  add_four(out.block_places, left, out.high, room, high)
+  add_four(out.block_places, side(out, left, room), out.high, room, high)
   out.high += high
 
 fn add_four(items: [number], a: number, b: number, c: number, d: number)
@@ -847,6 +854,12 @@ fn add_four(items: [number], a: number, b: number, c: number, d: number)
   push(items, b)
   push(items, c)
   push(items, d)
+
+# Where something that begins at `left` stands.
+fn side(out: Rich, left: number, w: number) -> number
+  if out.turned
+    return out.room - left - w
+  return left
 
 fn add_pane(out: Rich, kind: int, left: number, top: number, w: number, h: number)
   push(out.pane_kinds, kind)
@@ -897,7 +910,9 @@ fn natural_width(ui: Ui, marked: Marked, look: int) -> number
   return ceiling(out) + 1.0
 
 # Breaks a text into lines and adds their pieces. Gives back how high it is.
-fn lay_words(ui: Ui, out: Rich, marked: Marked, left: number, top: number, room: number, size: number, look: int, way: int) -> number
+fn lay_words(ui: Ui, out: Rich, marked: Marked, from_left: number, top: number, room: number, size: number, look: int, from_way: int) -> number
+  let left = side(out, from_left, room)
+  let way = pick_int(out.turned, 2 - from_way, from_way)
   let what = marked.what
   let base = length(out.plain)
   let links = length(out.links)
@@ -1023,6 +1038,8 @@ fn lay_whole(ui: Ui, out: Rich, marked: Marked, base: int, links: int, left: num
       x = left + max(room - wide, 0.0)
     if way == 1
       x = left + max(floor((room - wide) / 2.0), 0.0)
+    else if out.turned and way == 2
+      x = left + max(room - wide, 0.0)
     let y = top + number(row) * step
     if line != ""
       add_rich(out, line, x, y, wide, size, how, 0, -1, base + start)
@@ -1042,7 +1059,12 @@ fn lay_whole(ui: Ui, out: Rich, marked: Marked, base: int, links: int, left: num
   return number(length(starts)) * step
 
 # Draws it and gives back the address of the link that was clicked, or "".
-fn show_rich(ui: Ui, kept: Rich, left: number, top: number) -> text
+fn show_rich(ui: Ui, kept: Rich, from_left: number, top: number) -> text
+  let out = show_laid(ui, kept, start_left(ui, from_left, kept.room), top)
+  end_left(ui)
+  return out
+
+fn show_laid(ui: Ui, kept: Rich, left: number, top: number) -> text
   let out = ""
   kept.left = left
   kept.top = top

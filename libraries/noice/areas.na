@@ -6,6 +6,7 @@ use layout
 use noice
 use scroll
 use small
+use turned
 use who
 use write
 
@@ -26,9 +27,12 @@ fn write_edited(ui: Ui, font: Shapes, line: text, start: int, x: number, y: numb
   put_tabbed(ui, font, line, x, y, room, ui.front)
   write_cursor(ui, font, line, start, x, y, left, w, room)
 
-fn do_text_area(ui: Ui, font: Shapes, value: text, language: text, left: number, top: number, w: number, h: number) -> text
+fn do_text_area(ui: Ui, font: Shapes, value: text, language: text, from_left: number, top: number, w: number, h: number) -> text
   let codes = language != ""
-  let me = put_widget(ui, an_area, "", left, top, w, h)
+  let me = put_widget(ui, an_area, "", from_left, top, w, h)
+  # Programs are written from left to right everywhere.
+  let left = start_left(ui, from_left, w)
+  let other_side = ui.mirrored > 0.0 and not codes
   let named = ""
   if ui.given_for == me
     named = copy(ui.given)
@@ -53,7 +57,7 @@ fn do_text_area(ui: Ui, font: Shapes, value: text, language: text, left: number,
   if ui.tells
     say_value(ui, real)
   let out = with_composing(ui, me, real)
-  let x = left + 10.0
+  let x = left + pick(other_side, 18.0, 10.0)
   let y = top + 6.0
   let room = w - 28.0
   let aside = 0.0
@@ -97,11 +101,11 @@ fn do_text_area(ui: Ui, font: Shapes, value: text, language: text, left: number,
     if at < offset or at + each_high > offset + high
       offset = floor(at - high / 2.0)
   frame(ui, left, top, w, h, line_color(ui, me), ui.panel)
-  offset = scroll_bar(ui, me, true, left + w - 8.0, y, high, offset, inside)
+  offset = scroll_bar(ui, me, true, pick(other_side, left + 4.0, left + w - 8.0), y, high, offset, inside)
   if ui.focus == me
     let cursor = ui.cursor
     let row = line_of(starts, cursor)
-    go_as(font, out, paragraph_at(out, starts, row))
+    go_in(ui, font, out, paragraph_at(out, starts, row), codes)
     let across = cursor_on(font, line_at(out, starts, row), cursor - starts[row], room)
     let step = ui.step
     ui.step = 0
@@ -119,7 +123,7 @@ fn do_text_area(ui: Ui, font: Shapes, value: text, language: text, left: number,
         across = number(sign(step)) * 1000000.0
         if from_right(font)
           across = -across
-      go_as(font, out, paragraph_at(out, starts, to))
+      go_in(ui, font, out, paragraph_at(out, starts, to), codes)
       cursor_to(ui, starts[to] + nearest_on(font, line_at(out, starts, to), across, room))
       ui.column_at = ui.cursor
     else if ui.key != "" or ui.typed != ""
@@ -131,7 +135,7 @@ fn do_text_area(ui: Ui, font: Shapes, value: text, language: text, left: number,
       cursor_to(ui, to)
     if ui.bar != me
       let under = clamp(int(floor((ui.mouse_y - y + offset) / each_high)), 0, length(starts) - 1)
-      go_as(font, out, paragraph_at(out, starts, under))
+      go_in(ui, font, out, paragraph_at(out, starts, under), codes)
       point_at(ui, me, out, starts[under] + nearest_on(font, line_at(out, starts, under), ui.mouse_x - x, room))
     # Keys, typing and selecting past an edge bring the cursor into view. The wheel can go away from it.
     if ui.typed != "" or ui.key != "" or ui.composing != "" or ui.held == me
@@ -164,7 +168,7 @@ fn do_text_area(ui: Ui, font: Shapes, value: text, language: text, left: number,
   for i in first..min(length(starts), first + int(high / each_high) + 2)
     let line_y = y + number(i) * each_high - offset
     if i == first or out[starts[i] - 1] == 10
-      go_as(font, out, paragraph_at(out, starts, i))
+      go_in(ui, font, out, paragraph_at(out, starts, i), codes)
     let line = line_at(out, starts, i)
     if codes
       if ui.focus == me
@@ -185,4 +189,12 @@ fn do_text_area(ui: Ui, font: Shapes, value: text, language: text, left: number,
   end_composing(ui)
   if ui.focus == me
     use_key(ui, ui.ctrl or not contains(["Return", "Up", "Down", "PageUp", "PageDown"], ui.key))
+  end_left(ui)
   return real
+
+# A paragraph without any letters yet begins where the window does.
+fn go_in(ui: Ui, font: Shapes, what: text, at: int, codes: bool)
+  go_as(font, what, at)
+  let smooth = font.smooth
+  if smooth and ui.mirrored > 0.0 and not codes and (at >= length(what) or what[at] == 10 or what[at] == 13)
+    smooth.way = 1

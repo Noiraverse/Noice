@@ -5,6 +5,7 @@ use noice
 use tools
 use letters
 use shapes
+use turned
 use who
 use widgets
 use windows
@@ -293,7 +294,7 @@ fn move_spot(ui: Ui, name: text, list: int, i: int, at: [number], across: bool, 
   if all.w <= 0.0 or w >= at[2] and h >= at[3]
     all.w = at[2]
     all.h = at[3]
-    keep_ghost(ui, all, colors, runs, at[0], at[1])
+    keep_ghost(ui, all, colors, runs, seen_left(ui, at[0], at[2]), at[1])
   if all.on
     # It's pale where it was.
     box(ui, left, top, w, h, faded(ui.back, 0.4))
@@ -343,7 +344,7 @@ fn keep_ghost(ui: Ui, all: Moves, colors: int, runs: int, x: number, y: number)
       push(all.ghost_colors, 0)
 
 fn show_ghost(ui: Ui, all: Moves)
-  let x = floor(ui.mouse_x - all.grab_x)
+  let x = start_left(ui, floor(ui.mouse_x - all.grab_x), all.w)
   let y = floor(ui.mouse_y - all.grab_y)
   box(ui, x, y, all.w, all.h, faded(ui.back, 0.9))
   for n in 0..length(all.ghost_colors) // 3
@@ -357,6 +358,7 @@ fn show_ghost(ui: Ui, all: Moves)
     for k in first..first + int(all.ghost[n * 4 + 1])
       add_letter(ui, runs[k * 8] + x, runs[k * 8 + 1] + y, runs[k * 8 + 2] + x, runs[k * 8 + 3] + y, runs[k * 8 + 4], runs[k * 8 + 5], runs[k * 8 + 6], runs[k * 8 + 7])
     end_letters(ui, from, all.ghost_colors[n * 3 + 1], all.ghost_colors[n * 3 + 2])
+  end_left(ui)
 
 # From `begin`, with what was there in the last frame.
 fn begin_moves(ui: Ui)

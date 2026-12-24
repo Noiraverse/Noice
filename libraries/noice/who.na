@@ -1,6 +1,7 @@
 # How a widget is recognized in the next frame, although others were added or removed before it. Each one has a number made
 # of its kind and its text. In the order of the frame before, the next one with the same number is the same widget.
 use noice
+use turned
 
 # Stands for a widget of the last frame that didn't come so far. Larger than the place of any widget, and less than the
 # numbers for areas.
@@ -149,7 +150,10 @@ fn meet(ui: Ui, kind: int, what: text, left: number, top: number, w: number, h: 
       ui.bar = 3000000 + me
   # Nobody aimed at what appeared under the mouse just now. A place without a kind has no text that would tell.
   if kind == a_place and ui.over == me and ui.click and ui.open < 0
-    if not (ui.mouse_x >= left and ui.mouse_x <= left + w and ui.mouse_y >= top and ui.mouse_y <= top + h)
+    let mouse = ui.mouse_x
+    if ui.lefts > 0 and length(ui.boards) == 0
+      mouse = turned_mouse(ui, ui.seen_x)
+    if not (mouse >= left and mouse <= left + w and ui.mouse_y >= top and ui.mouse_y <= top + h)
       ui.click = false
   # What was pressed in the last frame may have removed a row. When several widgets have the same text, nobody can say then
   # which of them is meant, so nothing is pressed until the next frame.

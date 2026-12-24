@@ -12,6 +12,7 @@ use paper
 use scroll
 use small
 use steps
+use turned
 use who
 use windows
 use write
@@ -635,7 +636,10 @@ fn edit_cell(ui: Ui, font: Shapes, table: Table, me: int, left: number, top: num
   if table.pointed and ui.focus == ui.count - 1
     # The cursor goes where the double click was.
     table.pointed = false
-    ui.cursor = nearest(font, table.draft, ui.mouse_x - left - 10.0 + max(ui.aside, 0.0))
+    let room = max(table.widths[table.column], 80.0) - 24.0
+    let begins = start_left(ui, left + 10.0, room)
+    ui.cursor = nearest(font, table.draft, ui.mouse_x - begins - box_aside(ui, font, table.draft, width_of(font, table.draft), room) + max(ui.aside, 0.0))
+    end_left(ui)
     ui.mark = ui.cursor
   let enter = entered(ui)
   if ui.leaves
@@ -643,6 +647,7 @@ fn edit_cell(ui: Ui, font: Shapes, table: Table, me: int, left: number, top: num
     ui.focus = me
     return true
   ui.editing = copy(ui.boxed)
+  ui.editing[0] = seen_left(ui, ui.editing[0], ui.editing[2])
   if ui.escape
     table.editing = false
     ui.editing = []

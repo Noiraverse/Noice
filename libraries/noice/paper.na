@@ -80,6 +80,7 @@ fn do_new_paper(ui: Ui, size: text) -> Paper
   out.font = copy(font_of(ui))
   if ui.code_font
     out.code_font = copy(ui.code_font)
+  out.from_right = ui.from_right
   out.icons = copy(ui.icons)
   out.icon_of = copy(ui.icon_of)
   return out
@@ -126,6 +127,7 @@ fn do_fill_page(paper: Paper, ui: Ui, parts: [number]) -> bool
     ui.marks.items = []
     ui.marks.links = []
     ui.marks.link_places = []
+  ui.from_right = ui.from_right or paper.from_right
   begin(ui, Input(w=paper.w, h=paper.h, x=-1.0, y=-1.0, outside=true))
   # Nobody types here, so nothing has the keys.
   ui.focus = -1
@@ -385,6 +387,11 @@ fn mark_link(ui: Ui, address: text, left: number, top: number, w: number, h: num
 fn add_mark(ui: Ui, take mark: Mark)
   if length(ui.clip) > 0
     mark.clip = slice(ui.clip, length(ui.clip) - 4, length(ui.clip))
+  if ui.mirror > 0.0
+    for i in 0..length(mark.points) // 2
+      mark.points[i * 2] = ui.mirror - mark.points[i * 2]
+    if length(mark.clip) == 4
+      mark.clip = [ui.mirror - mark.clip[2], mark.clip[1], ui.mirror - mark.clip[0], mark.clip[3]]
   for k in 0..length(ui.boards)
     let board = ui.boards[length(ui.boards) - 1 - k]
     for i in 0..length(mark.points)

@@ -8,6 +8,7 @@ use chart
 use edit
 use pixel
 use signs
+use turned
 use who
 use window
 
@@ -48,7 +49,7 @@ fn say_widget(ui: Ui, kind: int, name: text, left: number, top: number, w: numbe
     # A text box has no name. The text right before it, above it or at its left, usually says what it is for.
     let last = ui.said[count - 1]
     let above = last.top < top and last.top + last.h > top - 16.0 and last.left < left + w and last.left + last.w > left
-    let beside = last.top < top + h and last.top + last.h > top and last.left < left
+    let beside = last.top < top + h and last.top + last.h > top and (last.left < left) == (ui.mirrored <= 0.0)
     if (above or beside) and not in_widget(ui.said, count - 1)
       called = copy(last.name)
   push(ui.said, Said(kind=kind, name=called, left=left, top=top, w=w, h=h, widget=ui.count, off=off, front=ui.dialog >= 0))
@@ -165,7 +166,7 @@ fn say_kind(ui: Ui, kind: int)
 
 # An empty cell of a table, so that those after it stand under their names.
 fn say_empty(ui: Ui, left: number, top: number, w: number)
-  push(ui.said, Said(kind=-1, left=left, top=top, w=w, h=16.0, widget=ui.count, inner=true, front=ui.dialog >= 0))
+  push(ui.said, Said(kind=-1, left=seen_left(ui, left, w), top=top, w=w, h=16.0, widget=ui.count, inner=true, front=ui.dialog >= 0))
 
 fn say_table(ui: Ui, table: Table, names: [text], count: int)
   let out = f"{format_int(count)} rows"
@@ -321,9 +322,11 @@ fn rows_said(said: [Said]) -> [Said]
     i += 1
     if row.kind < 0 and row.w >= 0.0 and not row.behind
       let empty = row.name == ""
-      while i < length(said) and said[i].kind < 0 and said[i].top == row.top and said[i].left > row.left and not said[i].behind
+      while i < length(said) and said[i].kind < 0 and said[i].top == row.top and said[i].left != row.left and not said[i].behind
         row.name += " | " + said[i].name
-        row.w = said[i].left + said[i].w - row.left
+        let end = max(row.left + row.w, said[i].left + said[i].w)
+        row.left = min(row.left, said[i].left)
+        row.w = end - row.left
         empty = empty and said[i].name == ""
         i += 1
       if empty
