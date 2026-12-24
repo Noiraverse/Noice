@@ -14,8 +14,9 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_delay(ms: int32) = "SDL_Delay"
 
 # How to make a picture again: from a file, from the letters that were put into it, or empty. `canvas` is for one that the
-# program draws into.
-record Source file="" w=0 h=0 canvas=false letters:[Dots]
+# program draws into. For the letters of a font, `drawn_at` is when they were last used, and `parked` whether they are off the
+# graphics card meanwhile.
+record Source file="" w=0 h=0 canvas=false letters:[Dots] drawn_at=0 parked=false
 
 # Gives a new picture its number for the program, which is its own address if no other picture has that number.
 fn numbered(window: Window, picture: int, take source: Source) -> int
@@ -123,6 +124,37 @@ fn picture_in_file(window: Window, file: text, w: int, h: int) -> int or mistake
   must(sdl_set_texture_scale_mode(out, 0))
   return out
 
+# The picture with the letters of a font, for drawing. One that wasn't used for some time comes back.
+fn letters_there(window: Window, number: int) -> int
+  if contains(window.sources, number)
+    let source = window.sources[number]
+    source.drawn_at = clock()
+    if source.parked
+      source.parked = false
+      window.renewed[number] = made_again(window, source)
+  return real(window, number)
+
+# Nobody says when a program is done with a font, for example with those of other sizes after the person has chosen one. So the
+# pictures of fonts that weren't used for two seconds go off the card when another one comes.
+fn park_letters(window: Window)
+  let old: [int] = []
+  for number, source in window.sources
+    if source.drawn_at > 0 and not source.parked and clock() - source.drawn_at > 2000000
+      push(old, number)
+  for number in old
+    let picture = real(window, number)
+    if picture != 0
+      sdl_destroy_texture(picture)
+    window.renewed[number] = 0
+    window.sources[number].parked = true
+
+# A new picture for the letters of a font.
+fn letters_picture(window: Window, side: int) -> int
+  let out = empty_picture(window, side, side)
+  if contains(window.sources, out)
+    window.sources[out].drawn_at = clock()
+  return out
+
 fn made_again(window: Window, source: Source) -> int
   if source.file != ""
     # The file may be gone by now.
@@ -172,6 +204,9 @@ fn renew(window: Window, no_card: bool)
   for number, source in window.sources
     old[number] = real(window, number)
   for number, before in old
+    if window.sources[number].parked
+      window.renewed[number] = 0
+      continue
     let picture = made_again(window, window.sources[number])
     # A picture that still has its first address keeps it, or a new one could get the same number.
     if not no_card and before != number and before != 0

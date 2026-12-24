@@ -1,4 +1,5 @@
 # Fonts, and writing a line of text with them.
+use reset
 use accents
 use act
 use font
@@ -17,7 +18,8 @@ fn do_smooth_letters(window: Window, file: text, size: number, more: text) -> Sh
     if contains(problem.message, file)
       fail problem.message
     fail file + ": " + problem.message
-  font.texture = empty_picture(window, font.side, font.side)
+  park_letters(window)
+  font.texture = letters_picture(window, font.side)
   let out = pixel_letters(more)
   out.smooth = font
   out.size = size

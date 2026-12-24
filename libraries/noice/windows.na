@@ -51,7 +51,7 @@ fn new_window(title: text, w: int, h: int, flags: int) -> int
       shown = bit_or(flags, 8)
     else if environment("SDL_VIDEO_DRIVER") == ""
       sdl_set_hint("SDL_VIDEO_DRIVER", "offscreen")
-  must(sdl_init(for_video + for_gamepads))
+  must(has_sdl(for_video + for_gamepads))
   let size = first_size(w, h)
   if flags == to_fit
     # `next_frame` gives it its size before anyone sees it. Some systems on Linux would keep a larger one as wide as the screen.
@@ -578,9 +578,14 @@ fn do_close_window(window: Window)
   sdl_destroy_window(window.handle)
   window.handle = 0
   window.renderer = 0
-  # Not all of SDL3, because sounds go on without a window. Each window asked for video and gamepads once.
+  # Not all of SDL3, because sounds go on without a window.
   while count_windows() == 0 and sdl_was_init(for_video) != 0
     sdl_quit_part(for_video + for_gamepads)
+
+# Starts these parts of SDL3 unless they are there already. It counts how often it's asked in 8 bits, and begins anew under the
+# open windows after 255 times.
+fn has_sdl(parts: int) -> bool
+  return bit_and(sdl_was_init(parts), parts) == parts or sdl_init(parts)
 
 fn count_windows() -> int
   let count = bytes(4)

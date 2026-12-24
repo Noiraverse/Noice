@@ -88,6 +88,9 @@ fn do_copy_painting(window: Window, painting: Painting) -> bool
     folder = "/tmp"
   let file = new_beside(folder + "/noice.png") else ""
   if file == ""
+    # That one can't be written.
+    file = new_beside("/tmp/noice.png") else ""
+  if file == ""
     return false
   save_painting(painting, file) else problem
     sdl_remove_path(file)

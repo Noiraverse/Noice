@@ -1,5 +1,6 @@
 # Smooth letters from .ttf and .otf files. It reads the outline of a letter, and works out how much of each dot is inside of it.
 # The letters go into one large picture, each only once for each size.
+use reset
 use noice
 use tools
 use letters
@@ -855,7 +856,7 @@ fn grow_letters(window: Window, ui: Ui)
   for i, texture in ui.full
     if not contains(ui.grown, texture)
       let side = ui.full_sides[i]
-      let grown = empty_picture(window, side, side)
+      let grown = letters_picture(window, side)
       if grown != 0
         ui.grown[texture] = grown
   ui.full = []

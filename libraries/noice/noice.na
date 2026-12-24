@@ -2990,7 +2990,7 @@ record Sound data=0 size=0 how:bytes seconds=0.0 loud=0.0
 
 fn open_speaker() -> Speaker
   let out = Speaker()
-  if sdl_init(for_sound)
+  if has_sdl(for_sound)
     out.device = sdl_open_audio_device(-1, 0)
   return out
 

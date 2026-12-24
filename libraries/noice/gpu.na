@@ -1302,7 +1302,7 @@ fn hand_letters(window: Window, ui: Ui)
     let fresh = take ui.fresh
     while length(fresh) > 0
       let dots = remove(fresh, 0)
-      put_letters(window, real(window, dots.texture), dots)
+      put_letters(window, letters_there(window, dots.texture), dots)
       keep_letters(window, dots)
     return
   let commands = 0

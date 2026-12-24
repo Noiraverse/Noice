@@ -262,7 +262,7 @@ fn write_smooth_pixels(ui: Ui, font: Shapes, what: text, left: number, top: numb
 fn picture_for(window: Window, which: int) -> int
   if which < 0
     return real(window, get(window.sheets, -which, 0))
-  return real(window, which)
+  return letters_there(window, which)
 
 # Makes the pictures of pixel letters that this window doesn't have yet.
 fn make_sheets(window: Window, ui: Ui)

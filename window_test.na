@@ -192,6 +192,7 @@ fn main()
   settings_stay(t)
   word_between_windows(t)
   cell_between_windows(t)
+  many_speakers(t)
   reset(t)
   quick(t)
   freed_early(t)
@@ -1200,6 +1201,20 @@ fn cell_between_windows(t: Test)
           mouse(first, 1025, 10.0, 6.0)
   same(t, "a cell and a button in another window", join(seen, ","), "new,new")
   noice.close_window(other)
+  noice.close_window(first)
+
+# SDL3 counts in 8 bits how often it was started.
+fn many_speakers(t: Test)
+  let first = noice.open_window("First", 200, 100, 0)
+  let speaker = noice.open_speaker()
+  for i in 0..260
+    noice.close_speaker(noice.open_speaker())
+  # With an old speaker, SDL3 would crash here.
+  let sound = noice.make_sound([0.0, 0.1])
+  noice.play_sound(speaker, sound, 0.1)
+  noice.clear(first, noice.rgb(1, 2, 3))
+  same(t, "the window after 260 speakers", color_at(first, 5, 5), "1 2 3")
+  noice.close_speaker(speaker)
   noice.close_window(first)
 
 # A click into another window while a word isn't done. The word stays in its own box, and doesn't come once more in the other one.
