@@ -93,7 +93,7 @@ noira build tasks.na --window --out tasks.exe
 
 | For | Names |
 |---|---|
-| The frame | `open_app`, `next_frame`. For a loop of your own: `open_window`, `next_input`, `fit_window`, `begin`, `finish`, `clear`, `draw_boxes`, `show` |
+| The frame | `open_app`, `open_quick` for small programs that start fast, `next_frame`. For a loop of your own: `open_window`, `next_input`, `fit_window`, `begin`, `finish`, `clear`, `draw_boxes`, `show` |
 | Layouts | `start_layout`, `page`, `start_row`, `start_column`, `start_list` for a part that scrolls, `start_group` for a box with a name, `divider` for a line that the person can drag, `skip`, `next_place` |
 | Widgets in a layout | `button`, `main_button`, `label`, `words`, `words_right`, `edit`, `area`, `reader` for a long text that stays as it is, `check`, `choice`, `dropdown`, `slider`, `number_box`, `progress`, `tabs`, `item`, `fold`, `tree` for folders in folders, `table`, `start_rows` for a table with very many rows, `color_box`, `chart`, `line_chart`, `bar_chart`, `menu`, `context`, `hint` |
 | Dialogs | `ask`, `start_form`, `start_dialog`, `ask_open`, `ask_save`, `ask_folder` |

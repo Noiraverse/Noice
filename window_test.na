@@ -147,6 +147,7 @@ fn main()
     noice.copy_text("đi")
     same(t, "copying", noice.copied_text(), "đi")
   reset(t)
+  quick(t)
   # Sound goes on without a window, and in the next one.
   let speaker = noice.open_speaker()
   let beep = noice.make_sound([0.0, 0.1, 0.0, -0.1])
@@ -473,6 +474,54 @@ fn reset(t: Test)
   noice.forget_picture(window, loaded)
   noice.free_painting(window, painting)
   noice.free_canvas(window, canvas)
+  noice.close_window(window)
+
+# The processor draws it, and only when something changed.
+fn quick(t: Test)
+  let window = noice.open_quick("Quick", 320, 180)
+  let ui = noice.Ui()
+  window.wait = 20
+  for turn in 0..12
+    noice.next_frame(window, ui, [])
+    # What was given to the frame before is on the screen now.
+    let color = noice.rgb(255, 0, 0)
+    if turn >= 6
+      color = noice.rgb(0, 0, 255)
+    noice.box(ui, 100.0, 50.0, 20.0, 20.0, color)
+    noice.write(ui, noice.pixel_letters(""), "Quick", 10.0, 10.0, 1.0, ui.front)
+    if window.by_processor and (turn == 5 or turn == 11)
+      let scale = noice.scale_of(window) / 2.0
+      let expected = "255 0 0"
+      if turn == 11
+        expected = "0 0 255"
+      same(t, f"a box drawn by the processor, {turn}", color_at(window, int(110.0 * scale), int(60.0 * scale)), expected)
+  same(t, "what is on the screen is known", text(length(ui.colors) > 0 and window.shown_at > 0), "true")
+  # What is on a canvas or a painting changes without anything new in `ui`.
+  let canvas = noice.new_canvas(window, 20, 20)
+  let painting = red_dot(window)
+  for turn in 0..6
+    noice.next_frame(window, ui, [])
+    if turn == 3
+      noice.start_canvas(window, canvas, noice.View(), noice.rgb(0, 200, 0))
+      noice.finish_canvas(window)
+      for i in 0..400
+        noice.set_dot(painting, i % 20, i // 20, noice.rgb(0, 0, 250))
+      noice.update_painting(window, painting)
+    noice.picture(ui, canvas.picture, 200.0, 50.0, 20.0, 20.0)
+    noice.picture(ui, painting.picture, 230.0, 50.0, 20.0, 20.0)
+    if turn == 5
+      let scale = noice.scale_of(window) / 2.0
+      same(t, "a canvas that changed is drawn", color_at(window, int(210.0 * scale), int(60.0 * scale)), "0 200 0")
+      same(t, "a painting that changed is drawn", color_at(window, int(240.0 * scale), int(60.0 * scale)), "0 0 250")
+  # The last frame with them is still to be drawn.
+  noice.next_frame(window, ui, [])
+  noice.free_canvas(window, canvas)
+  # Another window can be moved away from it. Then all of it is drawn again.
+  noice.must(sdl_push_event(new_event(window, 516)))
+  window.wait = 9
+  noice.next_frame(window, ui, [])
+  if window.last
+    same(t, "a program that hardly waits draws each time", "no", "yes")
   noice.close_window(window)
 
 fn red_dot(window: noice.Window) -> noice.Painting

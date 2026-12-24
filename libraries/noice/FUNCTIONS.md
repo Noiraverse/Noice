@@ -79,7 +79,9 @@ fn main()
 
 When the window is too small for everything in it, the page scrolls. When someone sets another scale in the settings of the system, the window grows with it as far as the screen allows.
 
-`next_frame` waits up to `window.wait` milliseconds, which is 500 unless the program sets it. `window.quits = true` ends the loop. While `window.asks` is true, the window stays when the person closes it, and `window.closes` is true for one frame, which is the moment to ask with a dialog. For letters of your own, set `ui.font` before the loop. What the mouse and the keys did is in `ui`: `ui.key`, `ui.ctrl`, `ui.click`, `ui.mouse_x` and so on. `window.input` has the rest, such as the sticks of a gamepad. It can be empty before the first frame, so Noira wants a check:
+A small program, such as a list of tasks or a form, can use `noice.open_quick` instead of `noice.open_app`. The processor draws it then, and it starts several times faster and takes about a tenth of the memory, because the graphics card isn't started. Boxes, letters and most widgets look the same. Keep `open_app` for charts, photos and anything that moves, and for large windows: circles and lines have rough edges in the other one. On macOS and Wayland, both are the same.
+
+`next_frame` waits up to `window.wait` milliseconds, which is 500 unless the program sets it. A frame that looks like the one before isn't drawn again, so a program that waits hardly uses the processor. `window.quits = true` ends the loop. While `window.asks` is true, the window stays when the person closes it, and `window.closes` is true for one frame, which is the moment to ask with a dialog. For letters of your own, set `ui.font` before the loop. What the mouse and the keys did is in `ui`: `ui.key`, `ui.ctrl`, `ui.click`, `ui.mouse_x` and so on. `window.input` has the rest, such as the sticks of a gamepad. It can be empty before the first frame, so Noira wants a check:
 
 ```
 let did = window.input

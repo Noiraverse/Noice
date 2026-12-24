@@ -2521,6 +2521,25 @@ fn test_label_before_its_box()
   # It is still the name of the text box.
   expect(contains(noice.describe(ui), "text box \"H\" = \"H\""))
 
+# A place on the picture of the letters is exact then. Without a graphics card, letters lost a row otherwise.
+fn test_letters_begin_at_whole_dots()
+  for scale in [1.0, 1.25, 1.5, 2.0, 2.5, 3.5]
+    let ui = noice.Ui()
+    noice.begin(ui, noice.Input(w=400, h=300, scale=scale))
+    noice.write(ui, noice.pixel_letters(""), "boxes: đường", 10.0, 20.0, 1.0, noice.cream())
+    noice.finish(ui)
+    for key, sheet in ui.sheets
+      expect(bit_and(sheet.w, sheet.w - 1) == 0 and bit_and(sheet.h, sheet.h - 1) == 0)
+      for i, place in ui.runs
+        if i % 8 >= 4
+          let dots = place * number(pick_size(i % 2 == 0, sheet.w, sheet.h))
+          expect(dots == round(dots))
+
+fn pick_size(across: bool, w: int, h: int) -> int
+  if across
+    return w
+  return h
+
 # At one and a half dots of the screen for a dot of a letter, all strokes are equally thick, and letters begin at whole dots.
 fn test_letters_between_sizes()
   let ui = noice.Ui()

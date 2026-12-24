@@ -134,6 +134,9 @@ fn look_at(window: Window, input: Input, said: text) -> Next
     return Next.once_more
   sdl_convert_event_to_render_coordinates(window.renderer, e)
   let kind = get_int32(e, 0)
+  if kind >= 512 and kind < 768 or kind >= 8192 and kind <= 8194
+    # The window was uncovered, got another size or the like, so its picture may be gone.
+    window.last = none
   if kind == 256 or kind == 528
     return Next.closed
   if take(window, input, kind, said)

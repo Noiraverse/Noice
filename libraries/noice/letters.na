@@ -48,7 +48,10 @@ fn place_letters(font: Shapes)
       font.places[which * 6 + k] = n
     x += right - left + 1
     row = max(row, bottom - top)
-  font.sheet_h = y + row + 1
+  # With 256, 512 and so on, a place on the picture from 0 to 1 is exact. Otherwise, drawing without a graphics card loses rows.
+  font.sheet_h = 1
+  while font.sheet_h < y + row + 1
+    font.sheet_h *= 2
 
 fn sheet_of(font: Shapes) -> Sheet
   let out = Sheet(w=sheet_wide, h=font.sheet_h, dots=bytes(sheet_wide * font.sheet_h * 4))
@@ -73,10 +76,18 @@ fn sheet_of(font: Shapes) -> Sheet
 fn sheet_key(font: Shapes, dots: number) -> int
   return font.made * 1024 + int(dots * 64.0 + 0.5)
 
+# How many times larger the picture is for dots of this size, up to 4: 2 or 4, so that its size stays exact.
+fn sheet_times(dots: number) -> int
+  if dots <= 1.0
+    return 1
+  if dots <= 2.0
+    return 2
+  return 4
+
 # The same picture for letters whose dots are one and a half dots of the screen large, or anything else that isn't whole. A
 # dot of the screen that is only partly in a letter gets a part of its color, so all strokes look equally thick.
 fn smooth_sheet(font: Shapes, dots: number) -> Sheet
-  let times = int(round_up(dots))
+  let times = sheet_times(dots)
   let w = sheet_wide * times
   let h = font.sheet_h * times
   let much = filled(w * h, 0.0)
@@ -209,7 +220,7 @@ fn write_pixels(ui: Ui, font: Shapes, what: text, left: number, top: number, siz
 fn write_smooth_pixels(ui: Ui, font: Shapes, what: text, left: number, top: number, size: number, color: int, from: number, end: number)
   let scale = 1.0 / one_dot(ui)
   let dots = size * scale
-  let times = int(round_up(dots))
+  let times = sheet_times(dots)
   let first = length(ui.runs)
   let across = 1.0 / number(sheet_wide * times)
   let down = 1.0 / number(font.sheet_h * times)

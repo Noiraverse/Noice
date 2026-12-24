@@ -10,6 +10,7 @@ use window
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_get_ticks() -> int = "SDL_GetTicks"
+  fn sdl_delay(ms: int32) = "SDL_Delay"
 
 # How to make a picture again: from a file, from the letters that were put into it, or empty. `canvas` is for one that the
 # program draws into.
@@ -138,6 +139,7 @@ fn made_again(window: Window, source: Source) -> int
 # With `no_card`, SDL3 couldn't get the card back, so it needs a new way to draw. That can be the processor.
 fn renew(window: Window, no_card: bool)
   window.failing = 0
+  window.last = none
   # These load again by themselves.
   drop_previews(window)
   if no_card
