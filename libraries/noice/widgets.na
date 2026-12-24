@@ -404,7 +404,9 @@ fn open_items(ui: Ui, font: Shapes, items: [text], left: number, top: number, w:
     if i == ui.pick
       box(ui, left + 2.0, line, w - 4.0, each_high, ui.raised)
       color = ui.front
-    put_text(ui, font, start_of(font, items[i], w - 26.0), left + 10.0, line + 4.0, 1.0, color)
+    let shown = start_of(font, items[i], w - 26.0)
+    put_text(ui, font, shown, left + 10.0, line + 4.0, 1.0, color)
+    say_listed(ui, shown, pick_text(i == ui.pick, "chosen", ""))
   if rows < count
     let all_of_it = high - 8.0
     box(ui, left + w - 6.0, y + 4.0 + all_of_it * number(ui.first) / number(count), 2.0, all_of_it * number(rows) / number(count), ui.quiet)
@@ -470,7 +472,7 @@ fn do_pixel_menu(ui: Ui, font: Shapes, name: text, items: [text], left: number, 
     ui.left = false
     ui.right = false
   else if not ui.covered and ui.open < 0 and (pressed(ui, me) or down)
-    open_menu(ui, me, items, ui.ok or ui.space or down)
+    open_menu(ui, me, items, ui.ok or ui.space or down or ui.asked_now)
     ui.bar_top = top
     if down
       ui.step = 0

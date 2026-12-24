@@ -5424,6 +5424,73 @@ fn test_filling_a_painting()
   noice.fill_painting(art, noice.faded(0, 0.0))
   expect(noice.dot_at(art, 2, 1) == noice.faded(0, 0.0))
 
+fn test_read_out_and_press_next()
+  let ui = noice.Ui(tells=true)
+  let font = noice.pixel_letters("")
+  let value = "a\tb\r\nViệt"
+  let pressed = [false, false]
+  for round in 0..3
+    let input = noice.Input()
+    if round == 1
+      input = noice.Input(typed="x")
+    noice.begin(ui, input)
+    if noice.pixel_button(ui, font, "Add", noice.Look(), 0.0, 0.0, 60.0)
+      pressed[round - 1] = true
+    value = noice.pixel_area(ui, font, value, 0.0, 30.0, 200.0, 60.0)
+    noice.write(ui, font, "2 notes", 0.0, 100.0, 1.0, ui.front)
+    if round == 0
+      noice.focus_on(ui, 1)
+    if round == 1
+      # A helper asks before the frame ends, and the button is pressed in the next one, once.
+      noice.press_next(ui, 0)
+    noice.finish(ui)
+  expect(pressed == [false, true])
+  let lines = split(noice.read_out(ui), "\n")
+  expect(length(lines) == 3)
+  let button = split(lines[0], "\t")
+  expect(length(button) == 12 and button[0] == "0" and button[2] == "1" and button[3] == "k" and button[10] == "Add")
+  expect(slice(button, 4, 10) == ["0", "0", "60", "26", "-1", "-1"])
+  let area = split(lines[1], "\t")
+  expect(area[2] == "6" and area[3] == "" and area[11] == "a\\tb\\r\\nViệtx")
+  expect(split(lines[2], "\t")[2] == "-1" and split(lines[2], "\t")[10] == "2 notes")
+  # The same widget has the same id in the next frame, and the text box says where its cursor is.
+  noice.focus_on(ui, 1)
+  noice.begin(ui, noice.Input())
+  noice.pixel_button(ui, font, "Add", noice.Look(), 0.0, 0.0, 60.0)
+  noice.pixel_area(ui, font, value, 0.0, 30.0, 200.0, 60.0)
+  let during = split(split(noice.read_out(ui), "\n")[1], "\t")
+  noice.finish(ui)
+  let after = split(split(noice.read_out(ui), "\n")[1], "\t")
+  expect(during[1] == area[1] and after[1] == area[1] and during[3] == "k" and after[3] == "k")
+  expect(after[8] == text(length(value)) and after[9] == after[8])
+
+# What a helper needs to read menus, dropdowns and tables: which texts are items, which one Enter takes, and which are
+# the names over columns.
+fn test_read_out_says_items_and_columns()
+  let ui = noice.Ui(tells=true)
+  let font = noice.pixel_letters("")
+  let table = noice.Table(chosen=1)
+  let frames = [noice.Input(), noice.Input(ok=true), noice.Input(under=true), noice.Input()]
+  noice.focus_on(ui, 0)
+  for input in frames
+    noice.begin(ui, input)
+    noice.pixel_menu(ui, font, "File", ["New\tCtrl+N", "-", "Quit"], 0.0, 0.0)
+    noice.pixel_dropdown(ui, font, ["Apple", "Pear"], 1, 0.0, 200.0, 100.0)
+    noice.named(ui, "Fruit")
+    noice.pixel_table(ui, font, table, ["Name", "City"], [["Lan", "Hue"], ["Minh", "Hanoi"]], 0.0, 240.0, 300.0, 100.0)
+    noice.named(ui, "People")
+    noice.finish(ui)
+  let seen: {text: text} = {}
+  for line in split(noice.read_out(ui), "\n")
+    let parts = split(line, "\t")
+    seen[parts[10]] = f"{parts[2]} {parts[3]} {parts[11]}"
+  # The menu is open, and the second Down left "Quit" chosen.
+  expect(seen["New"] == "-1 l " and seen["Ctrl+N"] == "-1 l shortcut" and seen["Quit"] == "-1 l chosen")
+  expect(seen["Fruit"] == "9  Pear" and starts_with(seen["People"], "13  2 rows"))
+  expect(seen["Name"] == "-1 i column" and seen["City"] == "-1 i column")
+  expect(seen["Lan"] == "-1 i " and seen["Minh"] == "-1 i chosen")
+  expect(contains(noice.describe(ui), "table \"People\""))
+
 fn list_of(what: bytes, count: int) -> [int]
   let out: [int] = []
   for i in 0..count

@@ -137,8 +137,10 @@ fn menu_items(ui: Ui, font: Shapes, items: [text], left: number, top: number) ->
         box(ui, x + 2.0, line, w - 4.0, row_high(font), ui.raised)
         color = ui.front
       put_text(ui, font, parts[0], x + 12.0, line + 4.0, 1.0, color)
+      say_listed(ui, parts[0], pick_text(i == ui.pick, "chosen", ""))
       if length(parts) > 1
         put_text(ui, font, parts[1], x + w - 12.0 - width_of(font, parts[1]), line + 4.0, 1.0, ui.quiet)
+        say_listed(ui, parts[1], "shortcut")
     line += item_height(font, item)
   if all > high
     let long = (high - 8.0) * high / all

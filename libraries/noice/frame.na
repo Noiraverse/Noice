@@ -107,6 +107,12 @@ fn do_begin(ui: Ui, input: Input)
     ui.over = widget_under(ui, x, y)
     if input.click and ui.over != ui.open
       ui.open = -1
+  ui.press_now = ui.asked_press
+  ui.asked_now = false
+  ui.asked_press = -1
+  if ui.press_now >= 0 and ui.press_now >= ui.modal
+    ui.focus = ui.press_now
+    ui.idle = false
   ui.kept_keys = none
   if ui.open >= 2000000
     keep_keys(ui)

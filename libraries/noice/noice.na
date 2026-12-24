@@ -291,6 +291,10 @@ record Ui
   skipped=0
   heard_enter=false
   kept_keys: Kept
+  # The widget that a helper asked to press, in the next frame and in this one.
+  asked_press=-1
+  press_now=-1
+  asked_now=false
   # The drawings of `start_board` that are open, each with its zoom, left and top.
   boards:[[number]]
   # What is drawn is cut off at the last four of these: left, top, right and bottom.
@@ -686,9 +690,14 @@ fn button(ui: Ui, label: text) -> bool
   return do_button(ui, label)
 
 fn pressed(ui: Ui, me: int) -> bool
-  let out = ui.click and ui.over == me or (ui.ok or ui.space) and ui.focus == me
+  let asked = ui.press_now == me and me >= ui.modal and not ui.covered
+  let out = ui.click and ui.over == me or (ui.ok or ui.space) and ui.focus == me or asked
   ui.did_press = ui.did_press or out
-  if out and not ui.click
+  if asked
+    # Once, and as with a key: a menu that it opens has its first item chosen.
+    ui.press_now = -1
+    ui.asked_now = true
+  else if out and not ui.click
     use_key(ui, false)
   return out
 
@@ -2128,6 +2137,37 @@ fn describe(ui: Ui) -> text
 # ""                                   nothing, for one more frame
 fn act(ui: Ui, input: Input, step: text)
   act_on(ui.said, input, step)
+
+# What `describe` says, for a helper such as a screen reader and not for a person: one line for each widget and each text,
+# with twelve parts between tabs. It needs `noice.Ui(tells=true)`, and works after the widgets of a frame, before or after
+# `finish`.
+#
+#   number   which widget it is in this frame, counted from 0, for `focus_on` and `press_next`. For a text: how many
+#            widgets came before it
+#   id       a number that stays the same from frame to frame while the widget is there, or -1 for a text
+#   kind     0 area, 1 button, 2 slider, 3 choice, 4 check, 5 text box, 6 text area, 7 tabs, 8 number box, 9 dropdown,
+#            10 menu, 11 item, 12 fold, 13 table, 14 color picker, 15 divider, 16 chart, 17 reader, 19 tree,
+#            20 password box, 21 link, 22 date box, 23 time box, -1 text
+#   flags    k has the keys, o is off, b is behind a dialog, i is a text inside the widget before it, h is scrolled away,
+#            l is an item of the open menu or dropdown before it
+#   left, top, width, height
+#   cursor, mark    where the cursor and the other end of what is marked are in a text box that has the keys, in bytes,
+#            or -1
+#   name, value     whole, up to 100,000 bytes, with \\, \t, \n and \r for a backslash, a tab and the ends of lines
+#            A text's value says what it is where that matters: "chosen" for the item or row that Enter takes,
+#            "shortcut" for a menu item's keys, "column" for the name over a column of a table
+fn read_out(ui: Ui) -> text
+  return read_lines(ui)
+
+# What a screen reader and `describe` call the last widget, for one that has no name of its own: a text area, a dropdown,
+# a choice, a table or a tree. A text box is called by its hint or the text before it, and a button by what is on it.
+fn named(ui: Ui, name: text)
+  say_called(ui, name)
+
+# Presses the widget with this number in the next frame and gives it the keys, as Enter on it does. For a helper such as a
+# screen reader, which can't use the mouse. The number is the first part of a line of `read_out`.
+fn press_next(ui: Ui, which: int)
+  ui.asked_press = which
 
 fn forget_input(input: Input)
   do_forget_input(input)

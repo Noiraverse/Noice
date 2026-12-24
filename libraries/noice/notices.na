@@ -13,6 +13,8 @@ record Notice
   button=""
   # When it came, or -1 before it was first drawn.
   since=-1
+  # Whether a screen reader said it.
+  told=false
 
 # So many can be seen at the same time. Older ones make room.
 const most_notices = 3
@@ -22,6 +24,7 @@ fn add_notice(ui: Ui, what: text, button: text)
   for each in ui.notices
     if each.what == what and each.button == button
       each.since = -1
+      each.told = false
       return
   push(ui.notices, Notice(what=copy(what), button=copy(button)))
   if length(ui.notices) > most_notices

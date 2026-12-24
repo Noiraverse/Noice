@@ -1,0 +1,26 @@
+[package]
+name = "noice_access"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Hands the widgets of a Noice app to the screen readers of Linux and Windows, through AccessKit"
+
+[dependencies]
+accesskit = "=0.25.2"
+
+[target.'cfg(not(windows))'.dependencies]
+accesskit_unix = "=0.24.2"
+
+[target.'cfg(windows)'.dependencies]
+accesskit_windows = "=0.35.3"
+windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+
+[lib]
+crate-type = ["cdylib"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

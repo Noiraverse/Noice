@@ -40,6 +40,7 @@ noira build counter.na --window --out counter.exe
 - [Drawing](https://github.com/Noiraverse/Noice/blob/main/libraries/noice/DRAWING.md): shapes, pictures, photos and painting
 - [3D](https://github.com/Noiraverse/Noice/blob/main/libraries/noice/3D.md): models from Blender that move, and shaders of your own
 - [Scripts](https://github.com/Noiraverse/Noice/blob/main/libraries/noice/SCRIPTS.md): trying a program without a person, and tests
+- [Screen readers](https://github.com/Noiraverse/Noice/blob/main/libraries/noice_access/ACCESS.md): an extra that lets Orca, Narrator and NVDA read an app
 
 ## Examples
 

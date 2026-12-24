@@ -53,3 +53,7 @@ fn test_clear()
 ```
 
 `noira test main.na` runs all functions that begin with `test_`.
+
+## Screen readers
+
+The extra `noice_access` lets Orca, Narrator and NVDA read an app, with a file of its own next to the app. `libraries/noice_access/ACCESS.md` in Noice says how to get it, how to switch it on and what a program should name. Give a widget without a name of its own one with `noice.named(ui, "Note")` right after it. `show` and `describe` use that name too, so `click Note` works in a script.

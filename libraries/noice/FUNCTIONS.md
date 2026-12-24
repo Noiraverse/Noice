@@ -538,4 +538,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 ### Tests
 
 - `describe(ui) -> text`: what is on the screen, as text
+- `named(ui, name: text)`: what a screen reader and `describe` call the last widget, for one without a name of its own: a text area, a dropdown, a choice, a table, a tree
+- `read_out(ui) -> text`: the same for a helper program, a line per widget and text with its number, id, kind, flags, place, cursor, name and value, with tabs between them
+- `press_next(ui, which: int)`: presses the widget with this number in the next frame, as a screen reader does
 - `act(ui, input: Input, step: text)`: does one step of a script

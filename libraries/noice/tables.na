@@ -398,6 +398,7 @@ fn table_name(ui: Ui, font: Shapes, table: Table, i: int, name: text, bright: bo
   let wide = table.widths[i]
   if name == "" and ui.tells
     say_empty(ui, x + 8.0, top + 6.0, wide - 26.0)
+    say_column(ui)
   if i == table.head
     frame(ui, x + 1.0, top + 3.0, wide - 2.0, row_high(font) - 2.0, ui.main, ui.raised)
   let shown = start_of(font, name, wide - 26.0)
@@ -409,6 +410,8 @@ fn table_name(ui: Ui, font: Shapes, table: Table, i: int, name: text, bright: bo
       room = 18.0
     from = max(floor(x + wide - room - width_of(font, shown)), x + 4.0)
   put_text(ui, font, shown, from, top + 6.0, 1.0, color)
+  if shown != ""
+    say_column(ui)
   if i == table.sort
     for k in 0..4
       let line = top + 11.0 + floor(taller(font) / 2.0) + number(k)

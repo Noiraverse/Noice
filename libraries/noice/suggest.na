@@ -50,15 +50,9 @@ fn do_suggest(ui: Ui, font: Shapes, value: text, items: [text], left: number, to
     push(names, items[i])
   ui.offers = true
   ui.pick = min(ui.pick, length(names) - 1)
-  let tells = ui.tells
-  ui.tells = false
   open_items(ui, font, names, left, top, w)
-  ui.tells = tells
   if inside(ui.cover, ui.mouse_x, ui.mouse_y)
     ui.pointer = Pointer.arrow
-  let each_high = row_high(font)
-  for i in ui.first..min(length(names), ui.first + int((ui.cover[3] - 4.0) / each_high + 0.5))
-    say_part(ui, an_item, names[i], chosen_or_not(i == ui.pick), left, ui.cover[1] + 2.0 + number(i - ui.first) * each_high, w, each_high)
   return out
 
 # The text with the letters that an input method still works on, because the person sees them there: Vietnamese words are
@@ -69,11 +63,6 @@ fn seen_text(ui: Ui, me: int, value: text) -> text
   let low = min(ui.cursor, ui.mark)
   let high = max(ui.cursor, ui.mark)
   return slice(value, 0, low) + ui.composing + slice(value, high, length(value))
-
-fn chosen_or_not(is: bool) -> text
-  if is
-    return "chosen"
-  return ""
 
 # The places of those that have the text in them. Those that begin with it come first.
 fn found_items(items: [text], value: text, all: bool) -> [int]

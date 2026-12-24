@@ -29,6 +29,7 @@ record Said
   behind=false
   inner=false
   front=false
+  listed=false
 
 # In the order of their numbers in who.na.
 const kind_names = "area,button,slider,choice,check,text box,text area,tabs,number box,dropdown,menu,item,fold,table,color picker,divider,chart,reader,letters without a shape,tree,password box,link,date box,time box"
@@ -119,6 +120,29 @@ fn say_text(ui: Ui, what: text, left: number, top: number, w: number, h: number)
       return
   push(ui.said, Said(kind=-1, name=copy(what), left=left, top=top, w=w, h=h, widget=ui.count, inner=inner, front=ui.dialog >= 0))
 
+# The text that was just written is an item of an open menu or dropdown. `how` is "chosen" for the one that Enter takes,
+# and "shortcut" for the keys at the right of an item.
+fn say_listed(ui: Ui, what: text, how: text)
+  let i = length(ui.said) - 1
+  if ui.tells and i >= 0 and ui.said[i].kind < 0 and ui.said[i].name == what
+    ui.said[i].listed = true
+    ui.said[i].value = copy(how)
+
+fn say_called(ui: Ui, name: text)
+  if not ui.tells
+    return
+  let i = length(ui.said) - 1
+  while i >= 0 and ui.said[i].kind < 0
+    i -= 1
+  if i >= 0
+    ui.said[i].name = copy(name)
+
+# The text that was just written is the name over a column of a table.
+fn say_column(ui: Ui)
+  let i = length(ui.said) - 1
+  if ui.tells and i >= 0 and ui.said[i].kind < 0
+    ui.said[i].value = "column"
+
 fn say_kind(ui: Ui, kind: int)
   let i = length(ui.said) - 1
   while i >= 0 and ui.said[i].kind < 0
@@ -175,6 +199,51 @@ fn end_said(ui: Ui)
       each.name = replace(replace(each.name, "\r", ""), "\n", " ")
     each.keys = each.kind >= 0 and each.widget == ui.focus and not (ui.idle and ui.focus == ui.sleeper)
     each.behind = ui.modal >= 0 and not each.front
+
+# The same as `described`, for a helper and not for a reader: one line for each widget and text, with these parts between
+# tabs. Texts are whole, up to 100,000 bytes, with "\\", "\t", "\n" and "\r" for a backslash, a tab and the ends of lines.
+fn read_lines(ui: Ui) -> text
+  let out: [text] = []
+  for each in ui.said
+    if each.kind == missing_letters
+      continue
+    let flags = ""
+    if each.kind >= 0 and each.widget == ui.focus and not (ui.idle and ui.focus == ui.sleeper)
+      flags += "k"
+    if each.off
+      flags += "o"
+    if ui.modal >= 0 and not each.front
+      flags += "b"
+    if each.inner
+      flags += "i"
+    if each.listed
+      flags += "l"
+    if each.w < 0.0
+      flags += "h"
+    let id = -1
+    let cursor = -1
+    let mark = -1
+    if each.kind >= 0
+      if each.widget < length(ui.ids)
+        id = ui.ids[each.widget]
+      else if each.widget < length(ui.last_ids)
+        id = ui.last_ids[each.widget]
+      if each.widget == ui.focus and ui.typing == each.widget
+        cursor = ui.cursor
+        mark = ui.mark
+    out_line(out, [text(each.widget), text(id), text(each.kind), flags, text(int(each.left)), text(int(each.top)), text(int(each.w)), text(int(each.h)), text(cursor), text(mark), plain(each.name), plain(each.value)])
+  return join(out, "\n")
+
+fn out_line(out: [text], parts: [text])
+  push(out, join(parts, "\t"))
+
+fn plain(what: text) -> text
+  let out = what
+  if length(out) > 100000
+    out = slice(out, 0, letter_start(out, 100000))
+  if contains(out, "\\") or contains(out, "\t") or contains(out, "\n") or contains(out, "\r")
+    out = replace(replace(replace(replace(out, "\\", "\\\\"), "\t", "\\t"), "\n", "\\n"), "\r", "\\r")
+  return out
 
 fn said_line(each: Said) -> text
   let out = "text"
