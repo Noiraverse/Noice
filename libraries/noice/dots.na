@@ -11,6 +11,7 @@ use rows
 use shapes
 use shrink
 use strips
+use tiles
 use tools
 use window
 use windows
@@ -18,6 +19,7 @@ use windows
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_blit_surface(from: int, part: bytes, onto: int, place: bytes) -> bool = "SDL_BlitSurface"
   fn sdl_set_surface_blend_mode(surface: int, how: int32) -> bool = "SDL_SetSurfaceBlendMode"
+  fn sdl_set_surface_clip_rect(surface: int, area: bytes) -> bool = "SDL_SetSurfaceClipRect"
   fn sdl_get_window_surface(window: int) -> int = "SDL_GetWindowSurface"
 
 # How SDL3 calls a dot of 4 bytes with blue first: without alpha, and with it.
@@ -27,14 +29,15 @@ const clear_dots = 372645892
 # The picture of a window: its dots, with 4 bytes for each as in a color of Noice, and the same as a surface for SDL3.
 # `good` is true while the window shows this picture and nothing else. `parts` has the pictures for the
 # letters, by their address, and `looks` all others as surfaces. `row` is for a row of a picture that gets
-# another size, `spans` for where a shape begins and ends in each row, and the last two for SDL3.
-record Glass w=0 h=0 dots:bytes surface=0 good=false parts:{int: Stamps} looks:{int: Copied} row:bytes spans:bytes place:bytes from:bytes
+# another size, `spans` for where a shape begins and ends in each row, and the two after it for SDL3.
+# Nothing is drawn outside of `left`, `top`, `right` and `bottom`. The rest is for tiles.na.
+record Glass w=0 h=0 dots:bytes surface=0 good=false parts:{int: Stamps} looks:{int: Copied} row:bytes spans:bytes place:bytes from:bytes left=0 top=0 right=0 bottom=0 known=false back=0 tiles:[int] last:[int] parts_to_draw:[int] calm=0 stamps=0
 
-# A picture of letters. In each dot, the color has the alpha in it already.
-record Stamps w=0 h=0 dots:bytes
+# A picture of letters. `stamp` is another number each time that something in it changed. In each dot, the color has the alpha in it already.
+record Stamps w=0 h=0 dots:bytes stamp=0
 
 # A picture, and its dots once it was drawn with another size.
-record Copied w=0 h=0 surface=0 dots:bytes
+record Copied w=0 h=0 surface=0 dots:bytes stamp=0
 
 # Whether this frame can be drawn here: not into a canvas, and only when what is in the window is known.
 fn is_own(window: Window) -> bool
@@ -66,16 +69,42 @@ fn draw_own(window: Window, ui: Ui)
       # SDL3 puts it into the middle, with black around it.
       left = (glass.w - int(number(window.w) * scale + 0.5)) // 2
       top = (glass.h - int(number(window.h) * scale + 0.5)) // 2
-    if window.back >= 0
-      paint_plain(glass.dots, 0, glass.w * glass.h, window.back % 16777216)
+    let whole = [0, 0, glass.w, glass.h]
+    let back = window.back
+    if back >= 0
+      glass.parts_to_draw = changed_parts(window, glass, ui, back, scale, number(left), number(top))
       window.last = none
+    else
+      # It comes on top of what this frame has already.
+      glass.known = false
+      glass.parts_to_draw = whole
     window.back = -1
     window.behind = true
     glass.good = false
-    let next = 0
-    while next < length(ui.colors)
-      next = draw_next(window, glass, ui, next, scale, number(left), number(top))
+    for k in 0..length(glass.parts_to_draw) // 4
+      glass.left = glass.parts_to_draw[k * 4]
+      glass.top = glass.parts_to_draw[k * 4 + 1]
+      glass.right = glass.left + glass.parts_to_draw[k * 4 + 2]
+      glass.bottom = glass.top + glass.parts_to_draw[k * 4 + 3]
+      sdl_set_surface_clip_rect(glass.surface, dots_area(glass.left, glass.top, glass.right - glass.left, glass.bottom - glass.top))
+      if back >= 0
+        paint_box(glass, 0, 0, glass.w, glass.h, back % 16777216)
+      let next = 0
+      while next < length(ui.colors)
+        next = draw_next(window, glass, ui, next, scale, number(left), number(top))
+      if left > 0 or top > 0
+        paint_box(glass, 0, 0, left, glass.h, 0)
+        paint_box(glass, glass.w - left, 0, glass.w, glass.h, 0)
+        paint_box(glass, 0, 0, glass.w, top, 0)
+        paint_box(glass, 0, glass.h - top, glass.w, glass.h, 0)
     show_glass(window, glass)
+
+fn paint_box(glass: Glass, left: int, top: int, right: int, bottom: int, color: int)
+  let x = max(left, glass.left)
+  let wide = min(right, glass.right) - x
+  if wide > 0
+    for row in max(top, glass.top)..min(bottom, glass.bottom)
+      paint_plain(glass.dots, (row * glass.w + x) * 4, wide, color)
 
 fn made_glass(window: Window, glass: Glass, w: int, h: int) -> bool
   end_glass(glass)
@@ -88,6 +117,7 @@ fn made_glass(window: Window, glass: Glass, w: int, h: int) -> bool
   glass.from = bytes(16)
   glass.w = w
   glass.h = h
+  glass.known = false
   return glass.surface != 0
 
 fn end_glass(glass: Glass)
@@ -129,8 +159,11 @@ fn show_glass(window: Window, glass: Glass)
   let onto = sdl_get_window_surface(window.handle)
   if not worked(window, onto != 0)
     return
-  let all = dots_area(0, 0, glass.w, glass.h)
-  glass.good = worked(window, sdl_blit_surface(glass.surface, all, onto, all))
+  glass.good = true
+  for k in 0..length(glass.parts_to_draw) // 4
+    let part = slice(glass.parts_to_draw, k * 4, k * 4 + 4)
+    let area = dots_area(part[0], part[1], part[2], part[3])
+    glass.good = worked(window, sdl_blit_surface(glass.surface, area, onto, area)) and glass.good
 
 # Reads back what SDL3 drew.
 fn read_glass(window: Window, glass: Glass)
@@ -210,10 +243,10 @@ fn draw_next(window: Window, glass: Glass, ui: Ui, i: int, scale: number, left: 
     for n in 0..int(ui.boxes[i * 4 + 1]) // 3
       draw_triangle(glass, ui.corners, (first + n * 3) * 8, scale, left, top)
     return i + 1
-  let x = max(near_dot(ui.boxes[i * 4] * scale + left), 0)
-  let y = max(near_dot(ui.boxes[i * 4 + 1] * scale + top), 0)
-  let wide = min(near_dot((ui.boxes[i * 4] + ui.boxes[i * 4 + 2]) * scale + left), glass.w) - x
-  let y_end = min(near_dot((ui.boxes[i * 4 + 1] + ui.boxes[i * 4 + 3]) * scale + top), glass.h)
+  let x = max(near_dot(ui.boxes[i * 4] * scale + left), glass.left)
+  let y = max(near_dot(ui.boxes[i * 4 + 1] * scale + top), glass.top)
+  let wide = min(near_dot((ui.boxes[i * 4] + ui.boxes[i * 4 + 2]) * scale + left), glass.right) - x
+  let y_end = min(near_dot((ui.boxes[i * 4 + 1] + ui.boxes[i * 4 + 3]) * scale + top), glass.bottom)
   if wide <= 0
     return i + 1
   if color < 16777216
@@ -230,7 +263,7 @@ fn draw_look(window: Window, glass: Glass, picture: int, x: int, y: int, w: int,
   if w <= 0 or h <= 0
     return
   if not contains(glass.looks, picture)
-    glass.looks[picture] = read_look(window, picture)
+    keep_look(window, glass, picture)
   let look = glass.looks[picture]
   if look.surface == 0
     return
@@ -246,18 +279,24 @@ fn draw_look(window: Window, glass: Glass, picture: int, x: int, y: int, w: int,
   # SDL3 gets the colors of see-through pictures wrong when they need another size.
   if length(look.dots) == 0
     look.dots = surface_dots(look.surface, look.w, look.h)
-  let first = max(x, 0)
-  let wide = min(x + w, glass.w) - first
+  let first = max(x, glass.left)
+  let wide = min(x + w, glass.right) - first
   if wide <= 0
     return
   let step = look.w * 65536 // w
   let known = -1
-  for row in max(y, 0)..min(y + h, glass.h)
+  for row in max(y, glass.top)..min(y + h, glass.bottom)
     let from = ((row - y) * 2 + 1) * look.h // (h * 2)
     if from != known
       known = from
       pick_row(glass.row, look.dots, from * look.w, step // 2 + (first - x) * step, step, wide, look.w - 1)
     mix_row(glass.dots, (row * glass.w + first) * 4, glass.row, 0, wide)
+
+fn keep_look(window: Window, glass: Glass, picture: int)
+  let look = read_look(window, picture)
+  glass.stamps += 1
+  look.stamp = glass.stamps
+  glass.looks[picture] = look
 
 # The dots of a picture of SDL3, with the alpha in the colors.
 fn read_look(window: Window, picture: int) -> Copied
@@ -333,6 +372,8 @@ fn part_of(window: Window, glass: Glass, which: int, there: int) -> Stamps
       sdl_destroy_surface(look.surface)
     else
       part.dots = bytes(part.w * part.h * 4)
+  glass.stamps += 1
+  part.stamp = glass.stamps
   glass.parts[there] = part
   return part
 
@@ -341,7 +382,12 @@ fn letters_changed(window: Window, picture: int, dots: Dots)
   if window.glass
     let glass = window.glass
     if contains(glass.parts, picture)
-      put_part(glass.parts[picture], dots)
+      let part = glass.parts[picture]
+      put_part(part, dots)
+      if dots.x == 0 and dots.y == 0
+        # The font began again, so there are other letters in the same places.
+        glass.stamps += 1
+        part.stamp = glass.stamps
     if contains(glass.looks, picture)
       forget_look(window, picture)
 
@@ -355,10 +401,10 @@ fn draw_run(glass: Glass, part: Stamps, runs: [number], at: int, scale: number, 
   let y_from = runs[at + 1] * scale + top
   let x_to = runs[at + 2] * scale + left
   let y_to = runs[at + 3] * scale + top
-  let x = max(near_dot(x_from), 0)
-  let y = max(near_dot(y_from), 0)
-  let wide = min(near_dot(x_to), glass.w) - x
-  let y_end = min(near_dot(y_to), glass.h)
+  let x = max(near_dot(x_from), glass.left)
+  let y = max(near_dot(y_from), glass.top)
+  let wide = min(near_dot(x_to), glass.right) - x
+  let y_end = min(near_dot(y_to), glass.bottom)
   if wide <= 0 or y >= y_end
     return
   let u = runs[at + 4] * number(part.w)
@@ -449,10 +495,10 @@ fn whole_strip(glass: Glass, ax: number, ay: number, along: number, down: number
   if second_x * along + second_y * down > 0.0
     second_x = -second_x
     second_y = -second_y
-  let y = max(near_dot(min(min(ay, by), min(cy, dy))), 0)
-  let y_end = min(near_dot(max(max(ay, by), max(cy, dy))), glass.h)
-  let step = int(across_x * wide * 65536.0)
-  let total = int(wide * 65536.0)
+  let y = max(near_dot(min(min(ay, by), min(cy, dy))), glass.top)
+  let y_end = min(near_dot(max(max(ay, by), max(cy, dy))), glass.bottom)
+  let step = sure_int(across_x * wide * 65536.0)
+  let total = sure_int(wide * 65536.0)
   let level = abs(across_x) < 0.00001
   let by_across = 0.0
   if not level
@@ -467,8 +513,8 @@ fn whole_strip(glass: Glass, ax: number, ay: number, along: number, down: number
   for row in y..y_end
     let far = number(row) + 0.5 - ay
     let across = far * across_y
-    let from = 0.0
-    let to = number(glass.w)
+    let from = number(glass.left)
+    let to = number(glass.right)
     if level
       if across < 0.0 or across >= 1.0
         continue
@@ -492,14 +538,14 @@ fn whole_strip(glass: Glass, ax: number, ay: number, along: number, down: number
       continue
     if to <= from
       continue
-    let x = int(from + 0.5)
-    let count = int(to + 0.5) - x
+    let x = sure_int(from + 0.5)
+    let count = sure_int(to + 0.5) - x
     if count > 0
-      line_row(glass.dots, (row * glass.w + x) * 4, count, int((across + (number(x) + 0.5 - ax) * across_x) * wide * 65536.0), step, total, color, much)
+      line_row(glass.dots, (row * glass.w + x) * 4, count, sure_int((across + (number(x) + 0.5 - ax) * across_x) * wide * 65536.0), step, total, color, much)
 
 fn strip_half(glass: Glass, ax: number, ay: number, bx: number, by: number, cx: number, cy: number, au: number, bu: number, cu: number, wide: number, color: int, much: int)
-  let y = max(near_dot(min(min(ay, by), cy)), 0)
-  let y_end = min(near_dot(max(max(ay, by), cy)), glass.h)
+  let y = max(near_dot(min(min(ay, by), cy)), glass.top)
+  let y_end = min(near_dot(max(max(ay, by), cy)), glass.bottom)
   if y >= y_end
     return
   start_spans(glass, y, y_end)
@@ -526,8 +572,8 @@ fn draw_across(glass: Glass, ax: number, ay: number, bx: number, by: number, cx:
 
 fn start_spans(glass: Glass, y: int, y_end: int)
   for row in y..y_end
-    put_int32(glass.spans, row * 8, glass.w)
-    put_int32(glass.spans, row * 8 + 4, 0)
+    put_int32(glass.spans, row * 8, glass.right)
+    put_int32(glass.spans, row * 8 + 4, glass.left)
 
 # Widens the rows from `y` to `y_end` so that they reach this edge of a shape without dents. Two shapes with the same edge get
 # the same places for it, so no dot is left out between them or drawn twice.
@@ -547,7 +593,7 @@ fn note_edge(glass: Glass, ax: number, ay: number, bx: number, by: number, y: in
     return
   let slope = (x_to - x_from) / (y_to - y_from)
   for row in first..end
-    let x = clamp(sure_int(x_from + (number(row) + 0.5 - y_from) * slope + 100000.5) - 100000, 0, glass.w)
+    let x = clamp(sure_int(x_from + (number(row) + 0.5 - y_from) * slope + 100000.5) - 100000, glass.left, glass.right)
     if x < get_int32(glass.spans, row * 8)
       put_int32(glass.spans, row * 8, x)
     if x > get_int32(glass.spans, row * 8 + 4)
@@ -561,8 +607,8 @@ fn draw_triangle(glass: Glass, corners: [number], at: int, scale: number, left: 
   let by = corners[at + 9] * scale + top
   let cx = corners[at + 16] * scale + left
   let cy = corners[at + 17] * scale + top
-  let y = max(near_dot(min(min(ay, by), cy)), 0)
-  let y_end = min(near_dot(max(max(ay, by), cy)), glass.h)
+  let y = max(near_dot(min(min(ay, by), cy)), glass.top)
+  let y_end = min(near_dot(max(max(ay, by), cy)), glass.bottom)
   let area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
   if y >= y_end or abs(area) < 0.0001
     return

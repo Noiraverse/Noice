@@ -251,6 +251,8 @@ fn look_at(window: Window, input: Input, said: text) -> Next
   if kind >= first_of_windows and kind < key_down or kind >= targets_reset and kind <= card_lost
     # The window was uncovered, got another size or the like, so its picture may be gone.
     window.last = none
+    if window.glass
+      window.glass.known = false
   if kind == quit_event or kind == close_event
     return Next.closed
   if take(window, input, kind, said)

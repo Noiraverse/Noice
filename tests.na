@@ -931,7 +931,11 @@ fn test_shapes_far_outside()
   ui.font = font
   let input = noice.Input()
   let huge = 1000000000000000.0
-  for far in [1000000.0, -1000000.0, 1000000100.0, huge * huge, 0.0 - huge * huge, huge * huge * huge]
+  # Beyond what a number can hold.
+  let endless = huge
+  for i in 0..6
+    endless *= endless
+  for far in [endless, 1000000.0, -1000000.0, 1000000100.0, huge * huge, 0.0 - huge * huge, huge * huge * huge]
     noice.next_input(window, input, 0)
     noice.begin(ui, input)
     noice.box(ui, 10.0, 10.0, far, 20.0, color)
@@ -1026,6 +1030,81 @@ fn test_drawing_without_a_card()
       print(f"{far} colors are different")
       expect(false)
     noice.close_window(window)
+
+# Without a card, only the parts of a window that changed are drawn again. That has to give the same as drawing all of it.
+fn test_drawing_in_parts()
+  let window = noice.open_quick("Parts", 400, 300)
+  let ui = noice.Ui()
+  let font = noice.system_letters(window, 14.0)
+  ui.font = font
+  let input = noice.Input()
+  let chance = [12345]
+  let xs: [number] = []
+  let ys: [number] = []
+  for i in 0..60
+    push(xs, number(any_from(chance, 0, 380)))
+    push(ys, number(any_from(chance, 0, 280)))
+  let fewer = 0
+  for turn in 0..60
+    expect(noice.next_input(window, input, 1))
+    # Most frames move one thing, and some move many.
+    let which = any_from(chance, 0, 59)
+    xs[which] = number(any_from(chance, -20, 390))
+    ys[which] = number(any_from(chance, -20, 290)) + 0.3
+    if turn % 20 == 19
+      for i in 0..60
+        xs[i] = number(any_from(chance, -20, 390))
+    noice.begin(ui, input)
+    for i in 0..60
+      let color = noice.rgb(i * 37 % 256, i * 59 % 256, 120)
+      if i % 6 == 0
+        noice.box(ui, xs[i], ys[i], 30.0, 12.0, noice.faded(color, 0.7))
+      else if i % 6 == 1
+        noice.write(ui, font, f"Line {i} of {turn // 7}", xs[i], ys[i], 1.0, color)
+      else if i % 6 == 2
+        noice.circle(ui, xs[i], ys[i], 9.0, color)
+      else if i % 6 == 3
+        noice.line(ui, xs[i], ys[i], ys[i], xs[i], 2.0, color)
+      else if i % 6 == 4
+        noice.polygon(ui, [xs[i], ys[i], xs[i] + 30.0, ys[i] + 5.0, xs[i] + 10.0, ys[i] + 25.0], color)
+      else
+        noice.round_box(ui, xs[i], ys[i], 40.0, 20.0, 5.0, color)
+    noice.finish(ui)
+    let seen: [int] = []
+    for again in 0..2
+      if again == 1
+        # Saving the window makes the next frame draw all of it.
+        try noice.save_window(window, "build/parts.png")
+      noice.clear(window, noice.rgb(20, 24, 40))
+      noice.draw_boxes(window, ui)
+      if again == 0 and window.by_processor
+        if window.glass
+          let glass = window.glass
+          let dots = 0
+          for k in 0..length(glass.parts_to_draw) // 4
+            dots += glass.parts_to_draw[k * 4 + 2] * glass.parts_to_draw[k * 4 + 3]
+          if dots * 2 < glass.w * glass.h
+            fewer += 1
+      noice.show(window)
+      if window.glass
+        let all = window.glass.dots
+        if again == 0
+          for i in 0..length(all) // 4
+            push(seen, bit_and(get_int32(all, i * 4), 16777215))
+        else
+          let far = 0
+          for i in 0..length(all) // 4
+            if seen[i] != bit_and(get_int32(all, i * 4), 16777215)
+              far += 1
+          if far > 0
+            print(f"turn {turn}: {far} dots are different")
+          expect(far == 0)
+  expect(fewer > 0 or not window.by_processor)
+  noice.close_window(window)
+
+fn any_from(chance: [int], low: int, high: int) -> int
+  chance[0] = (chance[0] * 1103515245 + 12345) % 2147483648
+  return low + chance[0] // 65536 % (high - low + 1)
 
 # In a window that begins at the right, a cut circle keeps the half that can be seen.
 fn test_rounds_from_the_right()

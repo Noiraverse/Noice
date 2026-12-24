@@ -25,6 +25,7 @@ use window
 use cells
 use shrink
 use board
+use tiles
 use tools
 use tray
 use desktop
@@ -2452,6 +2453,10 @@ record Window
   by_processor=false
   # The picture of the window that Noice draws itself then.
   glass:Glass
+  # Whether Noice waits for the next turn of the screen then, how long a frame is, and when the next one comes, in ns.
+  paces=false
+  frame_time=0
+  next_frame_at=0
   last:Drawn
   shown_at=0
   # The smaller copies of pictures, by their numbers.
@@ -3121,7 +3126,7 @@ fn draw_picture(window: Window, picture: int, left: number, top: number, w: numb
 # Draws as many frames as the computer can, and not one for each picture of the screen. That is for measuring: it needs
 # all of the processor, and pictures can tear.
 fn hurry(window: Window)
-  sdl_set_render_vsync(window.renderer, 0)
+  set_pace(window, false)
   if window.device != 0
     # A third picture in turn, so that the card never waits for the screen to let go of one. With the screen's own pace,
     # that would only make the mouse lag.

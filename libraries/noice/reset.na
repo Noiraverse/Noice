@@ -6,6 +6,7 @@ use noice
 use font
 use gpu
 use shrink
+use tiles
 use preview
 use window
 use windows
@@ -194,7 +195,8 @@ fn renew(window: Window, no_card: bool)
       window.renderer = sdl_create_renderer(window.handle, 0)
     must(window.renderer != 0)
     set_size(window)
-    sdl_set_render_vsync(window.renderer, clamp(2 - count_windows(), 0, 1))
+    window.by_processor = sdl_get_renderer_name(window.renderer) == "software"
+    set_pace(window, count_windows() < 2)
   # The next frame makes these again.
   for key, picture in window.sheets
     if not no_card

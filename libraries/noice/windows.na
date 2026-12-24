@@ -9,6 +9,7 @@ use gpu
 use jobs
 use layout
 use noice
+use tiles
 use tray
 use reset
 use scroll
@@ -96,7 +97,7 @@ fn ready(window: Window)
   must(sdl_set_window_minimum_size(window.handle, window.w, window.h))
   # A window works without this and without typing. Wayland can't turn on typing everywhere, as in WSL.
   # Only the first window waits for the screen, because each one would wait for a picture of its own.
-  sdl_set_render_vsync(window.renderer, clamp(2 - count_windows(), 0, 1))
+  set_pace(window, count_windows() < 2)
 
 # Tells SDL3 the size that the program draws in.
 fn set_size(window: Window)
@@ -572,7 +573,9 @@ fn put_on_screen(window: Window)
     to_renderer(window)
   if window.trial != 0
     sdl_set_render_target(window.renderer, 0)
-  worked(window, sdl_render_present(window.renderer))
+  if window.trial != 0 or not is_shown_in_parts(window)
+    worked(window, sdl_render_present(window.renderer))
+  wait_for_turn(window)
   if not window.fails
     window.failing = 0
     window.remade = false
