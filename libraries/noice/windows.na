@@ -293,7 +293,7 @@ fn do_next_frame(window: Window, ui: Ui, parts: [number]) -> bool
     if window.began
       fit_window(window, window.first_w, window.first_h)
       if not ui.font
-        ui.font = pixel_letters("")
+        ui.font = system_letters(window, 13.0)
       begin(ui, input)
       start_page(ui, parts)
       return true

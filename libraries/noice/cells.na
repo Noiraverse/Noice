@@ -88,7 +88,12 @@ fn read_cells(what: text, from: int, row: [text]) -> int
     if at < size and what[at] == 34
       end = quote_end(what, at)
     if end >= 0
-      push(row, replace(slice(what, at + 1, end), "\"\"", "\""))
+      let inner = slice(what, at + 1, end)
+      if contains(inner, "\"\"") or contains(inner, "\t") or contains(inner, "\n") or contains(inner, "\r")
+        push(row, replace(inner, "\"\"", "\""))
+      else
+        # LibreOffice writes cells as they are, so these quotes belong to it.
+        push(row, slice(what, at, end + 1))
       at = end + 1
     else
       end = at

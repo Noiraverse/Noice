@@ -281,8 +281,10 @@ record Ui
   runs:[number]
   inks:[int]
   sheets:{int: Sheet}
-  # Smooth letters whose picture is full, the larger ones that take their place, and the smaller ones that go. See font.na.
+  # Smooth letters whose picture is full, how wide it has to be, the larger ones that take their place, and the smaller ones
+  # that go. See font.na.
   full:[int]
+  full_sides:[int]
   grown:{int: int}
   small:[int]
   smaller:[int]
@@ -514,7 +516,8 @@ fn begin(ui: Ui, input: Input)
 fn finish(ui: Ui)
   do_finish(ui)
 
-# Gives the keys to the next widget, for example to a text box that just appeared. Call it once, right before that widget.
+# Gives the keys to the next widget, for example to a text box that just appeared. Call it right before that widget, in one frame
+# only. For a box above the button that was clicked, keep a bool and do it in the next frame.
 fn focus_next(ui: Ui)
   focus_on(ui, ui.count)
 
@@ -875,7 +878,8 @@ fn code_letters(window: Window, size: number) -> Shapes
 
 # A .ttf file that comes with the system, or "" when none of the usual ones is there.
 fn system_font() -> text
-  for file in ["C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf", "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "/usr/share/fonts/truetype/freefont/FreeSans.ttf"]
+  # Those of Debian and Ubuntu first, then of Fedora, Arch and openSUSE.
+  for file in ["C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf", "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "/usr/share/fonts/truetype/freefont/FreeSans.ttf", "/usr/share/fonts/google-noto-vf/NotoSans[wght].ttf", "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf", "/usr/share/fonts/noto/NotoSans-Regular.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/liberation-sans-fonts/LiberationSans-Regular.ttf", "/usr/share/fonts/liberation/LiberationSans-Regular.ttf"]
     if exists(file)
       return file
   return ""

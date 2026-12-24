@@ -87,7 +87,7 @@ There are colors for Noira, Python, JavaScript, TypeScript, C, C++, C#, Java, Ko
 
 ## Letters
 
-`noice.system_letters(window, 13.0)` gives letters in the font of the system, and `noice.smooth_letters(window, "font.ttf", 13.0, "")` those from a .ttf or .otf file. All widgets take them in place of `pixel_letters`. `noice.system_font()` finds a font that comes with the system.
+Apps with `next_frame` have the letters of the system, 13 large. `ui.font = noice.system_letters(window, 16.0)` before the loop makes them larger, `ui.font = noice.pixel_letters("")` gives small ones made of squares, and those also come when the system has no font. `noice.smooth_letters(window, "font.ttf", 13.0, "")` gives those from a .ttf or .otf file. All widgets take them in place of `pixel_letters`. `noice.system_font()` finds a font that comes with the system.
 
 What the font doesn't have comes from other fonts of the system: Japanese, Chinese, Korean, Thai and signs, and emoji in their colors, also those of several signs such as families and flags. Windows has no flags in its font, and shows two letters instead. These fonts are only read when such a letter is on the screen for the first time, which takes a few hundredths of a second, and one for Japanese or Chinese takes a few MB of memory. When a program should look the same everywhere, it brings its fonts along and names them in the order in which they are tried:
 

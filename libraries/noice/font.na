@@ -34,7 +34,7 @@ use shapes
 #                           letter says that
 #   slants                  whether the letters that are written now lean to the right
 #   full                    whether a letter didn't fit any more. The next frame starts over with an empty picture, which is
-#                           twice as wide and high until that is `sheet`
+#                           `wanted` wide and high, up to `sheet`. `missed` is how many dots didn't fit
 record Font
   data=""
   em=1000
@@ -46,7 +46,9 @@ record Font
   glyphs=0
   long=false
   texture=0
-  side=1024
+  side=512
+  missed=0
+  wanted=0
   x=0
   y=0
   row=0
@@ -691,8 +693,19 @@ fn has_room(ui: Ui, font: Font, sign: Sign, w: int, h: int) -> bool
     font.full = true
     # Another frame, also when nobody moves the mouse.
     ui.soon = 1
-    if font.side < sheet and find(ui.full, font.texture) < 0
-      push(ui.full, font.texture)
+    if font.side < sheet
+      let at = find(ui.full, font.texture)
+      if at < 0
+        at = length(ui.full)
+        push(ui.full, font.texture)
+        push(ui.full_sides, 0)
+        font.missed = 0
+        font.wanted = font.side * 2
+      # Large enough for all that don't fit in this frame.
+      font.missed += w * h
+      while font.wanted < sheet and (font.wanted * font.wanted < font.side * font.side + font.missed * 5 // 4 or w > font.wanted or h > font.wanted)
+        font.wanted *= 2
+      ui.full_sides[at] = font.wanted
     return false
   sign.x = font.x
   sign.y = font.y
@@ -736,7 +749,7 @@ fn write_font(ui: Ui, font: Font, what: text, left: number, y: number, size: num
       remove(ui.grown, font.texture)
       push(ui.small, font.texture)
       font.texture = grown
-      font.side *= 2
+      font.side = font.wanted
     font.letters = {}
     for sign in font.signs
       sign.quarters = -1
@@ -797,10 +810,11 @@ fn grow_letters(window: Window, ui: Ui)
   for texture in ui.smaller
     forget_picture(window, texture)
   ui.smaller = take ui.small
-  for texture in ui.full
+  for i, texture in ui.full
     if not contains(ui.grown, texture)
-      # Twice the side of the first one.
-      let grown = empty_picture(window, sheet, sheet)
+      let side = ui.full_sides[i]
+      let grown = empty_picture(window, side, side)
       if grown != 0
         ui.grown[texture] = grown
   ui.full = []
+  ui.full_sides = []

@@ -4,7 +4,7 @@
 
 ## The usual loop
 
-`next_frame` waits up to `window.wait` milliseconds, which is 500 unless the program sets it. A frame that looks like the one before isn't drawn again, so a program that waits hardly uses the processor. For letters of your own, set `ui.font` before the loop. `window.input` can be empty before the first frame, so Noira wants a check:
+`next_frame` waits up to `window.wait` milliseconds, which is 500 unless the program sets it. A frame that looks like the one before isn't drawn again, so a program that waits hardly uses the processor. For other letters, set `ui.font` before the loop. `window.input` can be empty before the first frame, so Noira wants a check:
 
 ```
 let did = window.input

@@ -1975,6 +1975,9 @@ fn test_cells_on_the_clipboard()
   # As Excel ends its lines, and quotes that belong to the text.
   expect(noice.cells_of_text("1\t2\r\n\t\"open\r\n") == [["1", "2"], ["", "\"open"]])
   expect(length(noice.cells_of_text("")) == 0)
+  # LibreOffice doesn't double the quotes of a cell that is between them, and Excel does.
+  expect(noice.cells_of_text("\"hi\"\t2") == [["\"hi\"", "2"]])
+  expect(noice.cells_of_text("\"\"\"hi\"\"\"\t2") == [["\"hi\"", "2"]])
   expect(noice.cells_of_text("a\n\nb") == [["a"], [""], ["b"]])
 
 fn test_copying_and_pasting_cells()
@@ -4108,6 +4111,21 @@ fn test_previews_stretch()
     let done = preview_frame(window, ui, input, "samples/none.jpg", 30.0 + number(i))
     expect(done or i < 5)
   noice.close_window(window)
+
+# An app has the letters of the system without asking for them, and those that it asks for.
+fn test_letters_of_an_app()
+  for own in [false, true]
+    let window = noice.open_quick("Letters", 200, 100)
+    let ui = noice.Ui()
+    if own
+      ui.font = noice.pixel_letters("")
+    noice.next_frame(window, ui, [])
+    noice.words(ui, "Hello", ui.front)
+    let font = ui.font
+    if font
+      expect((font.size == 13.0) == (not own and noice.system_font() != ""))
+    window.quits = true
+    noice.next_frame(window, ui, [])
 
 # Widths that a program gives before the first frame stay, and the table scrolls sideways when they are too many.
 fn test_given_widths()

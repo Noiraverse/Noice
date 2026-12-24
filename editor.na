@@ -10,7 +10,6 @@ record App pages:[Page] at=0 find="" with="" finds=false said="" opens=false sav
 fn main()
   let window = noice.open_app("Editor", 760, 520)
   let ui = noice.Ui()
-  ui.font = noice.pixel_letters("")
   ui.code_font = noice.code_letters(window, 13.0)
   let files = noice.Files()
   let app = App()
