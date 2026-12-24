@@ -1244,6 +1244,42 @@ fn test_all_shapes_with_black_around()
       noice.free_painting(window, seen)
   noice.close_window(window)
 
+# So many changes between kinds of shapes that the frame goes to the card in several parts. The last ones have to end on top.
+fn test_very_full_frame()
+  let window = noice.open_quick("Full", 200, 120)
+  let input = noice.Input()
+  let ui = noice.Ui()
+  let many = 60000
+  for again in 0..3
+    expect(noice.next_input(window, input, 1))
+    noice.clear(window, noice.rgb(20, 20, 30))
+    noice.begin(ui, input)
+    for i in 0..many
+      let x = number(i % 20) * 10.0
+      let y = number(i // 20 % 12) * 10.0
+      # Every part has its own color, and `again` changes all of them.
+      let color = noice.rgb((i // 240 + again) % 256, i % 256, 200)
+      noice.start_clip(ui, x, y, 9.0, 9.0)
+      if i % 2 == 0
+        noice.box(ui, x - 3.0, y - 3.0, 20.0, 20.0, color)
+      else
+        noice.polygon(ui, [x - 20.0, y - 20.0, x + 40.0, y - 20.0, x + 40.0, y + 40.0, x - 20.0, y + 40.0], color)
+      noice.end_clip(ui)
+    noice.finish(ui)
+    noice.draw_boxes(window, ui)
+    try noice.save_window(window, "build/full.png")
+    noice.show(window)
+    let seen = try noice.load_painting(window, "build/full.png")
+    let much = number(seen.w) / 200.0
+    for i in many - 240..many
+      let x = int((number(i % 20 * 10) + 4.5) * much)
+      let y = int((number(i // 20 % 12 * 10) + 4.5) * much)
+      expect(noice.dot_at(seen, x, y) % 16777216 == noice.rgb((i // 240 + again) % 256, i % 256, 200))
+    let between = noice.dot_at(seen, int(9.5 * much), int(9.5 * much)) % 16777216
+    expect(between == noice.rgb(20, 20, 30))
+    noice.free_painting(window, seen)
+  noice.close_window(window)
+
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn set_window_size(window: int, w: int32, h: int32) -> bool = "SDL_SetWindowSize"
 

@@ -432,7 +432,8 @@ fn moves_over(t: Test)
     noice.line(ui, 120.0, 110.0, 300.0, 140.0, 2.5, noice.rgb(255, 255, 0))
     noice.finish(ui)
     noice.draw_boxes(window, ui)
-    if frame == 0 or frame == 59
+    # Not the first frame, because a photo comes back in its full size after it.
+    if frame == 1 or frame == 59
       noice.save_window(window, files[frame // 59]) else problem
         same(t, "saving the window", problem.message, "")
     noice.show(window)

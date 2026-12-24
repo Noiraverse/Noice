@@ -41,6 +41,10 @@ const many_frames = 240
 # A window with more dots in its pictures than this stays where it is, because all of them have to be copied.
 const most_moved = 100000000
 
+# With more changes between kinds of shapes than this, a frame goes to the card in several parts. Mesa's driver for the processor
+# ends the program at a bit more than 10,000 of them at once.
+const most_draws = 4000
+
 # Counts the frames with a lot in them.
 fn note_shapes(window: Window, ui: Ui)
   if window.stays or window.by_sdl or window.card or window.device != 0 or window.by_processor
@@ -272,11 +276,15 @@ fn is_drawn_through(window: Window, ui: Ui, card: Card, through: Window) -> bool
   let h = number(size[1])
   let left = area[0]
   let top = area[1]
+  let parts = length(batch.draws) > most_draws
   let held = Held(commands=commands, batch=batch, start=start, back=window.back)
   held.area = [area[2] / number(window.w) * 2.0 / w, area[3] / number(window.h) * -2.0 / h, left * 2.0 / w - 1.0, 1.0 - top * 2.0 / h]
-  if not card.begun and pipeline_of(through, true) != 0 and not window.behind
+  if not card.begun and pipeline_of(through, true) != 0 and not window.behind and not parts
     # Most frames have nothing else, so this can go onto the window without any copy.
     card.held = held
+  else if parts
+    if not are_parts_drawn(through, held, texture_of(card.onto), pipeline_of(through, false))
+      return false
   else if not is_held_drawn(through, held, texture_of(card.onto), pipeline_of(through, false))
     return false
   window.back = -1
@@ -401,6 +409,23 @@ fn is_held_drawn(through: Window, held: Held, onto: int, pipeline: int) -> bool
   let good = sdl_submit_gpu_command_buffer(held.commands) and through.pass != 0
   through.commands = 0
   through.pass = 0
+  return good
+
+# The same with commands of their own for every `most_draws`.
+fn are_parts_drawn(through: Window, held: Held, onto: int, pipeline: int) -> bool
+  let all: [Draw] = []
+  if held.batch
+    all = take held.batch.draws
+  let good = true
+  for from in 0..(length(all) + most_draws - 1) // most_draws
+    if from > 0
+      held.commands = sdl_acquire_gpu_command_buffer(through.device)
+      held.back = -1
+      if held.commands == 0
+        return false
+    if held.batch
+      held.batch.draws = slice(all, from * most_draws, min((from + 1) * most_draws, length(all)))
+    good = is_held_drawn(through, held, onto, pipeline) and good
   return good
 
 # The picture covers all that SDL3 has for this frame so far. After a new size, SDL3 first has to show one with the old size, and
