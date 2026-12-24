@@ -234,7 +234,7 @@ noice.reader(ui, app.log)
 - `start_program` fails when there is no such program. For a whole line as in a terminal, use `["sh", "-c", line]`, or `["cmd", "/c", line]` on Windows. Never put a text from a stranger into such a line.
 - Windows looks for a bare name such as `"git"` beside the app and in the folder where the app was started, before anywhere else. A program with that name that lies beside a document from a stranger would run. So give the whole path there when you know it, such as `environment("SystemRoot") + "\\System32\\cmd.exe"`.
 - `start_talk` is for a program that waits for input. `noice.tell_program(window, job, "1 + 2\n")` sends it some, and `noice.end_telling(window, job)` says that nothing more comes.
-- Closing the window asks the programs to end. What they started themselves can go on.
+- `stop_program` and closing the window ask the program to end, and what it started itself too. A program can still say no, unless `stop_program` has `true` at the end.
 - Noira has no threads, so an app with long work of its own can start itself once more, with a word that `args()` finds.
 
 [runner.na](https://github.com/Noiraverse/Noice/blob/main/runner.na) is a whole app with it.

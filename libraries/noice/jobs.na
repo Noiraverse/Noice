@@ -6,6 +6,7 @@ use desktop
 use sound
 use tags
 use web
+use window
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_get_process_output(process: int) -> int = "SDL_GetProcessOutput"
@@ -13,6 +14,10 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_kill_process(process: int, force: bool) -> bool = "SDL_KillProcess"
   fn sdl_get_io_status(io: int) -> int32 = "SDL_GetIOStatus"
   fn sdl_write_bytes(io: int, from: bytes, size: int) -> int = "SDL_WriteIO"
+  fn sdl_process_properties(process: int) -> int32 = "SDL_GetProcessProperties"
+
+library "libc.so.6"
+  fn c_kill(process: int32, signal: int32) -> int32 = "kill"
 
 # How often it looks for something new, in milliseconds, how much it reads in one go and in one frame, and how much may wait for the app. After that,
 # the other program has to wait.
@@ -171,7 +176,31 @@ fn do_end_telling(window: Window, which: int)
 fn do_stop_program(window: Window, which: int, now: bool)
   let i = job_place(window, which)
   if i >= 0 and window.jobs[i].process != 0
+    if platform() == "linux"
+      stop_children(window.jobs[i].process, now)
     sdl_kill_process(window.jobs[i].process, now)
+
+# A program that was stopped doesn't stop what it started, such as the "sleep" in a line for "sh". So those are asked too, and
+# what they started. The list is made before the first one ends, because after that nobody knows any more whose they were.
+fn stop_children(process: int, now: bool)
+  let first = sdl_get_number_property(sdl_process_properties(process), "SDL.process.pid", 0)
+  if first <= 1
+    return
+  let all = [first]
+  let i = 0
+  while i < length(all) and length(all) < 10000
+    # Without this file, only the program itself ends.
+    let said = read_file(f"/proc/{all[i]}/task/{all[i]}/children") else ""
+    for word in split(trim(said), " ")
+      let one = int(word) else 0
+      if one > 1 and not contains(all, one)
+        push(all, one)
+    i += 1
+  let signal = 15
+  if now
+    signal = 9
+  for one in slice(all, 1, length(all))
+    c_kill(one, signal)
 
 # What came so far of an answer that should be saved.
 fn drop_part(job: Job)
@@ -183,6 +212,8 @@ fn drop_part(job: Job)
 fn end_jobs(window: Window)
   for i in 0..length(window.jobs)
     if window.jobs[i].process != 0
+      if platform() == "linux"
+        stop_children(window.jobs[i].process, false)
       sdl_kill_process(window.jobs[i].process, false)
       end_job(window.jobs[i])
     drop_part(window.jobs[i])

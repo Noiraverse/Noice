@@ -2870,7 +2870,8 @@ fn tell_program(window: Window, job: int, what: text)
 fn end_telling(window: Window, job: int)
   do_end_telling(window, job)
 
-# Asks the program to end. With `now`, the system ends it at once, whatever it is doing. Programs that it started itself can go on.
+# Asks the program to end. With `now`, the system ends it at once, whatever it is doing. What it started
+# itself is asked too.
 fn stop_program(window: Window, job: int, now: bool)
   do_stop_program(window, job, now)
 

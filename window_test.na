@@ -1265,6 +1265,19 @@ fn other_programs(t: Test) or mistake
       noice.must(noice.next_input(window, input, 20))
       turns += 1
     same(t, "a program that was stopped", f"{noice.program_code(window, long)}", "-15")
+    # The shell starts another one, and both hold the output open, so it ends only when both are gone.
+    let two = try noice.start_program(window, ["sh", "-c", "(sleep 100; echo x) & sleep 100; echo x"], "")
+    for turn in 0..10
+      noice.must(noice.next_input(window, input, 20))
+    noice.stop_program(window, two, false)
+    let since = clock()
+    let rest = 1
+    while rest != 0 and clock() - since < 5000000
+      let look = try noice.start_program(window, ["pgrep", "-x", "-f", "sleep 100"], "")
+      while noice.is_running(window, look)
+        noice.must(noice.next_input(window, input, 50))
+      rest = 1 - noice.program_code(window, look)
+    same(t, "what it started itself", f"{rest}", "0")
   let kind = "none"
   noice.start_program(window, ["noice-has-no-such-program"], "") else problem
     kind = problem.message
