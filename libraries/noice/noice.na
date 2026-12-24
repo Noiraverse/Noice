@@ -501,6 +501,8 @@ record Ui
   rooms:[Room]
   room=0
   unsettled=false
+  # Whether this frame comes again for that reason.
+  settles=false
   form_offset=0.0
   form_foot=0.0
   lists:{int: number}
@@ -851,10 +853,11 @@ record Board
   drags=false
   scrolls=false
   me=-1
-  # The size of the drawing, what `fit_board` wants to see, and where the mouse was in the last frame.
+  # The size of the drawing, what `fit_board` wants to see and wanted in the last frame, and where the mouse was then.
   w=0.0
   h=0.0
   wanted:[number]
+  was_wanted:[number]
   was_x=0.0
   was_y=0.0
   # Where its corner is in the window, and what was there before `start_board`.

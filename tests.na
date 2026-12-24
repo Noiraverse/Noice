@@ -7344,3 +7344,29 @@ fn test_arabic_digits_are_numbers_in_a_table()
   let names = [noice.sort_key("باب ١٠"), noice.sort_key("باب ٢")]
   sort(names)
   expect(names[0] == noice.sort_key("باب ٢") and names[0] == noice.sort_key("باب 2"))
+
+# The bar above the board is higher than the first pass of the frame thinks.
+fn test_a_board_fits_after_the_layout_settled()
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  let board = noice.Board(least=0.01)
+  noice.fit_board(board, [0.0, 0.0, 100.0, 100.0])
+  let turns = 0
+  while turns == 0 or ui.unsettled
+    noice.begin(ui, noice.Input())
+    noice.start_layout(ui, [0.0, 0.0, 200.0, 200.0], [-1.0, 0.0])
+    noice.start_column(ui, [])
+    noice.button(ui, "One")
+    noice.button(ui, "Two")
+    noice.button(ui, "Three")
+    noice.end_column(ui)
+    let at = noice.next_place(ui, 0.0, 0.0)
+    noice.start_board(ui, board, at[0], at[1], at[2], at[3])
+    noice.end_board(ui, board)
+    noice.end_layout(ui)
+    noice.finish(ui)
+    turns += 1
+    expect(turns < 8)
+  expect(turns > 1)
+  expect(abs(board.zoom - min(board.h / 100.0, 1.0)) < 0.001 and board.h < 120.0)
+  expect(abs(board.y + board.h / board.zoom / 2.0 - 50.0) < 0.01)

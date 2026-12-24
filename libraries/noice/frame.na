@@ -93,6 +93,7 @@ fn do_begin(ui: Ui, input: Input)
   ui.contexts = 0
   ui.levels = []
   ui.room = 0
+  ui.settles = ui.unsettled
   ui.unsettled = false
   ui.sleeper = -1
   ui.dialog = -1

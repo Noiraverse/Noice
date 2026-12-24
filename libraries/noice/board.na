@@ -14,6 +14,10 @@ fn do_start_board(ui: Ui, board: Board, left: number, top: number, w: number, h:
   let x = ui.mouse_x - left
   let y = ui.mouse_y - top
   let over = ui.over == board.me
+  if length(board.wanted) == 0 and ui.settles
+    # The board has another size than when it began, so it has to fit again.
+    board.wanted = take board.was_wanted
+  board.was_wanted = copy(board.wanted)
   if length(board.wanted) == 4
     show_wanted(board, w, h)
   if board.moves
