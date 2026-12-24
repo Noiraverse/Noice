@@ -16,6 +16,8 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_malloc(size: int) -> int = "SDL_malloc"
   fn sdl_memcpy(to: int, from: bytes, size: int) -> int = "SDL_memcpy"
   fn sdl_memcpy_from(to: bytes, from: int, size: int) -> int = "SDL_memcpy"
+  fn sdl_memcpy_over(to: int, from: int, size: int) -> int = "SDL_memcpy"
+  fn sdl_memset4(to: bytes, what: int32, count: int) -> int = "SDL_memset4"
   fn sdl_create_surface(w: int32, h: int32, form: int32) -> int = "SDL_CreateSurface"
   fn sdl_create_surface_from(w: int32, h: int32, form: int32, dots: bytes, row: int32) -> int = "SDL_CreateSurfaceFrom"
   fn sdl_set_window_icon(window: int, surface: int) -> bool = "SDL_SetWindowIcon"
@@ -1096,27 +1098,57 @@ fn empty_picture(window: Window, w: int, h: int) -> int
   must(sdl_set_texture_scale_mode(out, 0))
   return out
 
-# Puts all the dots of a painting into its picture.
-fn hand_painting(window: Window, painting: Painting)
+# A color as the 4 bytes that a painting has for it.
+fn as_dot(color: int) -> int
+  # The bytes go from the lowest to the highest. The highest of a color is what is missing of it.
+  let c = color % 4294967296
+  return (255 - c // 16777216) * 16777216 + c % 256 * 65536 + c // 256 % 256 * 256 + c // 65536 % 256
+
+# Puts this part of a painting into its picture: a left, top, width and height.
+fn hand_painting(window: Window, painting: Painting, part: [int])
+  # A surface of SDL3 that borrows the dots knows where they are in the memory.
+  let borrowed = sdl_create_surface_from(painting.w, painting.h, 376840196, painting.dots, painting.w * 4)
+  if not worked(window, borrowed != 0)
+    return
+  let about = bytes(32)
+  sdl_memcpy_from(about, borrowed, 32)
+  let row = painting.w * 4
+  let first = address_in(about, 24) + part[1] * row + part[0] * 4
   if window.device == 0
     let picture = real(window, painting.picture)
-    # Copies of what it was before.
-    drop_smaller(window, painting.picture)
     let area = bytes(16)
-    put_int32(area, 8, painting.w)
-    put_int32(area, 12, painting.h)
+    for i in 0..4
+      put_int32(area, i * 4, part[i])
     if picture != 0
-      worked(window, sdl_update_texture(picture, area, painting.dots, painting.w * 4))
-    return
-  let commands = sdl_acquire_gpu_command_buffer(window.device)
-  if not worked(window, commands != 0)
-    return
-  let through = handed_over(window, painting.dots)
-  if worked(window, through != 0)
-    put_dots(commands, through, texture_of(painting.picture), 0, 0, painting.w, painting.h, painting.w)
-  handed_in(window, commands)
-  if through != 0
-    sdl_release_gpu_transfer_buffer(window.device, through)
+      worked(window, sdl_update_texture_from(picture, area, first, row))
+      renew_smaller(window, painting.picture, picture, part)
+  else
+    let commands = sdl_acquire_gpu_command_buffer(window.device)
+    if worked(window, commands != 0)
+      let through = room_through(window, first, part[2] * 4, part[3], row)
+      if worked(window, through != 0)
+        put_dots(commands, through, texture_of(painting.picture), part[0], part[1], part[2], part[3], part[2])
+      handed_in(window, commands)
+      if through != 0
+        sdl_release_gpu_transfer_buffer(window.device, through)
+  sdl_destroy_surface(borrowed)
+
+# So many rows of a picture for the graphics card, or 0. In the memory, a new one comes every `row` bytes.
+fn room_through(window: Window, first: int, wide: int, rows: int, row: int) -> int
+  # The first number is 0, for the way up.
+  let about = bytes(12)
+  put_int32(about, 4, wide * rows)
+  let out = sdl_create_gpu_transfer_buffer(window.device, about)
+  if out == 0
+    return 0
+  let place = sdl_map_gpu_transfer_buffer(window.device, out, false)
+  if place == 0
+    sdl_release_gpu_transfer_buffer(window.device, out)
+    return 0
+  for y in 0..rows
+    sdl_memcpy_over(place + y * wide, first + y * row, wide)
+  sdl_unmap_gpu_transfer_buffer(window.device, out)
+  return out
 
 # A picture file as a surface of SDL3, which the caller ends. A .jpg can come out smaller than it is when only `least_w` by
 # `least_h` dots are needed, because that is much faster. 0 is for all of it.

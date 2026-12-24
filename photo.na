@@ -1,0 +1,703 @@
+# A photo tool: layers, brushes, selecting and moving a part, colors, and undo for what changes them.
+#
+#   noira build photo.na --window --out build/photo.exe
+#   build/photo.exe [picture.jpg]
+#
+# The wheel comes closer, and the middle button moves the picture. The letters B, E, F, C, S and M choose a tool.
+use noice
+
+# `art` always has one painting. In a list, it can't be missing.
+record Layer name="" shown=true much=1.0 art:[noice.Painting]
+
+# One step for "Undo". Doing it gives the step for "Redo". `does` is "dots", "add", "remove" or "move". Steps in a row with the same
+# `group` go together, and 0 is for one alone.
+record Step does="" group=0 at=0 to=0 area:[int] dots:bytes layer:[Layer]
+
+record App layers:[Layer] chosen=0 w=640 h=480 file="" said="" changed=false number=1
+  tool=0
+  color=2895667
+  size=24.0
+  soft=0.3
+  much=1.0
+  # What is selected: left, top, width and height in dots, or empty for everything.
+  part:[int]
+  before:[Step]
+  after:[Step]
+  # While the mouse draws: the dots as they were, how much of the brush each dot got, and what has changed: left, top, right, bottom.
+  works=false
+  was:bytes
+  mask:bytes
+  touched:[int]
+  # The same since the last frame.
+  fresh:[int]
+  from_x=0.0
+  from_y=0.0
+  # The dots that are moved or were copied, with their size and place.
+  held:noice.Painting
+  held_x=0
+  held_y=0
+  moves=false
+  copied:bytes
+  copied_w=0
+  copied_h=0
+  # Which dialog is open, and its numbers.
+  dialog=""
+  light=0.0
+  contrast=0.0
+  vivid=0.0
+  new_w=640.0
+  new_h=480.0
+
+const brush = 0
+const eraser = 1
+const fill = 2
+const pick_color = 3
+const select = 4
+const move = 5
+const letters = "BEFCSM"
+
+fn main()
+  let window = noice.open_app("Photo", 960, 640)
+  noice.set_smallest(window, 640, 420)
+  let ui = noice.Ui()
+  let app = App()
+  let files = noice.Files()
+  let board = noice.Board(least=0.02, most=32.0)
+  begin_new(window, app, 640, 480)
+  if length(args()) > 0
+    open_picture(window, app, args()[0], false)
+  show_all(app, board)
+  while noice.next_frame(window, ui, [26.0, 0.0, 16.0])
+    if window.was_reset
+      for layer in app.layers
+        noice.update_painting(window, layer.art[0])
+    menus(window, ui, app, board)
+    noice.start_row(ui, [170.0, 0.0, 190.0])
+    left_side(ui, app)
+    picture(window, ui, app, board)
+    right_side(window, ui, app)
+    noice.end_row(ui)
+    noice.words(ui, app.said, ui.quiet)
+    dialogs(window, ui, app, files, board)
+
+fn show_all(app: App, board: noice.Board)
+  noice.fit_board(board, [-10.0, -10.0, number(app.w) + 20.0, number(app.h) + 20.0])
+
+fn begin_new(window: noice.Window, app: App, w: int, h: int)
+  for layer in app.layers
+    noice.free_painting(window, layer.art[0])
+  app.layers = []
+  app.before = []
+  app.after = []
+  app.part = []
+  app.w = w
+  app.h = h
+  app.file = ""
+  let paper = noice.new_painting(window, w, h)
+  noice.fill_painting(paper, noice.rgb(255, 255, 255))
+  noice.update_painting(window, paper)
+  push(app.layers, Layer(name="Paper", art=[paper]))
+  app.chosen = 0
+  app.number = 1
+  app.changed = false
+  app.said = f"{w} x {h}"
+
+fn open_picture(window: noice.Window, app: App, file: text, as_layer: bool)
+  let art = noice.load_painting(window, file) else problem
+    app.said = problem.message
+    return
+  let name = last_part(file)
+  if as_layer
+    let fits = resized(window, art, app.w, app.h)
+    noice.free_painting(window, art)
+    add_layer(app, Layer(name=name, art=[fits]))
+    return
+  begin_new(window, app, art.w, art.h)
+  noice.free_painting(window, app.layers[0].art[0])
+  app.layers[0] = Layer(name=name, art=[art])
+  app.file = file
+
+fn last_part(file: text) -> text
+  let parts = split(replace(file, "\\", "/"), "/")
+  return parts[length(parts) - 1]
+
+# The same dots on paper of another size, in its middle.
+fn resized(window: noice.Window, art: noice.Painting, w: int, h: int) -> noice.Painting
+  let out = noice.new_painting(window, w, h)
+  let left = (w - art.w) // 2
+  let top = (h - art.h) // 2
+  for y in max(top, 0)..min(top + art.h, h)
+    for x in max(left, 0)..min(left + art.w, w)
+      noice.set_dot(out, x, y, noice.dot_at(art, x - left, y - top))
+  noice.update_painting(window, out)
+  return out
+
+# Undo
+
+fn remember(app: App, take step: Step)
+  push(app.before, step)
+  app.after = []
+  app.changed = true
+  # So many bytes at most.
+  let all = 0
+  for each in app.before
+    all += length(each.dots)
+  while all > 400000000 and length(app.before) > 1
+    all -= length(app.before[0].dots)
+    remove(app.before, 0)
+
+fn add_layer(app: App, take layer: Layer)
+  app.chosen += 1
+  insert(app.layers, app.chosen, layer)
+  remember(app, Step(does="remove", at=app.chosen))
+
+# Does the last step of the first list, and what goes together with it. The steps that take it back go onto the other list.
+fn take_back(window: noice.Window, app: App, from: [Step], to: [Step])
+  if length(from) == 0 or app.works
+    return
+  let group = from[length(from) - 1].group
+  while length(from) > 0 and from[length(from) - 1].group == group
+    let back = do_step(window, app, pop(from))
+    back.group = group
+    push(to, back)
+    if group == 0
+      return
+
+# Does a step, and gives the one that takes it back.
+fn do_step(window: noice.Window, app: App, take step: Step) -> Step
+  app.changed = true
+  if step.does == "dots"
+    let art = app.layers[step.at].art[0]
+    let now = cut(art.dots, app.w, step.area)
+    put(art.dots, app.w, step.area, step.dots)
+    noice.update_part(window, art, step.area[0], step.area[1], step.area[2], step.area[3])
+    app.chosen = step.at
+    return Step(does="dots", at=step.at, area=copy(step.area), dots=now)
+  if step.does == "add"
+    insert(app.layers, step.at, pop(step.layer))
+    app.chosen = step.at
+    return Step(does="remove", at=step.at)
+  if step.does == "remove"
+    let gone = remove(app.layers, step.at)
+    app.chosen = max(min(app.chosen, length(app.layers) - 1), 0)
+    return Step(does="add", at=step.at, layer=[gone])
+  let layer = remove(app.layers, step.at)
+  insert(app.layers, step.to, layer)
+  app.chosen = step.to
+  return Step(does="move", at=step.to, to=step.at)
+
+# Dots
+
+# The dots of an area, as left, top, width and height, out of a picture that is `w` wide.
+fn cut(dots: bytes, w: int, area: [int]) -> bytes
+  let out = bytes(area[2] * area[3] * 4)
+  for y in 0..area[3]
+    for x in 0..area[2]
+      put_int32(out, (y * area[2] + x) * 4, get_int32(dots, ((area[1] + y) * w + area[0] + x) * 4))
+  return out
+
+fn put(dots: bytes, w: int, area: [int], from: bytes)
+  for y in 0..area[3]
+    for x in 0..area[2]
+      put_int32(dots, ((area[1] + y) * w + area[0] + x) * 4, get_int32(from, (y * area[2] + x) * 4))
+
+fn begin_change(app: App)
+  app.was = copy(app.layers[app.chosen].art[0].dots)
+  app.touched = [app.w, app.h, 0, 0]
+  app.fresh = [app.w, app.h, 0, 0]
+  app.works = true
+
+fn touch(app: App, left: int, top: int, right: int, bottom: int)
+  let t = app.touched
+  app.touched = [min(t[0], left), min(t[1], top), max(t[2], right), max(t[3], bottom)]
+
+fn end_change(app: App)
+  app.works = false
+  let t = app.touched
+  if t[2] > t[0] and t[3] > t[1]
+    let area = [t[0], t[1], t[2] - t[0], t[3] - t[1]]
+    let dots = cut(app.was, app.w, area)
+    remember(app, Step(does="dots", at=app.chosen, area=area, dots=dots))
+  app.was = bytes(0)
+  app.mask = bytes(0)
+
+# The selected part, or all of it.
+fn part_of(app: App) -> [int]
+  if length(app.part) == 4
+    return copy(app.part)
+  return [0, 0, app.w, app.h]
+
+# The color `much` strong over the dot at `at`, which was `under` before.
+fn over(under: int, color: int, much: number) -> int
+  let old = noice_alpha(under)
+  let all = much + old * (1.0 - much)
+  if all <= 0.0
+    return under
+  return noice.faded(noice.mixed(under % 16777216, color % 16777216, much / all), all)
+
+fn noice_alpha(color: int) -> number
+  return number(255 - color // 16777216 % 256) / 255.0
+
+fn dot_of(dots: bytes, at: int) -> int
+  return noice.rgb(get_byte(dots, at), get_byte(dots, at + 1), get_byte(dots, at + 2)) + (255 - get_byte(dots, at + 3)) * 16777216
+
+# A line of the brush. Each dot keeps the most that it got, so a stroke that crosses itself doesn't get darker.
+fn draw_line(app: App, art: noice.Painting, x: number, y: number, to_x: number, to_y: number)
+  let part = part_of(app)
+  let radius = max(app.size / 2.0, 0.5)
+  let edge = max(radius * app.soft, 1.0)
+  let left = max(int(min(x, to_x) - radius) - 1, part[0])
+  let top = max(int(min(y, to_y) - radius) - 1, part[1])
+  let right = min(int(max(x, to_x) + radius) + 2, part[0] + part[2])
+  let bottom = min(int(max(y, to_y) + radius) + 2, part[1] + part[3])
+  let long_x = to_x - x
+  let long_y = to_y - y
+  let long = max(long_x * long_x + long_y * long_y, 0.0001)
+  for i in top..bottom
+    for k in left..right
+      let px = number(k) + 0.5 - x
+      let py = number(i) + 0.5 - y
+      let way = clamp((px * long_x + py * long_y) / long, 0.0, 1.0)
+      let dx = px - long_x * way
+      let dy = py - long_y * way
+      let far = dx * dx + dy * dy
+      if far < (radius + 0.5) * (radius + 0.5)
+        let much = int(clamp((radius + 0.5 - sqrt(far)) / edge, 0.0, 1.0) * 255.0)
+        let at = i * app.w + k
+        if much > get_byte(app.mask, at)
+          put_byte(app.mask, at, much)
+          let strong = number(much) / 255.0 * app.much
+          let was = dot_of(app.was, at * 4)
+          if app.tool == eraser
+            noice.set_dot(art, k, i, noice.faded(was % 16777216, noice_alpha(was) * (1.0 - strong)))
+          else
+            noice.set_dot(art, k, i, over(was, app.color, strong))
+  touch(app, left, top, right, bottom)
+  app.fresh = [min(app.fresh[0], left), min(app.fresh[1], top), max(app.fresh[2], right), max(app.fresh[3], bottom)]
+
+# Only what the brush changed since the last frame goes to the graphics card.
+fn show_new(window: noice.Window, app: App, art: noice.Painting)
+  let f = app.fresh
+  noice.update_part(window, art, f[0], f[1], f[2] - f[0], f[3] - f[1])
+  app.fresh = [app.w, app.h, 0, 0]
+
+# Fills everything around a dot that has about its color.
+fn fill_from(app: App, art: noice.Painting, x: int, y: int)
+  let part = part_of(app)
+  if not inside_part(part, x, y)
+    return
+  begin_change(app)
+  let seen = bytes(app.w * app.h)
+  let first = noice.dot_at(art, x, y)
+  let next = [y * app.w + x]
+  put_byte(seen, next[0], 1)
+  while length(next) > 0
+    let at = pop(next)
+    let k = at % app.w
+    let i = at // app.w
+    noice.set_dot(art, k, i, over(noice.dot_at(art, k, i), app.color, app.much))
+    touch(app, k, i, k + 1, i + 1)
+    for way in 0..4
+      let to_x = k + [1, -1, 0, 0][way]
+      let to_y = i + [0, 0, 1, -1][way]
+      if inside_part(part, to_x, to_y)
+        let to = to_y * app.w + to_x
+        if get_byte(seen, to) == 0 and is_near(noice.dot_at(art, to_x, to_y), first)
+          put_byte(seen, to, 1)
+          push(next, to)
+  end_change(app)
+
+fn inside_part(part: [int], x: int, y: int) -> bool
+  return x >= part[0] and y >= part[1] and x < part[0] + part[2] and y < part[1] + part[3]
+
+fn is_near(a: int, b: int) -> bool
+  for step in [1, 256, 65536, 16777216]
+    if abs(a // step % 256 - b // step % 256) > 24
+      return false
+  return true
+
+fn clear_part(window: noice.Window, app: App)
+  begin_change(app)
+  empty_part(app)
+  end_change(app)
+  noice.update_painting(window, app.layers[app.chosen].art[0])
+
+fn empty_part(app: App)
+  let art = app.layers[app.chosen].art[0]
+  let part = part_of(app)
+  for y in part[1]..part[1] + part[3]
+    for x in part[0]..part[0] + part[2]
+      noice.set_dot(art, x, y, noice.faded(0, 0.0))
+  touch(app, part[0], part[1], part[0] + part[2], part[1] + part[3])
+
+fn copy_part(app: App)
+  let part = part_of(app)
+  app.copied = cut(app.layers[app.chosen].art[0].dots, app.w, part)
+  app.copied_w = part[2]
+  app.copied_h = part[3]
+  app.said = f"Copied {part[2]} x {part[3]}"
+
+# What was copied comes back as a layer of its own.
+fn paste(window: noice.Window, app: App)
+  if app.copied_w == 0 or app.copied_w > app.w or app.copied_h > app.h
+    return
+  let part = part_of(app)
+  let left = clamp(part[0], 0, app.w - app.copied_w)
+  let top = clamp(part[1], 0, app.h - app.copied_h)
+  let art = noice.new_painting(window, app.w, app.h)
+  put(art.dots, app.w, [left, top, app.copied_w, app.copied_h], app.copied)
+  noice.update_painting(window, art)
+  add_layer(app, Layer(name="Pasted", art=[art]))
+
+fn merge_down(window: noice.Window, app: App)
+  if app.chosen == 0
+    return
+  let upper = remove(app.layers, app.chosen)
+  let from = upper.art[0]
+  app.chosen -= 1
+  let art = app.layers[app.chosen].art[0]
+  begin_change(app)
+  if upper.shown
+    for y in 0..app.h
+      for x in 0..app.w
+        let dot = noice.dot_at(from, x, y)
+        if dot // 16777216 < 255
+          noice.set_dot(art, x, y, over(noice.dot_at(art, x, y), dot, noice_alpha(dot) * upper.much))
+  touch(app, 0, 0, app.w, app.h)
+  # Both are one step for "Undo".
+  app.number += 1
+  remember(app, Step(does="add", group=app.number, at=app.chosen + 1, layer=[upper]))
+  end_change(app)
+  app.before[length(app.before) - 1].group = app.number
+  noice.update_painting(window, art)
+
+# The colors of the layer, from those that it had when the dialog opened.
+fn change_colors(window: noice.Window, app: App)
+  let art = app.layers[app.chosen].art[0]
+  let part = part_of(app)
+  let more = 1.0 + app.contrast
+  for y in part[1]..part[1] + part[3]
+    for x in part[0]..part[0] + part[2]
+      let at = (y * app.w + x) * 4
+      let red = number(get_byte(app.was, at))
+      let green = number(get_byte(app.was, at + 1))
+      let blue = number(get_byte(app.was, at + 2))
+      let gray = red * 0.3 + green * 0.59 + blue * 0.11
+      put_byte(art.dots, at, changed_one(red, gray, app, more))
+      put_byte(art.dots, at + 1, changed_one(green, gray, app, more))
+      put_byte(art.dots, at + 2, changed_one(blue, gray, app, more))
+  touch(app, part[0], part[1], part[0] + part[2], part[1] + part[3])
+  noice.update_painting(window, art)
+
+fn changed_one(value: number, gray: number, app: App, more: number) -> int
+  let full = gray + (value - gray) * (1.0 + app.vivid)
+  return int(clamp((full - 128.0) * more + 128.0 + app.light * 128.0, 0.0, 255.0))
+
+# The window
+
+fn menus(window: noice.Window, ui: noice.Ui, app: App, board: noice.Board)
+  noice.start_row(ui, [])
+  let file = noice.menu(ui, "File", ["New...\tCtrl+N", "Open...\tCtrl+O", "Open as layer...", "Save as PNG...\tCtrl+S"])
+  let edit = noice.menu(ui, "Edit", ["Undo\tCtrl+Z", "Redo\tCtrl+Y", "-", "Cut\tCtrl+X", "Copy\tCtrl+C", "Paste\tCtrl+V", "Clear\tDel", "-", "Select all\tCtrl+A", "Select nothing\tCtrl+D"])
+  let change = noice.menu(ui, "Colors", ["Light and contrast...", "Gray"])
+  if noice.button(ui, "Show all")
+    show_all(app, board)
+  if noice.button(ui, "100%")
+    board.zoom = 1.0
+  noice.label(ui, f"{int(board.zoom * 100.0 + 0.5)}%", 1.0)
+  noice.end_row(ui)
+  let key = ""
+  if ui.modal < 0 and app.dialog == ""
+    key = ui.key
+    if ui.ctrl
+      key = "Ctrl+" + key
+  if file == 0 or key == "Ctrl+N"
+    app.dialog = "new"
+  if file == 1 or key == "Ctrl+O"
+    app.dialog = "open"
+  if file == 2
+    app.dialog = "layer"
+  if file == 3 or key == "Ctrl+S"
+    app.dialog = "save"
+  if edit == 0 or key == "Ctrl+Z"
+    take_back(window, app, app.before, app.after)
+  if edit == 1 or key == "Ctrl+Y"
+    take_back(window, app, app.after, app.before)
+  if edit == 3 or key == "Ctrl+X"
+    copy_part(app)
+    clear_part(window, app)
+  if edit == 4 or key == "Ctrl+C"
+    copy_part(app)
+  if edit == 5 or key == "Ctrl+V"
+    paste(window, app)
+  if edit == 6 or key == "Delete"
+    clear_part(window, app)
+  if edit == 8 or key == "Ctrl+A"
+    app.part = [0, 0, app.w, app.h]
+  if edit == 9 or key == "Ctrl+D"
+    app.part = []
+  if change == 0
+    app.light = 0.0
+    app.contrast = 0.0
+    app.vivid = 0.0
+    begin_change(app)
+    app.dialog = "colors"
+  if change == 1
+    app.light = 0.0
+    app.contrast = 0.0
+    app.vivid = -1.0
+    begin_change(app)
+    change_colors(window, app)
+    end_change(app)
+  let which = find(letters, key)
+  if length(key) == 1 and which >= 0
+    app.tool = which
+  if key == "["
+    app.size = max(app.size * 0.8, 1.0)
+  if key == "]"
+    app.size = min(app.size * 1.25 + 0.5, 300.0)
+
+fn left_side(ui: noice.Ui, app: App)
+  noice.start_column(ui, [132.0, 170.0, 26.0, 26.0, 26.0, 0.0])
+  app.tool = noice.choice(ui, ["Brush", "Eraser", "Fill", "Pick color", "Select", "Move"], app.tool)
+  app.color = noice.color_box(ui, app.color)
+  noice.step_next(ui, 1.0)
+  app.size = noice.slider(ui, f"Size: {int(app.size)}", app.size, 1.0, 300.0)
+  app.soft = noice.slider(ui, f"Soft: {int(app.soft * 100.0)}%", app.soft, 0.0, 1.0)
+  app.much = noice.slider(ui, f"Strong: {int(app.much * 100.0)}%", app.much, 0.02, 1.0)
+  noice.skip(ui)
+  noice.end_column(ui)
+
+fn right_side(window: noice.Window, ui: noice.Ui, app: App)
+  noice.start_column(ui, [0.0, 26.0, 26.0, 26.0])
+  noice.start_list(ui)
+  # The upper ones come first.
+  for k in 0..length(app.layers)
+    let i = length(app.layers) - 1 - k
+    let layer = app.layers[i]
+    noice.set_name(ui, f"{layer.name} {i}")
+    noice.start_row(ui, [24.0, 0.0])
+    layer.shown = noice.check(ui, "", layer.shown)
+    if noice.item(ui, layer.name, i == app.chosen) or ui.click and ui.over == ui.count - 1
+      app.chosen = i
+    noice.end_row(ui)
+    noice.movable(ui, "layers", 0, k)
+  noice.set_name(ui, "")
+  noice.end_list(ui)
+  let moved = noice.moved(ui, "layers")
+  if moved.from >= 0
+    let last = length(app.layers) - 1
+    remember(app, do_step(window, app, Step(does="move", at=last - moved.from, to=last - moved.to)))
+  let layer = app.layers[app.chosen]
+  layer.much = noice.slider(ui, f"Shows: {int(layer.much * 100.0 + 0.5)}%", layer.much, 0.0, 1.0)
+  noice.start_row(ui, [0.0, 0.0])
+  if noice.button(ui, "New layer")
+    app.number += 1
+    add_layer(app, Layer(name=f"Layer {app.number}", art=[noice.new_painting(window, app.w, app.h)]))
+  if noice.button(ui, "Copy layer")
+    let art = noice.new_painting(window, app.w, app.h)
+    art.dots = copy(app.layers[app.chosen].art[0].dots)
+    noice.update_painting(window, art)
+    add_layer(app, Layer(name=app.layers[app.chosen].name + " copy", art=[art]))
+  noice.end_row(ui)
+  noice.start_row(ui, [0.0, 0.0])
+  if noice.button(ui, "Merge")
+    merge_down(window, app)
+  noice.hint(ui, "Puts the chosen layer into the one below")
+  if noice.button(ui, "Delete") and length(app.layers) > 1
+    remember(app, do_step(window, app, Step(does="remove", at=app.chosen)))
+  noice.end_row(ui)
+  noice.end_column(ui)
+
+fn picture(window: noice.Window, ui: noice.Ui, app: App, board: noice.Board)
+  let at = noice.next_place(ui, 0.0, 0.0)
+  noice.box(ui, at[0], at[1], at[2], at[3], ui.panel)
+  noice.start_board(ui, board, at[0], at[1], at[2], at[3])
+  let w = number(app.w)
+  let h = number(app.h)
+  noice.box(ui, 0.0, 0.0, w, h, noice.rgb(200, 200, 200))
+  use_tool(window, ui, app, board)
+  for i, layer in app.layers
+    if layer.shown
+      noice.picture_part(ui, layer.art[0].picture, [0.0, 0.0, 1.0, 1.0], 0.0, 0.0, w, h, 0.0, noice.faded(noice.rgb(255, 255, 255), layer.much))
+    if app.moves and i == app.chosen and app.held
+      noice.picture(ui, app.held.picture, number(app.held_x), number(app.held_y), number(app.held.w), number(app.held.h))
+  let thin = 1.0 / board.zoom
+  if length(app.part) == 4
+    let p = app.part
+    noice.round_frame(ui, number(p[0]), number(p[1]), number(p[2]), number(p[3]), 0.0, thin * 2.0, noice.rgb(0, 0, 0))
+    noice.round_frame(ui, number(p[0]), number(p[1]), number(p[2]), number(p[3]), 0.0, thin, noice.rgb(255, 255, 255))
+  if ui.over == board.me
+    ui.pointer = noice.Pointer.cross
+    if app.tool == brush or app.tool == eraser
+      noice.circle_line(ui, ui.mouse_x, ui.mouse_y, app.size / 2.0, thin, noice.rgb(128, 128, 128))
+  noice.end_board(ui, board)
+
+fn use_tool(window: noice.Window, ui: noice.Ui, app: App, board: noice.Board)
+  let x = ui.mouse_x
+  let y = ui.mouse_y
+  let art = app.layers[app.chosen].art[0]
+  let begins = ui.click and ui.over == board.me
+  if app.tool == brush or app.tool == eraser
+    if begins
+      begin_change(app)
+      app.mask = bytes(app.w * app.h)
+      app.from_x = x
+      app.from_y = y
+      draw_line(app, art, x, y, x, y)
+      show_new(window, app, art)
+    else if app.works and app.dialog == ""
+      for i in 0..length(ui.trail) // 2
+        draw_line(app, art, app.from_x, app.from_y, ui.trail[i * 2], ui.trail[i * 2 + 1])
+        app.from_x = ui.trail[i * 2]
+        app.from_y = ui.trail[i * 2 + 1]
+      show_new(window, app, art)
+      if not ui.down
+        end_change(app)
+  else if app.tool == fill and begins
+    fill_from(app, art, int(floor(x)), int(floor(y)))
+    noice.update_painting(window, art)
+  else if app.tool == pick_color and begins
+    app.color = noice.dot_at(art, int(floor(x)), int(floor(y))) % 16777216
+  else if app.tool == select
+    if begins
+      app.works = true
+      app.from_x = x
+      app.from_y = y
+    if app.works
+      let left = clamp(int(floor(min(x, app.from_x))), 0, app.w)
+      let top = clamp(int(floor(min(y, app.from_y))), 0, app.h)
+      let right = clamp(int(floor(max(x, app.from_x) + 1.0)), 0, app.w)
+      let bottom = clamp(int(floor(max(y, app.from_y) + 1.0)), 0, app.h)
+      app.part = [left, top, right - left, bottom - top]
+      if not ui.down
+        app.works = false
+        if right - left < 2 or bottom - top < 2
+          app.part = []
+  else if app.tool == move
+    if begins
+      begin_change(app)
+      let part = part_of(app)
+      let held = noice.new_painting(window, part[2], part[3])
+      held.dots = cut(art.dots, app.w, part)
+      noice.update_painting(window, held)
+      app.held = held
+      empty_part(app)
+      noice.update_painting(window, art)
+      app.held_x = part[0]
+      app.held_y = part[1]
+      app.from_x = x - number(part[0])
+      app.from_y = y - number(part[1])
+      app.moves = true
+    if app.moves
+      app.held_x = int(floor(x - app.from_x + 0.5))
+      app.held_y = int(floor(y - app.from_y + 0.5))
+      if length(app.part) == 4
+        app.part[0] = app.held_x
+        app.part[1] = app.held_y
+      if not ui.down
+        put_down(window, app, art)
+
+# The part that was moved goes into its layer again.
+fn put_down(window: noice.Window, app: App, art: noice.Painting)
+  app.moves = false
+  if app.held
+    let held = app.held
+    for i in 0..held.h
+      for k in 0..held.w
+        let dot = noice.dot_at(held, k, i)
+        let x = app.held_x + k
+        let y = app.held_y + i
+        if dot // 16777216 < 255 and x >= 0 and y >= 0 and x < app.w and y < app.h
+          noice.set_dot(art, x, y, over(noice.dot_at(art, x, y), dot, noice_alpha(dot)))
+    touch(app, max(app.held_x, 0), max(app.held_y, 0), min(app.held_x + held.w, app.w), min(app.held_y + held.h, app.h))
+    noice.free_painting(window, held)
+  app.held = none
+  if length(app.part) == 4
+    let left = clamp(app.part[0], 0, app.w)
+    let top = clamp(app.part[1], 0, app.h)
+    app.part = [left, top, min(app.part[0] + app.part[2], app.w) - left, min(app.part[1] + app.part[3], app.h) - top]
+    if app.part[2] < 1 or app.part[3] < 1
+      app.part = []
+  end_change(app)
+  noice.update_painting(window, art)
+
+fn save(window: noice.Window, app: App, file: text)
+  let all = noice.new_canvas(window, app.w, app.h)
+  let ui = noice.Ui()
+  noice.begin(ui, noice.Input())
+  for layer in app.layers
+    if layer.shown
+      noice.picture_part(ui, layer.art[0].picture, [0.0, 0.0, 1.0, 1.0], 0.0, 0.0, number(app.w), number(app.h), 0.0, noice.faded(noice.rgb(255, 255, 255), layer.much))
+  noice.finish(ui)
+  noice.start_canvas(window, all, noice.View(), noice.faded(0, 0.0))
+  noice.draw_boxes(window, ui)
+  noice.finish_canvas(window)
+  app.said = "Saved as " + file
+  app.changed = false
+  noice.save_canvas(window, all, file) else problem
+    app.said = problem.message
+    app.changed = true
+  noice.free_canvas(window, all)
+
+fn dialogs(window: noice.Window, ui: noice.Ui, app: App, files: noice.Files, board: noice.Board)
+  window.asks = app.changed
+  if window.closes
+    app.dialog = "quit"
+  if app.dialog == "open" or app.dialog == "layer"
+    let answer = noice.ask_open(ui, files, "Open a picture", [".png", ".jpg", ".jpeg", ".bmp"])
+    let as_layer = app.dialog == "layer"
+    if answer >= 0
+      app.dialog = ""
+    if answer == 0
+      open_picture(window, app, files.file, as_layer)
+      if not as_layer
+        show_all(app, board)
+  else if app.dialog == "save"
+    let answer = noice.ask_save(ui, files, "Save the picture", [".png"])
+    if answer >= 0
+      app.dialog = ""
+    if answer == 0
+      save(window, app, files.file)
+  else if app.dialog == "quit"
+    let answer = noice.ask(ui, "Leave the picture?", "What you changed isn't saved.", ["Save...", "Leave", "Cancel"])
+    if answer >= 0
+      app.dialog = ""
+    if answer == 0
+      app.dialog = "save"
+    window.quits = answer == 1
+  else if app.dialog == "new"
+    noice.start_form(ui, "A new picture", 260.0, 0.0)
+    app.new_w = noice.number_box(ui, "Width", app.new_w, 1.0, 8192.0, 1.0)
+    app.new_h = noice.number_box(ui, "Height", app.new_h, 1.0, 8192.0, 1.0)
+    noice.start_row(ui, [])
+    if noice.main_button(ui, "Make it")
+      begin_new(window, app, int(app.new_w), int(app.new_h))
+      show_all(app, board)
+      app.dialog = ""
+    if noice.button(ui, "Cancel") or ui.escape
+      app.dialog = ""
+    noice.end_row(ui)
+    noice.end_form(ui)
+  else if app.dialog == "colors"
+    noice.start_form(ui, "Light and contrast", 260.0, 0.0)
+    let was = [app.light, app.contrast, app.vivid]
+    app.light = noice.slider(ui, "Light", app.light, -1.0, 1.0)
+    app.contrast = noice.slider(ui, "Contrast", app.contrast, -1.0, 3.0)
+    app.vivid = noice.slider(ui, "Colors", app.vivid, -1.0, 2.0)
+    noice.start_row(ui, [])
+    let done = noice.main_button(ui, "Done")
+    let cancels = noice.button(ui, "Cancel") or ui.escape
+    noice.end_row(ui)
+    noice.end_form(ui)
+    if cancels
+      app.light = 0.0
+      app.contrast = 0.0
+      app.vivid = 0.0
+    if was != [app.light, app.contrast, app.vivid]
+      change_colors(window, app)
+    if done or cancels
+      if cancels
+        app.touched = [0, 0, 0, 0]
+      end_change(app)
+      app.dialog = ""

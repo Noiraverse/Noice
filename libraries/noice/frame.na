@@ -38,6 +38,8 @@ fn do_begin(ui: Ui, input: Input)
   ui.heard_enter = false
   ui.down = input.down
   ui.clicks = input.clicks
+  if length(ui.trail) > 0 or length(input.trail) > 0
+    ui.trail = copy(input.trail)
   ui.right_click = input.right_click
   ui.right_down = input.right_down
   ui.middle_click = input.middle_click

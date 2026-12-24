@@ -52,6 +52,7 @@ noira build counter.na --window --out counter.exe
 - [notes.na](https://github.com/Noiraverse/Noice/blob/main/notes.na) finds, writes and saves notes.
 - [editor.na](https://github.com/Noiraverse/Noice/blob/main/editor.na) edits texts and programs in tabs, with colors, find and replace.
 - [paint.na](https://github.com/Noiraverse/Noice/blob/main/paint.na) is a paint program with colors, undo and files.
+- [photo.na](https://github.com/Noiraverse/Noice/blob/main/photo.na) is a photo tool with layers, brushes, selecting, moving and undo.
 - [diagram.na](https://github.com/Noiraverse/Noice/blob/main/diagram.na) is an editor for diagrams, on a page that moves and comes closer.
 - [cells.na](https://github.com/Noiraverse/Noice/blob/main/cells.na) is a small spreadsheet, the last of the [7GUIs](https://7guis.github.io/7guis/tasks). The others are [counter.na](https://github.com/Noiraverse/Noice/blob/main/counter.na), [temperature.na](https://github.com/Noiraverse/Noice/blob/main/temperature.na), [flights.na](https://github.com/Noiraverse/Noice/blob/main/flights.na), [timer.na](https://github.com/Noiraverse/Noice/blob/main/timer.na), [names.na](https://github.com/Noiraverse/Noice/blob/main/names.na) and [circles.na](https://github.com/Noiraverse/Noice/blob/main/circles.na). They have 11 to 127 lines of code.
 - [files.na](https://github.com/Noiraverse/Noice/blob/main/files.na) has menus, a table, a list that folds open, sounds and file dialogs.

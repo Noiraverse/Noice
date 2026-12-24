@@ -104,7 +104,7 @@ What is between `start_top` and `end_top` is drawn over everything else.
 
 ## Boards that move
 
-A map, a diagram or the level of a game is larger than its window. Between `start_board` and `end_board`, everything is drawn at places on the board, and `ui.mouse_x` and `ui.mouse_y` are places on it too. The wheel comes closer to what is under the mouse, and the middle button moves the board. While the board has the keys, the arrows, `+` and `-` do the same, and Tab goes on to the next widget. Letters and edges stay sharp, and widgets work on it at any size:
+A map, a diagram or the level of a game is larger than its window. Between `start_board` and `end_board`, everything is drawn at places on the board, and `ui.mouse_x`, `ui.mouse_y` and `ui.trail` are places on it too. The wheel comes closer to what is under the mouse, and the middle button moves the board. While the board has the keys, the arrows, `+` and `-` do the same, and Tab goes on to the next widget. Letters and edges stay sharp, and widgets work on it at any size:
 
 ```
 let board = noice.Board()
@@ -213,18 +213,22 @@ A painting is a picture whose dots the program sets itself, such as the image of
 let art = noice.new_painting(window, 64, 64)
 ```
 
-After the dots changed, call `noice.update_painting` once. The mouse can move several times between two frames, and `input.trail` has all of these places as x, y, x, y and so on, so fast lines stay round:
+After the dots changed, call `noice.update_painting` once. The mouse can move several times between two frames, and `ui.trail` has all of these places as x, y, x, y and so on, so fast lines stay round:
 
 ```
-if input.down and length(input.trail) > 0
-  for i in 0..length(input.trail) // 2
-    noice.set_dot(art, int(input.trail[i * 2]) - 20, int(input.trail[i * 2 + 1]) - 20, noice.cream())
+if ui.down and length(ui.trail) > 0
+  for i in 0..length(ui.trail) // 2
+    noice.set_dot(art, int(ui.trail[i * 2]) - 20, int(ui.trail[i * 2 + 1]) - 20, noice.cream())
   noice.update_painting(window, art)
 noice.picture(ui, art.picture, 20.0, 20.0, 64.0, 64.0)
 if noice.dot_at(art, 0, 0) == noice.cream()
   noice.save_painting(art, "art.png") else problem
     print(problem.message)
 ```
+
+When a brush changes a little of a large painting, `noice.update_part(window, art, left, top, w, h)` shows only that part. In a photo of 12 million dots, that is about 20 times as fast. `noice.fill_painting(art, noice.rgb(255, 255, 255))` gives all dots one color.
+
+`set_dot` and `dot_at` are quick enough for a brush. For all dots of a photo, such as making it lighter, go through `art.dots` instead, which has 4 bytes for each: red, green, blue and alpha, from 0 to 255. The dot at `x` and `y` begins at byte `(y * art.w + x) * 4`, and `get_byte(art.dots, at)` gives its red. `cut` and `put` in [photo.na](https://github.com/Noiraverse/Noice/blob/main/photo.na) keep a part of a picture for "Undo".
 
 `noice.free_painting(window, art)` frees it. Pictures can have up to 67 million dots, such as 8192 by 8192, and larger ones are a mistake before they take any memory. For more, set `window.most_dots` before loading them. `save_painting` and `save_window` write a new file first, so the old one stays whole when something goes wrong. For lines and circles, a canvas is easier.
 

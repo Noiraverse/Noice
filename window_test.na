@@ -15,6 +15,9 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_set_clipboard_text(what: text) -> bool = "SDL_SetClipboardText"
   fn sdl_strdup(what: text) -> int = "SDL_strdup"
   fn sdl_render_read_pixels(renderer: int, part: int) -> int = "SDL_RenderReadPixels"
+  fn sdl_convert_surface(surface: int, form: int32) -> int = "SDL_ConvertSurface"
+  fn sdl_destroy_surface(surface: int) = "SDL_DestroySurface"
+  fn sdl_copy_from(to: bytes, from: int, size: int) -> int = "SDL_memcpy"
   fn sdl_read_surface_pixel(surface: int, x: int32, y: int32, red: bytes, green: bytes, blue: bytes, alpha: bytes) -> bool = "SDL_ReadSurfacePixel"
 
 record Test failed=0 clicks=0 value=""
@@ -157,6 +160,8 @@ fn main()
   shapes(window, t, font)
   canvases(window, t)
   paintings(window, t)
+  parts(window, t, false)
+  parts(window, t, true)
   sizes(window, t)
   letters_from_steps(window, t, "samples/shapes.otf")
   letters_of_a_large_file(window, t)
@@ -407,6 +412,68 @@ fn paintings(window: noice.Window, t: Test)
   noice.free_painting(window, painting)
   noice.free_painting(window, again)
   noice.free_painting(window, again)
+
+# `update_part` gives the same as `update_painting`, also when the painting is drawn small and its copies stay.
+fn parts(window: noice.Window, t: Test, solid: bool)
+  let one = noice.new_painting(window, 151, 90)
+  let other = noice.new_painting(window, 151, 90)
+  if solid
+    noice.fill_painting(one, noice.rgb(200, 220, 240))
+    noice.fill_painting(other, noice.rgb(200, 220, 240))
+  noice.update_painting(window, one)
+  let wrong = 0
+  let marks = 0
+  for turn in 0..12
+    let left = turn * 37 % 140 - 4
+    let top = turn * 23 % 85 - 4
+    let color = noice.faded(noice.rgb(turn * 20, 255 - turn * 9, turn * 71 % 256), 1.0 - number(turn % 3) * 0.3)
+    for y in top..top + 9
+      for x in left..left + 13
+        noice.set_dot(one, x, y, color)
+        noice.set_dot(other, x, y, color)
+    noice.update_part(window, one, left, top, 13, 9)
+    noice.update_painting(window, other)
+    let size = [1.0, 0.7, 0.4, 0.22, 0.1][turn % 5]
+    let ui = noice.Ui()
+    noice.begin(ui, noice.Input())
+    noice.box(ui, 0.0, 0.0, 320.0, 180.0, noice.rgb(40, 60, 80))
+    noice.picture(ui, one.picture, 0.0, 0.0, 151.0 * size, 90.0 * size)
+    noice.picture(ui, other.picture, 160.0, 0.0, 151.0 * size, 90.0 * size)
+    noice.finish(ui)
+    noice.clear(window, 0)
+    noice.draw_boxes(window, ui)
+    let dots = dots_of(window)
+    for y in 0..180
+      for x in 0..302
+        let at = (y * dots.wide + x) * 4
+        for k in 0..3
+          if abs(get_byte(dots.all, at + k) - get_byte(dots.all, at + 320 * 4 + k)) > 1
+            wrong += 1
+        if get_byte(dots.all, at) != 40
+          marks += 1
+    noice.show(window)
+  same(t, "a part of a painting", f"{wrong} {marks > 5000}", "0 true")
+  noice.free_painting(window, one)
+  noice.free_painting(window, other)
+
+record Seen wide=0 all:bytes
+
+# All dots of the window, for a test that looks at many.
+fn dots_of(window: noice.Window) -> Seen
+  let picture = sdl_render_read_pixels(window.renderer, 0)
+  noice.must(picture != 0)
+  let plain = sdl_convert_surface(picture, 376840196)
+  let about = bytes(32)
+  sdl_copy_from(about, plain, 32)
+  let out = Seen(wide=get_int32(about, 8))
+  let row = get_int32(about, 16)
+  noice.must(row == out.wide * 4)
+  let size = row * get_int32(about, 12)
+  out.all = bytes(size)
+  sdl_copy_from(out.all, bit_or(bit_and(get_int32(about, 24), 4294967295), shift_left(get_int32(about, 28), 32)), size)
+  sdl_destroy_surface(plain)
+  sdl_destroy_surface(picture)
+  return out
 
 # A picture stays sharp at its own size, and what can't be seen leaves no dark line around it in another one.
 fn sizes(window: noice.Window, t: Test)

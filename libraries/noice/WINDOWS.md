@@ -26,6 +26,7 @@ A small program, such as a list of tasks or a form, can use `noice.open_quick` i
 | In `ui` | In an `Input` | What it is |
 |---|---|---|
 | `mouse_x`, `mouse_y` | `x`, `y`, `outside` | Where the mouse is, and whether it left the window |
+| `trail` | `trail` | Every place where the mouse was since the last frame, as x, y, x, y and so on |
 | `click`, `down` | `click`, `down`, `let_go` | The left button was pressed, is down, and came up |
 | `right_click`, `right_down`, `middle_click`, `middle_down` | The same | The other buttons |
 | `clicks` | `clicks` | 2 for a double click |

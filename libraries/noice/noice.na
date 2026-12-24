@@ -166,6 +166,8 @@ record Ui
   last:[number]
   mouse_x=-1.0
   mouse_y=-1.0
+  # Every place where the mouse was since the last frame, like `trail` of `Input`. On a board, these are places on it.
+  trail:[number]
   follow=true
   space=false
   escape=false
@@ -757,11 +759,12 @@ record Board
   scale=0.0
   outer_x=0.0
   outer_y=0.0
+  outer_trail:[number]
   line=false
   turns=false
 
-# Up to `end_board`, everything is drawn at places on the board, and cut off at this place in the window. `ui.mouse_x` and
-# `ui.mouse_y` are places on the board there too. Widgets, shapes and texts get larger with it.
+# Up to `end_board`, everything is drawn at places on the board, and cut off at this place in the window. `ui.mouse_x`,
+# `ui.mouse_y` and `ui.trail` are places on the board there too. Widgets, shapes and texts get larger with it.
 fn start_board(ui: Ui, board: Board, left: number, top: number, w: number, h: number)
   do_start_board(ui, board, left, top, w, h)
 
@@ -2360,9 +2363,7 @@ fn new_painting(window: Window, w: int, h: int) -> Painting
 fn set_dot(painting: Painting, x: int, y: int, color: int)
   if x < 0 or y < 0 or x >= painting.w or y >= painting.h
     return
-  # The bytes go from the lowest to the highest. The highest of a color is what is missing of it.
-  let c = color % 4294967296
-  put_int32(painting.dots, (y * painting.w + x) * 4, (255 - c // 16777216) * 16777216 + c % 256 * 65536 + c // 256 % 256 * 256 + c // 65536 % 256)
+  put_int32(painting.dots, (y * painting.w + x) * 4, as_dot(color))
 
 # The color of a dot, as `rgb` and `faded` make it. Outside, it is see-through.
 fn dot_at(painting: Painting, x: int, y: int) -> int
@@ -2375,7 +2376,20 @@ fn dot_at(painting: Painting, x: int, y: int) -> int
 fn update_painting(window: Window, painting: Painting)
   if window.lost or painting.picture == 0
     return
-  hand_painting(window, painting)
+  hand_painting(window, painting, [0, 0, painting.w, painting.h])
+
+# The same when only this part of it changed, which is much faster for a brush on a large painting.
+fn update_part(window: Window, painting: Painting, left: int, top: int, w: int, h: int)
+  let x = clamp(left, 0, painting.w)
+  let y = clamp(top, 0, painting.h)
+  let area = [x, y, clamp(left + w, x, painting.w) - x, clamp(top + h, y, painting.h) - y]
+  if window.lost or painting.picture == 0 or area[2] == 0 or area[3] == 0
+    return
+  hand_painting(window, painting, area)
+
+# Gives all dots this color, such as `noice.rgb(255, 255, 255)` for white paper. `noice.faded(0, 0.0)` empties it.
+fn fill_painting(painting: Painting, color: int)
+  sdl_memset4(painting.dots, as_dot(color), painting.w * painting.h)
 
 fn load_painting(window: Window, file: text) -> Painting or mistake
   return try do_load_painting(window, file)

@@ -40,6 +40,10 @@ fn do_start_board(ui: Ui, board: Board, left: number, top: number, w: number, h:
   ui.scale = board.zoom / dot
   ui.mouse_x = (ui.mouse_x - board.left) / board.zoom
   ui.mouse_y = (ui.mouse_y - board.top) / board.zoom
+  board.outer_trail = copy(ui.trail)
+  for i in 0..length(ui.trail) // 2
+    ui.trail[i * 2] = (ui.trail[i * 2] - board.left) / board.zoom
+    ui.trail[i * 2 + 1] = (ui.trail[i * 2 + 1] - board.top) / board.zoom
   board.line = length(ui.line) == 0
   board.turns = ui.turns
   ui.turns = false
@@ -79,6 +83,7 @@ fn do_end_board(ui: Ui, board: Board)
   ui.scale = board.scale
   ui.mouse_x = board.outer_x
   ui.mouse_y = board.outer_y
+  ui.trail = copy(board.outer_trail)
   if board.moves and ui.over >= board.me and ui.over < ui.count
     # A list on the board that scrolls takes the wheel first.
     if ui.wheel != 0.0 and not ui.turns
