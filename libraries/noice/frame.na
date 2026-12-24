@@ -52,6 +52,8 @@ fn do_begin(ui: Ui, input: Input)
   ui.soon = 0
   ui.tells = ui.tells or input.tells
   if length(ui.said) > 0
+    if length(ui.messages) > 0 or ui.messages_to > ui.messages_from
+      ui.messages = slice(ui.said, ui.messages_from, ui.messages_to)
     ui.said = []
     ui.missing = []
   empty(ui.corners)
@@ -171,7 +173,11 @@ fn do_finish(ui: Ui)
   ui.moves_for = ""
   ui.drags = false
   show_moves(ui)
+  ui.messages_from = length(ui.said)
   draw_notices(ui)
+  ui.messages_to = length(ui.said)
+  if length(ui.messages) > 0
+    ui.messages = []
   for x in ui.top_boxes
     push(ui.boxes, x)
   for color in ui.top_colors

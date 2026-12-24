@@ -5805,6 +5805,25 @@ fn test_messages_that_go_away()
   told_frame(ui, font, d, noice.Input(x=5.0, y=150.0))
   expect(d.undone == 2 and ui.focus == 0 and d.kept == 0)
 
+# A screen reader reads a frame before its messages are drawn, and still finds them, and that the keys are on one.
+fn test_read_out_has_messages()
+  let ui = noice.Ui(w=400, h=300, tells=true)
+  let font = noice.pixel_letters("")
+  ui.font = font
+  noice.notice_with(ui, "Deleted 3 notes", "Undo")
+  for input in [noice.Input(), noice.Input(), noice.Input(next=-1, key="Tab"), noice.Input()]
+    noice.begin(ui, input)
+    noice.pixel_button(ui, font, "First", noice.Look(), 0.0, 0.0, 100.0)
+    let lines = split(noice.read_out(ui), "\n")
+    noice.finish(ui)
+    if ui.frame == 1
+      expect(length(lines) == 1)
+    else
+      expect(length(lines) == 3 and contains(lines[1], "Deleted 3 notes") and contains(lines[2], "\tUndo\t"))
+      expect(split(noice.read_out(ui), "\n")[2] == lines[2] or ui.frame == 3)
+    if ui.frame == 4
+      expect(split(lines[2], "\t")[3] == "k" and split(lines[0], "\t")[3] == "")
+
 # Each message knows its own button, also when two say the same.
 fn test_undo_of_two_messages()
   for first in [true, false]

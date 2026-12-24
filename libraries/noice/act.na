@@ -221,34 +221,40 @@ fn end_said(ui: Ui)
 fn read_lines(ui: Ui) -> text
   let out: [text] = []
   for each in ui.said
-    if each.kind == missing_letters
-      continue
-    let flags = ""
-    if each.kind >= 0 and each.widget == ui.focus and not (ui.idle and ui.focus == ui.sleeper)
-      flags += "k"
-    if each.off
-      flags += "o"
-    if ui.modal >= 0 and not each.front
-      flags += "b"
-    if each.inner
-      flags += "i"
-    if each.listed
-      flags += "l"
-    if each.w < 0.0
-      flags += "h"
-    let id = -1
-    let cursor = -1
-    let mark = -1
-    if each.kind >= 0
-      if each.widget < length(ui.ids)
-        id = ui.ids[each.widget]
-      else if each.widget < length(ui.last_ids)
-        id = ui.last_ids[each.widget]
-      if each.widget == ui.focus and ui.typing == each.widget
-        cursor = ui.cursor
-        mark = ui.mark
-    out_line(out, [text(each.widget), text(id), text(each.kind), flags, text(int(each.left)), text(int(each.top)), text(int(each.w)), text(int(each.h)), text(cursor), text(mark), plain(each.name), plain(each.value)])
+    describe_line(ui, out, each, false)
+  # Short messages are drawn at the end of a frame, and a screen reader wants to know them before.
+  for each in ui.messages
+    describe_line(ui, out, each, true)
   return join(out, "\n")
+
+fn describe_line(ui: Ui, out: [text], each: Said, old: bool)
+  if each.kind == missing_letters
+    return
+  let flags = ""
+  if each.kind >= 0 and each.widget == ui.focus and not (ui.idle and ui.focus == ui.sleeper)
+    flags += "k"
+  if each.off
+    flags += "o"
+  if ui.modal >= 0 and not each.front
+    flags += "b"
+  if each.inner
+    flags += "i"
+  if each.listed
+    flags += "l"
+  if each.w < 0.0
+    flags += "h"
+  let id = -1
+  let cursor = -1
+  let mark = -1
+  if each.kind >= 0
+    if not old and each.widget < length(ui.ids)
+      id = ui.ids[each.widget]
+    else if each.widget < length(ui.last_ids)
+      id = ui.last_ids[each.widget]
+    if each.widget == ui.focus and ui.typing == each.widget
+      cursor = ui.cursor
+      mark = ui.mark
+  out_line(out, [text(each.widget), text(id), text(each.kind), flags, text(int(each.left)), text(int(each.top)), text(int(each.w)), text(int(each.h)), text(cursor), text(mark), plain(each.name), plain(each.value)])
 
 fn out_line(out: [text], parts: [text])
   push(out, join(parts, "\t"))

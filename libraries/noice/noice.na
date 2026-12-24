@@ -455,6 +455,10 @@ record Ui
   icons:[Icon]
   icon_of:{text: int}
   said:[Said]
+  # Where the short messages begin and end in `said`, and those of the last frame while this one isn't finished.
+  messages_from=0
+  messages_to=0
+  messages:[Said]
   wrong=-1
   # How far the mouse moved the dialog, and where it holds it.
   moved_x=0.0
