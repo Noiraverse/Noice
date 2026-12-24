@@ -58,8 +58,12 @@ fn do_pixel_button(ui: Ui, font: Shapes, what: text, look: Look, left: number, t
       let shown = start_of(font, row, max(w - 6.0, 0.0))
       put_text(ui, font, shown, floor(left + (w - width_of(font, shown)) / 2.0), first + number(i) * line_high(font), 1.0, color)
   else if look.icon == 0
-    let shown = start_of(font, what, max(w - 6.0, 0.0))
-    put_text(ui, font, shown, floor(left + (w - width_of(font, shown)) / 2.0), first, 1.0, color)
+    let wide = width_of(font, what)
+    if wide <= max(w - 6.0, 0.0)
+      put_text(ui, font, what, floor(left + (w - wide) / 2.0), first, 1.0, color)
+    else
+      let shown = start_of(font, what, max(w - 6.0, 0.0))
+      put_text(ui, font, shown, floor(left + (w - width_of(font, shown)) / 2.0), first, 1.0, color)
   else
     shape(ui, font, look.icon, left + 10.0, first + 2.0 + floor(taller(font) / 2.0), 1.0, color)
     put_text(ui, font, what, left + 28.0, first, 1.0, color)

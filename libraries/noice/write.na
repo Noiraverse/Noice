@@ -88,9 +88,37 @@ fn put_text(ui: Ui, font: Shapes, what: text, left: number, top: number, size: n
     end = 1000000000.0
   write_pixels(ui, font, what, left, top, size, color, from, end)
 
+# The same as below for a text with nothing but ASCII, as most are, or -1. It asks for nothing that it can look up itself, because a
+# button needs its width three times.
+fn plain_width(font: Font, what: text) -> number
+  if font.way == 1
+    return -1.0
+  let out = 0.0
+  let before = 0
+  let kerns = font.kerns >= 0
+  let quick = font.quick
+  for i in 0..length(what)
+    let c = what[i]
+    if c < 32 or c >= 128
+      return -1.0
+    let which = quick[c]
+    if which < 0
+      which = sign_of(font, c)
+    let near = 0.0
+    if kerns and i > 0
+      near = font.close[before * 128 + c]
+      if near >= 1000.0
+        near = closer(font, before, c)
+    out += near + font.signs[which].wide
+    before = c
+  return out
+
 fn do_width_of(font: Shapes, what: text) -> number
   if font.smooth
     let smooth = font.smooth
+    let plain = plain_width(smooth, what)
+    if plain >= 0.0
+      return plain * font.size
     if is_laid(smooth, what)
       return laid(smooth, what).wide * font.size
     let wide = 0.0
@@ -195,10 +223,15 @@ fn do_start_of(font: Shapes, what: text, room: number) -> text
     return slice(what, 0, letter_that_fits(font, what, room - wide, true)) + "..."
   let end = 0
   while end < length(what)
-    wide += letter_width(font, sign_at(font, what, end))
+    let c = what[end]
+    let next = end + 1
+    if c >= 128 or next < length(what) and what[next] >= 128 or c == 13
+      c = sign_at(font, what, end)
+      next = end + bytes_at(what, end)
+    wide += letter_width(font, c)
     if wide > room
       break
-    end += bytes_at(what, end)
+    end = next
   return slice(what, 0, end) + "..."
 
 # Where not even "..." has room.

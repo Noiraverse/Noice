@@ -97,8 +97,11 @@ fn do_end_list(ui: Ui)
 fn laid_button(ui: Ui, label: text, look: Look) -> bool
   let font = font_of(ui)
   let wide = 0.0
-  for row in split(label, "\n")
-    wide = max(wide, width_of(font, row))
+  if contains(label, "\n")
+    for row in split(label, "\n")
+      wide = max(wide, width_of(font, row))
+  else
+    wide = width_of(font, label)
   let shaped = copy(look)
   if ui.high_for == ui.count
     shaped.high = ui.high

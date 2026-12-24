@@ -553,6 +553,7 @@ record Ui
   # What is being laid out, the place of the last widget, and how far each list is scrolled and how high it is.
   font:Shapes
   levels:[Level]
+  ended:[Level]
   placed:[number]
   # What each level of a layout needed in the last frame, the number of the next one, and whether this frame was laid out with
   # something that isn't true any more. `form_offset` is how far a dialog is scrolled.
@@ -1714,6 +1715,7 @@ fn end_layout(ui: Ui)
   let level = pop(ui.levels)
   all_used(level)
   measure(ui, level)
+  push(ui.ended, level)
 
 # Widgets at a place of your own, also inside of another layout or on a board, up to `end_place`. With 0 for `h`, they get the height
 # that they need.

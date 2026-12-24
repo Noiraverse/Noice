@@ -3,6 +3,7 @@ use noice
 use chart
 use laid
 use places
+use tools
 use turned
 use widgets
 use windows
@@ -133,14 +134,86 @@ const most_wide = 320.0
 # A line of text that waits for the end of its row. `told` is its place in what `describe` says, or -1.
 record Late what="" left=0.0 top=0.0 size=1.0 color=0 told=-1
 
+# A level of this frame that ended goes to `ui.ended`, and is used again for the next one, because a new one with all its lists takes
+# longer than all of the rest. So each field of `Level` has to be here.
+fn new_level(ui: Ui, row: bool, place: [number]) -> Level
+  if length(ui.ended) == 0
+    return Level(row=row, unturned=ui.lefts > 0, left=place[0], top=place[1], w=place[2], h=place[3], gap=ui.gap, room=ui.room, first=ui.count, drawn_colors=length(ui.colors), drawn_runs=length(ui.runs) // 8)
+  let out = pop(ui.ended)
+  out.row = row
+  out.unturned = ui.lefts > 0
+  out.left = place[0]
+  out.top = place[1]
+  out.w = place[2]
+  out.h = place[3]
+  out.at = 0.0
+  out.cross = 0.0
+  out.gap = ui.gap
+  out.next = 0
+  out.list = -1
+  out.first_in = 0
+  out.first_text = 0
+  out.begins = -1.0
+  out.whole = false
+  out.scrolls = false
+  out.head = 0.0
+  empty(out.parts)
+  if length(out.late) > 0
+    out.late = []
+  out.room = ui.room
+  out.given = false
+  out.counted = false
+  empty(out.asks)
+  out.share = -1.0
+  out.share_w = -1.0
+  out.tight = false
+  out.fixed = 0.0
+  out.shared = 0.0
+  empty(out.mins)
+  out.across = 0.0
+  empty(out.wides)
+  out.wide = false
+  out.was_wide = false
+  out.down = 0.0
+  out.line = 0
+  out.line_h = 0.0
+  out.each_h = 0.0
+  out.line_need = 0.0
+  out.line_tall = false
+  out.flat = 0.0
+  out.named = 0.0
+  out.second = 0.0
+  out.paired = false
+  empty(out.leads)
+  out.led = -1.0
+  out.count = 0
+  out.grows = false
+  while length(out.pairs) > 0
+    pop(out.pairs)
+  empty(out.names)
+  out.foot = -1
+  out.foot_high = 0.0
+  out.foot_end = 0.0
+  out.stays = false
+  out.opens = -1.0
+  out.grid = false
+  empty(out.asked)
+  empty(out.sizes)
+  out.first = ui.count
+  out.drawn_colors = length(ui.colors)
+  out.drawn_runs = length(ui.runs) // 8
+  empty(out.around)
+  return out
+
 fn open_level(ui: Ui, row: bool, place: [number], parts: [number])
-  let out = Level(row=row, unturned=ui.lefts > 0, left=place[0], top=place[1], w=place[2], h=place[3], gap=ui.gap, room=ui.room, first=ui.count, drawn_colors=length(ui.colors), drawn_runs=length(ui.runs) // 8)
+  let out = new_level(ui, row, place)
   for part in parts
     push(out.parts, part)
   if row and length(parts) > 0 and out.w > 0.0
     fit_parts(out)
   if not row
-    out.asks = copy(out.parts)
+    for part in out.parts
+      push(out.asks, part)
     for i in 0..length(parts)
       out.parts[i] = part_high(ui, i, parts[i])
   ui.room += 1
@@ -346,9 +419,9 @@ fn measure(ui: Ui, level: Level)
   room.tall = tall
   room.wide = level.wide
   room.across = level.across
-  if length(level.mins) > 0 or length(room.mins) > 0
+  if not is_same(room.mins, level.mins)
     room.mins = copy(level.mins)
-  if length(level.wides) > 0 or length(room.wides) > 0
+  if not is_same(room.wides, level.wides)
     room.wides = copy(level.wides)
 
 # The labels in front of text boxes get one width, so that the boxes stand under each other. A label that is much longer than
@@ -496,6 +569,7 @@ fn close_level(ui: Ui, row: bool, what: text)
   put_late(ui, inner)
   let high = closed(ui, inner, 0.0)
   box_was(ui, inner, [inner.left, inner.top, inner.w, high])
+  push(ui.ended, inner)
 
 # For `movable` after the end of a level.
 fn box_was(ui: Ui, inner: Level, take place: [number])
