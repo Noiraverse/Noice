@@ -157,6 +157,28 @@ fn line_row(to: bytes, at: int, count: int, place: int, step: int, total: int, c
       let g = bit_and((bit_and(d, 65280) * (256 - a) + c_g * a + 32768) // 256, 65280)
       put_int32(to, at + i * 4, rb + g)
 
+# The rows of a line from `row` to `row_end`, with a few dots in each. Its left side is at `side` in row 0 and moves by `by_row`, and it
+# is `long` wide in each row, all in 1048576ths of a dot. `step` and `total` are the same as above, and `w` is how wide the window is.
+fn steep_rows(to: bytes, w: int, row: int, row_end: int, left: int, right: int, side: int, by_row: int, long: int, step: int, total: int, color: int, much: int)
+  let c_rb = bit_and(color, 16711935)
+  let c_g = bit_and(color, 65280)
+  for y in row..row_end
+    let from = side + y * by_row
+    let x = max((from + 524287) // 1048576, left)
+    let end = min((from + long + 524287) // 1048576, right)
+    let place = x * 1048576 + 524288 - from
+    let at = (y * w + x) * 4
+    for i in 0..end - x
+      let p = (place + i * 1048576) * step // 1048576
+      let a = min(min(p, total - p), 65536) // 256 * much // 256
+      if a >= 256
+        put_int32(to, at + i * 4, color)
+      else if a > 0
+        let d = get_int32(to, at + i * 4)
+        let rb = bit_and((bit_and(d, 16711935) * (256 - a) + c_rb * a + 8388736) // 256, 16711935)
+        let g = bit_and((bit_and(d, 65280) * (256 - a) + c_g * a + 32768) // 256, 65280)
+        put_int32(to, at + i * 4, rb + g)
+
 # Colors that change along the row, each in 65536ths of what a byte has.
 fn shade_row(to: bytes, at: int, count: int, red: int, by_red: int, green: int, by_green: int, blue: int, by_blue: int, alpha: int, by_alpha: int)
   for i in 0..count

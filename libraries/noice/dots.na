@@ -17,6 +17,7 @@ use window
 use windows
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
+  fn sdl_fill_dots(to: int, color: int32, count: int) -> int = "SDL_memset4"
   fn sdl_blit_surface(from: int, part: bytes, onto: int, place: bytes) -> bool = "SDL_BlitSurface"
   fn sdl_set_surface_blend_mode(surface: int, how: int32) -> bool = "SDL_SetSurfaceBlendMode"
   fn sdl_set_surface_clip_rect(surface: int, area: bytes) -> bool = "SDL_SetSurfaceClipRect"
@@ -31,7 +32,7 @@ const clear_dots = 372645892
 # letters, by their address, and `looks` all others as surfaces. `row` is for a row of a picture that gets
 # another size, `spans` for where a shape begins and ends in each row, and the two after it for SDL3.
 # Nothing is drawn outside of `left`, `top`, `right` and `bottom`. The rest is for tiles.na.
-record Glass w=0 h=0 dots:bytes surface=0 good=false parts:{int: Stamps} looks:{int: Copied} row:bytes spans:bytes place:bytes from:bytes left=0 top=0 right=0 bottom=0 known=false back=0 tiles:[int] last:[int] parts_to_draw:[int] calm=0 stamps=0
+record Glass w=0 h=0 dots:bytes address=0 surface=0 good=false parts:{int: Stamps} looks:{int: Copied} row:bytes spans:bytes place:bytes from:bytes left=0 top=0 right=0 bottom=0 known=false back=0 tiles:[int] last:[int] parts_to_draw:[int] calm=0 stamps=0
 
 # A picture of letters. `stamp` is another number each time that something in it changed. In each dot, the color has the alpha in it already.
 record Stamps w=0 h=0 dots:bytes stamp=0
@@ -106,13 +107,24 @@ fn paint_box(glass: Glass, left: int, top: int, right: int, bottom: int, color: 
   let wide = min(right, glass.right) - x
   if wide > 0
     for row in max(top, glass.top)..min(bottom, glass.bottom)
-      paint_plain(glass.dots, (row * glass.w + x) * 4, wide, color)
+      paint_many(glass, row * glass.w + x, wide, color)
+
+# One color for a part of a row. SDL3 fills several dots at once, which pays for the call when there are many.
+fn paint_many(glass: Glass, at: int, count: int, color: int)
+  if count < 32
+    paint_plain(glass.dots, at * 4, count, color)
+  else
+    sdl_fill_dots(glass.address + at * 4, color, count)
 
 fn made_glass(window: Window, glass: Glass, w: int, h: int) -> bool
   end_glass(glass)
   glass.dots = bytes(w * h * 4)
   glass.surface = sdl_create_surface_from(w, h, plain_dots, glass.dots, w * 4)
   sdl_set_surface_blend_mode(glass.surface, 0)
+  # Where its dots are, which stands 24 bytes into what SDL3 knows about it.
+  let about = bytes(32)
+  sdl_memcpy_from(about, glass.surface, 32)
+  glass.address = address_in(about, 24)
   glass.row = bytes(w * 4)
   glass.spans = bytes(h * 8)
   glass.place = bytes(16)
@@ -257,11 +269,13 @@ fn draw_next(window: Window, glass: Glass, ui: Ui, i: int, scale: number, left: 
   let y_end = min(near_dot((ui.boxes[i * 4 + 1] + ui.boxes[i * 4 + 3]) * scale + top), glass.bottom)
   if wide <= 0
     return i + 1
-  if color < 16777216
+  let much = 256
+  if color >= 16777216
+    much = int(alpha_of(color) * 256.0 + 0.5)
+  if much >= 256
     for row in y..y_end
-      paint_plain(glass.dots, (row * glass.w + x) * 4, wide, color)
+      paint_many(glass, row * glass.w + x, wide, color % 16777216)
   else
-    let much = int(alpha_of(color) * 256.0 + 0.5)
     for row in y..y_end
       blend_row(glass.dots, (row * glass.w + x) * 4, wide, color % 16777216, much)
   return i + 1
@@ -535,7 +549,21 @@ fn whole_strip(glass: Glass, ax: number, ay: number, along: number, down: number
   # Every row counts from the same column, or a dot would come out differently when only a part of the line is drawn.
   let begin = max(near_dot(min(min(ax, bx), min(cx, dx))), -4096)
   let at_begin = (number(begin) + 0.5 - ax) * across_x
-  for row in y..y_end
+  # Between its two ends, only the sides cut the rows. Most lines of a chart go up and down so much that they have a few dots in each.
+  let inner = y_end
+  let inner_end = y_end
+  let slope = across_y * by_across
+  if not level and abs(slope) < 8.0 and abs(ax) + abs(ay) + abs(along) + abs(down) < 100000.0
+    inner = clamp(near_dot(min(max(ay, cy), max(by, dy))), y, y_end)
+    inner_end = clamp(near_dot(max(min(ay, cy), min(by, dy))), inner, y_end)
+    # Where the left side is in the middle of row `start`, and how far it moves with each row.
+    let start = near_dot(ay)
+    let side = ax + (0.5 - (number(start) + 0.5 - ay) * across_y) * by_across - half
+    steep_rows(glass.dots, glass.w, inner, inner_end, glass.left, glass.right, sure_int(side * 1048576.0) + start * sure_int(slope * 1048576.0), -sure_int(slope * 1048576.0), sure_int(half * 2097152.0), sure_int(abs(across_x) * wide * 65536.0), total, color, much)
+  for each in y..y_end - inner_end + inner
+    let row = each
+    if row >= inner
+      row += inner_end - inner
     let far = number(row) + 0.5 - ay
     let across = far * across_y
     let from = number(glass.left)
