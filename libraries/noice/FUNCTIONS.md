@@ -450,10 +450,13 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 ### Sound
 
 - `open_speaker() -> Speaker`, `close_speaker(speaker: Speaker)`
-- `load_sound(file: text) -> Sound or mistake`: a .wav or .ogg file
+- `load_sound(file: text) -> Sound or mistake`: a .wav or .ogg file, for short sounds
 - `make_sound(waves: [number]) -> Sound`: from numbers between -1 and 1, 44,100 for each second
 - `play_sound(speaker: Speaker, sound: Sound, volume) -> int`: plays it once. 1.0 is as loud as the file. Gives a number for the functions below
 - `repeat_sound(speaker: Speaker, sound: Sound, volume) -> int`: plays it again and again
+- `play_music(speaker: Speaker, file: text, volume) -> int or mistake`, `repeat_music(speaker: Speaker, file: text, volume) -> int or mistake`: a long file, unpacked while it plays. The number is for the functions below, too
+- `sound_place(speaker: Speaker, playing: int) -> number`, `set_sound_place(speaker: Speaker, playing: int, seconds)`, `sound_length(speaker: Speaker, playing: int) -> number`: where it is and how long it is, in seconds
+- `read_tags(file: text) -> Tags or mistake`: `title`, `artist`, `album`, `genre`, `year`, `track` and `seconds` of an .ogg or .wav file, without loading it
 - `stop_sound(speaker: Speaker, playing: int)`
 - `pause_sound(speaker: Speaker, playing: int, paused: bool)`
 - `is_playing(speaker: Speaker, playing: int) -> bool`

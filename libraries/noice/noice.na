@@ -41,6 +41,8 @@ use paths
 use obj
 use preview
 use sound
+use music
+use tags
 use gpu
 use models
 use poses
@@ -2102,6 +2104,8 @@ record Window
   closes=false
   hidden=false
   tray: Tray
+  # The songs that this window unpacks while they play.
+  musics:[Music]
   # The rest is for Noice itself. What SDL says about an event, and the corners of what goes to the card.
   event:bytes
   corners:bytes
@@ -2882,7 +2886,7 @@ fn close_window(window: Window)
   do_close_window(window)
 
 # Sound. A `Speaker` is where it comes out. Without one in the computer, everything here still works and nothing is heard.
-record Speaker device=0 last=0 loudness=1.0 voices:{int: Voice} fading:[int]
+record Speaker device=0 last=0 loudness=1.0 voices:{int: Voice} fading:[int] musics:[Music]
 
 # A sound in memory: where it is, how many bytes it has, and how SDL3 has to read it. `seconds` is how long it
 # takes, and `loud` its highest number, where 1 is as loud as a speaker goes.
@@ -2899,7 +2903,8 @@ fn close_speaker(speaker: Speaker)
 
 # A .wav file, or an .ogg file with Vorbis in it, which is what most programs write. `free_sound` frees it, and otherwise
 # it stays until the program ends.
-# shortcut: an .ogg file is worked out as a whole, and the program waits for that. No .mp3 and no .ogg files with Opus.
+# An .ogg file is unpacked as a whole, and the program waits for that. `play_music` is for long ones.
+# shortcut: no .mp3 and no .ogg files with Opus.
 fn load_sound(file: text) -> Sound or mistake
   return try do_load_sound(file)
 
@@ -2928,6 +2933,38 @@ fn play_sound(speaker: Speaker, sound: Sound, volume: number) -> int
 fn repeat_sound(speaker: Speaker, sound: Sound, volume: number) -> int
   return start_voice(speaker, sound, volume, true)
 
+# Plays a file while it is unpacked, for songs and everything else that is long. It starts at once, however long the song is, and
+# needs some MB of memory. The file is only read here, so it can be deleted while it plays. The number is for the same functions as
+# that of `play_sound`. `next_input` and `next_frame` unpack more, up to a minute ahead. A program without a window calls
+# `is_playing` every few seconds.
+fn play_music(speaker: Speaker, file: text, volume: number) -> int or mistake
+  return try do_play_music(speaker, file, volume, false)
+
+# The same again and again without a gap, until `stop_sound`.
+fn repeat_music(speaker: Speaker, file: text, volume: number) -> int or mistake
+  return try do_play_music(speaker, file, volume, true)
+
+# Where a sound or a song is, in seconds from its start. 0 when it has ended.
+fn sound_place(speaker: Speaker, playing: int) -> number
+  feed_alone(speaker)
+  return do_sound_place(speaker, playing)
+
+# Goes to another place in it, in seconds from its start. It also works while it pauses.
+fn set_sound_place(speaker: Speaker, playing: int, seconds: number)
+  do_set_sound_place(speaker, playing, seconds)
+
+# How many seconds it takes as a whole. 0 when it has ended.
+fn sound_length(speaker: Speaker, playing: int) -> number
+  return do_sound_length(speaker, playing)
+
+# What a song says about itself. A text is "" and a number is 0 when it doesn't say it.
+record Tags title="" artist="" album="" genre="" year=0 track=0 seconds=0.0
+
+# Reads that from an .ogg or .wav file without reading all of the song, so that a program can list thousands of them. The texts come
+# from whoever made the file. They have no line breaks and up to 1,000 bytes.
+fn read_tags(file: text) -> Tags or mistake
+  return try do_read_tags(file)
+
 fn stop_sound(speaker: Speaker, playing: int)
   do_stop_sound(speaker, playing)
 
@@ -2935,6 +2972,7 @@ fn stop_sound(speaker: Speaker, playing: int)
 fn is_playing(speaker: Speaker, playing: int) -> bool
   forget_ended(speaker)
   top_up_loops()
+  feed_alone(speaker)
   return contains(speaker.voices, playing)
 
 fn pause_sound(speaker: Speaker, playing: int, paused: bool)

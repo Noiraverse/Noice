@@ -12,6 +12,7 @@ use settings
 use shapes
 use small
 use sound
+use music
 use window
 use letters
 
@@ -141,6 +142,7 @@ fn do_forget_input(input: Input)
 fn do_next_input(window: Window, input: Input, longest: int) -> bool
   window.turn += 1
   top_up_loops()
+  let most = feed_music(window, longest)
   forget_input(input)
   input.w = window.w
   input.h = window.h
@@ -160,7 +162,7 @@ fn do_next_input(window: Window, input: Input, longest: int) -> bool
     # The same frame again, with nothing new.
     window.settling = false
     return true
-  let out = wait_for_input(window, input, longest)
+  let out = wait_for_input(window, input, most)
   note_time(window)
   watch_settings(window)
   return out

@@ -92,8 +92,70 @@ fn main()
   expect(noice.is_playing(speaker, ticks))
   noice.free_sound(speaker, tick)
   expect(not noice.is_playing(speaker, ticks))
+  try music_works(speaker)
   noice.close_speaker(speaker)
   print("the sound works")
+
+# 4 seconds, unpacked while they play. This program has no window, so `is_playing` does that.
+fn music_works(speaker: noice.Speaker) or mistake
+  let song = try noice.play_music(speaker, "samples/song.ogg", 0.5)
+  expect(abs(noice.sound_length(speaker, song) - 4.0) < 0.001)
+  sleep(300000)
+  let at = noice.sound_place(speaker, song)
+  expect(at > 0.1 and at < 1.5)
+  noice.set_sound_place(speaker, song, 3.0)
+  expect(abs(noice.sound_place(speaker, song) - 3.0) < 0.2)
+  # Paused, it stays there, and it can go somewhere else meanwhile.
+  noice.pause_sound(speaker, song, true)
+  noice.set_sound_place(speaker, song, 1.0)
+  sleep(200000)
+  expect(noice.sound_place(speaker, song) == 1.0 and noice.is_playing(speaker, song))
+  noice.pause_sound(speaker, song, false)
+  noice.set_volume(speaker, song, 0.2)
+  noice.set_pitch(speaker, song, 2.0)
+  sleep(300000)
+  at = noice.sound_place(speaker, song)
+  expect(at > 1.2 and at < 3.5)
+  # Behind the end, it ends.
+  noice.set_sound_place(speaker, song, 100.0)
+  sleep(300000)
+  expect(not noice.is_playing(speaker, song))
+  expect(noice.sound_place(speaker, song) == 0.0 and noice.sound_length(speaker, song) == 0.0)
+  noice.set_sound_place(speaker, song, 1.0)
+
+  # One that repeats goes on behind its end, and its file can go away.
+  let whole = try read_file("samples/song.ogg")
+  try write_file("build/song.ogg", whole)
+  let again = try noice.repeat_music(speaker, "build/song.ogg", 0.5)
+  delete_file("build/song.ogg")
+  noice.set_sound_place(speaker, again, 3.8)
+  sleep(600000)
+  at = noice.sound_place(speaker, again)
+  expect(noice.is_playing(speaker, again) and at < 2.0)
+  noice.stop_sound(speaker, again)
+
+  # Short sounds have a place, too, and a .wav file plays as music.
+  let ring = try noice.load_sound("samples/ring.ogg")
+  let rings = noice.repeat_sound(speaker, ring, 0.5)
+  expect(abs(noice.sound_length(speaker, rings) - 0.6) < 0.001)
+  noice.set_sound_place(speaker, rings, 0.5)
+  sleep(300000)
+  expect(noice.sound_place(speaker, rings) < 0.6)
+  noice.free_sound(speaker, ring)
+
+  # A second that has one number, which a broken file can say. This wrote behind its memory once.
+  let slow = slice(whole, 0, 40) + from_bytes([1, 0, 0, 0]) + slice(whole, 44, length(whole))
+  try write_file("build/slow.ogg", slow)
+  noice.stop_sound(speaker, try noice.play_music(speaker, "build/slow.ogg", 0.5))
+  # Cut off, it plays what is there, and too short, it says so.
+  try write_file("build/slow.ogg", slice(whole, 0, 200))
+  let said = ""
+  let none_at_all = noice.play_music(speaker, "build/slow.ogg", 0.5) else problem
+    said = problem.message
+    expect(contains(said, "its start is"))
+    delete_file("build/slow.ogg")
+    return
+  expect(none_at_all < 0)
 
 fn is_refused(file: text) -> bool
   let sound = noice.load_sound(file) else problem

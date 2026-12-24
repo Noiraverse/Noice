@@ -4028,6 +4028,27 @@ fn test_save_text()
   let day = noice.moment_of(1798113600000)
   expect(day.year == 2026 and day.month == 12 and (day.day == 24 and day.weekday == 4 or day.day == 25 and day.weekday == 5))
 
+fn test_what_a_song_says_about_itself()
+  let tags = try noice.read_tags("samples/song.ogg")
+  expect(tags.title == "Sáng nay" and tags.artist == "Noice" and tags.album == "Samples" and tags.genre == "Test")
+  expect(tags.year == 2026 and tags.track == 3 and abs(tags.seconds - 4.0) < 0.001)
+  # A line break, a sign that turns the direction, one byte for a letter as old programs wrote it, and a text that says it is
+  # longer than the file.
+  let list = "INFO" + info_of("INAM", "one\ntwo " + from_bytes([226, 128, 174]) + "three" + from_bytes([0])) + info_of("IART", "Caf" + from_bytes([233, 0])) + "IPRD" + four(2000000000) + "Al"
+  let wav = "RIFF" + four(100) + "WAVEfmt " + four(16) + from_bytes([1, 0, 1, 0]) + four(8000) + four(8000) + from_bytes([1, 0, 8, 0]) + "LIST" + four(length(list)) + list + from_bytes(filled(length(list) % 2, 0)) + "data" + four(4000) + from_bytes(filled(4000, 128))
+  try write_file("build/tags.wav", wav)
+  tags = try noice.read_tags("build/tags.wav")
+  expect(tags.title == "one two three" and tags.artist == "Café" and abs(tags.seconds - 0.5) < 0.001)
+  expect(says_nothing("samples/cat.png") and says_nothing("build") and says_nothing("samples/none.ogg"))
+
+fn says_nothing(file: text) -> bool
+  let tags = noice.read_tags(file) else problem
+    return contains(problem.message, file)
+  return tags.seconds < 0.0
+
+fn info_of(name: text, what: text) -> text
+  return name + four(length(what)) + what + from_bytes(filled(length(what) % 2, 0))
+
 # 44 bytes before the numbers say what they are. Each number here has 32 bits.
 fn test_a_sound_with_a_wrong_rate()
   try write_file("build/right.wav", wav_of(48000))

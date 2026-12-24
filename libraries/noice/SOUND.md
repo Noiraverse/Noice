@@ -1,15 +1,15 @@
 # Sound
 
-Sounds are .wav files, .ogg files with Vorbis in them, or numbers from -1 to 1 with 44,100 of them for each second. Many can play at once. Without a speaker, nothing is heard and nothing goes wrong. An .ogg file is unpacked when it is loaded, and 3 minutes of music take about half a second, so load it before the loop:
+Sounds are .wav files, .ogg files with Vorbis in them, or numbers from -1 to 1 with 44,100 of them for each second. Many can play at once. Without a speaker, nothing is heard and nothing goes wrong. `load_sound` unpacks all of an .ogg file, which is right for short sounds. Load them before the loop:
 
 ```
 let speaker = noice.open_speaker()
-let song = noice.load_sound("song.ogg") else noice.Sound()
+let ring = noice.load_sound("ring.ogg") else noice.Sound()
 let waves: [number] = []
 for i in 0..4410
   push(waves, sin(number(i) * 0.06))
 let beep = noice.make_sound(waves)
-let music = noice.repeat_sound(speaker, song, 0.5)
+let music = noice.repeat_sound(speaker, ring, 0.5)
 ```
 
 And whenever something happens:
@@ -22,8 +22,39 @@ noice.set_volume(speaker, music, 0.2)
 noice.set_pitch(speaker, music, 1.5)
 noice.set_loudness(speaker, app.volume)
 if not noice.is_playing(speaker, music)
-  music = noice.repeat_sound(speaker, song, 0.5)
+  music = noice.repeat_sound(speaker, ring, 0.5)
 noice.stop_sound(speaker, music)
 ```
 
 `noice.free_sound(speaker, beep)` frees one sound, and `noice.close_speaker(speaker)` ends them all.
+
+## Music
+
+For a song or anything else that is long, `play_music` takes the file itself. It starts at once, because the song is unpacked while it plays, and a song of 90 minutes needs about 30 MB of memory:
+
+```
+let song = noice.play_music(speaker, "song.ogg", 0.5) else 0
+```
+
+The number works with `pause_sound`, `set_volume`, `is_playing` and the others above, and `repeat_music` plays it again and again. `next_frame` unpacks up to a minute ahead, so the music goes on while a program is busy or somebody holds its window. The file is only read at the start, so nothing happens when somebody deletes it.
+
+This bar shows where the song is, and a person can drag it. It works for short sounds, too:
+
+```
+let at = noice.sound_place(speaker, song)
+let to = noice.slider(ui, "Place", at, 0.0, noice.sound_length(speaker, song))
+if to != at
+  noice.set_sound_place(speaker, song, to)
+ui.soon = 100
+```
+
+`read_tags` reads the title and the length of a song without loading it, so a list of thousands of songs opens quickly. What a file doesn't say stays "" or 0:
+
+```
+let tags = noice.read_tags("song.ogg") else noice.Tags()
+if tags.title == ""
+  tags.title = "song.ogg"
+noice.label(ui, f"{tags.title} by {tags.artist}, {int(tags.seconds)} seconds", 1.0)
+```
+
+These texts come from whoever made the file, so don't use them as the name of a file.

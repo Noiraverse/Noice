@@ -710,89 +710,102 @@ fn packets_of(data: text, out: [text]) -> int
 fn little(data: text, i: int) -> int
   return byte_at(data, i) + byte_at(data, i + 1) * 256 + byte_at(data, i + 2) * 65536 + byte_at(data, i + 3) * 16777216
 
+# Everything that the blocks need, from the first and the third packet.
+fn read_start(first: text, third: text) -> Vorbis or mistake
+  let v = Vorbis(channels=byte_at(first, 11), rate=little(first, 12), short=shift_left(1, byte_at(first, 28) % 16), long=shift_left(1, byte_at(first, 28) // 16))
+  if v.channels == 0 or v.channels > 8 or v.rate < 1 or v.rate > most_rate or v.short < 64 or v.long < v.short or v.long > 8192
+    fail "its start is broken"
+  if not starts_with(third, from_bytes([5]) + "vorbis")
+    fail "its start is broken"
+  try read_setup(v, third)
+  return v
+
 # The whole sound. `about` gets its channels, how many values there are for each second, and how many for each channel.
 fn read_vorbis(data: text, about: [int]) -> bytes or mistake
   let packets: [text] = []
   let total = packets_of(data, packets)
   if length(packets) < 3 or not starts_with(slice(packets[0], 1, length(packets[0])), "vorbis")
     fail "it isn't an .ogg file with Vorbis"
-  let first = packets[0]
-  let v = Vorbis(channels=byte_at(first, 11), rate=little(first, 12), short=shift_left(1, byte_at(first, 28) % 16), long=shift_left(1, byte_at(first, 28) // 16))
-  if v.channels == 0 or v.channels > 8 or v.rate < 1 or v.rate > most_rate or v.short < 64 or v.long < v.short or v.long > 8192
-    fail "its start is broken"
-  if not starts_with(packets[2], from_bytes([5]) + "vorbis")
-    fail "its start is broken"
-  try read_setup(v, packets[2])
+  let v = try read_start(packets[0], packets[2])
   let most = (length(packets) - 3) * (v.long // 2)
   if total >= 0
     most = min(most, total)
   let channels = v.channels
   let out = bytes(most * channels * 2)
-  # Where SDL3 wants each channel: with 6 of them, the order is another one.
-  let place = [0, 1, 2, 3, 4, 5, 6, 7]
-  if channels == 6
-    place = [0, 2, 1, 4, 5, 3]
-  let all: [[number]] = []
-  let before: [[number]] = []
-  let points: [[int]] = []
-  for i in 0..channels
-    push(all, filled(v.long // 2, 0.0))
-    push(before, filled(v.long // 2, 0.0))
-    push(points, [])
-  let re = filled(v.long // 4, 0.0)
-  let im = filled(v.long // 4, 0.0)
-  let last = -1
+  let waves = waves_for(v)
   let done = 0
   for n in 3..length(packets)
-    let size = read_block(Packet(data=packets[n]), v, all, points, re, im)
-    if size < 0
-      continue
-    let half = v.turns[size].half
-    if last >= 0
-      let had = v.turns[last].half
-      let many = min((had + half) // 2, most - done)
-      # They overlap over the shorter one of the two, around the same middle.
-      let slope = min(size, last)
-      let wide = v.turns[slope].half
-      let start = (had - wide) // 2
-      let skip = (had - half) // 2
-      for c in 0..channels
-        let to = (done * channels + place[c]) * 2
-        for i in 0..many
-          let value = 0.0
-          if i < start + wide
-            # The second half of the block before, mirrored: `had` is as wide as it.
-            let k = i
-            if i < had // 2
-              k = had // 2 - 1 - i
-            else
-              k = i - had // 2
-            let old = -before[c][k]
-            if i >= start
-              old *= v.turns[slope].slope[wide - 1 - (i - start)]
-            value = old
-          if i >= start
-            let j = i - skip
-            let new = 0.0
-            if j < half // 2
-              new = all[c][j + half // 2]
-            else
-              new = -all[c][half + half // 2 - 1 - j]
-            if i < start + wide
-              new *= v.turns[slope].slope[i - start]
-            value += new
-          let sample = int(clamp(value * 32768.0, -32768.0, 32767.0))
-          put_byte(out, to, bit_and(sample, 255))
-          put_byte(out, to + 1, bit_and(shift_right(sample, 8), 255))
-          to += channels * 2
-      done += many
-    for c in 0..channels
-      for i in 0..half
-        before[c][i] = all[c][i]
-    last = size
+    done += wave_block(v, waves, packets[n], out, done, most)
   if done == 0
     fail "it is empty"
   push(about, channels)
   push(about, v.rate)
   push(about, done)
   return out
+
+# What goes from one block to the next. `all` and `before` have one spectrum for each channel, `last` is the size of the block
+# before, or -1, and `place` is where SDL3 wants each channel.
+record Waves all:[[number]] before:[[number]] points:[[int]] re:[number] im:[number] place:[int] last=-1
+
+fn waves_for(v: Vorbis) -> Waves
+  let out = Waves(re=filled(v.long // 4, 0.0), im=filled(v.long // 4, 0.0), place=[0, 1, 2, 3, 4, 5, 6, 7])
+  # With 6 of them, the order is another one.
+  if v.channels == 6
+    out.place = [0, 2, 1, 4, 5, 3]
+  for i in 0..v.channels
+    push(out.all, filled(v.long // 2, 0.0))
+    push(out.before, filled(v.long // 2, 0.0))
+    push(out.points, [])
+  return out
+
+# Reads one packet, and writes what it completes into `out`, from the value `done` of each channel on and up to `most`. Gives
+# back how many values each channel got.
+fn wave_block(v: Vorbis, waves: Waves, packet: text, out: bytes, done: int, most: int) -> int
+  let size = read_block(Packet(data=packet), v, waves.all, waves.points, waves.re, waves.im)
+  if size < 0
+    return 0
+  let channels = v.channels
+  let half = v.turns[size].half
+  let many = 0
+  if waves.last >= 0
+    let had = v.turns[waves.last].half
+    many = min((had + half) // 2, most - done)
+    # They overlap over the shorter one of the two, around the same middle.
+    let slope = min(size, waves.last)
+    let wide = v.turns[slope].half
+    let start = (had - wide) // 2
+    let skip = (had - half) // 2
+    for c in 0..channels
+      let to = (done * channels + waves.place[c]) * 2
+      for i in 0..many
+        let value = 0.0
+        if i < start + wide
+          # The second half of the block before, mirrored: `had` is as wide as it.
+          let k = i
+          if i < had // 2
+            k = had // 2 - 1 - i
+          else
+            k = i - had // 2
+          let old = -waves.before[c][k]
+          if i >= start
+            old *= v.turns[slope].slope[wide - 1 - (i - start)]
+          value = old
+        if i >= start
+          let j = i - skip
+          let new = 0.0
+          if j < half // 2
+            new = waves.all[c][j + half // 2]
+          else
+            new = -waves.all[c][half + half // 2 - 1 - j]
+          if i < start + wide
+            new *= v.turns[slope].slope[i - start]
+          value += new
+        let sample = int(clamp(value * 32768.0, -32768.0, 32767.0))
+        put_byte(out, to, bit_and(sample, 255))
+        put_byte(out, to + 1, bit_and(shift_right(sample, 8), 255))
+        to += channels * 2
+  for c in 0..channels
+    for i in 0..half
+      waves.before[c][i] = waves.all[c][i]
+  waves.last = size
+  return many
