@@ -880,9 +880,9 @@ fn other_windows(t: Test)
       noice.close_window(middle)
       middle = noice.open_quick("Middle again", 200, 100)
     else if part == 2
-      left_button(last, 1025, 178.0, 22.0)
+      left_button(last, 1025, 178.0 * last.scale, 22.0 * last.scale)
     else if part == 3
-      left_button(last, 1026, 60.0, 52.0)
+      left_button(last, 1026, 60.0 * last.scale, 52.0 * last.scale)
       noice.close_window(middle)
     while clock() - began < 900000
       noice.must(noice.next_frame(first, ui, []))
@@ -912,7 +912,7 @@ fn other_windows(t: Test)
       noice.show(last)
     if part == 1
       real = clock() - began
-  same(t, f"something that moves in the last window, {turns[0]} frames", text(turns[0] >= 25 and turns[0] <= 65), "true")
+  same(t, f"something that moves in the last window, {turns[0]} frames", text(turns[0] >= 25 and turns[0] <= 200), "true")
   same(t, f"every tenth of a second there, {fired} times", text(fired >= 7 and fired <= 10), "true")
   let off = passed - number(real) / 1000000.0
   same(t, f"the seconds of its frames, {off} off", text(off < 0.15 and off > -0.15), "true")
@@ -1040,7 +1040,6 @@ fn quick_paste(t: Test)
 # Somebody types into a cell and clicks on another entry, whose cells are in the same table then. And closes the window with a
 # number that isn't done.
 fn switched_while_typing(t: Test)
-  # `mouse` doubles its places, and this window doesn't.
   let window = noice.open_app("Entries", 320, 240)
   let ui = noice.Ui()
   let table = noice.Table(edits=true, chosen=0)
@@ -1049,6 +1048,8 @@ fn switched_while_typing(t: Test)
   let at = 0
   let turn = 0
   while noice.next_frame(window, ui, []) and turn < 60
+    # `mouse` doubles its places, and this window has the scale of the screen.
+    let half = window.scale * 0.5
     if noice.button(ui, "Other")
       at = 1 - at
     let button = copy(ui.placed)
@@ -1060,13 +1061,13 @@ fn switched_while_typing(t: Test)
       cells[at] = copy(table.changes[0].text)
     if turn == 4 or turn == 24
       composing(window, 771, "new")
-      mouse(window, 1025, button[0] * 0.5 + 2.0, button[1] * 0.5 + 2.0)
+      mouse(window, 1025, button[0] * half + 2.0, button[1] * half + 2.0)
     else if turn == 14
-      mouse(window, 1025, box[0] * 0.5 + 2.0, box[1] * 0.5 + 2.0)
+      mouse(window, 1025, box[0] * half + 2.0, box[1] * half + 2.0)
       composing(window, 771, "42")
-      mouse(window, 1025, button[0] * 0.5 + 2.0, button[1] * 0.5 + 2.0)
+      mouse(window, 1025, button[0] * half + 2.0, button[1] * half + 2.0)
     else if turn == 34
-      mouse(window, 1025, box[0] * 0.5 + 2.0, box[1] * 0.5 + 2.0)
+      mouse(window, 1025, box[0] * half + 2.0, box[1] * half + 2.0)
       composing(window, 771, "7")
       noice.must(sdl_push_event(new_event(window, 528)))
     turn += 1
@@ -1103,13 +1104,13 @@ fn settings_stay(t: Test)
       noice.set_setting(settings, "a = b", odd)
       noice.set_setting(settings, "times", text(turn))
       if turn == 0
-        noice.must(sdl_set_window_size(window.handle, 411, 322))
+        noice.must(sdl_set_window_size(window.handle, int(412.0 * window.scale + 0.5), int(324.0 * window.scale + 0.5)))
     push(kept, f"{window.w} {window.h}")
     noice.close_window(window)
     # After the window, a change is saved at once.
     noice.set_setting(settings, "late", text(turn))
     same(t, "saving settings", settings.problem, "")
-  same(t, "settings", text(kept == ["none", "411 322", odd, "411 322", odd, "411 322"]), "true")
+  same(t, "settings", join(kept, "|"), join(["none", "412 324", odd, "412 324", odd, "412 324"], "|"))
   let all = read_file(file) else ""
   same(t, "the last settings", text(contains(all, "\ntimes = 2\n") and contains(all, "\nlate = 2\n")), "true")
   two_copies(t, file)

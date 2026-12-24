@@ -450,6 +450,9 @@ fn move_whole(from: text, to: text) or mistake
     fail "can't move " + from + ": " + problem.message
 
 fn move_it(from: text, to: text) or mistake
+  if from == to
+    # Windows would say that all is well.
+    fail is_taken
   if platform() == "windows"
     # 8 waits until it's done. Without 1, nothing gets replaced, and without 2, another disk is a mistake.
     if move_wide(wide_path(from), wide_path(to), 8)

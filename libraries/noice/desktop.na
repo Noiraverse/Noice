@@ -16,12 +16,16 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_free_at(which: int) = "SDL_free"
   fn sdl_copy_out(to: bytes, from: int, size: int) -> int = "SDL_memcpy"
   fn sdl_copy_in(to: int, from: bytes, size: int) -> int = "SDL_memcpy"
+  fn sdl_copy_across(to: int, from: int, size: int) -> int = "SDL_memcpy"
 
 library "user32.dll"
   fn open_clipboard(window: int) -> bool = "OpenClipboard"
   fn empty_clipboard() -> bool = "EmptyClipboard"
   fn close_clipboard() -> bool = "CloseClipboard"
   fn set_clipboard_data(kind: int32, memory: int) -> int = "SetClipboardData"
+  fn get_clipboard_data(kind: int32) -> int = "GetClipboardData"
+  fn is_on_clipboard(kind: int32) -> bool = "IsClipboardFormatAvailable"
+  fn next_on_clipboard(kind: int32) -> int32 = "EnumClipboardFormats"
   fn clipboard_kind(name: text) -> int32 = "RegisterClipboardFormatA"
   fn window_message(window: int, what: int32, first: int, second: int) -> int = "SendMessageW"
   fn known_icon(program: int, which: int) -> int = "LoadIconW"
@@ -30,6 +34,7 @@ library "kernel32.dll"
   fn global_alloc(how: int32, size: int) -> int = "GlobalAlloc"
   fn global_lock(memory: int) -> int = "GlobalLock"
   fn global_unlock(memory: int) -> bool = "GlobalUnlock"
+  fn global_size(memory: int) -> int = "GlobalSize"
   fn global_free(memory: int) -> int = "GlobalFree"
 
 library "shell32.dll"
@@ -41,6 +46,8 @@ const picture_kinds = "image/png image/bmp"
 fn do_picture_copied(window: Window) -> bool
   if window.script and length(window.copied) > 0
     return true
+  if platform() == "windows"
+    return is_on_clipboard(clipboard_kind("PNG")) or is_on_clipboard(8)
   for kind in split(picture_kinds, " ")
     if sdl_has_clipboard_data(kind)
       return true
@@ -52,28 +59,129 @@ fn do_copied_painting(window: Window) -> Painting or mistake
     out.dots = copy(window.copied[0].dots)
     update_painting(window, out)
     return out
+  if platform() == "windows"
+    return try copied_on_windows(window)
   for kind in split(picture_kinds, " ")
     let count = bytes(8)
     let data = sdl_get_clipboard_data(kind, count)
-    let size = get_int32(count, 0)
-    if data == 0
-      continue
-    if size < 30 or get_int32(count, 4) != 0
+    let size = address_in(count, 0)
+    if data != 0
+      let out = painting_in(window, data, size) else problem
+        sdl_free_at(data)
+        fail problem.message
       sdl_free_at(data)
-      continue
-    let start = bytes(30)
-    sdl_copy_out(start, data, 30)
-    let head: [int] = []
-    for i in 0..30
-      push(head, get_byte(start, i))
-    check_picture(from_bytes(head), window.most_dots) else problem
-      sdl_free_at(data)
-      fail "can't take the picture from the clipboard: " + problem.message
-    let surface = sdl_load_surface_from(sdl_io_from_memory(data, size), true)
+      if length(out) > 0
+        return pop(out)
+  fail no_copied_picture
+
+const no_copied_picture = "there is no picture on the clipboard"
+
+# The picture in a file that is in memory, or none when it can't be read.
+fn painting_in(window: Window, data: int, size: int) -> [Painting] or mistake
+  if size < 30 or size > 2147483647
+    return []
+  let start = bytes(30)
+  sdl_copy_out(start, data, 30)
+  let head: [int] = []
+  for i in 0..30
+    push(head, get_byte(start, i))
+  check_picture(from_bytes(head), window.most_dots) else problem
+    fail "can't take the picture from the clipboard: " + problem.message
+  let surface = sdl_load_surface_from(sdl_io_from_memory(data, size), true)
+  if surface == 0
+    return []
+  return [try painting_from(window, surface, "from the clipboard")]
+
+# SDL3 gives nothing for pictures that Windows turned into another kind, so Windows is asked itself. Browsers also put a PNG
+# file there.
+fn copied_on_windows(window: Window) -> Painting or mistake
+  let own = sdl_get_pointer_property(sdl_get_window_properties(window.handle), "SDL.window.win32.hwnd", 0)
+  if own == 0 or not wait_for_clipboard(own)
+    fail "another program has the clipboard open"
+  let found: [int] = []
+  let sizes: [int] = []
+  for kind in [clipboard_kind("PNG"), first_dots()]
+    if is_on_clipboard(kind)
+      let size = bytes(8)
+      let data = file_on_clipboard(kind, size)
+      if data != 0
+        push(found, data)
+        push(sizes, address_in(size, 0))
+  close_clipboard()
+  let out: [Painting] = []
+  let wrong = no_copied_picture
+  for i in 0..length(found)
+    if length(out) == 0
+      out = painting_in(window, found[i], sizes[i]) else problem
+        wrong = problem.message
+        continue
+  for data in found
     sdl_free_at(data)
-    if surface != 0
-      return try painting_from(window, surface, "from the clipboard")
-  fail "there is no picture on the clipboard"
+  if length(out) == 0
+    fail wrong
+  return pop(out)
+
+# 17 is CF_DIBV5, 8 is CF_DIB and 2 is CF_BITMAP. Windows makes them out of each other and names what the program put there
+# first. A CF_DIBV5 that Windows made has 12 bytes too many before its dots.
+fn first_dots() -> int
+  let kind = next_on_clipboard(0)
+  while kind != 0
+    if kind == 17
+      return 17
+    if kind == 8 or kind == 2
+      return 8
+    kind = next_on_clipboard(kind)
+  return 8
+
+# A copy as a whole file. What Windows has for a .bmp lacks the first 14 bytes, which say where the dots begin.
+fn file_on_clipboard(kind: int, size: bytes) -> int
+  let memory = get_clipboard_data(kind)
+  if memory == 0
+    return 0
+  let count = global_size(memory)
+  let there = global_lock(memory)
+  if there == 0
+    return 0
+  let before = 0
+  let head = bytes(40)
+  if kind == 17 or kind == 8
+    if count < 40
+      global_unlock(memory)
+      return 0
+    before = 14
+    sdl_copy_out(head, there, 40)
+  let out = sdl_malloc(count + before)
+  if out != 0
+    if before > 0
+      let start = bytes(14)
+      put_byte(start, 0, 66)
+      put_byte(start, 1, 77)
+      put_int32(start, 2, count + 14)
+      put_int32(start, 10, 14 + dots_begin(head))
+      sdl_copy_in(out, start, 14)
+    sdl_copy_across(out + before, there, count)
+    put_address(size, 0, count + before)
+  global_unlock(memory)
+  return out
+
+# Behind the head there can be the places of the colors, and a list of colors.
+fn dots_begin(head: bytes) -> int
+  let out = get_int32(head, 0)
+  let bits = get_byte(head, 14)
+  let colors = get_int32(head, 32)
+  if colors == 0 and bits <= 8
+    colors = shift_left(1, bits)
+  if out == 40 and get_int32(head, 16) == 3
+    out += 12
+  return out + clamp(colors, 0, 256) * 4
+
+# Another program can have it open for a moment.
+fn wait_for_clipboard(own: int) -> bool
+  for i in 0..5
+    if open_clipboard(own)
+      return true
+    sdl_delay(10)
+  return false
 
 fn do_copy_painting(window: Window, painting: Painting) -> bool
   if window.handle == 0 or painting.w < 1 or painting.h < 1
@@ -126,14 +234,9 @@ fn copy_for_windows(window: Window, painting: Painting) -> bool
   let memory = shared_memory(all, 124 + count)
   if memory == 0
     return false
-  # Another program can have it open for a moment.
-  let tries = 5
-  while not open_clipboard(own)
-    tries -= 1
-    if tries == 0
-      global_free(memory)
-      return false
-    sdl_delay(10)
+  if not wait_for_clipboard(own)
+    global_free(memory)
+    return false
   empty_clipboard()
   # 17 is CF_DIBV5. The memory belongs to Windows after that.
   let out = set_clipboard_data(17, memory) != 0

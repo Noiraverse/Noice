@@ -601,7 +601,8 @@ fn take_stick(input: Input, axis: int, value: int)
 
 fn clipboard() -> text
   let copied = sdl_get_clipboard_text()
-  let out = text_at(copied)
+  # Windows ends lines with two signs there.
+  let out = replace(text_at(copied), "\r\n", "\n")
   sdl_free(copied)
   return out
 
