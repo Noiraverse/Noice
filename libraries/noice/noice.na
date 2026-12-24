@@ -2318,6 +2318,8 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
 record Window
   handle=0
   renderer=0
+  # For programs that draw or read with SDL3 by themselves: every frame goes through `renderer` then.
+  by_sdl=false
   w=0
   h=0
   dropped=""

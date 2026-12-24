@@ -453,6 +453,20 @@ fn moves_over(t: Test)
             others += 1
   same(t, "dots that changed when the window moved", text(others), "0")
   larger_and_saved(window, t, photo)
+  # A program that reads the frame with SDL3 by itself.
+  window.by_sdl = true
+  for frame in 0..3
+    noice.next_input(window, input, 1)
+    noice.clear(window, 0)
+    noice.begin(ui, noice.Input(scale=input.scale))
+    noice.box(ui, 0.0, 0.0, 400.0, 300.0, noice.rgb(frame * 50, 0, 7))
+    noice.finish(ui)
+    noice.draw_boxes(window, ui)
+    let picture = sdl_render_read_pixels(window.renderer, 0)
+    let red = bytes(1)
+    noice.must(sdl_read_surface_pixel(picture, 40, 40, red, bytes(1), bytes(1), bytes(1)))
+    same(t, f"the red that SDL3 reads in frame {frame}", text(get_byte(red, 0)), text(frame * 50))
+    noice.show(window)
   noice.close_window(window)
 
 # The first frame after a new size, saved before `show`: once with only a `Ui`, and once with a picture after it or before it.

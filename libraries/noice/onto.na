@@ -40,7 +40,7 @@ const most_moved = 100000000
 
 # Counts the frames with a lot in them.
 fn note_shapes(window: Window, ui: Ui)
-  if window.stays or window.card or window.device != 0 or window.by_processor
+  if window.stays or window.by_sdl or window.card or window.device != 0 or window.by_processor
     return
   let now = clock()
   if window.first_drawn == 0
@@ -70,7 +70,7 @@ fn wants_quiet(window: Window) -> bool
 # Before the first thing of a frame. Moving takes a quarter of a second, so that comes in the first second of a window, or while
 # nothing happens, or else only when there has been a lot to draw for some time.
 fn move_when_full(window: Window)
-  if window.full_frames < 2 or window.stays
+  if window.full_frames < 2 or window.stays or window.by_sdl
     return
   let new = clock() - window.first_drawn < 1000000
   if not new and not (window.quiet and window.full_frames >= some_frames) and window.full_frames < many_frames
@@ -220,7 +220,7 @@ fn is_drawn_by_card(window: Window, ui: Ui) -> bool
   if not window.card
     return false
   let card = window.card
-  if card.fails or window.on_trial or window.trial != 0 or length(window.before) > 0 or window.behind and not card.begun or not card.begun and window.back < 0
+  if card.fails or window.by_sdl or window.on_trial or window.trial != 0 or length(window.before) > 0 or window.behind and not card.begun or not card.begun and window.back < 0
     return false
   if card.held
     into_picture(window, card)

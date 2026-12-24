@@ -23,6 +23,8 @@ On a computer without a graphics card, `open_app` and `open_window` use the proc
 
 A window with so many shapes in a frame that it gains from it, such as 10,000 boxes, 15,000 letters or 3,000 lines, moves to a faster way to draw, with Direct3D 12 on Windows and Vulkan on Linux. It does that by itself, once, and best while nothing happens, because the picture stands still for about a quarter of a second. It then takes about 70 MB more. Pictures and canvases keep their numbers. With `SDL_RENDER_DRIVER` set, a window stays with that way, and `SDL_RENDER_DRIVER=gpu` starts with the fast one.
 
+In that faster way, a frame goes to the window without SDL3's renderer. `noice.save_window` still saves what is on the screen, but a program that calls SDL3 by itself, such as `SDL_RenderReadPixels` or `SDL_RenderLine` with `window.renderer`, would miss Noice's frame. Write `window.by_sdl = true` once after opening the window, and every frame goes through the renderer.
+
 ## What the person did
 
 `ui` has the most common of these, and `window.input` or the `noice.Input` of your own loop has all of them. Most are only true for one frame:
