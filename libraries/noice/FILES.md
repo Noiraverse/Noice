@@ -121,6 +121,7 @@ noice.move_file("samples/" + name, "samples/pets/" + name) else problem
 - **Nothing is replaced.** When something with the new name is there already, it stays, and it's a mistake. Noira's own `rename_file` and `write_file` replace it without a word.
 - **They never go through a link.** When a folder is deleted, the links in it go, and what they lead to stays. When a file itself is a link, `copy_file` copies what is in the file. Folders with links in them can't be copied on Windows.
 - The top of a disk and the person's own folder can't be moved or deleted.
+- `noice.why_kept(path, "")` says beforehand why something can't go, or "". When the system can't say what the folders around the person's own one are, as on some shares in a company, nothing can be deleted or moved at all.
 - When `delete_all` stops in the middle of a folder, a part of it is gone already. A copy that stops leaves nothing behind.
 - The window waits until it is done. A folder of a few hundred megabytes on the same disk takes no time to move, but some to copy.
 

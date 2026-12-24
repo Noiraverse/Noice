@@ -125,6 +125,11 @@ fn whole_path(path: text) -> text or mistake
 # many paths, through links, other disks and the network. So this asks the system which folders they are, and doesn't compare
 # texts. What it can't find out is a mistake.
 fn may_go(path: text) -> text or mistake
+  return try may_go_beside(path, home())
+
+# The same with `own` as the person's own folder. It only asks and changes nothing, so paths_test.na can try it with a folder
+# that doesn't matter.
+fn may_go_beside(path: text, own: text) -> text or mistake
   try unless_known()
   let out = try bare(path)
   let name = last_name(out)
@@ -134,17 +139,59 @@ fn may_go(path: text) -> text or mistake
     fail "this is a whole disk"
   if not is_present(out)
     fail "it isn't there"
-  let own = home()
   if is_top(own)
     fail "the person's own folder can't be found, so it isn't sure that this is another one"
-  let what = ""
-  if platform() == "windows"
-    what = try which_there(out)
-  else if platform() == "linux"
-    what = try which_here(out)
-  if contains(try folders_above(own), what)
+  let what = try which_is(out)
+  let around = try folders_above(own)
+  # Some disks make up new numbers each time, such as folders shared with a virtual machine. Then they say nothing.
+  if what != try which_is(out) or around != try folders_above(own)
+    fail "the disk doesn't say for sure what this is"
+  if contains(around, what) or is_around(try real_name(out, false), try real_name(own, true))
     fail "the person's own folder is in it"
   return out
+
+fn do_why_kept(path: text, own: text) -> text
+  let folder = own
+  if own == ""
+    folder = home()
+  may_go_beside(path, folder) else problem
+    return problem.message
+  return ""
+
+fn which_is(path: text) -> text or mistake
+  if platform() == "windows"
+    return try which_there(path)
+  if platform() == "linux"
+    return try which_here(path)
+  fail "it can't be found out what this is"
+
+# The one path that the system itself has for something. Of a link, it's the path of the link or of what it leads to.
+fn real_name(path: text, through: bool) -> text or mistake
+  if platform() == "windows"
+    let how = 35651584
+    if through
+      how = 33554432
+    let held = open_itself(path, how)
+    if held == -1
+      fail "Windows doesn't say what this is"
+    let out = path_of_held(held)
+    close_handle(held)
+    if out == ""
+      fail "Windows doesn't say what this is"
+    return replace(out, "\\", "/")
+  if not through
+    return try whole_path(path)
+  if platform() == "linux"
+    let found = real_path(path, bytes(4096))
+    if found == 0
+      fail "there is no folder " + path
+    return text_at(found)
+  return path
+
+# Whether a folder is around another one, or the same, by their paths. Large and small letters count as the same, because it's
+# better to refuse one too many.
+fn is_around(folder: text, inside: text) -> bool
+  return starts_with(lower(inside) + "/", lower(folder) + "/")
 
 # Which file or folder a path is on Linux, by the numbers that the system has for it. A link is itself.
 fn which_here(path: text) -> text or mistake

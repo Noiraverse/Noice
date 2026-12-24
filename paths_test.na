@@ -1,15 +1,17 @@
 # Tries the trash, deleting, moving and copying on the system itself, above all on Windows. It works only in a folder "noice-paths-test"
-# that it makes where it's started, and stops when there is one already. With the word "trash", it also puts two things of its
+# that it makes where it's started, and stops when there is one already. For the rules that keep the person's own folder, it takes a
+# folder in there as if it was the own one, and only asks. With the word "drive", it also gives that folder a letter such as "Q:"
+# with `subst` and takes the letter away again. With the word "trash", it also puts two things of its
 # own into the trash, where they stay: "noice-test.txt" and "noice-test-folder".
 use noice
 
-fn problem_of_link(folder: text, path: text) -> text
+fn problem_of_link(beside: text, folder: text, path: text) -> text
   if platform() == "windows"
     let code = run("cmd", ["/c", "mklink", "/J", replace(path, "/", "\\"), replace(folder, "/", "\\")]) else 1
     if code == 0
       return ""
     return "mklink didn't make a junction"
-  let code = run("ln", ["-s", "../outside", path]) else 1
+  let code = run("ln", ["-s", beside, path]) else 1
   if code == 0
     return ""
   return "ln didn't make a link"
@@ -41,6 +43,82 @@ fn check(what: text, ok: bool, said: text) -> int
   print(f"WRONG   {what}: {said}")
   return 1
 
+# The path from the top of the disk, as the system's own shell says it.
+fn whole_path(base: text) -> text
+  let file = base + "/where.txt"
+  if platform() == "windows"
+    run("cmd", ["/c", "cd", ">", replace(file, "/", "\\")]) else 1
+  else
+    run("sh", ["-c", "pwd > " + file]) else 1
+  let said = read_file(file) else ""
+  return replace(trim(said), "\\", "/") + "/" + base
+
+# Tries many ways to write the path of a folder that has to stay. "home/me" is the own one.
+fn check_own(base: text, drive: bool) -> int
+  let own = base + "/home/me"
+  let wrong = 0
+  let whole = whole_path(base)
+  wrong += check("the whole path is known", exists(whole + "/home/me/keep.txt"), whole + ". Please start this in a folder with plain letters in its path")
+  let link = problem_of_link("home", base + "/home", base + "/to-home")
+  wrong += check("a link for the own folder", link == "", link)
+  let stay = [own, own + "/", base + "/home", base + "/home/other/../me", base + "/to-home/me", whole + "/home/me", whole + "/home", whole]
+  if platform() == "windows"
+    for each in [upper(own), replace(whole, "/", "\\") + "\\home\\me", own + ".", "//?/" + whole + "/home/me", "//./" + whole + "/home"]
+      push(stay, each)
+    for each in ["\\\\?\\" + replace(whole, "/", "\\") + "\\home"]
+      push(stay, each)
+    # The same disk through the network. Not every PC lets its person do that.
+    if length(whole) > 2 and whole[1] == 58
+      let share = "//localhost/" + slice(whole, 0, 1) + "$"
+      let there = share + slice(whole, 2, length(whole))
+      if exists(there + "/home/me/keep.txt")
+        for each in [there + "/home/me", there + "/home", there + "/to-home/me"]
+          push(stay, each)
+        let said = noice.why_kept(share, own)
+        wrong += check("all that is shared stays", said != "", "it could go")
+        print("        " + said)
+      else
+        print("not tried: this PC doesn't open " + share)
+  for path in stay
+    let said = noice.why_kept(path, own)
+    wrong += check("stays: " + path, said != "" and not contains(said, "isn't there"), said)
+    print("        " + said)
+  if drive
+    wrong += check_drive(base, whole, own)
+  # What may go. A link to the folder may, because only the link goes.
+  for path in [own + "/keep.txt", base + "/home/other", base + "/home/me too", base + "/home/m", base + "/to-home", base + "/b.txt"]
+    let said = noice.why_kept(path, own)
+    wrong += check("may go: " + path, said == "", said)
+  wrong += check("nothing may go without an own folder", noice.why_kept(base + "/b.txt", "/") != "", "it could go")
+  wrong += check("nothing may go when it isn't there", noice.why_kept(base + "/b.txt", base + "/nobody") != "", "it could go")
+  wrong += check("asking changed nothing", exists(own + "/keep.txt") and exists(base + "/b.txt"), "something is gone")
+  return wrong
+
+fn check_drive(base: text, whole: text, own: text) -> int
+  let letter = ""
+  for each in ["Q:", "R:", "T:", "U:", "V:"]
+    if letter == "" and not exists(each + "/")
+      letter = each
+  if letter == ""
+    print("not tried: no letter is free")
+    return 0
+  let code = run("subst", [letter, replace(whole, "/", "\\") + "\\home"]) else 1
+  if code != 0
+    # The letter can be the person's own, for something that isn't there now. So it stays as it is.
+    print("not tried: subst doesn't give away " + letter)
+    return 0
+  if not exists(letter + "/me/keep.txt")
+    run("subst", [letter, "/D"]) else 1
+    print("not tried: " + letter + " doesn't lead to the test folder")
+    return 0
+  let one = noice.why_kept(letter + "/me", own)
+  let all = noice.why_kept(letter + "/", own)
+  code = run("subst", [letter, "/D"]) else 1
+  let wrong = check("stays: " + letter + "/me", one != "" and not contains(one, "isn't there"), one)
+  wrong += check("stays: " + letter + "/", all != "", all)
+  wrong += check("the letter is gone again", code == 0, "please run: subst " + letter + " /D")
+  return wrong
+
 fn main()
   let base = "noice-paths-test"
   if exists(base) or noice.is_link(base)
@@ -52,13 +130,16 @@ fn main()
   try write_file(base + "/in/Ảnh đẹp/a.txt", "a")
   try write_file(base + "/in/locked.txt", "locked")
   try write_file(base + "/b.txt", "b")
-  let link = problem_of_link(base + "/outside", base + "/in/link")
+  for each in ["me", "other", "me too", "m"]
+    create_folder(base + "/home/" + each)
+    try write_file(base + "/home/" + each + "/keep.txt", "keep")
+  let link = problem_of_link("../outside", base + "/outside", base + "/in/link")
   if link != ""
     print(f"stopped: {link}")
     exit(2)
   if platform() == "windows"
     run("attrib", ["+R", base + "\\in\\locked.txt"]) else 1
-  let wrong = 0
+  let wrong = check_own(base, contains(args(), "drive"))
   let links = 0
   for each in try noice.read_folder(base + "/in")
     if each.link
@@ -79,13 +160,13 @@ fn main()
     wrong += check("a star is no name", said != "done" and exists(base + "/in/locked.txt"), said)
     said = deleted(base + "/b.txt.")
     wrong += check("a point at the end is no name", said != "done" and exists(base + "/b.txt"), said)
-  if length(args()) > 0 and args()[0] == "trash"
+  if contains(args(), "trash")
     try write_file(base + "/noice-test.txt", "from the test of Noice")
     said = trashed(base + "/noice-test.txt")
     wrong += check("a file goes into the trash", said == "done" and not exists(base + "/noice-test.txt"), said)
     create_folder(base + "/noice-test-folder")
     try write_file(base + "/noice-test-folder/a.txt", "a")
-    problem_of_link(base + "/outside", base + "/noice-test-folder/link")
+    problem_of_link("../outside", base + "/outside", base + "/noice-test-folder/link")
     said = trashed(base + "/noice-test-folder")
     wrong += check("a folder with a link goes into the trash", said == "done" and not exists(base + "/noice-test-folder"), said)
     wrong += check("what the link leads to is still there", exists(base + "/outside/keep.txt"), "gone")

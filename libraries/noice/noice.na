@@ -2402,6 +2402,11 @@ fn to_trash(path: text) or mistake
 fn delete_all(path: text) or mistake
   try delete_whole(path)
 
+# Why the three functions that take something away wouldn't touch a path, or "" when they would try. It only asks. `own` is the
+# person's own folder, and "" stands for the real one. Another one is for tests.
+fn why_kept(path: text, own: text) -> text
+  return do_why_kept(path, own)
+
 # Moves or renames a file or folder, also to another disk. `to` is its whole new path with the name. When something is there
 # already, that stays, and it's a mistake.
 fn move_file(from: text, to: text) or mistake
