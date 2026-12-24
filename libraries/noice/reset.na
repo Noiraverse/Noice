@@ -208,7 +208,7 @@ fn renew(window: Window, no_card: bool)
     must(window.renderer != 0)
     set_size(window)
     window.by_processor = sdl_get_renderer_name(window.renderer) == "software"
-    set_pace(window, count_windows() < 2)
+    set_pace(window, count_windows() < 2 and not window.hurries)
   # The next frame makes these again.
   for key, picture in window.sheets
     if not no_card

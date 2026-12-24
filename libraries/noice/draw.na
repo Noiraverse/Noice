@@ -102,6 +102,7 @@ fn do_draw_boxes(window: Window, ui: Ui)
     draw_own(window, ui)
   else if not is_drawn_by_card(window, ui)
     draw_all(window, ui)
+  note_shapes(window, ui)
   if begins
     keep_drawn(window, ui, back)
 

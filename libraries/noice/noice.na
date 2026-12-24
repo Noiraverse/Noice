@@ -2428,6 +2428,15 @@ record Window
   # A usual window on SDL3's GPU interface has this, and `flat` is for one without a place for how far away each dot is.
   card: Card
   flat=false
+  # Whether it stays on the usual renderer, how many of its last frames had many shapes, and since when they count. `first_drawn`
+  # is when it drew for the first time, and `quiet` says that nothing happened for a moment.
+  stays=false
+  full_frames=0
+  full_since=0
+  first_drawn=0
+  quiet=false
+  # After `hurry`.
+  hurries=false
   # The pictures of `draw_picture` over shaders that wait for the next thing.
   waiting: Ui
   pipeline=0
@@ -3088,6 +3097,7 @@ fn clear(window: Window, back: int)
     return
   if window.device != 0 and not is_there(window)
     return
+  move_when_full(window)
   window.back = back
   window.skips = false
   window.editing = []
@@ -3130,6 +3140,7 @@ fn draw_picture(window: Window, picture: int, left: number, top: number, w: numb
 # Draws as many frames as the computer can, and not one for each picture of the screen. That is for measuring: it needs
 # all of the processor, and pictures can tear.
 fn hurry(window: Window)
+  window.hurries = true
   set_pace(window, false)
   if window.device != 0
     # A third picture in turn, so that the card never waits for the screen to let go of one. With the screen's own pace,

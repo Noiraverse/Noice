@@ -217,6 +217,10 @@ fn wait_for_input(window: Window, input: Input, longest: int) -> bool
     let tray = window.tray
     if has_jobs(window) or tray and tray.handle != 0
       more = wait_and_look(window, e, wait)
+    else if wait > 400 and wants_quiet(window)
+      more = sdl_wait_event_timeout(e, 400)
+      # The next frame comes now, and the window moves before it.
+      window.quiet = not more
     else
       more = sdl_wait_event_timeout(e, wait)
   window.put_back = false

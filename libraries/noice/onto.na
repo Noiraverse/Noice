@@ -8,6 +8,7 @@ use noice
 use records
 use reset
 use shrink
+use tiles
 use tools
 use window
 use windows
@@ -17,18 +18,133 @@ use windows
 # all.
 record Card through:Window onto=0 size:[int] begun=false waits=false fails=false
 
-# Lets go of the usual renderer and takes one on the GPU interface. False when that doesn't work, and then all is as before. The
-# pictures of the window are gone after it, so `renew` or an empty window has to follow.
-fn to_card(window: Window) -> bool
+# So many shapes in one frame, and so many frames like that within ten seconds, are enough for a window to move here: `some_frames`
+# when nothing happens for a moment, and `many_frames` when something always does. A small program never moves, because this way
+# starts slower and takes about 70 MB more.
+const many_shapes = 3000
+const some_frames = 30
+const many_frames = 240
+
+# A window with more dots in its pictures than this stays where it is, because all of them have to be copied.
+const most_moved = 100000000
+
+# Counts the frames with a lot in them.
+fn note_shapes(window: Window, ui: Ui)
+  if window.stays or window.card or window.device != 0 or window.by_processor
+    return
+  let now = clock()
+  if window.first_drawn == 0
+    window.first_drawn = now
+  if length(ui.runs) // 8 + length(ui.colors) + length(ui.corners) // 24 + length(ui.strips) // 8 < many_shapes
+    return
+  if window.full_frames == 0 or now - window.full_since > 10000000
+    window.full_since = now
+    window.full_frames = 0
+  window.full_frames += 1
+
+# Whether the window waits for a moment without anything new, to move in it.
+fn wants_quiet(window: Window) -> bool
+  return window.full_frames >= some_frames and not window.stays and not window.quiet
+
+# Before the first thing of a frame. Moving takes a quarter of a second, so that comes in the first second of a window, or while
+# nothing happens, or else only when there has been a lot to draw for some time.
+fn move_when_full(window: Window)
+  if window.full_frames < 2 or window.stays
+    return
+  let new = clock() - window.first_drawn < 1000000
+  if not new and not (window.quiet and window.full_frames >= some_frames) and window.full_frames < many_frames
+    return
+  if window.behind or window.beside != 0 or window.on_trial or window.trial != 0 or window.script or length(window.before) > 0 or window.lost or window.failing != 0
+    return
+  window.stays = true
+  if sdl_variable("SDL_RENDER_DRIVER") == ""
+    move_to_card(window)
+
+# A picture while it isn't on any card.
+record Moved number=0 look:Copied mode=0 smooth=0 canvas=false
+
+fn move_to_card(window: Window)
+  let dots = 0
+  for number, source in window.sources
+    if not source.parked
+      let size = size_of_texture(real(window, number))
+      dots += size[0] * size[1]
+  if dots > most_moved
+    return
+  drop_all_smaller(window, false)
+  let all: [Moved] = []
+  let good = true
+  let how = bytes(4)
+  for number, source in window.sources
+    let picture = real(window, number)
+    if source.parked or picture == 0
+      continue
+    let one = Moved(number=number, look=read_look(window, picture), canvas=source.canvas)
+    sdl_get_texture_blend_mode(picture, how)
+    one.mode = get_int32(how, 0)
+    sdl_get_texture_scale_mode(picture, how)
+    one.smooth = get_int32(how, 0)
+    push(all, one)
+  for one in all
+    if one.look
+      good = good and one.look.surface != 0
+  if not good
+    end_looks(all)
+    return
+  let result = kept_all
+  for one in all
+    if one.look
+      # From the order of the processor's own drawing to that of a picture.
+      let look = one.look
+      let turned = sdl_convert_surface(look.surface, 376840196)
+      sdl_destroy_surface(look.surface)
+      look.surface = turned
+      good = good and turned != 0
+  if good
+    result = to_card(window)
+  if result != kept_all
+    set_size(window)
+    set_pace(window, count_windows() < 2 and not window.hurries)
+    window.last = none
+    drop_glass(window)
+    for one in all
+      if one.look
+        let look = one.look
+        let picture = plain_picture(window, look.w, look.h, one.canvas)
+        window.renewed[one.number] = picture
+        if picture == 0
+          continue
+        let area = bytes(16)
+        put_int32(area, 8, look.w)
+        put_int32(area, 12, look.h)
+        worked(window, sdl_update_texture(picture, area, surface_dots(look.surface, look.w, look.h), look.w * 4))
+        sdl_set_texture_blend_mode(picture, one.mode)
+        sdl_set_texture_scale_mode(picture, one.smooth)
+    sdl_drew(window)
+  end_looks(all)
+
+fn end_looks(all: [Moved])
+  for one in all
+    if one.look
+      if one.look.surface != 0
+        sdl_destroy_surface(one.look.surface)
+
+# What `to_card` did: nothing, moved the window, or gave it a new renderer of the usual kind.
+const kept_all = 0
+const moved_there = 1
+const came_back = 2
+
+# Lets go of the usual renderer and takes one on the GPU interface. Unless it kept all, the pictures of the window are gone.
+fn to_card(window: Window) -> int
   let forms = 12
   if platform() == "linux"
     forms = 2
   else if platform() != "windows"
-    return false
+    return kept_all
   # This takes most of the time, and the window still shows its last picture meanwhile.
   let device = sdl_create_gpu_device(forms, false, 0)
   if device == 0
-    return false
+    return kept_all
   let through = Window(device=device, form=4, smooth=false, flat=true)
   # Red, green, blue and alpha with a byte each, which is 4 for the card.
   let dot = bytes(4)
@@ -36,17 +152,17 @@ fn to_card(window: Window) -> bool
   through.white = picture_on_card(through, dot, 1, 1, 1, plain_form)
   if through.white == 0 or not is_stream_there(through)
     end_device(through)
-    return false
+    return kept_all
   sdl_destroy_renderer(window.renderer)
   window.renderer = sdl_create_gpu_renderer(device, window.handle)
   if window.renderer == 0
     end_device(through)
     window.renderer = new_renderer(window.handle)
     must(window.renderer != 0)
-    return false
+    return came_back
   window.by_processor = false
   window.card = Card(through=through)
-  return true
+  return moved_there
 
 # After SDL3's renderer is gone.
 fn end_card(card: Card)
