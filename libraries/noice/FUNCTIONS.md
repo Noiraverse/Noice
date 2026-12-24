@@ -381,7 +381,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `ask_web(window, address: text) -> int or mistake`: asks a website without waiting. Gives a number for `web_answer`
 - `send_web(window, way: text, address: text, heads: [text], body: text) -> int or mistake`: the same with "POST" and others, and with a text to send
 - `save_web(window, address: text, file: text) -> int or mistake`: puts the answer into a file
-- `web_answer(window, job: int) -> Answer`: `done`, `status`, `kind`, `body` and `problem`
+- `web_answer(window, job: int) -> Answer`: `done`, `status`, `kind`, `body`, `problem` and `moved`
 - `read_json(source: text) -> Json or mistake`: its values have numbers, 0 is the whole
 - `json_at(data: Json, at: int, name: text) -> int`: the value with this name in an object, or -1
 - `json_all(data: Json, at: int) -> [int]`: all values in a list or an object

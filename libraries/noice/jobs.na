@@ -5,6 +5,7 @@ use files
 use desktop
 use sound
 use tags
+use web
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_get_process_output(process: int) -> int = "SDL_GetProcessOutput"
@@ -77,6 +78,9 @@ fn hear_job(job: Job) -> bool
   # Asked before the last look at the output, because what comes after that belongs to a program that still ran.
   let code = bytes(4)
   let ended = sdl_wait_process(job.process, false, code)
+  if not ended and not job.large and too_much_saved(job)
+    job.large = true
+    sdl_kill_process(job.process, true)
   let parts: [text] = []
   let room = min(most_waiting - length(job.said), job_most)
   let count = 1

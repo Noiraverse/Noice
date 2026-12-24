@@ -2221,6 +2221,7 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
 #   again            whether the next call doesn't wait
 #   least_w, least_h  how small the person can make it, after `set_smallest`, or 160 by 120 in windows of `next_frame`
 #   most_dots        no larger picture is read, because a small file can hold a very large one. 67 million is 8192 by 8192
+#   most_saved       `save_web` saves no larger file. 1 GB, in bytes. 0 is for no limit
 #   input, wait      only for `next_frame`: what the person did, and how many milliseconds a frame waits for something to
 #                    happen. A program that moves by itself needs 15 or so
 #   quits            set it to true to end the loop of `next_frame`
@@ -2244,6 +2245,7 @@ record Window
   scale=0.0
   again=false
   most_dots=67108864
+  most_saved=1073741824
   input:Input
   wait=500
   quits=false
@@ -2887,15 +2889,20 @@ record Job
   web=false
   file=""
   part=""
+  # How many bytes the file may have, and whether it had more.
+  most=0
+  large=false
 
 # What a website answered. `status` is 200 when all went well, 404 when there is no such page, and 0 when no answer came.
-# `problem` says why then. `kind` is what the server calls it, such as "application/json".
+# `problem` says why then. `kind` is what the server calls it, such as "application/json". `moved` is another address, when the
+# server names one and the app has to ask there itself.
 record Answer
   done=false
   status=0
   kind=""
   body=""
   problem=""
+  moved=""
 
 # Asks a website, without waiting for it. The number that it gives is for `web_answer`:
 #   app.asks = noice.ask_web(window, "https://example.com/weather?town=Hue") else problem
@@ -2907,11 +2914,13 @@ fn ask_web(window: Window, address: text) -> int or mistake
   return try do_ask_web(window, "GET", address, [], "", "")
 
 # The same with all that can be said: "POST" or another way, lines for the head such as "Content-Type: application/json", and
-# a text to send.
+# a text to send. With other lines than Accept, Accept-Language, Content-Type, User-Agent and Cache-Control it doesn't go on to
+# another address, because a key in them isn't for every server. `answer.moved` is that address.
 fn send_web(window: Window, way: text, address: text, heads: [text], body: text) -> int or mistake
   return try do_ask_web(window, way, address, heads, body, "")
 
-# Puts the answer into a file, whatever is in it. The file changes only once all of it is there.
+# Puts the answer into a file, whatever is in it. The file changes only once all of it is there. More than
+# `window.most_saved` bytes are a mistake.
 fn save_web(window: Window, address: text, file: text) -> int or mistake
   if file == ""
     fail "there is no name for the file"

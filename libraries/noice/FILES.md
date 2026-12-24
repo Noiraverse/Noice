@@ -232,6 +232,7 @@ noice.reader(ui, app.log)
 - `program_text` gives what is new since the last call, with the mistakes that the program printed. Ask for it before `is_running`, so that the last lines aren't lost.
 - The code is 0 when all went well. On Linux it is below 0 when something stopped the program.
 - `start_program` fails when there is no such program. For a whole line as in a terminal, use `["sh", "-c", line]`, or `["cmd", "/c", line]` on Windows. Never put a text from a stranger into such a line.
+- Windows looks for a bare name such as `"git"` beside the app and in the folder where the app was started, before anywhere else. A program with that name that lies beside a document from a stranger would run. So give the whole path there when you know it, such as `environment("SystemRoot") + "\\System32\\cmd.exe"`.
 - `start_talk` is for a program that waits for input. `noice.tell_program(window, job, "1 + 2\n")` sends it some, and `noice.end_telling(window, job)` says that nothing more comes.
 - Closing the window asks the programs to end. What they started themselves can go on.
 - Noira has no threads, so an app with long work of its own can start itself once more, with a word that `args()` finds.
@@ -258,8 +259,10 @@ if answer.done
 ```
 
 - `status` is what the server said: 200 is good, 404 means that there is no such page. It is 0 when no answer came, and `problem` says why, for example when the computer is offline.
-- An answer comes once. It can have 16 MB. `noice.save_web(window, address, file)` puts a larger one, or a picture, into a file, which changes only when all of it has arrived.
+- An answer comes once. It can have 16 MB. `noice.save_web(window, address, file)` puts a larger one, or a picture, into a file, which changes only when all of it has arrived. It stops at 1 GB, so that a server can't fill the disk. Set `window.most_saved` to another number of bytes, or to 0 for no limit.
 - `noice.send_web(window, "POST", address, ["Content-Type: application/json"], body)` sends something. The lines are for the head, such as `"Authorization: Bearer " + key`.
+- When a page has moved, `ask_web` goes on to the new address by itself. `send_web` does so only when its lines hold nothing but `Accept`, `Accept-Language`, `Accept-Encoding`, `Cache-Control`, `Content-Type` or `User-Agent`, because a key in another line would go to a server that it isn't for. Otherwise `answer.moved` has the new address, and the program can ask there if it trusts it.
+- A server that says nothing for five minutes is given up, and `problem` says so.
 - `stop_program` with the same number stops waiting, and closing the window does too. `noice.is_running` is true as long as it waits.
 - Only addresses with http:// and https:// work. The program `curl` does the asking. Windows 10 and later have it. On some Linux systems people have to install it first, and `problem.message` says so.
 
