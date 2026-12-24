@@ -352,7 +352,7 @@ In a loop of your own, `noice.finish` draws them, and `ui.font` has to be set. A
 
 ## Which widget is which
 
-Widgets can come and go from one frame to the next. Noice recognizes each by its kind and its text, so the focus and a click stay with the right one. When it isn't sure, nothing is pressed. Widgets without a text of their own, such as text boxes, or rows that all have a button "Delete", need a name when rows can come and go. `set_name` gives them one, as in [the form of an app](FUNCTIONS.md#the-form-of-an-app). It counts for all widgets up to the next name.
+Widgets can come and go from one frame to the next. Noice recognizes each by its kind and its text, so the focus and a click stay with the right one. When it isn't sure, nothing is pressed. When rows change while a "Delete" is held down or a menu is open, the texts in the row tell whether it is still the same one. If it isn't, the button does nothing and the menu closes. Widgets without a text of their own, such as text boxes, or rows that all have a button "Delete", need a name when rows can come and go. `set_name` gives them one, as in [the form of an app](FUNCTIONS.md#the-form-of-an-app). It counts for all widgets up to the next name.
 
 `noice.focus_on(ui, 0)` gives the keys to a widget by its number, counted from 0 in the order in which they are called. A menu that opens starts at its first item that way.
 

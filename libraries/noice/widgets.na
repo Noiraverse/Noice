@@ -545,16 +545,33 @@ fn do_pixel_menu(ui: Ui, font: Shapes, name: text, items: [text], left: number, 
   put_text(ui, font, name, left + 10.0, top + 6.0, 1.0, color)
   return out
 
-fn do_pixel_context(ui: Ui, font: Shapes, items: [text], left: number, top: number, w: number, h: number) -> int
+# `follows` is for the menu of the last widget, and not of a place in the window.
+fn do_pixel_context(ui: Ui, font: Shapes, items: [text], left: number, top: number, w: number, h: number, follows: bool) -> int
   # Numbers below are for widgets and areas that scroll.
   let me = 2000000 + ui.contexts
   ui.contexts += 1
+  let row = 0
+  let soft = 0
+  if follows
+    if ui.notes
+      row = context_row(ui, false)
+      soft = context_row(ui, true)
+      push(ui.context_rows, row)
+    ui.context_from = ui.count
+    ui.context_near = length(ui.near)
+    # The rows can change while the menu is open, so it goes with its row.
+    if ui.open >= 2000000 and ui.aims[at_menu].id == -2
+      if is_menu_of(ui, me, row, soft)
+        ui.open = me
+      else if ui.open == me
+        return -1
   let on = inside([left, top, w, h], ui.mouse_x, ui.mouse_y)
   let here = ui.right_click and on
   if on and not ui.covered and ui.count >= ui.modal
     ui.has_menu = true
   if ui.open == me and here and not inside(ui.cover, ui.mouse_x, ui.mouse_y) or here and not ui.covered and ui.open < 0 and ui.count >= ui.modal
     open_menu(ui, me, items, false)
+    ui.aims[at_menu].id = -1
     ui.bar_top = -1.0
     ui.menu_x = floor(ui.mouse_x)
     ui.menu_y = floor(ui.mouse_y)
@@ -567,12 +584,16 @@ fn do_pixel_context(ui: Ui, font: Shapes, items: [text], left: number, top: numb
     let high = ui.last[ui.focus * 4 + 3]
     if wide > 0.0 and inside([left, top, w, h], x + min(wide, 8.0), y + min(high, 8.0))
       open_menu(ui, me, items, true)
+      ui.aims[at_menu].id = -1
       ui.bar_top = -1.0
       ui.menu_x = floor(x + min(wide, 8.0))
       ui.menu_y = floor(y + min(high, 20.0))
       use_key(ui, false)
   if ui.open != me
     return -1
+  if follows and ui.aims[at_menu].id != -2
+    # The end of the frame notes all about it.
+    ui.aims[at_menu] = Aimed(id=-3, row=row, row_soft=soft)
   give_keys(ui)
   return menu_items(ui, font, items, ui.menu_x, ui.menu_y)
 

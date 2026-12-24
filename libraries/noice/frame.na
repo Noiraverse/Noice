@@ -121,6 +121,7 @@ fn do_begin(ui: Ui, input: Input)
   # Later widgets are on top, and they aren't known yet. So the mouse works what was there in the last frame, which is
   # also what the person saw.
   ui.over = widget_under(ui, x, y)
+  ui.notes = ui.down or ui.let_go >= 0 or ui.open >= 0 or ui.finger or ui.right_click or ui.ok or ui.space or ui.key != ""
   # The items of an open dropdown are over everything, and nothing else works until it closes.
   ui.covered = ui.open >= 0
   if ui.covered and (ui.over != ui.open or length(ui.cover) == 4 and inside(ui.cover, x, y))

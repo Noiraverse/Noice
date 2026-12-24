@@ -1,6 +1,6 @@
 # What is left to do
 
-This is the state after v0.0.197. The first two parts come before anything new.
+This is the state after v0.0.198. The first two parts come before anything new.
 
 ## Not tried yet
 
@@ -45,6 +45,7 @@ Found in the last reviews. Those with "read" were seen in the code and not tried
 - `fill_window` with a size of 0 stops with "this divides by 0", and `end_clip` or `end_scroll` without their beginning with "this list is empty". Both need a mistake that says what is wrong.
 - `load_mesh` takes half a triangle without a word (read).
 - A pasted character 8 deletes letters.
+- When every row of a list gets a new text in one frame, it counts as another list and jumps to its top.
 - A double click on a word in quotes marks the closing quote too.
 - `view.time = number(clock()) / 1000000.0` in `3D.md` gets jerky after days, because such a number is too large for small steps (read).
 

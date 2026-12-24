@@ -50,6 +50,8 @@ fn soft_key(from: int, what: text) -> int
 
 fn start_known(ui: Ui)
   ui.next_known = 0
+  while length(ui.aims) < 3
+    push(ui.aims, Aimed())
   ui.looked = false
   ui.counted = false
   if ui.guesses > 0
@@ -68,6 +70,12 @@ fn start_known(ui: Ui)
   ui.was_held = ui.held
   ui.was_pressing = ui.pressing
   ui.was_let_go = ui.let_go
+  drop_all(ui.near)
+  drop_all(ui.near_softs)
+  drop_all(ui.near_at)
+  drop_all(ui.context_rows)
+  ui.context_from = 0
+  ui.context_near = 0
   ui.was_open = ui.open
   ui.was_typing = ui.typing
   ui.was_tip = ui.tip
@@ -155,6 +163,14 @@ fn meet(ui: Ui, kind: int, what: text, left: number, top: number, w: number, h: 
       mouse = turned_mouse(ui, ui.seen_x)
     if not (mouse >= left and mouse <= left + w and ui.mouse_y >= top and ui.mouse_y <= top + h)
       ui.click = false
+  # The rows may have changed since the menu of this one opened, or since the finger came down. A finger that taps comes up right
+  # where it was noted, and another one isn't known here.
+  if ui.open == me and ui.aims[at_menu].id == ui.ids[me] and not is_aimed(ui, ui.aims[at_menu], me)
+    ui.open = -1
+  if ui.finger and ui.over == me and (ui.click or ui.right_click) and ui.aims[at_finger].x == ui.mouse_x and ui.aims[at_finger].y == ui.mouse_y and not is_aimed(ui, ui.aims[at_finger], me)
+    ui.click = false
+    ui.right_click = false
+    ui.over = -1
   # What was pressed in the last frame may have removed a row. When several widgets have the same text, nobody can say then
   # which of them is meant, so nothing is pressed until the next frame.
   if ui.had_press and can_press(kind) and (ui.over == me and ui.click or ui.focus == me and (ui.ok or ui.space))
@@ -262,6 +278,7 @@ fn end_known(ui: Ui)
     ui.typing = -1
   if ui.tip == lost
     ui.tip = -1
+  end_aims(ui)
 
 # Where the widget with this lasting number is now, or -1.
 fn place_of_id(ui: Ui, id: int) -> int
@@ -291,12 +308,136 @@ fn drop_all(items: [int])
   while length(items) > 0
     pop(items)
 
+# Several widgets can have the same text, such as "Delete" in each row of a list. When a row goes away while one of them is held
+# down or has its menu open, the next row has its place. What stands before a widget, back to the last one with the same text,
+# tells the rows apart.
+const most_near = 64
+
+# The places in `ui.aims`.
+const at_push = 0
+const at_menu = 1
+const at_finger = 2
+
+fn row_before(ui: Ui, me: int, softs: bool) -> int
+  let from = me - 1
+  while from >= 0 and me - from <= most_near and ui.keys[from] != ui.keys[me]
+    from -= 1
+  let out = 0
+  for i in from + 1..me
+    let one = ui.keys[i]
+    if softs
+      one = ui.softs[i]
+    out = bit_and(out * 31 + one + 1, 17592186044415)
+  let k = length(ui.near_at) - 1
+  while k >= 0 and ui.near_at[k] > from
+    if ui.near_at[k] <= me
+      let one = ui.near[k]
+      if softs
+        one = ui.near_softs[k]
+      out = bit_and(out * 31 + one + 1, 17592186044415)
+    k -= 1
+  return out
+
+# At the end of a frame, when all widgets are known.
+fn aim_at(ui: Ui, me: int, id: int) -> Aimed
+  let out = Aimed(id=id, x=ui.mouse_x, y=ui.mouse_y)
+  if me < 0 or me >= length(ui.keys)
+    return out
+  out.key = ui.keys[me]
+  out.soft = ui.softs[me]
+  for i, key in ui.keys
+    if key == out.key
+      push(out.rows, row_before(ui, i, false))
+  out.row = row_before(ui, me, false)
+  out.row_soft = row_before(ui, me, true)
+  return out
+
+# Whether this widget is still the one that the person aimed at. A number in it or in its row may change meanwhile, such as 45%
+# of a download, but not into what another row had.
+fn is_aimed(ui: Ui, aimed: Aimed, me: int) -> bool
+  if ui.keys[me] != aimed.key and ui.softs[me] != aimed.soft
+    return false
+  if length(aimed.rows) < 2
+    return true
+  let row = row_before(ui, me, false)
+  return row == aimed.row or row_before(ui, me, true) == aimed.row_soft and not contains(aimed.rows, row)
+
+# Rows that look the same can't be told apart, so none of them may come or go.
+fn are_as_many(ui: Ui, aimed: Aimed) -> bool
+  let same = 0
+  for row in aimed.rows
+    if row == aimed.row
+      same += 1
+  if same < 2
+    return true
+  let count = 0
+  for key in ui.keys
+    if key == aimed.key
+      count += 1
+  return count == length(aimed.rows)
+
+# What stands between the last menu of `context` and this one: the row that it is for.
+fn context_row(ui: Ui, softs: bool) -> int
+  let out = 0
+  for i in max(ui.context_from, ui.count - most_near)..ui.count
+    let one = ui.keys[i]
+    if softs
+      one = ui.softs[i]
+    out = bit_and(out * 31 + one + 1, 17592186044415)
+  for k in max(ui.context_near, length(ui.near) - most_near)..length(ui.near)
+    let one = ui.near[k]
+    if softs
+      one = ui.near_softs[k]
+    out = bit_and(out * 31 + one + 1, 17592186044415)
+  return out
+
+# Whether the open menu is the one for this row. `me` is the number of its menu in this frame, and others may come before it now.
+fn is_menu_of(ui: Ui, me: int, row: int, soft: int) -> bool
+  let same = 0
+  for each in ui.aims[at_menu].rows
+    if each == ui.aims[at_menu].row
+      same += 1
+  if row == ui.aims[at_menu].row
+    return same == 1 or ui.open == me
+  return ui.open == me and soft == ui.aims[at_menu].row_soft and not contains(ui.aims[at_menu].rows, row)
+
+# At the end of a frame: remembers what was aimed at in it, and forgets what isn't there any more.
+fn end_aims(ui: Ui)
+  if ui.pressing >= 0 and ui.click
+    ui.aims[at_push] = aim_at(ui, ui.pressing, ui.ids[ui.pressing])
+  else if ui.pressing >= 0 and not (is_aimed(ui, ui.aims[at_push], ui.pressing) and are_as_many(ui, ui.aims[at_push]))
+    ui.pressing = -1
+  if ui.open >= 0 and ui.open < length(ui.ids) and ui.notes
+    if ui.aims[at_menu].id != ui.ids[ui.open]
+      ui.aims[at_menu] = aim_at(ui, ui.open, ui.ids[ui.open])
+    else if not are_as_many(ui, ui.aims[at_menu])
+      ui.open = -1
+  else if ui.open >= 2000000 and ui.aims[at_menu].id == -3
+    # `do_pixel_context` has noted its row.
+    ui.aims[at_menu].id = -2
+    ui.aims[at_menu].rows = copy(ui.context_rows)
+  else if ui.open >= 2000000 and ui.aims[at_menu].id == -2
+    let same = 0
+    for row in ui.aims[at_menu].rows
+      if row == ui.aims[at_menu].row
+        same += 1
+    if same > 1 and length(ui.context_rows) != length(ui.aims[at_menu].rows)
+      ui.open = -1
+  else if ui.open < 0
+    ui.aims[at_menu].id = -1
+  if ui.finger and not ui.down and not ui.click
+    if ui.moved or ui.aims[at_finger].x != ui.mouse_x or ui.aims[at_finger].y != ui.mouse_y
+      ui.aims[at_finger] = aim_at(ui, ui.over, 0)
+    else if not are_as_many(ui, ui.aims[at_finger])
+      ui.aims[at_finger].key = -1
+      ui.aims[at_finger].soft = -1
+
 # Whether the mouse chose this widget. Buttons, boxes to tick and links wait until it comes up, and all others don't.
 fn is_clicked(ui: Ui, me: int) -> bool
   let kind = ui.kinds[me] % 32
   if kind != a_button and kind != a_check and kind != a_link
     return ui.click and ui.over == me
-  let out = ui.let_go == me and ui.over == me
+  let out = ui.let_go == me and ui.over == me and is_aimed(ui, ui.aims[at_push], me)
   if ui.click and ui.over == me
     if ui.down and not ui.quick
       ui.pressing = me

@@ -19,6 +19,10 @@ record Listed
 
 # A text in a list, which has no number of its own as a widget has.
 fn note_text(ui: Ui, what: text)
+  if ui.notes
+    push(ui.near, key_of_text(-1, what))
+    push(ui.near_softs, soft_key(-1, what))
+    push(ui.near_at, ui.count)
   if ui.in_lists == 0 or length(ui.texts) >= most_things
     return
   push(ui.texts, key_of_text(-1, what))

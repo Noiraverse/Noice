@@ -158,6 +158,18 @@ fn is_held(input: Input, name: text) -> bool
     if held == name
       return true
   return false
+# What the person aimed at, for the time until it acts: the number of the widget's text, the same without digits, and what stood
+# in its row. `rows` has that for all widgets with the same text. `id` is its lasting number, or -2 and less for a menu of
+# `context`. `x` and `y` are where a finger came down.
+record Aimed
+  id=-1
+  key=-1
+  soft=0
+  row=0
+  row_soft=0
+  rows:[int]
+  x=0.0
+  y=0.0
 
 # `x` is the middle of the next widget and `y` its top. The program sets both, and `y` moves down by itself.
 #   boxes, colors   what to draw: left, top, width and height of each box, and its color as rgb() makes it
@@ -193,6 +205,18 @@ record Ui
   pressing=-1
   let_go=-1
   quick=false
+  # The texts of this frame while `notes` is true, with their numbers without digits, and how many widgets came before each.
+  # They tell rows apart. `aims` has the button that the mouse went down on, the row with the open menu, and what is under a
+  # finger.
+  notes=false
+  near:[int]
+  near_softs:[int]
+  near_at:[int]
+  aims:[Aimed]
+  # Where the row of the last `context` ended, and what the rows of all of them have in this frame.
+  context_from=0
+  context_near=0
+  context_rows:[int]
   count=0
   step=0
   places:[number]
@@ -1169,7 +1193,7 @@ fn pixel_menu(ui: Ui, font: Shapes, name: text, items: [text], left: number, top
 # A menu that opens where the right button was pressed in this area. Gives back the item that was chosen, or -1. Call it in
 # every frame. When two areas have the same place, the first one gets the click.
 fn pixel_context(ui: Ui, font: Shapes, items: [text], left: number, top: number, w: number, h: number) -> int
-  return do_pixel_context(ui, font, items, left, top, w, h)
+  return do_pixel_context(ui, font, items, left, top, w, h, false)
 
 # One row of a list, 22 high. Gives back whether it was pressed. `chosen` marks it.
 fn pixel_item(ui: Ui, font: Shapes, what: text, chosen: bool, left: number, top: number, w: number) -> bool
@@ -2083,7 +2107,7 @@ fn menu(ui: Ui, name: text, items: [text]) -> int
 fn context(ui: Ui, items: [text]) -> int
   if length(ui.placed) != 4
     return -1
-  return pixel_context(ui, font_of(ui), items, ui.placed[0], ui.placed[1], ui.placed[2], ui.placed[3])
+  return do_pixel_context(ui, font_of(ui), items, ui.placed[0], ui.placed[1], ui.placed[2], ui.placed[3], true)
 
 # Rows of a list. They have no gap between them.
 fn item(ui: Ui, what: text, chosen: bool) -> bool

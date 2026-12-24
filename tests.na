@@ -7703,3 +7703,176 @@ fn test_what_is_drawn_in_a_window_that_is_turned_around()
   noice.end_unturned(ui)
   expect(ui.boxes[length(ui.boxes) - 4] == 1.0 and ui.right and ui.mouse_x <= 1.0)
   noice.finish(ui)
+
+record Mails names:[text] deleted="" named=false
+
+fn mail_frame(ui: noice.Ui, input: noice.Input, d: Mails)
+  noice.begin(ui, input)
+  noice.start_layout(ui, [0.0, 0.0, 300.0, 300.0], [])
+  let gone = -1
+  for i, name in d.names
+    if d.named
+      noice.set_name(ui, name)
+    noice.start_row(ui, [0.0, 70.0])
+    noice.label(ui, name, 1.0)
+    if noice.button(ui, "Delete")
+      gone = i
+    noice.end_row(ui)
+  noice.set_name(ui, "")
+  noice.end_layout(ui)
+  noice.finish(ui)
+  if gone >= 0
+    d.deleted += "<" + d.names[gone] + ">"
+
+# Presses "Delete" in the third row. The rows are other ones after that, either while it is held or just as it comes up.
+fn deleted_after(before: [text], after: [text], late: bool, named: bool) -> text
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  let input = noice.Input(w=300, h=300)
+  let d = Mails(names=copy(before), named=named)
+  mail_frame(ui, input, d)
+  input.x = 290.0
+  input.y = ui.last[9] + 5.0
+  mail_frame(ui, input, d)
+  input.click = true
+  input.down = true
+  mail_frame(ui, input, d)
+  input.click = false
+  mail_frame(ui, input, d)
+  if not late
+    d.names = copy(after)
+    mail_frame(ui, input, d)
+    mail_frame(ui, input, d)
+  d.names = copy(after)
+  input.down = false
+  mail_frame(ui, input, d)
+  mail_frame(ui, input, d)
+  return d.deleted
+
+fn test_a_row_that_goes_away_while_its_neighbor_is_pressed()
+  for late in [false, true]
+    let four = ["Anna", "Ben", "Cleo", "Dora"]
+    expect(deleted_after(four, four, late, false) == "<Cleo>")
+    # One above, the one itself, one that goes while another comes, and another order.
+    expect(deleted_after(four, ["Ben", "Cleo", "Dora"], late, false) == "")
+    expect(deleted_after(four, ["Anna", "Ben", "Dora"], late, false) == "")
+    expect(deleted_after(four, ["Ben", "Cleo", "Dora", "Emil"], late, false) == "")
+    expect(deleted_after(four, ["Dora", "Cleo", "Ben", "Anna"], late, false) == "")
+    expect(deleted_after(four, ["Ben", "Anna", "Cleo", "Dora"], late, false) == "<Cleo>")
+    expect(deleted_after(four, ["Zoe", "Anna", "Ben", "Cleo", "Dora"], late, false) == "")
+    # Only below, so the row stays where it is.
+    expect(deleted_after(four, ["Anna", "Ben", "Cleo"], late, false) == "<Cleo>")
+    # Rows that differ in a number only, and a number that runs.
+    let mails = ["Mail 1", "Mail 2", "Mail 3", "Mail 4"]
+    expect(deleted_after(mails, ["Mail 2", "Mail 3", "Mail 4"], late, false) == "")
+    expect(deleted_after(["a 10%", "b 20%", "c 30%"], ["a 11%", "b 21%", "c 31%"], late, false) == "<c 31%>")
+    # With names, the mouse still belongs to the row that it was over in the frame before.
+    if late
+      expect(deleted_after(four, ["Ben", "Cleo", "Dora"], late, true) == "<Cleo>")
+    else
+      expect(deleted_after(four, ["Ben", "Cleo", "Dora"], late, true) == "")
+  # Nobody can tell these apart.
+  expect(deleted_after(["x", "x", "x", "x"], ["x", "x", "x"], false, false) == "")
+
+# Rows with a menu for the right button, a menu of their own and a choice. `kind` says which one this is about.
+record Menus names:[text] said=""
+
+fn menus_frame(ui: noice.Ui, input: noice.Input, d: Menus, kind: int)
+  noice.begin(ui, input)
+  noice.start_layout(ui, [0.0, 0.0, 300.0, 300.0], [])
+  for name in d.names
+    noice.start_row(ui, [0.0, 70.0])
+    noice.label(ui, name, 1.0)
+    if kind == 0
+      if noice.context(ui, ["Delete"]) == 0
+        d.said += "<" + name + ">"
+      noice.label(ui, "", 1.0)
+    else if noice.menu(ui, "...", ["Delete"]) == 0
+      d.said += "<" + name + ">"
+    noice.end_row(ui)
+  noice.end_layout(ui)
+  noice.finish(ui)
+
+# Opens the menu of the third row, changes the rows, and chooses the only item.
+fn chosen_after(kind: int, before: [text], after: [text]) -> text
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  let input = noice.Input(w=300, h=300)
+  let d = Menus(names=copy(before))
+  menus_frame(ui, input, d, kind)
+  menus_frame(ui, input, d, kind)
+  if kind == 0
+    input.x = 5.0
+    input.y = 52.0
+    input.right_click = true
+  else
+    input.x = ui.last[8] + 5.0
+    input.y = ui.last[9] + 5.0
+    input.click = true
+    input.down = true
+  menus_frame(ui, input, d, kind)
+  expect(ui.open >= 0)
+  input.right_click = false
+  input.click = false
+  input.down = false
+  menus_frame(ui, input, d, kind)
+  d.names = copy(after)
+  menus_frame(ui, input, d, kind)
+  menus_frame(ui, input, d, kind)
+  if ui.open < 0
+    return "closed"
+  input.x = ui.cover[0] + 5.0
+  input.y = ui.cover[1] + 8.0
+  input.click = true
+  input.down = true
+  menus_frame(ui, input, d, kind)
+  return d.said
+
+fn test_an_open_menu_stays_with_its_row()
+  let four = ["Anna", "Ben", "Cleo", "Dora"]
+  expect(chosen_after(0, four, four) == "<Cleo>")
+  expect(chosen_after(1, four, four) == "<Cleo>")
+  # The menu for the right button goes along with its row, and the other one closes.
+  expect(chosen_after(0, four, ["Ben", "Cleo", "Dora"]) == "<Cleo>")
+  expect(chosen_after(0, four, ["Zoe", "Anna", "Ben", "Cleo", "Dora"]) == "<Cleo>")
+  expect(chosen_after(0, four, ["Dora", "Cleo", "Ben", "Anna"]) == "<Cleo>")
+  expect(chosen_after(0, four, ["Anna", "Ben", "Dora"]) == "closed")
+  expect(chosen_after(0, ["x", "x", "x", "x"], ["x", "x", "x"]) == "closed")
+  expect(chosen_after(0, ["a 1%", "b 2%", "c 3%"], ["a 2%", "b 3%", "c 4%"]) == "<c 4%>")
+  for after in [["Ben", "Cleo", "Dora"], ["Anna", "Ben", "Dora"], ["Dora", "Cleo", "Ben", "Anna"]]
+    expect(chosen_after(1, four, after) == "closed")
+  expect(chosen_after(1, four, ["Anna", "Ben", "Cleo", "Dora", "Emil"]) == "<Cleo>")
+  expect(chosen_after(1, ["a 1%", "b 2%", "c 3%"], ["a 2%", "b 3%", "c 4%"]) == "<c 4%>")
+
+# A finger comes down on the third "Delete", waits there, and taps when it comes up.
+fn tapped_after(before: [text], after: [text]) -> text
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  let input = noice.Input(w=300, h=300, x=-1.0, y=-1.0)
+  let d = Mails(names=copy(before))
+  mail_frame(ui, input, d)
+  input.x = 290.0
+  input.y = ui.last[9] + 5.0
+  input.finger = true
+  mail_frame(ui, input, d)
+  mail_frame(ui, input, d)
+  d.names = copy(after)
+  mail_frame(ui, input, d)
+  input.click = true
+  input.down = true
+  mail_frame(ui, input, d)
+  input.click = false
+  input.down = false
+  mail_frame(ui, input, d)
+  mail_frame(ui, input, d)
+  return d.deleted
+
+fn test_a_finger_presses_only_what_it_came_down_on()
+  let four = ["Anna", "Ben", "Cleo", "Dora"]
+  expect(tapped_after(four, four) == "<Cleo>")
+  expect(tapped_after(four, ["Ben", "Cleo", "Dora"]) == "")
+  expect(tapped_after(four, ["Anna", "Ben", "Dora"]) == "")
+  expect(tapped_after(four, ["Zoe", "Anna", "Ben", "Cleo"]) == "")
+  expect(tapped_after(four, ["Anna", "Ben", "Cleo"]) == "<Cleo>")
+  expect(tapped_after(["a 1%", "b 2%", "c 3%"], ["a 2%", "b 3%", "c 4%"]) == "<c 4%>")
+  expect(tapped_after(["x", "x", "x", "x"], ["x", "x", "x"]) == "")
