@@ -20,7 +20,26 @@ record Move from_list=0 from=-1 to_list=0 to=-1
 #   to_list, to      where it would go now, or -1 for nowhere. It is counted with the thing itself still in there
 #   ended            what was moved, until `moved` tells it. `told` has the name of the one that was told, for a table
 #   ghost            the boxes of the thing, which follow the mouse
-record Moves names:[text] spots:[number] last:[number] name="" list=0 i=-1 x=0.0 y=0.0 on=false to_list=-1 to=-1 ended:Move ended_name="" ended_at=0 told:Move told_name="" scrolled=0 ghost:[number] ghost_colors:[int]
+record Moves
+  names:[text]
+  spots:[number]
+  last:[number]
+  name=""
+  list=0
+  i=-1
+  x=0.0
+  y=0.0
+  on=false
+  to_list=-1
+  to=-1
+  ended:Move
+  ended_name=""
+  ended_at=0
+  told:Move
+  told_name=""
+  scrolled=0
+  ghost:[number]
+  ghost_colors:[int]
 
 # How far outside of a list something still falls into it.
 const near_list = 40.0

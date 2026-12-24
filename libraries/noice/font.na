@@ -35,7 +35,55 @@ use shapes
 #   slants                  whether the letters that are written now lean to the right
 #   full                    whether a letter didn't fit any more. The next frame starts over with an empty picture, which is
 #                           twice as wide and high until that is `sheet`
-record Font data="" em=1000 outlines=0 places=0 names=0 widths=0 width_count=0 glyphs=0 long=false texture=0 side=1024 x=0 y=0 row=0 full=false frame=0 letters:{int: Letter} known:{int: int} steps:Outlines colors=0 palette=0 strikes=0 pictures=0 changes=0 shifts=0 defines=0 rules:{text: Rules} laid:{text: Laid} way=-1 pieces:{text: int} signs:[Sign] known_signs:{int: int} quick:[int] groups:[text] group_of:{text: int} others:[Font] tried:{text: int} added:[text] language="" old_pairs=0 kerns=0 pair_parts:[int] close:[number] pairs:{int: number} file="" far=0 io=0 slants=false
+record Font
+  data=""
+  em=1000
+  outlines=0
+  places=0
+  names=0
+  widths=0
+  width_count=0
+  glyphs=0
+  long=false
+  texture=0
+  side=1024
+  x=0
+  y=0
+  row=0
+  full=false
+  frame=0
+  letters:{int: Letter}
+  known:{int: int}
+  steps:Outlines
+  colors=0
+  palette=0
+  strikes=0
+  pictures=0
+  changes=0
+  shifts=0
+  defines=0
+  rules:{text: Rules}
+  laid:{text: Laid}
+  way=-1
+  pieces:{text: int}
+  signs:[Sign]
+  known_signs:{int: int}
+  quick:[int]
+  groups:[text]
+  group_of:{text: int}
+  others:[Font]
+  tried:{text: int}
+  added:[text]
+  language=""
+  old_pairs=0
+  kerns=0
+  pair_parts:[int]
+  close:[number]
+  pairs:{int: number}
+  file=""
+  far=0
+  io=0
+  slants=false
 
 # A letter in the picture. `left` and `top` are from where the line and the letter start, in dots.
 record Letter x=0 y=0 w=0 h=0 left=0 top=0

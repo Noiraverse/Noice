@@ -16,7 +16,20 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
 # shapes there, one after the other, `moves` how far each is moved to the right and up and how much wider it is, and `wide`
 # is how wide it is when the font is 1 large. The rest is where it is in the picture of the font, for the size that
 # `quarters` says.
-record Sign from=-1 outlines:[int] moves:[int] wide=0.0 colored=false quarters=-1 x=0 y=0 w=0 h=0 left=0 top=0 slants=false
+record Sign
+  from=-1
+  outlines:[int]
+  moves:[int]
+  wide=0.0
+  colored=false
+  quarters=-1
+  x=0
+  y=0
+  w=0
+  h=0
+  left=0
+  top=0
+  slants=false
 
 # Numbers from here on are emoji of several signs, and what comes on top says which of `font.groups`.
 const grouped = 2097152

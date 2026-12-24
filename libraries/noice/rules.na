@@ -16,7 +16,22 @@ use signs
 #   made         1 when it was made from several, and 2 when it was parted again after that
 #   joins        whether it touches the one before it
 #   chains       which shape hangs onto which one, how far up it goes, and 1 when the last one stands on the line
-record Row shapes:[int] moves:[int] onto:[int] of:[int] asks:[int] joined:[int] part:[int] chains:[int] joins:[bool] parts:[int] ranks:[int] made:[int] back=false work=0 next=0
+record Row
+  shapes:[int]
+  moves:[int]
+  onto:[int]
+  of:[int]
+  asks:[int]
+  joined:[int]
+  part:[int]
+  chains:[int]
+  joins:[bool]
+  parts:[int]
+  ranks:[int]
+  made:[int]
+  back=false
+  work=0
+  next=0
 
 # The numbers of the rules that some features need.
 record Rules list:[int]

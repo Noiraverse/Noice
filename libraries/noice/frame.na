@@ -242,7 +242,24 @@ fn do_end_off(ui: Ui)
     ui.rim = was.rim
   ui.awake = none
 
-record Awake click=false ok=false space=false left=false right=false step=0 typed="" key="" focus=0 over=0 held=0 front=0 main=0 raised=0 on_main=0 rim=0 depth=0
+record Awake
+  click=false
+  ok=false
+  space=false
+  left=false
+  right=false
+  step=0
+  typed=""
+  key=""
+  focus=0
+  over=0
+  held=0
+  front=0
+  main=0
+  raised=0
+  on_main=0
+  rim=0
+  depth=0
 
 fn do_set_theme(ui: Ui, theme: Theme)
   ui.back = theme.back

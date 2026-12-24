@@ -73,7 +73,51 @@ use write
 #   composing, composed          the letters that an input method still works on, such as one for Vietnamese or Japanese,
 #                                and how many bytes of them are before its cursor. Text boxes show them. They come in `typed`
 #                                when they are done
-record Input x=0.0 y=0.0 click=false down=false ok=false up=false under=false left=false right=false space=false escape=false next=0 jump=0 wheel=0.0 typed="" key="" again=false ctrl=false shift=false alt=false clicks=0 let_go=false right_click=false right_down=false middle_click=false middle_down=false wheel_x=0.0 stick_x=0.0 stick_y=0.0 look_x=0.0 look_y=0.0 pull_left=0.0 pull_right=0.0 w=0 h=0 scale=0.0 keys:{int: text} trail:[number] composing="" composed=0 outside=false tells=false tapped=-1 brief=false
+record Input
+  x=0.0
+  y=0.0
+  click=false
+  down=false
+  ok=false
+  up=false
+  under=false
+  left=false
+  right=false
+  space=false
+  escape=false
+  next=0
+  jump=0
+  wheel=0.0
+  typed=""
+  key=""
+  again=false
+  ctrl=false
+  shift=false
+  alt=false
+  clicks=0
+  let_go=false
+  right_click=false
+  right_down=false
+  middle_click=false
+  middle_down=false
+  wheel_x=0.0
+  stick_x=0.0
+  stick_y=0.0
+  look_x=0.0
+  look_y=0.0
+  pull_left=0.0
+  pull_right=0.0
+  w=0
+  h=0
+  scale=0.0
+  keys:{int: text}
+  trail:[number]
+  composing=""
+  composed=0
+  outside=false
+  tells=false
+  tapped=-1
+  brief=false
 
 # Whether a key or a button of a gamepad is down, for moving something as long as it is. The names are those of `key`:
 # the letters and digits, "Space", "Return", "Escape", "Tab", "Left", "Right", "Up", "Down", "Left Shift", "Left Ctrl",
@@ -100,7 +144,49 @@ fn is_held(input: Input, name: text) -> bool
 #   w, h            the size that the window draws in, or 0 when nobody said
 #   scale           how many dots of the screen one of its dots is, for smooth edges and letters
 #   places          the widgets of this frame as left, top, width and height. `last` has those of the frame before
-record Ui x=0.0 y=0.0 gap=6.0 boxes:[number] colors:[int] click=false ok=false left=false right=false focus=0 over=-1 held=-1 count=0 step=0 places:[number] last:[number] mouse_x=-1.0 mouse_y=-1.0 follow=true space=false escape=false next=0 jump=0 wheel=0.0 wheel_x=0.0 typed="" typing=-1 cursor=0 mark=0 key="" ctrl=false shift=false down=false clicks=0 right_click=false w=0 h=0 copied="" pointer=Pointer.arrow patience=0.5 open=-1 modal=-1
+record Ui
+  x=0.0
+  y=0.0
+  gap=6.0
+  boxes:[number]
+  colors:[int]
+  click=false
+  ok=false
+  left=false
+  right=false
+  focus=0
+  over=-1
+  held=-1
+  count=0
+  step=0
+  places:[number]
+  last:[number]
+  mouse_x=-1.0
+  mouse_y=-1.0
+  follow=true
+  space=false
+  escape=false
+  next=0
+  jump=0
+  wheel=0.0
+  wheel_x=0.0
+  typed=""
+  typing=-1
+  cursor=0
+  mark=0
+  key=""
+  ctrl=false
+  shift=false
+  down=false
+  clicks=0
+  right_click=false
+  w=0
+  h=0
+  copied=""
+  pointer=Pointer.arrow
+  patience=0.5
+  open=-1
+  modal=-1
   # The rest is for the widgets themselves. The text box: how far its text is moved to the left, the text that it gave back
   # last, where the last typed letter ended, and the steps for Ctrl+Z and Ctrl+Y.
   aside=0.0
@@ -631,7 +717,16 @@ fn place(ui: Ui, left: number, top: number, w: number, h: number) -> int
 # Shapes made of boxes, as tools/pixels.py writes them. `starts` is where the boxes of each number begin in `source`.
 # With a `smooth` font, letters come from there, `size` large, and only the other shapes are made of boxes. `made` tells one font
 # from another, and is the same for equal pixel letters.
-record Shapes source="" starts:[int] widths:[int] smooth:Font size=0.0 made=0 places:[int] sheet_h=0 wides:{text: number}
+record Shapes
+  source=""
+  starts:[int]
+  widths:[int]
+  smooth:Font
+  size=0.0
+  made=0
+  places:[int]
+  sheet_h=0
+  wides:{text: number}
 
 # The colors of all widgets. `set_theme` gives them to a `Ui`, and there they are `ui.back`, `ui.front` and so on.
 #   back             behind everything
@@ -640,7 +735,16 @@ record Shapes source="" starts:[int] widths:[int] smooth:Font size=0.0 made=0 pl
 #   rim              the frame of what can be changed, such as a text box. It has to be easy to see
 #   quiet, front     text that matters less, and other text
 #   main, on_main    the main button, ticks, sliders and the frame of what has the keys, and text on the main button
-record Theme back=723476 panel=1315615 raised=2237233 edge=3817293 rim=6844030 quiet=9213347 front=16052452 main=16052452 on_main=723476
+record Theme
+  back=723476
+  panel=1315615
+  raised=2237233
+  edge=3817293
+  rim=6844030
+  quiet=9213347
+  front=16052452
+  main=16052452
+  on_main=723476
 
 # The colors that widgets have without `set_theme`.
 fn dark_theme() -> Theme
@@ -859,7 +963,17 @@ fn pixel_fold(ui: Ui, font: Shapes, what: text, open: bool, left: number, top: n
 #   above        the folder that each one is in, or -1
 #   folder, opened    whether it is a folder, and whether that is open. `open_folder` changes it
 #   colors, strong    another color for some of them, and thicker letters: `tree.strong[4] = true`
-record Tree chosen=-1 asks:[int] several=false marked:[int] names:[text] above:[int] folder:[bool] opened:[bool] colors:{int: int} strong:{int: bool}
+record Tree
+  chosen=-1
+  asks:[int]
+  several=false
+  marked:[int]
+  names:[text]
+  above:[int]
+  folder:[bool]
+  opened:[bool]
+  colors:{int: int}
+  strong:{int: bool}
   # Which one was removed, how many folders each is in, the first and the last one in it, and those before and after it.
   gone:[bool]
   deep:[int]
@@ -981,7 +1095,17 @@ fn pixel_tree(ui: Ui, font: Shapes, tree: Tree, left: number, top: number, w: nu
 #   sorts        true in the frame in which the person chose another order. Only for `start_rows`
 #   begins, text `begins` is true in the frame in which the person begins to change a cell. The program can put another text
 #                into `text` then than the cell shows, such as a formula
-record Table chosen=-1 sort=-1 down=false offset=0.0 aside=0.0 widths:[number] order:[int] several=false marked:[int] top=0
+record Table
+  chosen=-1
+  sort=-1
+  down=false
+  offset=0.0
+  aside=0.0
+  widths:[number]
+  order:[int]
+  several=false
+  marked:[int]
+  top=0
   # For sorting only when something changed, the line between two columns that the mouse drags, and whether the person made
   # the columns wider than the table.
   sorted_by=-1
@@ -1635,7 +1759,7 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
 # A window that draws what a `Ui` wants, and tells it what the mouse, the keys and gamepads did. It draws through SDL3's own
 # 2D drawing. The widgets know nothing of it, so another way to draw can take its place.
 
-# `w` and `h` are the size that a program draws in. `corners` has room for 1000 boxes.
+# `w` and `h` are the size that a program draws in.
 #   dropped   a file or folder that was dropped on the window, or ""
 #   busy      whether anything happened in the last call
 #   woke      whether the window got the keyboard back since the last call
@@ -1648,16 +1772,116 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
 #                    that fits
 #   again            whether the next call doesn't wait
 #   least_w, least_h  how small the person can make it, after `set_smallest`
-#   canvases, before the pictures of all canvases, and what `finish_canvas` puts back. Empty while nothing draws into one
 #   most_dots        no larger picture is read, because a small file can hold a very large one. 67 million is 8192 by 8192
 #   input, wait      only for `next_frame`: what the person did, and how many milliseconds a frame waits for something to
 #                    happen. A program that moves by itself needs 15 or so
-#   settling, unseen whether the next frame is the same one again, and how many like that nobody saw
 #   quits            set it to true to end the loop of `next_frame`
 #   asks, closes     set `asks` to true while something isn't saved. The window then stays when the person closes it, and
 #                    `closes` is true for one frame, so that the program can ask first
-#   the others       the graphics card, what shaders draw into and what they get. Only for shaders
-record Window handle=0 renderer=0 w=0 h=0 event:bytes corners:bytes dropped="" busy=false woke=false by_keys=false secret=false lost=false device=0 smooth=true kept=false form=0 boxes=0 back=-1 behind=false picture=0 fine=0 depth=0 picture_w=0 picture_h=0 white=0 no_copies=0 sampler=0 commands=0 pass=0 fence=0 ahead=0 known:bytes shared:[int] pointer=Pointer.arrow pointers:{int: int} mixes=false shapes=0 scale=0.0 canvases:[int] before:[int] again=false least_w=1 least_h=1 parted=false types=false typed_in=false put_back=false lines:[int] later:[bytes] later_said:[text] beside=0 pointed=false many:bytes many_white:bytes many_parts:bytes many_order:bytes text_parts:bytes text_ink:bytes sheets:{int: int} most_dots=67108864 input:Input first_w=0 first_h=0 began=false wait=500 quits=false asks=false closes=false soon=0 script:Script shaders="" timers:{int: int} fired:{int: int} turn=0 settling=false unseen=0 was_reset=false gone:[Gone] pipeline=0 last_at=0 passed=0.0 sources:{int: Source} renewed:{int: int} last_number=0 failing=0 fails=false remade=false previews:Previews
+record Window
+  handle=0
+  renderer=0
+  w=0
+  h=0
+  dropped=""
+  busy=false
+  woke=false
+  by_keys=false
+  lost=false
+  was_reset=false
+  kept=false
+  scale=0.0
+  again=false
+  most_dots=67108864
+  input:Input
+  wait=500
+  quits=false
+  asks=false
+  closes=false
+  # The rest is for Noice itself. What SDL says about an event, and the corners of what goes to the card.
+  event:bytes
+  corners:bytes
+  many:bytes
+  many_white:bytes
+  many_parts:bytes
+  many_order:bytes
+  # The size at the start, the smallest one, and the window that this one opened next to.
+  first_w=0
+  first_h=0
+  least_w=1
+  least_h=1
+  beside=0
+  # Typing: whether a text box has the keys now and in the last frame, whether it is for a password, and its line. Then the
+  # event that comes again, and those that another window left for this one.
+  types=false
+  typed_in=false
+  secret=false
+  lines:[int]
+  put_back=false
+  later:[bytes]
+  later_said:[text]
+  # The mouse pointer, and whether the mouse is over this window.
+  pointer=Pointer.arrow
+  pointers:{int: int}
+  pointed=false
+  # The loop: whether a frame began, after how many milliseconds the next one has to come, how many there were, when the last
+  # one came and how many seconds it took, whether the next one is the same again and how many like that nobody saw, what
+  # `every` counts, and the steps of a script.
+  began=false
+  soon=0
+  turn=0
+  last_at=0
+  passed=0.0
+  settling=false
+  unseen=0
+  timers:{int: int}
+  fired:{int: int}
+  script:Script
+  # Drawing without shaders: what is behind everything, whether colors mix with it, the pictures of all canvases, and what
+  # `finish_canvas` puts back. Empty while nothing draws into one.
+  back=-1
+  behind=false
+  mixes=false
+  canvases:[int]
+  before:[int]
+  # Letters: the pictures of pixel letters, and the corners of smooth ones.
+  sheets:{int: int}
+  text_parts:bytes
+  text_ink:bytes
+  # Pictures: where each came from and what stands for it now, because the card can be reset. When the card began to fail, those
+  # to free after the frame, and the photos of `preview`.
+  sources:{int: Source}
+  renewed:{int: int}
+  last_number=0
+  failing=0
+  fails=false
+  remade=false
+  gone:[Gone]
+  previews:Previews
+  # The graphics card, for windows with shaders: how its dots look, what draws the boxes and shapes, what everything is drawn
+  # into, and the frame that is on its way.
+  device=0
+  form=0
+  smooth=true
+  shaders=""
+  boxes=0
+  shapes=0
+  pipeline=0
+  white=0
+  no_copies=0
+  sampler=0
+  shared:[int]
+  picture=0
+  picture_w=0
+  picture_h=0
+  fine=0
+  depth=0
+  commands=0
+  pass=0
+  parted=false
+  fence=0
+  ahead=0
+  known:bytes
   # The pipelines and the shaders of model.hlsl, and the light for models: its direction, and how strong it is.
   models:{int: int}
   model_shaders:[int]
@@ -2329,7 +2553,29 @@ fn fit_model(parts: [ModelPart])
 # A model on the graphics card, with all of its materials. Its size in its file is `wide`, `high` and `deep`. `draw_model` moves its middle
 # (`x`, `y`, `z`) into the spot and makes it `fit` times as large, so that it is as large as `cube` where it is longest. For the size and the
 # place that the file says, set `fit` to 1 and the middle to 0.
-record Model wide=0.0 high=0.0 deep=0.0 fit=1.0 x=0.0 y=0.0 z=0.0 pieces:[Piece] placed:[Placed] stuffs:[Stuff] pictures:[int] commands=0 waiting=0 places=0 places_through=0 buffers:[int] shelves:[Shelf] moves:[ModelMove] nodes:[Node] skins:[Skin] skin_numbers:[int] shaped:[Shaped]
+record Model
+  wide=0.0
+  high=0.0
+  deep=0.0
+  fit=1.0
+  x=0.0
+  y=0.0
+  z=0.0
+  pieces:[Piece]
+  placed:[Placed]
+  stuffs:[Stuff]
+  pictures:[int]
+  commands=0
+  waiting=0
+  places=0
+  places_through=0
+  buffers:[int]
+  shelves:[Shelf]
+  moves:[ModelMove]
+  nodes:[Node]
+  skins:[Skin]
+  skin_numbers:[int]
+  shaped:[Shaped]
 
 # Loads a .gltf, .glb or .obj file with its pictures, for `draw_model`. A model can only name files in its own folder and those below it.
 # A model stands still until `move_model`.

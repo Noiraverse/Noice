@@ -6,7 +6,24 @@ use files
 # only fill the last units, and how many the picture needs. `dots` is what came out, `row` how many of them are in a row, and
 # `parts` keeps the numbers of a progressive picture until its last pass, `kept` for each block. A block becomes `each` dots
 # across and down: 8, or 4, 2 or 1 for a smaller picture.
-record Plane name=0 across=1 down=1 table=0 dc=0 ac=0 wide=0 high=0 used_w=0 used_h=0 before=0 each=8 row=0 rows=0 kept=64 dots:bytes parts:bytes
+record Plane
+  name=0
+  across=1
+  down=1
+  table=0
+  dc=0
+  ac=0
+  wide=0
+  high=0
+  used_w=0
+  used_h=0
+  before=0
+  each=8
+  row=0
+  rows=0
+  kept=64
+  dots:bytes
+  parts:bytes
 
 # `at` is the next byte. `held` has `bits` bits that are read already. Codes are looked up with their next 16 bits: the
 # length of the code times 256, and what it stands for. Tables 0 to 3 are for the first number of a block, 4 to 7 for others.
@@ -14,7 +31,40 @@ record Plane name=0 across=1 down=1 table=0 dc=0 ac=0 wide=0 high=0 used_w=0 use
 # `least_w` and `least_h` are how large the picture has to be at least, as it is seen, and 0 is for all of it. It can come out
 # at a half, a quarter or an eighth of its size then, and `each` is how many dots are left of 8. `w` and `h` are the size that
 # comes out, before it is turned. The rest is for reading it in steps: what `go_on` does next, with which colors, at which row.
-record Jpeg at=2 held=0 bits=0 w=0 h=0 least_w=0 least_h=0 each=8 step=Work.marks leaps:[[int]] which:[int] y=0 since=0 block:[int] waves:[number] order:[int] out:bytes progressive=false most_across=1 most_down=1 planes:[Plane] scales:[[number]] codes:[[int]] every=0 run=0 adobe=-1 way=1 from=0 to=63 high=0 low=0 done=false most=0
+record Jpeg
+  at=2
+  held=0
+  bits=0
+  w=0
+  h=0
+  least_w=0
+  least_h=0
+  each=8
+  step=Work.marks
+  leaps:[[int]]
+  which:[int]
+  y=0
+  since=0
+  block:[int]
+  waves:[number]
+  order:[int]
+  out:bytes
+  progressive=false
+  most_across=1
+  most_down=1
+  planes:[Plane]
+  scales:[[number]]
+  codes:[[int]]
+  every=0
+  run=0
+  adobe=-1
+  way=1
+  from=0
+  to=63
+  high=0
+  low=0
+  done=false
+  most=0
 
 # What comes next: a part of the file, a row of blocks, the last work on a progressive picture, or the colors.
 enum Work marks pass waves colors ready

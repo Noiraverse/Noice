@@ -807,7 +807,26 @@ fn trim_end(what: text) -> text
 # For code.na: how each line begins, from which one on that isn't known yet, and from which one on it's as before the last change.
 # How many lines end, or -1, and the number of the line that `row` is in.
 # Then where the cursor is, how high the text area was, and whether its end could be seen.
-record Broken id=0 value="" room=0.0 size=0.0 font=0 frame=0 offset=0.0 starts:[int] marks:[int] language="" states:[int] fresh=0 settled=0 ends=-1 row=0 line=1 cursor=0 high=0.0 low=false
+record Broken
+  id=0
+  value=""
+  room=0.0
+  size=0.0
+  font=0
+  frame=0
+  offset=0.0
+  starts:[int]
+  marks:[int]
+  language=""
+  states:[int]
+  fresh=0
+  settled=0
+  ends=-1
+  row=0
+  line=1
+  cursor=0
+  high=0.0
+  low=false
 
 # The lines of a text area. Breaking a long text takes a while, so only the part that changed is broken again.
 fn lines_of(ui: Ui, font: Shapes, id: int, what: text, room: number) -> Broken

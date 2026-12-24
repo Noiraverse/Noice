@@ -13,7 +13,17 @@ record Book size=0 count=0 quick:[int] tree:[int] values:[number]
 
 # The rough shape of a spectrum, as a line through points. `places` are where the points are, `order` sorts them, and `below`
 # and `above` are the neighbors of each among those before it.
-record Curve parts:[int] sizes:[int] bits:[int] masters:[int] books:[[int]] steps=1 places:[int] order:[int] below:[int] above:[int]
+record Curve
+  parts:[int]
+  sizes:[int]
+  bits:[int]
+  masters:[int]
+  books:[[int]]
+  steps=1
+  places:[int]
+  order:[int]
+  below:[int]
+  above:[int]
 
 # What the shape leaves out.
 record Rest kind=0 from=0 to=0 part=1 kinds=1 master=0 books:[[int]]
@@ -22,7 +32,17 @@ record Rest kind=0 from=0 to=0 part=1 kinds=1 master=0 books:[[int]]
 record Plan loud:[int] angle:[int] group:[int] curves:[int] rests:[int]
 
 # Everything from the start of a file. `short` and `long` are the two sizes of a block.
-record Vorbis channels=0 rate=0 short=0 long=0 books:[Book] curves:[Curve] rests:[Rest] plans:[Plan] wide:[bool] plan_of:[int]
+record Vorbis
+  channels=0
+  rate=0
+  short=0
+  long=0
+  books:[Book]
+  curves:[Curve]
+  rests:[Rest]
+  plans:[Plan]
+  wide:[bool]
+  plan_of:[int]
   # For the way from a spectrum to a sound: for the short and for the long block.
   turns:[Turn]
   loudness:[number]

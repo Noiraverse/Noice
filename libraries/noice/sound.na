@@ -40,7 +40,23 @@ const most_rate = 384000
 #   volume         as the program wants it, and `less` is how much of that it gets among many loud ones. `gain` is both together, and
 #                  the loudness of the speaker
 #   loud, begun    what `room_for_sound` needs
-record Voice stream=0 data=0 size=0 how:bytes own=0 from=0 loops=false held=false start=0 first=0 pitch=1.0 volume=1.0 less=1.0 gain=1.0 loud=0.0 begun=0
+record Voice
+  stream=0
+  data=0
+  size=0
+  how:bytes
+  own=0
+  from=0
+  loops=false
+  held=false
+  start=0
+  first=0
+  pitch=1.0
+  volume=1.0
+  less=1.0
+  gain=1.0
+  loud=0.0
+  begun=0
 
 fn bytes_in_frame(how: bytes) -> int
   # The lowest 8 bits of the form are the bits of one number.

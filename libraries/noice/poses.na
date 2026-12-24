@@ -34,7 +34,17 @@ record ModelMove name="" seconds=0.0 tracks:[Track]
 record Track node=0 what=0 how=0 times:[number] values:[number] each=1
 
 # A piece that takes on other shapes. `what` is all that its corners have. The shapes say how far a corner and its normal go.
-record Shaped piece=0 node=0 places:[number] normals:[number] more:[[number]] more_normals:[[number]] what:bytes corner=44 weights:[number] through=0
+record Shaped
+  piece=0
+  node=0
+  places:[number]
+  normals:[number]
+  more:[[number]]
+  more_normals:[[number]]
+  what:bytes
+  corner=44
+  weights:[number]
+  through=0
 
 # The skin of the model for this one of the file. Those that several meshes share are there once.
 fn skin_in(window: Window, out: Model, json: Json, model: Gltf, which: int, places: [int]) -> int or mistake

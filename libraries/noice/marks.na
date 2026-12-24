@@ -16,7 +16,20 @@ record Marked what="" starts:[int] looks:[int] links:[int] addresses:[text]
 # Before anybody knows which signs have a partner. `signs` is how many signs of a part have none so far, and 0 for a text.
 # `opens` and `closes` are whether they can begin and end something, and the last ones how many times each thing begins and ends
 # there.
-record Bit what="" look=0 link=-1 signs=0 sign=0 opens=false closes=false bold=0 slanted=0 crossed=0 no_bold=0 no_slanted=0 no_crossed=0
+record Bit
+  what=""
+  look=0
+  link=-1
+  signs=0
+  sign=0
+  opens=false
+  closes=false
+  bold=0
+  slanted=0
+  crossed=0
+  no_bold=0
+  no_slanted=0
+  no_crossed=0
 
 # How far back a sign looks for its partner, so that a text full of them doesn't take long.
 const partners = 60

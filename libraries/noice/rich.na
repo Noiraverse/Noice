@@ -27,7 +27,39 @@ use write
 #   blocks      six for each paragraph: where it begins and ends in `plain`, and its first piece and pane and those after its last
 #   block_places    four for each: its left and top, how wide and how high it is
 #   ends        how much there was of all that before the last part, and `at` is where that begins in `value`
-record Rich value="" room=0.0 size=0.0 made=0 code_made=0 area=0 frame=0 left=0.0 top=0.0 high=0.0 plain="" words:[text] spots:[number] looks:[int] links:[text] link_names:[text] link_places:[number] panes:[number] pane_kinds:[int] codes:[text] code_places:[number] blocks:[int] block_places:[number] at=0 ends:[int] end_high=0.0 parting="" lead="" had_item=false end_item=false words_used=0 panes_used=0
+record Rich
+  value=""
+  room=0.0
+  size=0.0
+  made=0
+  code_made=0
+  area=0
+  frame=0
+  left=0.0
+  top=0.0
+  high=0.0
+  plain=""
+  words:[text]
+  spots:[number]
+  looks:[int]
+  links:[text]
+  link_names:[text]
+  link_places:[number]
+  panes:[number]
+  pane_kinds:[int]
+  codes:[text]
+  code_places:[number]
+  blocks:[int]
+  block_places:[number]
+  at=0
+  ends:[int]
+  end_high=0.0
+  parting=""
+  lead=""
+  had_item=false
+  end_item=false
+  words_used=0
+  panes_used=0
 
 # The texts of a frame in their order, and what is marked in them: from byte `from` of the text `first` up to byte `to` of the
 # text `last`. `marking` is while the mouse is held.
