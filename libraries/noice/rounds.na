@@ -34,7 +34,8 @@ fn shape_font(ui: Ui) -> Font
     if ui.font.smooth
       return ui.font.smooth
   if not ui.round_font
-    ui.round_font = Font(apart=true, side=256)
+    # Not smaller, because `line_head` has no room for more than 128 there.
+    ui.round_font = Font(apart=true, side=512)
   return must_have(ui.round_font)
 
 fn must_have(font: Font) -> Font

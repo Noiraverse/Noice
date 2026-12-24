@@ -1,7 +1,7 @@
 # In a window on the GPU interface, boxes, letters, round boxes and lines go straight into the records that the card gets, and not
 # into lists first. Each has 32 bytes in `ui.packed`:
 #
-#   what it is in the 4 highest bits, and `reach` below them
+#   what it is in the 4 highest bits, 3 to 6 for a line and 7 for the gap between two of them, and `reach` below them
 #   its color, as `rgb` gives it
 #   4 numbers: left, top, width and height of a box, left, top, right and bottom of a letter or a round box, or both ends of a line
 #   where it begins on the picture, with 65536 for all of its width and height
@@ -28,6 +28,13 @@ const box_record = 0
 const letter_record = 268435456
 const round_record = 536870912
 const line_record = 805306368
+# On top of `line_record`, when a line goes on at its start or its end. And what closes the gap between two lines.
+const meets_before = 268435456
+const meets_next = 536870912
+const gap_record = 1879048192
+
+# From here on, a turn is a sharp one: the square of 0.34. Then the way out in `ways_out` is shorter than the root of 0.33.
+const sharp_turn = 0.1156
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_memcpy_bytes(to: bytes, from: bytes, size: int) -> int = "SDL_memcpy"
@@ -98,21 +105,93 @@ fn pack_round(ui: Ui, picture: int, left: number, top: number, right: number, bo
   put_number(to, at + 28, corner)
   ui.packed_end = at + 32
 
-fn pack_line(ui: Ui, picture: int, x: number, y: number, to_x: number, to_y: number, far: number, row: int, color: int)
-  let at = room_for_records(ui, 1, picture)
-  let to = ui.packed
-  # As in `row_of`.
+# What the records of lines say about their row of dots, as `strip_row` gives it.
+fn note_row(ui: Ui, row: int)
   let where = row // 1024
   let each = 65536 // (where // 4096 // 4096)
-  put_int32(to, at, line_record + each * 1048576 + row % 1024 * each)
+  ui.line_head = each * 1048576 + row % 1024 * each
+  ui.line_place = where // 4096 % 4096 * each + each // 2 + (where % 4096 * each + each // 2) * 65536
+
+fn pack_line(ui: Ui, x: number, y: number, to_x: number, to_y: number, color: int)
+  let at = room_for_records(ui, 1, ui.line_picture)
+  put_line_record(ui, at, line_record, x, y, to_x, to_y, ui.line_far, color)
+  ui.packed_end = at + 32
+
+fn put_line_record(ui: Ui, at: int, kind: int, x: number, y: number, to_x: number, to_y: number, far: number, color: int)
+  let to = ui.packed
+  put_int32(to, at, kind + ui.line_head)
   put_int32(to, at + 4, color)
   put_number(to, at + 8, x)
   put_number(to, at + 12, y)
   put_number(to, at + 16, to_x)
   put_number(to, at + 20, to_y)
-  put_int32(to, at + 24, where // 4096 % 4096 * each + each // 2 + (where % 4096 * each + each // 2) * 65536)
+  put_int32(to, at + 24, ui.line_place)
   put_number(to, at + 28, far)
-  ui.packed_end = at + 32
+
+# A line through many points, one record for each piece. The card finds out how two pieces meet, from the records before and after.
+# Where the line turns back sharply, the two pieces end straight, and a record of its own closes the gap. A closed line has a piece
+# without a width before the first and after the last one, so that those have neighbors too.
+fn pack_lines(ui: Ui, points: [number], closed: bool, color: int)
+  let count = length(points) // 2
+  if count < 2
+    return
+  let begin = room_for_records(ui, count * 2 + 4, ui.line_picture)
+  let at = begin
+  if closed
+    at += 32
+  let to = ui.packed
+  let head = ui.line_head
+  let place = ui.line_place
+  let far = ui.line_far
+  # The whole turn once more for a closed line, up to where the last piece meets the first one.
+  let pieces = count - 1
+  if closed
+    pieces = count + 1
+  let x = points[0]
+  let y = points[1]
+  let across = 0.0
+  let down = 0.0
+  let square = 0.0
+  for i in 0..pieces
+    let j = (i + 1) % count
+    let to_x = points[j * 2]
+    let to_y = points[j * 2 + 1]
+    let next_across = to_x - x
+    let next_down = to_y - y
+    let next_square = next_across * next_across + next_down * next_down
+    let kind = line_record
+    if i > 0
+      let turn = across * next_across + down * next_down
+      if turn < 0.0 and turn * turn > sharp_turn * square * next_square
+        put_line_record(ui, at, gap_record, x, y, x, y, far, color)
+        at += 32
+      else
+        # The piece before ends in this corner, and this one begins in it.
+        put_int32(to, at - 32, get_int32(to, at - 32) + meets_next)
+        kind = line_record + meets_before
+    let much = far
+    if i == count
+      # Only a neighbor. What it knows about its start belongs to the first piece.
+      much = 0.0
+      if closed and kind != line_record
+        put_int32(to, begin + 32, get_int32(to, begin + 32) + meets_before)
+    put_int32(to, at, kind + head)
+    put_int32(to, at + 4, color)
+    put_number(to, at + 8, x)
+    put_number(to, at + 12, y)
+    put_number(to, at + 16, to_x)
+    put_number(to, at + 20, to_y)
+    put_int32(to, at + 24, place)
+    put_number(to, at + 28, much)
+    at += 32
+    x = to_x
+    y = to_y
+    across = next_across
+    down = next_down
+    square = next_square
+  if closed
+    put_line_record(ui, begin, line_record, points[count * 2 - 2], points[count * 2 - 1], points[0], points[1], 0.0, color)
+  ui.packed_end = at
 
 # A place on a picture, both ways from 0 to 1.
 fn place_in_word(u: number, v: number) -> int
@@ -174,6 +253,22 @@ fn unpack_records(ui: Ui)
   ui.packed_end = 0
   ui.packing = -1
 
+# The way out of the line in this record, as in `sides_of`.
+fn line_side(from: bytes, at: int, far: number) -> [number]
+  let x = get_number(from, at + 16) - get_number(from, at + 8)
+  let y = get_number(from, at + 20) - get_number(from, at + 12)
+  let long = max(hypot(x, y), 0.000001)
+  return [y / long * far, -x / long * far]
+
+# And where two of them meet, as in `ways_out`.
+fn way_between(from: bytes, one: int, two: int, far: number) -> [number]
+  let a = line_side(from, one, 1.0)
+  let b = line_side(from, two, 1.0)
+  let x = (a[0] + b[0]) / 2.0
+  let y = (a[1] + b[1]) / 2.0
+  let more = min(1.0 / max(x * x + y * y, 0.000001), 3.0) * far
+  return [x * more, y * more]
+
 fn unpack_one(ui: Ui, from: bytes, at: int, picture: int)
   let kind = get_int32(from, at) // letter_record
   let reach = get_int32(from, at) % 1048576
@@ -192,15 +287,24 @@ fn unpack_one(ui: Ui, from: bytes, at: int, picture: int)
   let place = bit_and(get_int32(from, at + 24), 4294967295)
   let u = number(place % 65536) / 65536.0
   let v = number(place // 65536) / 65536.0
-  if kind == 3
+  if kind >= 3
     let far = get_number(from, at + 28)
-    let long = max(hypot(c - a, d - b), 0.0001)
-    let way_x = (d - b) / long * far
-    let way_y = (a - c) / long * far
+    if far <= 0.0
+      return
     let side = 65536 // (get_int32(from, at) % letter_record // 1048576)
     let row = ((side * 4096 + int(u * number(side))) * 4096 + int(v * number(side))) * 1024 + reach * side // 65536
+    let start = line_side(from, at, far)
+    let end = copy(start)
+    if kind == 7
+      start = line_side(from, at - 32, far)
+      end = line_side(from, at + 32, far)
+    else
+      if kind == 4 or kind == 6
+        start = way_between(from, at - 32, at, far)
+      if kind >= 5
+        end = way_between(from, at, at + 32, far)
     let first = length(ui.strips)
-    add_strip_piece(ui, a, b, c, d, way_x, way_y, way_x, way_y)
+    add_strip_piece(ui, a, b, c, d, start[0], start[1], end[0], end[1])
     end_strips(ui, first, picture, row, color)
     return
   let begin = length(ui.runs)

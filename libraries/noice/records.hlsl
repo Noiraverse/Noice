@@ -36,6 +36,14 @@ float2 place_on(uint at)
   return float2(at & 0xffff, at >> 16) / 65536;
 }
 
+// The way out of the line in a record of `ui.packed`.
+float2 way_out(uint place)
+{
+  float4 ends = float4(asfloat(lists.Load2(place * 16 + 8)), asfloat(lists.Load2(place * 16 + 16)));
+  float2 along = ends.zw - ends.xy;
+  return float2(along.y, -along.x) / max(length(along), 0.000001);
+}
+
 // A record of `ui.packed`, as packs.na writes it.
 Dot ready(uint i, uint n)
 {
@@ -70,10 +78,20 @@ Dot ready(uint i, uint n)
   }
   else
   {
-    // A line: which way it goes, and how far it reaches to each side.
-    float2 along = normalize(b - a) * asfloat(rest.w);
-    float2 side = corner >> 1 ? float2(along.y, -along.x) : float2(-along.y, along.x);
-    spot = (corner & 1 ? b : a) + side;
+    // A line: which way it goes, and how far it reaches to each side. 4 and 6 go on from the one before, 5 and 6 into the next one,
+    // and 7 is the gap between the two.
+    uint here = from.y + (from.x + n) * 2;
+    float2 side = way_out(here);
+    bool end = corner & 1;
+    if (kind == 7)
+      side = way_out(end ? here + 2 : here - 2);
+    else if (end ? kind >= 5 : kind == 4 || kind == 6)
+    {
+      side = (side + way_out(end ? here + 2 : here - 2)) / 2;
+      side *= min(1 / max(dot(side, side), 0.000001), 3);
+    }
+    side *= asfloat(rest.w);
+    spot = (end ? b : a) + (corner >> 1 ? side : -side);
     d.at = place_on(rest.z) + float2(corner >> 1 ? (what.x & 0xfffff) / 65536.0 : 0, 0);
   }
   d.position = float4(spot * area.xy + area.zw, 0, 1);

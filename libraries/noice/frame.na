@@ -82,6 +82,7 @@ fn do_begin(ui: Ui, input: Input)
     pop(ui.pack_starts)
   ui.packing = -1
   # What is dragged is drawn a second time from the lists.
+  ui.line_thick = -1.0
   ui.packs = ui.whole_rounds and not ui.moves and not ui.marks
   if ui.round_font
     let key = -ui.round_font.texture

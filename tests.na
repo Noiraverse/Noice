@@ -979,7 +979,7 @@ fn test_lines_from_the_letters()
       noice.line(ui, 100.0, 10.0, 120.0, 50.0, 7.5, brown)
       noice.line(ui, 10.0, 50.0, 90.0, 45.0, 0.3, brown)
       noice.lines_through(ui, [130.0, 10.0, 150.0, 40.0, 170.0, 12.0, 190.0, 40.0], false, 3.0, brown)
-      expect((length(ui.strips) > 0) == (round > 0))
+      expect((length(ui.strips) + ui.packed_end > 0) == (round > 0))
       noice.start_clip(ui, 20.0, 70.0, 30.0, 30.0)
       noice.line(ui, 10.0, 60.0, 90.0, 110.0, 4.0, brown)
       noice.end_clip(ui)
@@ -1222,6 +1222,9 @@ fn test_drawing_in_parts()
   expect(fewer > 0 or not window.by_processor)
   noice.close_window(window)
 
+fn color_of(i: int) -> int
+  return noice.faded(noice.rgb(255 - i * 40, 90 + i * 30, i * 60), 0.3)
+
 # On the GPU interface, a round box is one entry in the list. Elsewhere it's cut into pieces before it's drawn, and looks the same.
 fn test_whole_rounds_in_pieces()
   let window = noice.open_window("Whole", 400, 300, 0)
@@ -1230,11 +1233,16 @@ fn test_whole_rounds_in_pieces()
   ui.font = font
   let input = noice.Input()
   let board = noice.Board(zoom=0.8)
-  let files = ["build/pieces.png", "build/whole.png"]
+  let files = ["build/pieces.png", "build/whole.png", "build/again.png"]
   let counts: [int] = []
-  for turn in 0..2
+  # With a card, there is a third time, when they are records already as it turns out that SDL3 draws them.
+  let turns = 2
+  if window.card
+    turns = 3
+  for turn in 0..turns
+    window.by_sdl = turn == 2
     expect(noice.next_input(window, input, 1))
-    ui.whole_rounds = turn == 1
+    ui.whole_rounds = turn >= 1
     noice.begin(ui, input)
     for i in 0..40
       let x = number(i % 10) * 40.0 + number(i) * 0.03
@@ -1252,6 +1260,12 @@ fn test_whole_rounds_in_pieces()
       noice.write(ui, font, "Ready AV. To (letters)", 5.3 + number(i) * 90.0, 255.0 + number(i) * 0.4, 1.0, noice.rgb(255, 255, i * 60))
       noice.line(ui, 10.0 + number(i) * 90.0, 275.0, 60.0 + number(i) * 97.0, 290.0 - number(i) * 7.0, 1.0 + number(i), noice.rgb(90, 255, i * 60))
       noice.box(ui, 5.5 + number(i) * 91.2, 292.0, 30.3, 4.5, noice.faded(noice.rgb(255, i * 60, 90), 0.4))
+    # Lines through many points: soft and sharp turns, closed, thin, and with a point twice.
+    noice.lines_through(ui, [10.0, 125.0, 30.0, 130.0, 50.0, 122.0, 52.0, 140.0, 54.0, 122.0, 90.0, 122.0, 90.0, 122.0, 60.0, 122.5], false, 3.0, color_of(0))
+    noice.lines_through(ui, [120.0, 122.0, 150.0, 122.0, 140.0, 145.0], true, 2.0, color_of(1))
+    noice.lines_through(ui, [180.0, 122.0, 220.0, 123.0, 181.0, 140.0], true, 0.6, color_of(2))
+    noice.lines_through(ui, [240.0, 122.0, 260.0, 140.0], true, 4.0, color_of(3))
+    noice.lines_through(ui, [280.0, 122.0, 290.0, 145.0, 300.0, 122.0, 310.0, 145.0, 320.0, 122.0], false, 1.0, color_of(4))
     noice.start_clip(ui, 330.0, 155.0, 40.5, 70.5)
     noice.write(ui, font, "Cut off here", 320.0, 150.0, 1.0, noice.rgb(255, 255, 255))
     noice.write(ui, font, "Whole", 333.0, 170.0, 1.0, noice.rgb(255, 255, 255))
@@ -1271,18 +1285,19 @@ fn test_whole_rounds_in_pieces()
     noice.show(window)
   expect(counts[1] < counts[0] // 2)
   let pieces = try noice.load_painting(window, files[0])
-  let whole = try noice.load_painting(window, files[1])
-  # Not 0, because a card rounds corners to 1/256 of a dot, and a whole shape has other corners than its nine pieces. Where a dot of
-  # the screen is almost on the border between two dots of the picture, each way can take another one, and both are right.
-  let others = 0
-  let all = 0
-  for y in 0..whole.h
-    for x in 0..whole.w
-      if noice.dot_at(pieces, x, y) % 16777216 != 0
-        all += 1
-      if noice.dot_at(pieces, x, y) != noice.dot_at(whole, x, y)
-        others += 1
-  expect(all > 1000 and others * 100 < all)
+  for which in 1..turns
+    let whole = try noice.load_painting(window, files[which])
+    # Not 0, because a card rounds corners to 1/256 of a dot, and a whole shape has other corners than its nine pieces. Where a dot of
+    # the screen is almost on the border between two dots of the picture, each way can take another one, and both are right.
+    let others = 0
+    let all = 0
+    for y in 0..whole.h
+      for x in 0..whole.w
+        if noice.dot_at(pieces, x, y) % 16777216 != 0
+          all += 1
+        if noice.dot_at(pieces, x, y) != noice.dot_at(whole, x, y)
+          others += 1
+    expect(all > 1000 and others * 100 < all)
   noice.close_window(window)
 
 # Circles look the same from all sides, also when their middle is between two dots or on a quarter of one.

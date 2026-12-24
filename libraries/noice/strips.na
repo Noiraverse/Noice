@@ -40,18 +40,26 @@ fn are_strips_added(ui: Ui, font: Font, points: [number], ways: [number], closed
   end_strips(ui, from, font.texture, row, thin(ui, thick, color))
   return true
 
+# In a window on the GPU interface, the card finds out the `ways`.
+fn are_lines_packed(ui: Ui, points: [number], closed: bool, thick: number, color: int) -> bool
+  if not ui.packs or ui.mirror > 0.0 or ui.by_corners or thick <= 0.0
+    return false
+  if (thick != ui.line_thick or ui.scale != ui.line_scale) and not is_row_known(ui, thick)
+    return false
+  pack_lines(ui, points, closed, thin(ui, thick, color))
+  return true
+
 # The same for one straight line, which needs no lists.
 fn is_line_drawn(ui: Ui, x: number, y: number, to_x: number, to_y: number, thick: number, color: int) -> bool
   if ui.marks or ui.by_corners or thick <= 0.0
     return false
-  return is_line_added(ui, shape_font(ui), x, y, to_x, to_y, thick, color)
-
-fn is_line_added(ui: Ui, font: Font, x: number, y: number, to_x: number, to_y: number, thick: number, color: int) -> bool
-  let long = hypot(to_x - x, to_y - y)
-  if long <= same_point
+  let across = to_x - x
+  let down = to_y - y
+  if across * across + down * down <= same_point * same_point
     return false
-  let dot = one_dot(ui)
-  let far = max(thick, dot) / 2.0 + dot / 2.0
+  if (thick != ui.line_thick or ui.scale != ui.line_scale) and not is_row_known(ui, thick)
+    return false
+  let far = ui.line_far
   let at = length(ui.clip) - 4
   if at >= 0
     let left = min(x, to_x) - far
@@ -62,17 +70,33 @@ fn is_line_added(ui: Ui, font: Font, x: number, y: number, to_x: number, to_y: n
       return true
     if left < ui.clip[at] or right > ui.clip[at + 2] or top < ui.clip[at + 1] or bottom > ui.clip[at + 3]
       return false
+  let paint = color
+  if thick * ui.scale < 1.0
+    paint = thin(ui, thick, color)
+  if ui.packs and ui.mirror <= 0.0
+    pack_line(ui, x, y, to_x, to_y, paint)
+    return true
+  let long = hypot(across, down)
+  let way_x = down / long * far
+  let way_y = -across / long * far
+  let from = length(ui.strips)
+  add_strip_piece(ui, x, y, to_x, to_y, way_x, way_y, way_x, way_y)
+  end_strips(ui, from, ui.line_picture, ui.line_row, paint)
+  return true
+
+# Finds the row of dots for lines of this thickness, and notes it for the next ones.
+fn is_row_known(ui: Ui, thick: number) -> bool
+  let font = shape_font(ui)
+  let dot = one_dot(ui)
   let row = strip_row(ui, font, thick / dot)
   if row < 0
     return false
-  if ui.packs and ui.mirror <= 0.0
-    pack_line(ui, font.texture, x, y, to_x, to_y, far, row, thin(ui, thick, color))
-    return true
-  let way_x = (to_y - y) / long * far
-  let way_y = (x - to_x) / long * far
-  let from = length(ui.strips)
-  add_strip_piece(ui, x, y, to_x, to_y, way_x, way_y, way_x, way_y)
-  end_strips(ui, from, font.texture, row, thin(ui, thick, color))
+  ui.line_thick = thick
+  ui.line_scale = ui.scale
+  ui.line_picture = font.texture
+  ui.line_row = row
+  ui.line_far = max(thick, dot) / 2.0 + dot / 2.0
+  note_row(ui, row)
   return true
 
 # What is thinner than a dot gets paler instead.

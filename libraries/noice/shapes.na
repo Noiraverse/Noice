@@ -274,28 +274,54 @@ fn fill(ui: Ui, given: [number], color: int)
   note_shape(ui, from, 0)
 
 # A chart can have many more points than there are dots from left to right. Of those that follow each other above the same dot,
-# the first and the last one, the highest and the lowest look like all of them.
+# the first and the last one, the highest and the lowest look like all of them. Points like the one before are left out too.
 fn thinned(points: [number], dot: number) -> [number]
   let out: [number] = []
   let count = length(points) // 2
+  let last_x = 0.0
+  let last_y = 0.0
   let i = 0
   while i < count
-    let column = floor(points[i * 2] / dot)
+    let x = points[i * 2]
+    let y = points[i * 2 + 1]
+    let from = floor(x / dot) * dot
+    let to = from + dot
     let low = i
     let high = i
+    let lowest = y
+    let highest = y
     let end = i + 1
-    while end < count and floor(points[end * 2] / dot) == column
-      if points[end * 2 + 1] < points[low * 2 + 1]
+    while end < count
+      x = points[end * 2]
+      if x < from or x >= to
+        break
+      y = points[end * 2 + 1]
+      if y < lowest
         low = end
-      if points[end * 2 + 1] > points[high * 2 + 1]
+        lowest = y
+      if y > highest
         high = end
+        highest = y
       end += 1
     let before = -1
-    for k in [i, min(low, high), max(low, high), end - 1]
-      if k != before
-        push(out, points[k * 2])
-        push(out, points[k * 2 + 1])
+    for part in 0..4
+      let k = i
+      if part == 1
+        k = min(low, high)
+      else if part == 2
+        k = max(low, high)
+      else if part == 3
+        k = end - 1
+      if k == before
+        continue
       before = k
+      x = points[k * 2]
+      y = points[k * 2 + 1]
+      if length(out) == 0 or abs(x - last_x) > same_point or abs(y - last_y) > same_point
+        push(out, x)
+        push(out, y)
+        last_x = x
+        last_y = y
     i = end
   return out
 
@@ -314,9 +340,11 @@ fn stroke(ui: Ui, given: [number], closed: bool, thick: number, color: int)
   if closed or length(given) < 800
     points = different(given, closed)
   else
-    points = different(thinned(given, one_dot(ui)), closed)
+    points = thinned(given, one_dot(ui))
   let count = length(points) // 2
   if count < 2
+    return
+  if sight == all_there and are_lines_packed(ui, points, closed, thick, color)
     return
   let twice: [int] = []
   let ways = ways_out(points, closed, twice)

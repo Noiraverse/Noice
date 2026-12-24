@@ -352,6 +352,14 @@ record Ui
   pack_starts:[int]
   packing=-1
   packed_picture=0
+  # What all lines of one thickness have in common, so that only the first one of a frame has to find it. See `is_row_known`.
+  line_thick=-1.0
+  line_scale=0.0
+  line_picture=0
+  line_row=0
+  line_far=0.0
+  line_head=0
+  line_place=0
   moves:Moves
   moves_for=""
   # Whether that is only for dragging rows out of a table.
