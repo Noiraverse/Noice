@@ -203,6 +203,9 @@ fn do_copy_painting(window: Window, painting: Painting) -> bool
   save_painting(painting, file) else problem
     sdl_remove_path(file)
     return false
+  # Asking for the text sends what SDL3 still has to say to the system. Otherwise a text copied right before would come after the
+  # picture and take its place.
+  clipboard()
   # Both read all of it at once, and go on by themselves to hand it to other programs.
   let done = run("sh", ["-c", "if [ -n \"$WAYLAND_DISPLAY\" ] && command -v wl-copy; then wl-copy -t image/png < \"$1\"; else xclip -selection clipboard -t image/png -i \"$1\"; fi > /dev/null 2>&1", "sh", file]) else 1
   sdl_remove_path(file)
