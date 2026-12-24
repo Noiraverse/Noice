@@ -1280,8 +1280,52 @@ fn test_very_full_frame()
     noice.free_painting(window, seen)
   noice.close_window(window)
 
+# What leaves the picture doesn't reach into the black around it.
+fn test_nothing_in_the_black_around()
+  let window = noice.open_quick("Black", 200, 120)
+  let input = noice.Input()
+  let ui = noice.Ui()
+  let font = noice.system_letters(window, 13.0)
+  expect(set_window_size(window.handle, 350, 300))
+  for i in 0..4
+    expect(noice.next_input(window, input, 1))
+    noice.clear(window, 0)
+    noice.begin(ui, input)
+    noice.box(ui, 0.0, 0.0, 200.0, 120.0, noice.rgb(20, 20, 30))
+    noice.box(ui, -300.0, 40.0, 800.0, 10.0, noice.rgb(255, 0, 0))
+    noice.line(ui, 100.0, -300.0, 100.0, 500.0, 6.0, noice.rgb(0, 255, 0))
+    noice.write(ui, font, "This text begins far outside of the picture and also ends outside of it", -100.0, 60.0, 1.0, noice.rgb(255, 255, 255))
+    noice.finish(ui)
+    noice.draw_boxes(window, ui)
+    try noice.save_window(window, "build/black.png")
+    if i < 3
+      noice.show(window)
+  # Without this, only the picture can be read.
+  expect(set_presentation(window.renderer, 0, 0, 0))
+  let dots = read_window(window.renderer, 0)
+  expect(dots != 0)
+  expect(save_dots(dots, "build/black.bmp"))
+  let seen = try noice.load_painting(window, "build/black.bmp")
+  # At most as large as the window has room for, and in the middle.
+  let left = (seen.w - min(seen.w, seen.h * 5 // 3)) // 2 - 2
+  let top = (seen.h - min(seen.h, seen.w * 3 // 5)) // 2 - 2
+  let lit = 0
+  let inside = 0
+  for y in 0..seen.h
+    for x in 0..seen.w
+      if noice.dot_at(seen, x, y) % 16777216 != 0
+        inside += 1
+        if x < left or y < top or x >= seen.w - left or y >= seen.h - top
+          lit += 1
+  expect(inside > 1000)
+  expect(lit == 0)
+  noice.close_window(window)
+
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn set_window_size(window: int, w: int32, h: int32) -> bool = "SDL_SetWindowSize"
+  fn set_presentation(renderer: int, w: int32, h: int32, how: int32) -> bool = "SDL_SetRenderLogicalPresentation"
+  fn read_window(renderer: int, part: int) -> int = "SDL_RenderReadPixels"
+  fn save_dots(dots: int, file: text) -> bool = "SDL_SaveBMP"
 
 # Without a card, only the parts of a window that changed are drawn again. That has to give the same as drawing all of it.
 fn test_drawing_in_parts()

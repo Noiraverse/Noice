@@ -22,7 +22,8 @@ use windows
 record Card through:Window onto=0 size:[int] begun=false waits=false fails=false held:Held past:Held kept=false shown:[int]
 
 # The boxes of a frame, with commands that send them to the card but don't draw them yet. `back` is the color behind them or -1.
-record Held commands=0 batch:Batch start=0 area:[number] back=0
+# `inside` is the part of the window that they can reach, without the black around it: left, top, width and height.
+record Held commands=0 batch:Batch start=0 area:[number] back=0 inside:[int]
 
 # So much work in one frame, and so many frames like that within ten seconds, are enough for a window to move here: `some_frames`
 # when nothing happens for a moment, and `many_frames` when something always does. A small program never moves, because this way
@@ -274,11 +275,13 @@ fn is_drawn_through(window: Window, ui: Ui, card: Card, through: Window) -> bool
   let area = area_of(window)
   let w = number(size[0])
   let h = number(size[1])
-  let left = area[0]
-  let top = area[1]
+  # As SDL3 does it, the picture begins at a whole dot when there is black around it. Letters would be less sharp otherwise.
+  let left = floor(area[0] + 0.01)
+  let top = floor(area[1] + 0.01)
   let parts = length(batch.draws) > most_draws
   let held = Held(commands=commands, batch=batch, start=start, back=window.back)
   held.area = [area[2] / number(window.w) * 2.0 / w, area[3] / number(window.h) * -2.0 / h, left * 2.0 / w - 1.0, 1.0 - top * 2.0 / h]
+  held.inside = [int(left), int(top), int(area[2] + 0.99), int(area[3] + 0.99)]
   if not card.begun and pipeline_of(through, true) != 0 and not window.behind and not parts
     # Most frames have nothing else, so this can go onto the window without any copy.
     card.held = held
@@ -402,6 +405,10 @@ fn is_held_drawn(through: Window, held: Held, onto: int, pipeline: int) -> bool
   through.pipeline = 0
   through.pass = sdl_begin_flat_pass(held.commands, color, 1, 0)
   if through.pass != 0
+    let inside = bytes(16)
+    for i in 0..4
+      put_int32(inside, i * 4, held.inside[i])
+    sdl_set_gpu_scissor(through.pass, inside)
     if held.batch
       if length(held.batch.draws) > 0
         draw_batch(through, held.batch, held.start, held.area, pipeline)
