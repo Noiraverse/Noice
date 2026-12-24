@@ -84,6 +84,21 @@ fn pick_row(to: bytes, from: bytes, first: int, place: int, step: int, count: in
     let x = min(max((place + i * step) // 65536, 0), last)
     put_int32(to, i * 4, get_int32(from, (first + x) * 4))
 
+# The same and `color_row` at once. The caller knows that no place is outside of the picture.
+fn color_picked_row(to: bytes, at: int, from: bytes, first: int, place: int, step: int, count: int, color: int)
+  let c_rb = bit_and(color, 16711935)
+  let c_g = bit_and(color, 65280)
+  for i in 0..count
+    let solid = bit_and(get_int32(from, (first + (place + i * step) // 65536) * 4) // 16777216, 255)
+    let a = solid + solid // 128
+    if a == 256
+      put_int32(to, at + i * 4, color)
+    else if a > 0
+      let d = get_int32(to, at + i * 4)
+      let rb = bit_and((bit_and(d, 16711935) * (256 - a) + c_rb * a + 8388736) // 256, 16711935)
+      let g = bit_and((bit_and(d, 65280) * (256 - a) + c_g * a + 32768) // 256, 65280)
+      put_int32(to, at + i * 4, rb + g)
+
 # A line. `place` says how far across it the first dot is, in 65536ths of a dot, and `total` how thick the line is with both of
 # its soft edges, which are one dot each.
 fn line_row(to: bytes, at: int, count: int, place: int, step: int, total: int, color: int, much: int)

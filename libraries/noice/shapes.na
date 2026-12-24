@@ -273,6 +273,32 @@ fn fill(ui: Ui, given: [number], color: int)
     cut_shape(ui, from)
   note_shape(ui, from, 0)
 
+# A chart can have many more points than there are dots from left to right. Of those that follow each other above the same dot,
+# the first and the last one, the highest and the lowest look like all of them.
+fn thinned(points: [number], dot: number) -> [number]
+  let out: [number] = []
+  let count = length(points) // 2
+  let i = 0
+  while i < count
+    let column = floor(points[i * 2] / dot)
+    let low = i
+    let high = i
+    let end = i + 1
+    while end < count and floor(points[end * 2] / dot) == column
+      if points[end * 2 + 1] < points[low * 2 + 1]
+        low = end
+      if points[end * 2 + 1] > points[high * 2 + 1]
+        high = end
+      end += 1
+    let before = -1
+    for k in [i, min(low, high), max(low, high), end - 1]
+      if k != before
+        push(out, points[k * 2])
+        push(out, points[k * 2 + 1])
+      before = k
+    i = end
+  return out
+
 # A line through all points.
 fn stroke(ui: Ui, given: [number], closed: bool, thick: number, color: int)
   if ui.marks
@@ -284,7 +310,11 @@ fn stroke(ui: Ui, given: [number], closed: bool, thick: number, color: int)
   let sight = sight_of(ui, given, (thick + one_dot(ui) * 2.0) * 1.5)
   if sight == out_of_sight
     return
-  let points = different(given, closed)
+  let points: [number] = []
+  if closed or length(given) < 800
+    points = different(given, closed)
+  else
+    points = different(thinned(given, one_dot(ui)), closed)
   let count = length(points) // 2
   if count < 2
     return

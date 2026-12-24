@@ -389,6 +389,9 @@ fn draw_run(glass: Glass, part: Stamps, runs: [number], at: int, scale: number, 
         solid = 256
       blend_row(glass.dots, (row * glass.w + x) * 4, wide, color, solid * much // 256)
       continue
+    if much == 256 and color != 16777215 and begin >= 0 and begin + (wide - 1) * step >= 0 and max(begin, begin + (wide - 1) * step) < part.w * 65536
+      color_picked_row(glass.dots, (row * glass.w + x) * 4, part.dots, from_y * part.w, begin, step, wide, color)
+      continue
     if from_y != known
       known = from_y
       pick_row(glass.row, part.dots, from_y * part.w, begin, step, wide, part.w - 1)
@@ -416,21 +419,83 @@ fn draw_strip(glass: Glass, strips: [number], at: int, scale: number, left: numb
   let cy = strips[at + 5] * scale + top
   let dx = strips[at + 6] * scale + left
   let dy = strips[at + 7] * scale + top
-  if abs(cx - ax - dx + bx) < 0.01 and abs(cy - ay - dy + by) < 0.01
-    # Both ends are cut straight, so one plane says how far across the line a dot is.
-    let y = max(near_dot(min(min(ay, by), min(cy, dy))), 0)
-    let y_end = min(near_dot(max(max(ay, by), max(cy, dy))), glass.h)
-    if y >= y_end
-      return
-    start_spans(glass, y, y_end)
-    note_edge(glass, ax, ay, bx, by, y, y_end)
-    note_edge(glass, bx, by, dx, dy, y, y_end)
-    note_edge(glass, dx, dy, cx, cy, y, y_end)
-    note_edge(glass, cx, cy, ax, ay, y, y_end)
-    draw_across(glass, ax, ay, bx, by, cx, cy, 0.0, 0.0, 1.0, y, y_end, wide, color, much)
+  let along = bx - ax
+  let down = by - ay
+  let other = dx - cx
+  let other_down = dy - cy
+  if along * other + down * other_down > 0.0 and abs(along * other_down - down * other) < 0.02 * (abs(other) + abs(other_down))
+    # Both long sides go the same way, and only the ends are cut at an angle.
+    whole_strip(glass, ax, ay, along, down, bx, by, cx, cy, dx, dy, wide, color, much)
     return
   strip_half(glass, ax, ay, bx, by, cx, cy, 0.0, 0.0, 1.0, wide, color, much)
   strip_half(glass, cx, cy, bx, by, dx, dy, 1.0, 0.0, 1.0, wide, color, much)
+
+# A piece from `ax`, `ay` and `cx`, `cy` to `bx`, `by` and `dx`, `dy`. Its long sides go on by `along` and `down`. Each row of dots
+# is cut at four places, by the sides and the ends, and these move by the same from row to row.
+fn whole_strip(glass: Glass, ax: number, ay: number, along: number, down: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number, wide: number, color: int, much: int)
+  let area = (cx - ax) * down - (cy - ay) * along
+  if abs(area) < 0.0001
+    return
+  let across_x = down / area
+  let across_y = -along / area
+  # Above 0 is what lies behind the first end and before the second one.
+  let first_x = ay - cy
+  let first_y = cx - ax
+  if first_x * along + first_y * down < 0.0
+    first_x = -first_x
+    first_y = -first_y
+  let second_x = by - dy
+  let second_y = dx - bx
+  if second_x * along + second_y * down > 0.0
+    second_x = -second_x
+    second_y = -second_y
+  let y = max(near_dot(min(min(ay, by), min(cy, dy))), 0)
+  let y_end = min(near_dot(max(max(ay, by), max(cy, dy))), glass.h)
+  let step = int(across_x * wide * 65536.0)
+  let total = int(wide * 65536.0)
+  let level = abs(across_x) < 0.00001
+  let by_across = 0.0
+  if not level
+    by_across = 1.0 / across_x
+  let half = abs(by_across) / 2.0
+  let by_first = 0.0
+  if abs(first_x) > 0.0001
+    by_first = 1.0 / first_x
+  let by_second = 0.0
+  if abs(second_x) > 0.0001
+    by_second = 1.0 / second_x
+  for row in y..y_end
+    let far = number(row) + 0.5 - ay
+    let across = far * across_y
+    let from = 0.0
+    let to = number(glass.w)
+    if level
+      if across < 0.0 or across >= 1.0
+        continue
+    else
+      let middle = ax + (0.5 - across) * by_across
+      from = max(from, middle - half)
+      to = min(to, middle + half)
+    let first = far * first_y
+    if by_first > 0.0
+      from = max(from, ax - first * by_first)
+    else if by_first < 0.0
+      to = min(to, ax - first * by_first)
+    else if first < 0.0
+      continue
+    let second = (number(row) + 0.5 - by) * second_y
+    if by_second > 0.0
+      from = max(from, bx - second * by_second)
+    else if by_second < 0.0
+      to = min(to, bx - second * by_second)
+    else if second <= 0.0
+      continue
+    if to <= from
+      continue
+    let x = int(from + 0.5)
+    let count = int(to + 0.5) - x
+    if count > 0
+      line_row(glass.dots, (row * glass.w + x) * 4, count, int((across + (number(x) + 0.5 - ax) * across_x) * wide * 65536.0), step, total, color, much)
 
 fn strip_half(glass: Glass, ax: number, ay: number, bx: number, by: number, cx: number, cy: number, au: number, bu: number, cu: number, wide: number, color: int, much: int)
   let y = max(near_dot(min(min(ay, by), cy)), 0)
