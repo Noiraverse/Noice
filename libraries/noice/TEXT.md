@@ -6,9 +6,11 @@
 
 ## Text boxes
 
-Text boxes take what an input method such as Telex writes, and show its letters while it still works on them. Without a text box of Noice, they are in `input.composing`. Text boxes can select with the mouse or with Shift. Ctrl+A, C, X and V work as in other programs, Ctrl+Z takes back a change, and Ctrl+Y brings it again.
+Text boxes take what an input method such as Telex writes, and show its letters while it still works on them. A click into another box, or a key with Ctrl such as Ctrl+S, ends the word first, so it's in its box before anything else happens. The input method only works while a text box has the keys. Otherwise, Space presses the button and letters come as they are on the keys, for lists and games. A text box that you draw yourself sets `ui.types = true` in each frame in which it has the keys, and finds unfinished letters in `ui.composing`. Text boxes can select with the mouse or with Shift. Ctrl+A, C, X and V work as in other programs, Ctrl+Z takes back a change, and Ctrl+Y brings it again.
 
 A text area shows tabs, 4 digits apart, and keeps those in a text that is pasted. In `area`, the key Tab goes to the next widget, unless `noice.type_tabs(ui)` comes right before the text area. Then it types a tab, and Shift+Tab or the mouse lead out.
+
+On Linux, this was tried with Unikey in ibus and Fcitx 5. Fcitx 5 shows unfinished words in a window of its own at first and doesn't tell the program about them, so a click takes them into the next box. "Use On The Spot Style" in its settings for the X Input Method Frontend turns that off, and then everything is as with ibus.
 
 ## Undo
 

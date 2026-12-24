@@ -15,7 +15,7 @@ fn do_open_shader_window(title: text, w: int, h: int, flags: int) -> Window
   let out = Window(handle=new_window(title, w, h, flags), w=w, h=h, event=bytes(128), corners=bytes(192000))
   use_card(out)
   says_letters("C.UTF-8")
-  out.by_keys = not sdl_start_text_input(out.handle)
+  start_typing(out)
   read_script(out)
   out.first_w = w
   out.first_h = h

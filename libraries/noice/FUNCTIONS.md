@@ -442,7 +442,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 
 - `set_title(window, title: text)`
 - `set_icon(window, file: text) or mistake`: from a PNG file
-- `set_smallest(window, w: int, h: int)`: how small the person can make it
+- `set_smallest(window, w: int, h: int)`: how small the person can make it, which is 160 by 120 without this
 - `set_full(window, full: bool) -> bool`: covers the screen
 - `set_pointer(window, pointer: Pointer)`: the mouse pointer. `next_frame` does it
 - `save_window(window, file: text) or mistake`, `close_window(window)`: as a PNG, before `show`

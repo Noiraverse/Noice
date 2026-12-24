@@ -215,6 +215,8 @@ fn cells_by_mouse(ui: Ui, table: Table, me: int, under: int, count: int, columns
 # What the keys do while no cell is changed. True when cells were changed: emptied, cut or pasted.
 fn cells_by_keys(ui: Ui, table: Table, rows: [[text]], columns: int, step: int, high: int, most: int, room: number) -> bool
   let count = length(rows)
+  # The first letter already belongs to the text of a cell.
+  ui.types = true
   let at = place_in(table, table.chosen)
   let row = at
   let column = table.column

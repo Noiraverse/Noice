@@ -35,7 +35,13 @@ fn before_drawing(window: Window, ui: Ui)
   if ui.types
     window.types = true
     tell_line(window, ui)
-  tell_secret(window, ui)
+  let now = no_typing
+  if ui.types
+    now = types_text
+    if ui.focus >= 0 and ui.focus < length(ui.last_kinds) and ui.last_kinds[ui.focus] % 32 == a_password
+      now = types_secret
+  # One text box in one of several `Ui` is enough.
+  window.asked = larger(window.asked, now)
 
 fn do_draw_boxes(window: Window, ui: Ui)
   before_drawing(window, ui)

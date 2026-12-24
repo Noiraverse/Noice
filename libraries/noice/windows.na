@@ -18,11 +18,14 @@ const for_sound = 16
 const for_video = 32
 const for_gamepads = 8192
 
+# In the place of `resizable`, for windows of `next_frame`. SDL has no such flag.
+const to_fit = 1099511627808
+
 fn window_with(handle: int, renderer: int, w: int, h: int) -> Window
   let out = Window(handle=handle, renderer=renderer, w=w, h=h, event=bytes(128), corners=bytes(192000))
   ready(out)
   says_letters("C.UTF-8")
-  out.by_keys = not sdl_start_text_input(handle)
+  start_typing(out)
   read_script(out)
   return out
 
@@ -46,24 +49,34 @@ fn new_window(title: text, w: int, h: int, flags: int) -> int
       sdl_set_hint("SDL_VIDEO_DRIVER", "offscreen")
   must(sdl_init(for_video + for_gamepads))
   let size = first_size(w, h)
+  if flags == to_fit
+    # `next_frame` gives it its size before anyone sees it. Some systems on Linux would keep a larger one as wide as the screen.
+    shown = shown - to_fit + resizable
+    size = max(sdl_get_display_content_scale(sdl_get_primary_display()), 1.0)
   if is_plain(title)
     # Tools that look for a window by its title only know it in the old way.
     says_letters("C")
-  let handle = sdl_create_window(title, w * size, h * size, shown)
+  let handle = sdl_create_window(title, int(number(w) * size), int(number(h) * size), shown)
   must(handle != 0)
   return handle
 
-# How many dots of the screen one dot of the program gets at first: 2, and more where the person set a larger scale, as far
-# as the window fits on the screen.
-fn first_size(w: int, h: int) -> int
+# How many dots of the screen one dot of the program gets at first: 2, and more where the person set a larger scale. Fewer when
+# the window doesn't fit on the screen.
+fn first_size(w: int, h: int) -> number
   let screen = sdl_get_primary_display()
   let out = int(sdl_get_display_content_scale(screen) * 2.0 + 0.5)
   let area = bytes(16)
-  if out <= 2 or not sdl_get_display_usable_bounds(screen, area)
-    return 2
-  while out > 2 and (w * out > get_int32(area, 8) or h * out > get_int32(area, 12))
+  if not sdl_get_display_usable_bounds(screen, area)
+    return 2.0
+  out = max(out, 2)
+  while out > 1 and (w * out > get_int32(area, 8) or h * out > get_int32(area, 12))
     out -= 1
-  return out
+  return number(out)
+
+fn start_typing(window: Window)
+  window.by_keys = not sdl_start_text_input(window.handle)
+  if window.by_keys
+    window.typing = typing_fails
 
 # Sets up a new renderer of the window.
 fn ready(window: Window)
@@ -137,6 +150,9 @@ fn do_next_input(window: Window, input: Input, longest: int) -> bool
     return true
   window.typed_in = window.types
   window.types = false
+  if window.asked > 0
+    tell_typing(window, window.asked)
+    window.asked = 0
   window.passed = 0.0
   if window.settling
     # The same frame again, with nothing new.
@@ -200,6 +216,9 @@ fn do_other_input(first: Window, window: Window, input: Input) -> bool
     return true
   window.typed_in = window.types
   window.types = false
+  if window.asked > 0
+    tell_typing(window, window.asked)
+    window.asked = 0
   window.busy = false
   let own = sdl_get_window_id(window.handle)
   let i = 0
@@ -227,11 +246,18 @@ fn do_other_input(first: Window, window: Window, input: Input) -> bool
 fn as_app(take window: Window, w: int, h: int) -> Window
   window.first_w = w
   window.first_h = h
+  # Smaller than this, nobody finds it again.
+  window.least_w = clamp(w, 1, 160)
+  window.least_h = clamp(h, 1, 120)
   window.input = Input(x=-1.0, y=-1.0)
   return window
 
+fn do_open_app(title: text, w: int, h: int) -> Window
+  let handle = new_window(title, w, h, to_fit)
+  return as_app(window_with(handle, sdl_create_renderer(handle, 0), w, h), w, h)
+
 fn do_open_quick(title: text, w: int, h: int) -> Window
-  let handle = new_window(title, w, h, resizable)
+  let handle = new_window(title, w, h, to_fit)
   if sdl_variable("SDL_RENDER_DRIVER") != ""
     return as_app(window_with(handle, sdl_create_renderer(handle, 0), w, h), w, h)
   # Or SDL3 would show what the processor drew with the graphics card.

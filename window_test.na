@@ -95,6 +95,28 @@ fn main()
   mouse(window, 1025, 40.0, 20.0)
   steps(window, t, font, ui, input)
   same(t, "a click while letters aren't done", t.value + " " + text(t.clicks), "việtnn 2")
+  # Some input methods send them once more after the click. The same letters from new keys count.
+  mouse(window, 1025, 40.0, 60.0)
+  steps(window, t, font, ui, input)
+  t.value = ""
+  composing(window, 770, "n")
+  mouse(window, 1025, 40.0, 60.0)
+  steps(window, t, font, ui, input)
+  composing(window, 771, "n")
+  steps(window, t, font, ui, input)
+  same(t, "letters that come after the click", t.value, "n")
+  composing(window, 770, "n")
+  composing(window, 771, "n")
+  steps(window, t, font, ui, input)
+  same(t, "the same letters again", t.value, "nn")
+  # Ctrl+Z takes back the word that isn't done, and it doesn't come again after that.
+  composing(window, 770, "việ")
+  key(window, 224, 64)
+  key(window, 29, 64)
+  steps(window, t, font, ui, input)
+  composing(window, 771, "việ")
+  steps(window, t, font, ui, input)
+  same(t, "Ctrl+Z while letters aren't done", t.value, "nn")
   mouse(window, 1025, 40.0, 60.0)
   steps(window, t, font, ui, input)
   t.value = "n"
@@ -584,10 +606,33 @@ fn secret(t: Test)
     noice.clear(window, 0)
     noice.draw_boxes(window, ui)
     noice.show(window)
-    same(t, "a box for a password, " + step, text(window.secret), text(step == "click 50,60" or step == "key Left"))
-    if not window.by_keys
+    noice.next_input(window, noice.Input(), 1)
+    if window.typing >= 0
+      # 3 is for a password.
+      same(t, "a box for a password, " + step, text(window.typing), text(2 + int_of(step == "click 50,60" or step == "key Left")))
       same(t, "typing goes on, " + step, text(sdl_text_input_active(window.handle)), "true")
+  # Without a text box, letters are keys, and those of an input method come no more.
+  if window.typing >= 0
+    let typed = ""
+    for step in ["keys", "", "", "", ""]
+      if step == "keys"
+        noice.begin(ui, input)
+        noice.pixel_button(ui, font, "Press", noice.Look(), 10.0, 10.0, 100.0)
+        noice.finish(ui)
+        noice.draw_boxes(window, ui)
+        noice.next_input(window, input, 1)
+        same(t, "no typing without a text box", text(sdl_text_input_active(window.handle)), "false")
+        for k in [[4, 1], [44, 0], [91, 4096], [87, 0]]
+          key(window, k[0], k[1])
+      noice.next_input(window, input, 1)
+      typed += input.typed
+    same(t, "letters without a text box", typed, "A 3+")
   noice.close_window(window)
+
+fn int_of(yes: bool) -> int
+  if yes
+    return 1
+  return 0
 
 fn red_dot(window: noice.Window) -> noice.Painting
   let out = noice.new_painting(window, 20, 20)
