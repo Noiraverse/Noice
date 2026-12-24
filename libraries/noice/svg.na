@@ -33,10 +33,17 @@ record Paint
 
 record SvgFile
   source=""
-  classes:{text: text}
+  # What the rules of <style> say, and which of them belong to a name.
+  rules:[text]
+  classes:{text: [int]}
   gradients:{text: int}
-  # Where the tags with a name begin, once somebody asked for them.
+  # Where the tags with a name begin, once somebody asked for one.
   ids:{text: int}
+  knows_ids=false
+  # The names of colors, with what they stand for.
+  colors:{text: int}
+  # About how many letters were looked at, those that were looked at again included.
+  work=0
   w=0.0
   h=0.0
   count=0
@@ -52,6 +59,11 @@ const pi_number = 3.1415927
 # Enough for a map of the world, and a file that is made to fill the memory stops here.
 const most_lines = 2000000
 const most_svg = 33554432
+
+# A small file can ask for the same large part again and again. This much work takes a few seconds, and honest files need far less.
+const most_work = 200000000
+# What a tag or a rule costs besides its letters.
+const tag_work = 40
 
 fn is_svg(data: text) -> bool
   let i = 0
@@ -192,6 +204,7 @@ fn find_from(source: text, what: text, start: int) -> int
   return length(source)
 
 # The rules of <style> for classes and for kinds of tags. Others are rare in pictures.
+# A name only gets the number of each rule, because many names can share a long one.
 fn read_classes(svg: SvgFile)
   let at = find_from(svg.source, "<style", 0)
   while at < length(svg.source)
@@ -204,10 +217,12 @@ fn read_classes(svg: SvgFile)
       let open = find(rule, "{")
       if open < 0
         continue
-      let says = slice(rule, open + 1, length(rule))
+      push(svg.rules, slice(rule, open + 1, length(rule)))
       for each in split(slice(rule, 0, open), ",")
         let name = trim(each)
-        svg.classes[name] = get(svg.classes, name, "") + ";" + says
+        if not contains(svg.classes, name)
+          svg.classes[name] = []
+        push(svg.classes[name], length(svg.rules) - 1)
     at = find_from(svg.source, "<style", end)
 
 # Goes through the tag at `start` and all that is in it.
@@ -238,10 +253,13 @@ fn walk(svg: SvgFile, start: int, from: Paint, deep: int) or mistake
         return
       i = end + 1
       continue
+    svg.work += end - i + tag_work
     let about = tag_at(source, i)
     let name = about[""]
     let paint = copy(paints[length(paints) - 1])
     look_at_tag(svg, about, paint)
+    if svg.work > most_work
+      fail "this .svg file takes too long to draw"
     let whole = end > i and end < length(source) and source[end - 1] == 47
     if name == "defs" or name == "symbol" and i != start or name == "clipPath" or name == "mask" or name == "pattern" or name == "marker" or name == "style" or name == "text" or name == "metadata" or name == "title" or name == "desc" or name == "script" or name == "foreignObject" or name == "filter"
       paint.off = true
@@ -276,40 +294,55 @@ fn walk_use(svg: SvgFile, about: {text: text}, paint: Paint, deep: int) or mista
 
 # Where the tag with this name, such as "#a", begins, or -1.
 fn tag_called(svg: SvgFile, name: text) -> int
-  if not contains(svg.ids, name)
-    svg.ids[name] = look_for_tag(svg.source, name)
-  return svg.ids[name]
+  if not svg.knows_ids
+    svg.knows_ids = true
+    find_ids(svg)
+  return get(svg.ids, name, -1)
 
-fn look_for_tag(source: text, name: text) -> int
-  if length(name) < 2 or name[0] != 35
-    return -1
-  let own = slice(name, 1, length(name))
-  let at = find_from(source, " id=\"" + own + "\"", 0)
-  if at == length(source)
-    at = find_from(source, " id='" + own + "'", 0)
-  if at == length(source)
-    return -1
-  while at > 0 and source[at] != 60
-    at -= 1
-  return at
+# Finds all names in one go, because a file can ask for thousands. The first tag with a name has it.
+fn find_ids(svg: SvgFile)
+  let source = svg.source
+  let tag = 0
+  let i = 0
+  while i + 5 < length(source)
+    if source[i] == 60
+      tag = i
+    if source[i] != 105 or source[i + 1] != 100 or source[i + 2] != 61 or i == 0 or source[i - 1] > 32 or source[i + 3] != 34 and source[i + 3] != 39
+      i += 1
+      continue
+    let quote = source[i + 3]
+    let from = i + 4
+    i = from
+    while i < length(source) and source[i] != quote
+      i += 1
+    let name = "#" + slice(source, from, i)
+    if not contains(svg.ids, name)
+      svg.ids[name] = tag
 
 fn look_at_tag(svg: SvgFile, about: {text: text}, paint: Paint)
   for name, value in about
     set_look(svg, paint, name, value)
   if length(svg.classes) > 0
-    use_rules(svg, paint, get(svg.classes, about[""], ""))
+    use_class(svg, paint, about[""])
     if contains(about, "class")
       for each in split(replace(about["class"], "\n", " "), " ")
         if each != ""
-          use_rules(svg, paint, get(svg.classes, "." + each, ""))
+          use_class(svg, paint, "." + each)
   if contains(about, "style")
     use_rules(svg, paint, about["style"])
   if contains(about, "transform")
     paint.place = place_on(paint.place, turned_by(about["transform"]))
 
-fn use_rules(svg: SvgFile, paint: Paint, rules: text)
-  if rules == ""
+fn use_class(svg: SvgFile, paint: Paint, name: text)
+  if not contains(svg.classes, name)
     return
+  for i in svg.classes[name]
+    if svg.work > most_work
+      return
+    use_rules(svg, paint, svg.rules[i])
+
+fn use_rules(svg: SvgFile, paint: Paint, rules: text)
+  svg.work += length(rules) + tag_work
   for each in split(rules, ";")
     let at = find(each, ":")
     if at > 0
@@ -416,11 +449,11 @@ fn paint_in(svg: SvgFile, value: text, before: int, current: int) -> int
     if close < 0
       return before
     return gradient_color(svg, slice(name, 0, close), 0)
-  let words = split(trim(embed("colors.txt")), " ")
-  for i in 0..length(words) // 2
-    if words[i * 2] == what
-      return hex_number(words[i * 2 + 1])
-  return before
+  if length(svg.colors) == 0
+    let words = split(trim(embed("colors.txt")), " ")
+    for i in 0..length(words) // 2
+      svg.colors[words[i * 2]] = hex_number(words[i * 2 + 1])
+  return get(svg.colors, what, before)
 
 # How solid the color is, from "#rrggbbaa" and "rgba(…)".
 fn alpha_in(value: text) -> number
@@ -459,19 +492,20 @@ fn gradient_color(svg: SvgFile, name: text, deep: int) -> int
     if svg.source[max(i - 2, 0)] != 47
       let end = find_from(svg.source, "</" + kind, i)
       let stop = find_from(svg.source, "<stop", i)
-      while stop < end
+      svg.work += max(end, stop) - i
+      while stop < end and svg.work <= most_work
+        # A quote that never ends makes a tag as long as the rest of the file.
+        svg.work += tag_end(svg.source, stop) - stop + tag_work
         let paint = Paint(fill=0)
         for key, value in tag_at(svg.source, stop)
           if key == "stop-color"
             paint.fill = paint_in(svg, value, 0, as_text)
-          else if key == "style" or key == "class"
-            let rules = value
-            if key == "class"
-              rules = get(svg.classes, "." + value, "")
-            for each in split(rules, ";")
-              let colon = find(each, ":")
-              if colon > 0 and trim(slice(each, 0, colon)) == "stop-color"
-                paint.fill = paint_in(svg, slice(each, colon + 1, length(each)), 0, as_text)
+          else if key == "style"
+            stop_color(svg, paint, value)
+          else if key == "class" and contains(svg.classes, "." + value)
+            for rule in svg.classes["." + value]
+              if svg.work <= most_work
+                stop_color(svg, paint, svg.rules[rule])
         if paint.fill >= 0
           sums[0] += paint.fill // 65536
           sums[1] += paint.fill // 256 % 256
@@ -484,6 +518,13 @@ fn gradient_color(svg: SvgFile, name: text, deep: int) -> int
       out = gradient_color(svg, about["href"], deep + 1)
   svg.gradients[name] = out
   return out
+
+fn stop_color(svg: SvgFile, paint: Paint, rules: text)
+  svg.work += length(rules) + tag_work
+  for each in split(rules, ";")
+    let colon = find(each, ":")
+    if colon > 0 and trim(slice(each, 0, colon)) == "stop-color"
+      paint.fill = paint_in(svg, slice(each, colon + 1, length(each)), 0, as_text)
 
 # All numbers of a text. "1-2.5.5" is 1, -2.5 and 0.5, as in paths.
 fn all_numbers(what: text) -> [number]
@@ -642,6 +683,9 @@ fn add_tag(svg: SvgFile, name: text, about: {text: text}, paint: Paint) or mista
       close_line(trace)
   else
     return
+  if length(trace.points) > most_lines * 2
+    fail "this .svg file has too many lines"
+  svg.work += length(trace.points) * 8
   if paint.fill != no_paint and paint.fill_much * paint.much > 0.0
     let lines: [number] = []
     for i, start in trace.starts
@@ -765,7 +809,8 @@ fn trace_path(trace: Trace, d: text, size: number)
   let was = 0
   let open = false
   let n = filled(7, 0.0)
-  while true
+  # Bends become many lines, so this can be far more than the file has. `add_tag` says so.
+  while length(trace.points) <= most_lines * 2
     while i < length(d) and (d[i] <= 32 or d[i] == 44)
       i += 1
     if i >= length(d)
@@ -927,6 +972,9 @@ fn add_stroke(lines: [number], all: [number], closed: bool, paint: Paint)
 
 # Points on a circle, with both ends.
 fn stroke_turn(ring: [number], x: number, y: number, half: number, from: number, turn: number)
+  # `add_area` refuses this many.
+  if length(ring) > most_lines * 2 + 8
+    return
   let steps = max(int(round_up(abs(turn) / pi_number * 24.0)), 1)
   for i in 0..steps + 1
     let a = from + turn * number(i) / number(steps)

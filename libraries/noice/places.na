@@ -224,10 +224,14 @@ fn do_edit(ui: Ui, value: text, hint: text) -> text
   draw_hint(ui, out, hint, at)
   return out
 
+# Whether an input method works on a word in the last widget. Its text doesn't have that word yet.
+fn is_composing(ui: Ui) -> bool
+  return ui.composing != "" and ui.focus == ui.count - 1
+
 # What an empty text box says about itself.
 fn draw_hint(ui: Ui, out: text, hint: text, at: [number])
   let font = font_of(ui)
   name_last(ui, an_edit, hint)
-  if out == ""
+  if out == "" and not is_composing(ui)
     let there = start_of(font, hint, at[2] - 24.0)
     put_text(ui, font, there, at[0] + 12.0 + aside_of(font, hint, width_of(font, there), at[2] - 24.0), at[1] + 6.0, 1.0, ui.quiet)

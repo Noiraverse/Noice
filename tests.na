@@ -5979,6 +5979,58 @@ fn test_svg_pictures()
   delete_file(base)
   noice.close_window(window)
 
+# Small files that ask for the same part again and again end with a message, and soon.
+fn test_svg_that_never_ends()
+  let start = clock()
+  let part = "<path d='M0 0h9v9'/>"
+  let tags = ""
+  let uses = ""
+  let rules = ""
+  let shapes = ""
+  for i in 0..5000
+    tags += "<g/>"
+    uses += "<use href='#a'/>"
+    rules += ".a{fill:red}"
+    shapes += "<path class='a' d='M0 0h9v9'/>"
+  expect(svg_mistake(f"<svg><defs><g id='a'>{tags}</g></defs>{uses}{part}</svg>") == "this .svg file takes too long to draw")
+  expect(svg_mistake(f"<svg><style>{rules}</style>{shapes}</svg>") == "this .svg file takes too long to draw")
+  # Many names that aren't there cost nothing.
+  uses = ""
+  for i in 0..5000
+    uses += f"<use href='#m{i}'/>"
+  expect(svg_mistake(f"<svg>{uses}{part}</svg>") == "")
+  expect(clock() - start < 20000000)
+
+fn svg_mistake(source: text) -> text
+  write_file("build/slow.svg", source) else problem
+    return problem.message
+  let size = noice.picture_size("build/slow.svg") else problem
+    delete_file("build/slow.svg")
+    return problem.message
+  delete_file("build/slow.svg")
+  if size != [300, 150]
+    return "another size"
+  return ""
+
+# The hint of an empty text box makes room for a word that an input method still works on, but not in the next box.
+fn test_hint_under_an_unfinished_word()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  ui.font = font
+  let with_hint = 0
+  let without = 0
+  for input in [noice.Input(w=400, h=200), noice.Input(w=400, h=200), noice.Input(w=400, h=200, composing="i", composed=1)]
+    noice.begin(ui, input)
+    noice.start_layout(ui, [0.0, 0.0, 400.0, 200.0], [])
+    noice.edit(ui, "", "iiii")
+    without = length(ui.runs)
+    noice.edit(ui, "", "iiii")
+    with_hint = length(ui.runs) - without
+    noice.end_layout(ui)
+    noice.finish(ui)
+  expect(ui.focus == 0 and with_hint == length(split(drawn(font, "iiii"))))
+  expect(without == length(split(drawn(font, "i"))))
+
 fn test_narrow_rows()
   let ui = noice.Ui(w=500, h=200, tells=true)
   let font = noice.pixel_letters("")

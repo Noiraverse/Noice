@@ -178,7 +178,7 @@ let ball = noice.load_picture(window, "samples/ball.gif", 48, 48) else 0
 noice.picture(ui, ball, 200.0, 20.0, 96.0, 96.0)
 ```
 
-A .svg file has shapes and no dots, so load it in the size in which you draw it, times `window.scale`. A gradient in it becomes one color, and texts, filters, masks and dashed lines are left out. For icons beside a text, `noice.icon` is [shorter](WIDGETS.md#icons).
+A .svg file has shapes and no dots, so load it in the size in which you draw it, times `window.scale`. Not every one is square: `noice.picture_size` says how wide and how high it wants to be, to keep its form. A file that would take many seconds to draw, as somebody can make on purpose, ends with a message. A gradient in it becomes one color, and texts, filters, masks and dashed lines are left out. For icons beside a text, `noice.icon` is [shorter](WIDGETS.md#icons).
 
 `load_picture` is fast for small pictures of large .jpg files too, because it reads them at a half, a quarter or an eighth of their size.
 
