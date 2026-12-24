@@ -48,36 +48,61 @@ fn changed_parts(window: Window, glass: Glass, ui: Ui, back: int, scale: number,
   glass.back = back
   if not was_known or not glass.known
     return whole
-  # Rows of tiles that changed, each as wide as it needs. Those below each other become one place.
-  let out: [int] = []
+  let out = stretches(glass, across, down, 3)
+  if length(out) > most_stretches * 4
+    # Each part goes through all boxes, so many small ones take longer than a few with something between them.
+    out = stretches(glass, across, down, across)
   let dots = 0
-  for y in 0..down
-    let first = across
-    let end = 0
-    for x in 0..across
-      if glass.tiles[y * across + x] != glass.last[y * across + x]
-        first = min(first, x)
-        end = x + 1
-    if end == 0
-      continue
-    let x = first * tile
-    let wide = min(end * tile, glass.w) - x
-    let high = min((y + 1) * tile, glass.h) - y * tile
-    dots += wide * high
-    let n = length(out) - 4
-    if n >= 0 and out[n + 1] + out[n + 3] == y * tile and (out[n] == x and out[n + 2] == wide or length(out) >= 32)
-      let right = max(out[n] + out[n + 2], x + wide)
-      out[n] = min(out[n], x)
-      out[n + 2] = right - out[n]
-      out[n + 3] += high
-    else
-      push(out, x)
-      push(out, y * tile)
-      push(out, wide)
-      push(out, high)
+  for i in 0..length(out) // 4
+    dots += out[i * 4 + 2] * out[i * 4 + 3]
   if dots * 10 > glass.w * glass.h * 7
     glass.calm = frames_without
     return whole
+  return out
+
+const most_stretches = 12
+
+# The tiles that changed, in stretches from left to right with fewer than `gap` tiles in a row that didn't change. A stretch with the
+# same ends as one above it makes that one higher.
+fn stretches(glass: Glass, across: int, down: int, gap: int) -> [int]
+  let out: [int] = []
+  for y in 0..down
+    let top = y * tile
+    let high = min(top + tile, glass.h) - top
+    let x = 0
+    while x < across
+      if glass.tiles[y * across + x] == glass.last[y * across + x]
+        x += 1
+        continue
+      let end = x + 1
+      let next = end
+      while next < across and next - end < gap
+        if glass.tiles[y * across + next] != glass.last[y * across + next]
+          end = next + 1
+        next += 1
+      let left = x * tile
+      let wide = min(end * tile, glass.w) - left
+      x = end
+      let above = -1
+      for i in max(length(out) // 4 - most_stretches, 0)..length(out) // 4
+        if out[i * 4 + 1] + out[i * 4 + 3] == top and out[i * 4] == left and out[i * 4 + 2] == wide
+          above = i
+      if above >= 0
+        out[above * 4 + 3] += high
+      else
+        push(out, left)
+        push(out, top)
+        push(out, wide)
+        push(out, high)
+  let last = length(out) // 4 - 1
+  # Still too many: one place for all of them, from the first row to the last one.
+  if gap >= across and last >= most_stretches
+    let left = out[0]
+    let right = 0
+    for i in 0..last + 1
+      left = min(left, out[i * 4])
+      right = max(right, out[i * 4] + out[i * 4 + 2])
+    return [left, out[1], right - left, out[last * 4 + 1] + out[last * 4 + 3] - out[1]]
   return out
 
 fn add_to_number(have: int, more: int) -> int
@@ -104,7 +129,7 @@ fn count_tiles(window: Window, glass: Glass, ui: Ui, scale: number, left: number
     if color == drawn
       let paint = 5
       if ui.boxes[n + 2] >= 0.0
-        if not has_one_color(ui, int(ui.boxes[n]), int(ui.boxes[n + 1]))
+        if not has_even_colors(ui, int(ui.boxes[n]), int(ui.boxes[n + 1]))
           return false
         let there = turned_picture(window, ui, i, scale)
         if there == 0

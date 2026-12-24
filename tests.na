@@ -1113,6 +1113,7 @@ fn test_drawing_in_parts()
   ui.font = font
   let input = noice.Input()
   let chance = [12345]
+  let cat = try noice.load_picture(window, "samples/cat.png", 24, 24)
   let xs: [number] = []
   let ys: [number] = []
   for i in 0..60
@@ -1133,6 +1134,10 @@ fn test_drawing_in_parts()
       let color = noice.rgb(i * 37 % 256, i * 59 % 256, 120)
       if i % 6 == 0
         noice.box(ui, xs[i], ys[i], 30.0, 12.0, noice.faded(color, 0.7))
+      else if i % 12 == 1
+        noice.picture_part(ui, cat, [0.1, 0.1, 0.9, 1.0], xs[i], ys[i], 50.0, 40.0, xs[i], noice.rgb(255, 255 - i, 200))
+      else if i % 12 == 2
+        noice.circle(ui, xs[i], ys[i], 37.3, color)
       else if i % 6 == 1
         noice.write(ui, font, f"Line {i} of {turn // 7}", xs[i], ys[i], 1.0, color)
       else if i % 6 == 2
@@ -1174,6 +1179,28 @@ fn test_drawing_in_parts()
             print(f"turn {turn}: {far} dots are different")
           expect(far == 0)
   expect(fewer > 0 or not window.by_processor)
+  noice.close_window(window)
+
+# Two small changes far from each other are two parts, and what is between them isn't drawn again.
+fn test_two_changes_in_a_row()
+  let window = noice.open_quick("Two", 600, 300)
+  let ui = noice.Ui()
+  let input = noice.Input()
+  for turn in 0..4
+    expect(noice.next_input(window, input, 1))
+    noice.begin(ui, input)
+    for row in 0..9
+      noice.box(ui, 5.0, number(row * 32) + 5.0, 20.0, 20.0, noice.rgb(turn * 50, 0, 0))
+      noice.box(ui, 570.0, number(row * 32) + 5.0, 20.0, 20.0, noice.rgb(0, turn * 50, 0))
+    noice.finish(ui)
+    noice.clear(window, 0)
+    noice.draw_boxes(window, ui)
+    if window.glass
+      let glass = window.glass
+      if turn > 0 and window.by_processor
+        expect(length(glass.parts_to_draw) == 8)
+        expect(glass.parts_to_draw[2] < glass.w // 4 and glass.parts_to_draw[6] < glass.w // 4)
+    noice.show(window)
   noice.close_window(window)
 
 fn any_from(chance: [int], low: int, high: int) -> int

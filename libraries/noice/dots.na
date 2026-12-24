@@ -232,7 +232,7 @@ fn draw_next(window: Window, glass: Glass, ui: Ui, i: int, scale: number, left: 
   if color == drawn
     if ui.boxes[i * 4 + 2] >= 0.0
       # A turned picture, or a part of one.
-      if has_one_color(ui, int(ui.boxes[i * 4]), int(ui.boxes[i * 4 + 1]))
+      if has_even_colors(ui, int(ui.boxes[i * 4]), int(ui.boxes[i * 4 + 1]))
         draw_turned(window, glass, ui, i, scale, left, top)
         return i + 1
       # All of these that follow go together, because reading the window takes time.
@@ -427,22 +427,25 @@ fn draw_run(glass: Glass, part: Stamps, runs: [number], at: int, scale: number, 
   let v = runs[at + 5] * number(part.h)
   let across = (runs[at + 6] * number(part.w) - u) / (x_to - x_from)
   let down = (runs[at + 7] * number(part.h) - v) / (y_to - y_from)
-  # The middle of the first dot, on the picture.
-  u += (number(x) + 0.5 - x_from) * across
-  v += (number(y) + 0.5 - y_from) * down
+  # The middle of the first dot, on the picture. It is the one of the whole run, or a dot would come out differently when only
+  # a part of it is drawn.
+  let x_begin = max(near_dot(x_from), -4096)
+  let y_begin = max(near_dot(y_from), -4096)
+  u += (number(x_begin) + 0.5 - x_from) * across
+  v += (number(y_begin) + 0.5 - y_from) * down
   if abs(across - 1.0) < 0.001 and abs(down - 1.0) < 0.001
-    let from_x = clamp(sure_int(u), 0, part.w - 1)
-    let from_y = clamp(sure_int(v), 0, part.h - 1)
+    let from_x = clamp(sure_int(u) + x - x_begin, 0, part.w - 1)
+    let from_y = clamp(sure_int(v) + y - y_begin, 0, part.h - 1)
     wide = min(wide, part.w - from_x)
     y_end = min(y_end, y + part.h - from_y)
     for row in y..y_end
       paint_row(glass.dots, (row * glass.w + x) * 4, part.dots, ((from_y + row - y) * part.w + from_x) * 4, wide, color, much)
     return
   let step = sure_int(across * 65536.0)
-  let begin = sure_int(u * 65536.0)
+  let begin = sure_int(u * 65536.0) + (x - x_begin) * step
   let known = -1
   for row in y..y_end
-    let from_y = clamp(sure_int(v + number(row - y) * down), 0, part.h - 1)
+    let from_y = clamp(sure_int(v + number(row - y_begin) * down), 0, part.h - 1)
     if across == 0.0
       # The straight side of a round box, which is the same all the way.
       let dot = get_int32(part.dots, (from_y * part.w + clamp(sure_int(u), 0, part.w - 1)) * 4)
@@ -526,6 +529,9 @@ fn whole_strip(glass: Glass, ax: number, ay: number, along: number, down: number
   let by_second = 0.0
   if abs(second_x) > 0.0001
     by_second = 1.0 / second_x
+  # Every row counts from the same column, or a dot would come out differently when only a part of the line is drawn.
+  let begin = max(near_dot(min(min(ax, bx), min(cx, dx))), -4096)
+  let at_begin = (number(begin) + 0.5 - ax) * across_x
   for row in y..y_end
     let far = number(row) + 0.5 - ay
     let across = far * across_y
@@ -557,7 +563,7 @@ fn whole_strip(glass: Glass, ax: number, ay: number, along: number, down: number
     let x = sure_int(from + 0.5)
     let count = sure_int(to + 0.5) - x
     if count > 0
-      line_row(glass.dots, (row * glass.w + x) * 4, count, sure_int((across + (number(x) + 0.5 - ax) * across_x) * wide * 65536.0), step, total, color, much)
+      line_row(glass.dots, (row * glass.w + x) * 4, count, sure_int((across + at_begin) * wide * 65536.0) + (x - begin) * step, step, total, color, much)
 
 fn strip_half(glass: Glass, ax: number, ay: number, bx: number, by: number, cx: number, cy: number, au: number, bu: number, cu: number, wide: number, color: int, much: int)
   let y = max(near_dot(min(min(ay, by), cy)), glass.top)
@@ -579,12 +585,13 @@ fn draw_across(glass: Glass, ax: number, ay: number, bx: number, by: number, cx:
   let by_y = ((cu - au) * (bx - ax) - (bu - au) * (cx - ax)) / area
   let total = sure_int(wide * 65536.0)
   let step = sure_int(by_x * wide * 65536.0)
+  let begin = max(near_dot(min(min(ax, bx), cx)), -4096)
   for row in y..y_end
     let x = get_int32(glass.spans, row * 8)
     let count = get_int32(glass.spans, row * 8 + 4) - x
     if count > 0
-      let across = au + (number(x) + 0.5 - ax) * by_x + (number(row) + 0.5 - ay) * by_y
-      line_row(glass.dots, (row * glass.w + x) * 4, count, sure_int(across * wide * 65536.0), step, total, color, much)
+      let across = au + (number(begin) + 0.5 - ax) * by_x + (number(row) + 0.5 - ay) * by_y
+      line_row(glass.dots, (row * glass.w + x) * 4, count, sure_int(across * wide * 65536.0) + (x - begin) * step, step, total, color, much)
 
 fn start_spans(glass: Glass, y: int, y_end: int)
   for row in y..y_end
@@ -615,11 +622,20 @@ fn note_edge(glass: Glass, ax: number, ay: number, bx: number, by: number, y: in
     if x > get_int32(glass.spans, row * 8 + 4)
       put_int32(glass.spans, row * 8 + 4, x)
 
-# Whether `count` corners from number `first` on have the same color, as those of pictures do.
+# Whether `count` corners from number `first` on have the same color.
 fn has_one_color(ui: Ui, first: int, count: int) -> bool
   for n in first + 1..first + count
     for k in 2..6
       if ui.corners[n * 8 + k] != ui.corners[first * 8 + k]
+        return false
+  return true
+
+# Whether each three of the `count` corners from number `first` on have one color, as those of pictures do.
+fn has_even_colors(ui: Ui, first: int, count: int) -> bool
+  for n in first..first + count
+    let of = first + (n - first) // 3 * 3
+    for k in 2..6
+      if ui.corners[n * 8 + k] != ui.corners[of * 8 + k]
         return false
   return true
 
@@ -686,14 +702,16 @@ fn draw_turned_corners(glass: Glass, look: Copied, smooth: bool, corners: [numbe
   let much = int(alpha * 256.0 + 0.5)
   let right = sure_int(u_right * 65536.0)
   let down = sure_int(v_right * 65536.0)
+  # Every row counts from the same column, or a dot would come out differently when only a part of the picture is drawn.
+  let begin = max(near_dot(min(min(ax, bx), cx)), -4096)
+  let along = number(begin) + 0.5 - ax
   for row in y..y_end
     let x = get_int32(glass.spans, row * 8)
     let count = get_int32(glass.spans, row * 8 + 4) - x
     if count > 0
-      let along = number(x) + 0.5 - ax
       let below = number(row) + 0.5 - ay
-      let from_x = sure_int((u + along * u_right + below * u_down) * 65536.0)
-      let from_y = sure_int((v + along * v_right + below * v_down) * 65536.0)
+      let from_x = sure_int((u + along * u_right + below * u_down) * 65536.0) + (x - begin) * right
+      let from_y = sure_int((v + along * v_right + below * v_down) * 65536.0) + (x - begin) * down
       if smooth
         smooth_turned_row(glass.row, look.dots, look.w, look.h, from_x, from_y, right, down, count)
       else
