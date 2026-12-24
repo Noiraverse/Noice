@@ -4486,8 +4486,9 @@ fn is_settled(window: Window, ui: Ui) -> bool
   window.unseen = 0
   return true
 
-# What the last frame of `next_frame` drew.
-record Drawn boxes:[number] colors:[int] runs:[number] inks:[int] pictures:[int] back=0 scale=0.0
+# What the last frame of `next_frame` drew: everything in `ui` that drawing reads. A new list for something to draw belongs here,
+# into `keep_drawn` and into `is_shown`, or what is in it stands still.
+record Drawn boxes:[number] colors:[int] corners:[number] runs:[number] inks:[int] pictures:[int] back=0 scale=0.0
 
 # Whether the window shows all of this frame already. Then nothing has to be drawn, which saves the battery. A program that
 # hardly waits has to draw, because waiting for the screen is what holds it back. What shaders draw isn't in `ui`, so nobody
@@ -4499,7 +4500,7 @@ fn is_shown(window: Window, ui: Ui) -> bool
   if last
     if length(ui.colors) != length(last.colors) or last.back != ui.back or last.scale != scale_of(window)
       return false
-    if ui.colors != last.colors or ui.boxes != last.boxes or ui.runs != last.runs or ui.inks != last.inks or ui.pictures != last.pictures
+    if ui.colors != last.colors or ui.boxes != last.boxes or ui.corners != last.corners or ui.runs != last.runs or ui.inks != last.inks or ui.pictures != last.pictures
       return false
     before_drawing(window, ui)
     # Showing a picture waits for the screen, and without one, a fast mouse would bring many more frames than anyone can see.
@@ -4515,10 +4516,10 @@ fn keep_drawn(window: Window, ui: Ui)
   if window.device != 0 or window.wait < 10 or window.handle == 0 or window.failing != 0
     return
   for i, color in ui.colors
-    if color >= pictured or color == drawn and ui.boxes[i * 4 + 2] >= 0.0
-      # What is on a picture can change without anything else.
+    # What is on a picture can change without anything else. And what nobody knows here is drawn each time.
+    if color >= drawn and color != lettered and (color != drawn or ui.boxes[i * 4 + 2] >= 0.0)
       return
-  window.last = Drawn(boxes=copy(ui.boxes), colors=copy(ui.colors), runs=copy(ui.runs), inks=copy(ui.inks), pictures=copy(ui.pictures), back=ui.back, scale=scale_of(window))
+  window.last = Drawn(boxes=copy(ui.boxes), colors=copy(ui.colors), corners=copy(ui.corners), runs=copy(ui.runs), inks=copy(ui.inks), pictures=copy(ui.pictures), back=ui.back, scale=scale_of(window))
 
 # The layout of the whole window. When it is too small for what is in it, for example after someone made it smaller, the page
 # scrolls, so that everything can be reached.
@@ -4695,6 +4696,8 @@ fn to_renderer(window: Window)
     worked(window, sdl_render_clear(window.renderer))
   window.back = -1
   window.behind = true
+  # Until `keep_drawn` says otherwise, nobody knows what is on the screen.
+  window.last = none
 
 # What a frame says besides its picture: when the next one has to come, what a script reads, and where the person types.
 fn before_drawing(window: Window, ui: Ui)

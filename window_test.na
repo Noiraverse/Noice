@@ -507,6 +507,41 @@ fn quick(t: Test)
   let real = number(clock() - began) / 1000000.0
   same(t, f"the seconds of all frames, {passed} of {real}", text(passed > 0.0 and passed <= real + 0.02 and passed > real - 0.1), "true")
   same(t, "what is on the screen is known", text(length(ui.colors) > 0 and window.shown_at > 0), "true")
+  # Shapes that move or change their color, without anything else that is new. Only the first is in the way of the others.
+  for turn in 0..9
+    noice.next_frame(window, ui, [])
+    let x = 100.0
+    let color = noice.rgb(255, 0, 0)
+    if turn >= 3
+      x = 200.0
+    if turn >= 6
+      color = noice.rgb(0, 0, 255)
+    noice.line(ui, x, 40.0, x, 80.0, 10.0, color)
+    noice.circle(ui, x + 40.0, 60.0, 10.0, color)
+    if window.by_processor and turn > 0
+      # The frame before this one is on the screen now.
+      let scale = noice.scale_of(window) / 2.0
+      let was = "255 0 0"
+      if turn > 6
+        was = "0 0 255"
+      let there = 100.0
+      if turn > 3
+        there = 200.0
+      same(t, f"a line that moves, {turn}", color_at(window, int(there * scale), int(60.0 * scale)), was)
+      same(t, f"a circle that moves, {turn}", color_at(window, int((there + 40.0) * scale), int(60.0 * scale)), was)
+  # What the program draws itself in between is gone after the next frame, also when that is the same as before.
+  for turn in 0..4
+    noice.next_frame(window, ui, [])
+    noice.box(ui, 100.0, 50.0, 20.0, 20.0, noice.rgb(0, 200, 0))
+    if turn == 2
+      noice.clear(window, noice.rgb(9, 9, 9))
+      let own = noice.Ui()
+      noice.box(own, 100.0, 50.0, 20.0, 20.0, noice.rgb(1, 2, 3))
+      noice.draw_boxes(window, own)
+      noice.show(window)
+    if window.by_processor and turn == 3
+      let scale = noice.scale_of(window) / 2.0
+      same(t, "a frame after the program drew itself", color_at(window, int(110.0 * scale), int(60.0 * scale)), "0 200 0")
   # What is on a canvas or a painting changes without anything new in `ui`.
   let canvas = noice.new_canvas(window, 20, 20)
   let painting = red_dot(window)
