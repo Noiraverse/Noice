@@ -56,11 +56,14 @@ fn do_start_board(ui: Ui, board: Board, x_there: number, top: number, w: number,
   board.scrolls = ui.scrolls
   ui.scrolls = false
   push(ui.boards, [board.zoom, board.left, board.top])
+  board.packs = ui.packs
+  ui.packs = false
 
 fn do_end_board(ui: Ui, board: Board)
   if length(ui.boards) == 0
     stop("noice.end_board comes after noice.start_board")
   pop(ui.boards)
+  ui.packs = board.packs and not ui.moves
   end_clip(ui)
   for i in board.boxes..length(ui.colors)
     if ui.colors[i] < drawn or ui.colors[i] >= pictured

@@ -245,6 +245,7 @@ fn goes_across(all: Moves, which: int, list: int) -> bool
 fn move_spot(ui: Ui, name: text, list: int, i: int, at: [number], across: bool, colors: int, runs: int, id: int, kind: number)
   if not ui.moves
     ui.moves = Moves()
+    ui.packs = false
   let all = moves_of(ui)
   let left = at[0]
   let top = at[1]

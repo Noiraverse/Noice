@@ -412,6 +412,9 @@ fn cut_box(ui: Ui, left: number, top: number, w: number, h: number, color: int)
   let high = min(top + h, ui.clip[at + 3]) - from_y
   if wide <= 0.0 or high <= 0.0
     return
+  if ui.packs
+    pack_box(ui, seen_left(ui, from_x, wide), from_y, wide, high, color)
+    return
   push(ui.boxes, seen_left(ui, from_x, wide))
   push(ui.boxes, from_y)
   push(ui.boxes, wide)
@@ -419,6 +422,7 @@ fn cut_box(ui: Ui, left: number, top: number, w: number, h: number, color: int)
   push(ui.colors, color)
 
 fn swap_top(ui: Ui)
+  ui.packing = -1
   let boxes = take ui.boxes
   ui.boxes = take ui.top_boxes
   ui.top_boxes = boxes

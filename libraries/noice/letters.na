@@ -143,6 +143,9 @@ fn note_letters(ui: Ui, from: int, picture: int, color: int)
   let count = (length(ui.runs) - from) // 8
   if count == 0
     return
+  if ui.packs
+    pack_runs(ui, from, picture, color)
+    return
   let which = find(ui.pictures, picture)
   if which < 0
     push(ui.pictures, picture)

@@ -121,6 +121,9 @@ fn draw_again(window: Window)
     ui.runs = copy(last.runs)
     ui.inks = copy(last.inks)
     ui.pictures = copy(last.pictures)
+    ui.packed = copy(last.packed)
+    ui.packed_end = length(last.packed)
+    ui.pack_starts = copy(last.pack_starts)
     window.back = last.back
     ui.wholes = 1
     if is_own(window)
@@ -135,6 +138,7 @@ const few_corners = 600
 # every picture of letters is white, and that's what a box shows of it.
 fn draw_all(window: Window, ui: Ui)
   to_renderer(window)
+  unpack_records(ui)
   cut_wholes(ui)
   hand_letters(window, ui)
   window.picks = []

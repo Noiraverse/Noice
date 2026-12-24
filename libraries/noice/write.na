@@ -40,6 +40,7 @@ fn do_add_font(font: Shapes, file: text) or mistake
   smooth.known_signs = {}
   smooth.quick = filled(128, -1)
   smooth.letters = {}
+  smooth.readies = {}
   font.wides = {}
   font.rows = {}
 

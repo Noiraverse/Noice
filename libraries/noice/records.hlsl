@@ -4,7 +4,7 @@ cbuffer Frame : register(VALUES)
   // From the size that the program draws in to that of the window, from -1 to 1: how much larger, then the place of 0, 0.
   float4 area;
   // The first record of this draw, where the records begin, and how the picture is read: 1 when its colors have their alpha in them,
-  // and 2 when it has none.
+  // and 2 when it has none. The last one is 1 for records that have all in them.
   uint4 from;
 };
 
@@ -31,8 +31,59 @@ float4 four(uint place)
   return asfloat(lists.Load4(place * 16));
 }
 
+float2 place_on(uint at)
+{
+  return float2(at & 0xffff, at >> 16) / 65536;
+}
+
+// A record of `ui.packed`, as packs.na writes it.
+Dot ready(uint i, uint n)
+{
+  uint4 what = lists.Load4((from.y + (from.x + n) * 2) * 16);
+  uint4 rest = lists.Load4((from.y + (from.x + n) * 2 + 1) * 16);
+  uint kind = what.x >> 28;
+  uint corner = i < 3 ? i : i == 3 ? 2 : i == 4 ? 1 : 3;
+  float2 way = float2(corner & 1, corner >> 1);
+  float2 a = asfloat(what.zw);
+  float2 b = asfloat(rest.xy);
+  float2 spot = float2(corner & 1 ? b.x : a.x, corner >> 1 ? b.y : a.y);
+  Dot d;
+  d.how = float2(kind == 0, from.z);
+  d.round = 0;
+  d.edge = 0;
+  d.color = float4((what.y >> uint3(16, 8, 0) & 255) / 255.0, 1 - (what.y >> 24) / 255.0);
+  d.at = way;
+  if (kind == 0)
+    spot = float2(corner & 1 ? a.x + b.x : a.x, corner >> 1 ? a.y + b.y : a.y);
+  else if (kind == 1)
+  {
+    float2 first = place_on(rest.z);
+    float2 end = place_on(rest.w);
+    d.at = float2(corner & 1 ? end.x : first.x, corner >> 1 ? end.y : first.y);
+  }
+  else if (kind == 2)
+  {
+    d.how.x = 2;
+    d.round = float4(b - a, asfloat(rest.w), (what.x & 0xfffff) / 65536.0);
+    d.edge = place_on(rest.z);
+    d.at = way * d.round.xy;
+  }
+  else
+  {
+    // A line: which way it goes, and how far it reaches to each side.
+    float2 along = normalize(b - a) * asfloat(rest.w);
+    float2 side = corner >> 1 ? float2(along.y, -along.x) : float2(-along.y, along.x);
+    spot = (corner & 1 ? b : a) + side;
+    d.at = place_on(rest.z) + float2(corner >> 1 ? (what.x & 0xfffff) / 65536.0 : 0, 0);
+  }
+  d.position = float4(spot * area.xy + area.zw, 0, 1);
+  return d;
+}
+
 Dot vs(uint i : SV_VertexID, uint n : SV_InstanceID)
 {
+  if (from.w)
+    return ready(i, n);
   uint4 what = lists.Load4((from.y + from.x + n) * 16);
   uint kind = what.x >> 28;
   uint place = what.x & 0xfffffff;

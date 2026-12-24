@@ -58,6 +58,9 @@ fn are_pieces_drawn(ui: Ui, font: Font, left: number, top: number, w: number, h:
     let begin = left - half
     if ui.mirror > 0.0
       begin = ui.mirror - right - half
+    if ui.packs
+      pack_round(ui, font.texture, begin, top - half, begin + w + half * 2.0, bottom + half, edge_u, edge_v, deep, radius + half, paint)
+      return true
     add_letter(ui, begin, top - half, begin + w + half * 2.0, bottom + half, edge_u, edge_v, deep, -radius - half)
     ui.wholes += 1
     note_letters(ui, from, font.texture, paint)

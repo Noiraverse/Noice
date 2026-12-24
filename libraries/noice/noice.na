@@ -25,6 +25,7 @@ use window
 use cells
 use shrink
 use board
+use packs
 use tiles
 use tools
 use tray
@@ -343,6 +344,14 @@ record Ui
   # Whether a round box is one entry in `runs`, which only works in windows on the GPU interface, and how many of these there are.
   whole_rounds=false
   wholes=0
+  # The records for the card, how many bytes of it this frame has, where each entry begins, and the length of `colors` while the last
+  # entry is still open, with its picture. `packs` says whether anything goes there. See packs.na.
+  packs=false
+  packed:bytes
+  packed_end=0
+  pack_starts:[int]
+  packing=-1
+  packed_picture=0
   moves:Moves
   moves_for=""
   # Whether that is only for dragging rows out of a table.
@@ -883,6 +892,9 @@ fn box(ui: Ui, left: number, top: number, w: number, h: number, color: int)
   if length(ui.clip) > 0
     cut_box(ui, left, top, w, h, color)
     return
+  if ui.packs
+    pack_box(ui, seen_left(ui, left, w), top, w, h, color)
+    return
   if ui.mirror > 0.0
     push(ui.boxes, ui.mirror - left - w)
   else
@@ -954,6 +966,7 @@ record Board
   outer_trail:[number]
   line=false
   turns=false
+  packs=false
 
 # Up to `end_board`, everything is drawn at places on the board, and cut off at this place in the window. `ui.mouse_x`,
 # `ui.mouse_y` and `ui.trail` are places on the board there too. Widgets, shapes and texts get larger with it.
@@ -1889,12 +1902,14 @@ fn end_group(ui: Ui)
 fn movable(ui: Ui, name: text, list: int, i: int)
   if not ui.moves
     ui.moves = Moves()
+    ui.packs = false
   can_move(ui, name, list, i)
 
 # Lets things fall into a list that may be empty. It comes after the end of the list or column that they are in.
 fn move_into(ui: Ui, name: text, list: int)
   if not ui.moves
     ui.moves = Moves()
+    ui.packs = false
   move_spot(ui, name, list, -1, copy(ui.boxed), false, 0, 0, 0, 0.0)
 
 # Lets the person move the tabs or the rows of the table that come next. The list is 0 then, and a table that is sorted by a
@@ -1902,6 +1917,7 @@ fn move_into(ui: Ui, name: text, list: int)
 fn moves_next(ui: Ui, name: text)
   if not ui.moves
     ui.moves = Moves()
+    ui.packs = false
   ui.moves_for = copy(name)
 
 # Lets the person drag rows out of the table that comes next into what has `move_into` with this name, such as mails into a
@@ -1925,6 +1941,7 @@ fn drags_next(ui: Ui, name: text)
 fn move_into_tree(ui: Ui, tree: Tree, name: text, list: int)
   if not ui.moves
     ui.moves = Moves()
+    ui.packs = false
   tree_takes(ui, tree, name, list)
 
 # What the person moved in this frame. Call it in each frame, after everything with this name.

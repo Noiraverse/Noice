@@ -375,7 +375,7 @@ fn do_next_frame(window: Window, ui: Ui, parts: [number]) -> bool
 
 # What the last frame of `next_frame` drew: everything in `ui` that drawing reads. A new list for something to draw belongs here,
 # into `keep_drawn` and into `is_shown`, or what is in it stands still.
-record Drawn boxes:[number] colors:[int] corners:[number] strips:[number] runs:[number] inks:[int] pictures:[int] back=0 scale=0.0
+record Drawn boxes:[number] colors:[int] corners:[number] strips:[number] runs:[number] inks:[int] pictures:[int] packed:bytes pack_starts:[int] back=0 scale=0.0
 
 # Whether the window shows all of this frame already. Then nothing has to be drawn, which saves the battery. A program that
 # hardly waits has to draw, because waiting for the screen is what holds it back. What shaders draw isn't in `ui`, so nobody
@@ -396,9 +396,11 @@ fn shows_already(window: Window, ui: Ui, back: int) -> bool
     return false
   let last = window.last
   if last
-    if length(ui.colors) != length(last.colors) or last.back != back or last.scale != scale_of(window)
+    if length(ui.colors) != length(last.colors) or last.back != back or last.scale != scale_of(window) or length(last.packed) != ui.packed_end or ui.pack_starts != last.pack_starts
       return false
     if ui.colors != last.colors or ui.boxes != last.boxes or ui.corners != last.corners or ui.strips != last.strips or ui.runs != last.runs or ui.inks != last.inks or ui.pictures != last.pictures
+      return false
+    if ui.packed_end > 0 and sdl_memcmp(ui.packed, last.packed, ui.packed_end) != 0
       return false
     return true
   return false
@@ -409,9 +411,11 @@ fn keep_drawn(window: Window, ui: Ui, back: int)
     return
   for i, color in ui.colors
     # What is on a picture can change without anything else. And what nobody knows here is drawn each time.
-    if color >= drawn and color != lettered and color != striped and (color != drawn or ui.boxes[i * 4 + 2] >= 0.0)
+    if color >= drawn and color != lettered and color != striped and color != ready_records and (color != drawn or ui.boxes[i * 4 + 2] >= 0.0)
       return
-  window.last = Drawn(boxes=copy(ui.boxes), colors=copy(ui.colors), corners=copy(ui.corners), strips=copy(ui.strips), runs=copy(ui.runs), inks=copy(ui.inks), pictures=copy(ui.pictures), back=back, scale=scale_of(window))
+  let records = bytes(ui.packed_end)
+  sdl_memcpy_bytes(records, ui.packed, ui.packed_end)
+  window.last = Drawn(packed=records, pack_starts=copy(ui.pack_starts), boxes=copy(ui.boxes), colors=copy(ui.colors), corners=copy(ui.corners), strips=copy(ui.strips), runs=copy(ui.runs), inks=copy(ui.inks), pictures=copy(ui.pictures), back=back, scale=scale_of(window))
 
 fn do_start_page(ui: Ui, parts: [number])
   let at = page(ui, 10.0)

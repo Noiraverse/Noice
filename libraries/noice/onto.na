@@ -218,7 +218,7 @@ fn is_drawn_through(window: Window, ui: Ui, card: Card, through: Window) -> bool
     put_int32(dot, 12, 1)
     sdl_destroy_surface(sdl_render_read_dot(window.renderer, dot))
     card.waits = false
-  if batch.count > 0 and not send_stream(through, start * 16 + batch.count * 16)
+  if length(batch.draws) > 0 and not send_stream(through, batch.at, ui)
     return false
   let commands = sdl_acquire_gpu_command_buffer(through.device)
   if commands == 0
@@ -235,7 +235,7 @@ fn is_drawn_through(window: Window, ui: Ui, card: Card, through: Window) -> bool
   through.pipeline = 0
   through.pass = sdl_begin_flat_pass(commands, color, 1, 0)
   if through.pass != 0
-    if batch.count > 0
+    if length(batch.draws) > 0
       let area = area_of(window)
       let w = number(size[0])
       let h = number(size[1])

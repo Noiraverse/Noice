@@ -77,6 +77,12 @@ fn do_begin(ui: Ui, input: Input)
   empty(ui.strips)
   empty(ui.runs)
   ui.wholes = 0
+  ui.packed_end = 0
+  while length(ui.pack_starts) > 0
+    pop(ui.pack_starts)
+  ui.packing = -1
+  # What is dragged is drawn a second time from the lists.
+  ui.packs = ui.whole_rounds and not ui.moves and not ui.marks
   if length(ui.sheets) > 8
     drop_sheets(ui)
   while length(ui.inks) > 0
@@ -216,6 +222,7 @@ fn do_finish(ui: Ui)
   ui.messages_to = length(ui.said)
   if length(ui.messages) > 0
     ui.messages = []
+  ui.packing = -1
   for x in ui.top_boxes
     push(ui.boxes, x)
   for color in ui.top_colors

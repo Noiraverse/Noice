@@ -69,6 +69,9 @@ fn is_line_added(ui: Ui, font: Font, x: number, y: number, to_x: number, to_y: n
   let row = strip_row(ui, font, thick / dot)
   if row < 0
     return false
+  if ui.packs and ui.mirror <= 0.0
+    pack_line(ui, font.texture, x, y, to_x, to_y, far, row, thin(ui, thick, color))
+    return true
   let way_x = (to_y - y) / long * far
   let way_y = (x - to_x) / long * far
   let from = length(ui.strips)
