@@ -168,15 +168,7 @@ let size = noice.picture_size("cat.png") else [0, 0]
 app.said = f"{size[0]} by {size[1]} dots"
 ```
 
-A .gif or .webp with several frames moves by itself while it is drawn, as often as its file says, and stands still when nothing draws it. In `photo`, previews and paintings it is its first frame:
-
-```
-let ball = noice.load_picture(window, "samples/ball.gif", 48, 48) else 0
-```
-
-```
-noice.picture(ui, ball, 200.0, 20.0, 96.0, 96.0)
-```
+A .gif or .webp with several frames moves by itself while it is drawn, as often as its file says, and stands still when nothing draws it. In `photo`, previews and paintings it is its first frame. Nothing else is different, so `cat.gif` would move in the example above.
 
 A .svg file has shapes and no dots, so load it in the size in which you draw it, times `window.scale`. Not every one is square: `noice.picture_size` says how wide and how high it wants to be, to keep its form. A file that would take many seconds to draw, as somebody can make on purpose, ends with a message. A gradient in it becomes one color, and texts, filters, masks and dashed lines are left out. For icons beside a text, `noice.icon` is [shorter](WIDGETS.md#icons).
 
