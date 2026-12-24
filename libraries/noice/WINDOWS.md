@@ -23,7 +23,7 @@ On a computer without a graphics card, `open_app` and `open_window` use the proc
 
 A window with so many shapes in a frame that it gains from it, such as 300 buttons, 1,500 boxes, 500 round shapes or lines, or 4,000 letters, moves to a faster way to draw, with Direct3D 12 on Windows and Vulkan on Linux. It does that by itself, once, and best while nothing happens, because the picture stands still for about a quarter of a second. It then takes about 70 MB more. Pictures and canvases keep their numbers. With `SDL_RENDER_DRIVER` set, a window stays with that way, and `SDL_RENDER_DRIVER=gpu` starts with the fast one.
 
-In that faster way, and without a graphics card, a frame goes to the window without SDL3's renderer, and a frame that looks like the last one isn't drawn at all. `noice.save_window` saves what is on the screen, but what a program draws or reads with SDL3 by itself, such as `SDL_RenderLine` or `SDL_RenderReadPixels` with `window.renderer`, can be missing. Write `window.by_sdl = true` once after opening the window, and every frame goes through the renderer.
+In that faster way, and without a graphics card, a frame goes to the window without SDL3's renderer, and a frame that looks like the last one isn't drawn at all. `noice.save_window` before `show` saves the frame in every way. After `show`, some drivers give the frame before the last one in windows that use SDL3's renderer. What a program draws or reads with SDL3 by itself, such as `SDL_RenderLine` or `SDL_RenderReadPixels` with `window.renderer`, can be missing. Write `window.by_sdl = true` once after opening the window, and every frame goes through the renderer.
 
 ## What the person did
 

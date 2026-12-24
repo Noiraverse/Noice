@@ -1181,6 +1181,69 @@ fn test_parts_of_pictures_with_black_around()
   noice.free_painting(window, seen)
   noice.close_window(window)
 
+# Every kind of shape is on the screen in a window that isn't a whole multiple of its picture, as at 125% and 150%, with letters and
+# round shapes that are new in each frame.
+fn test_all_shapes_with_black_around()
+  let window = noice.open_quick("All", 200, 120)
+  let own = noice.pixel_letters("")
+  let picture = try noice.load_picture(window, "samples/cat.png", 24, 24)
+  let input = noice.Input()
+  let back = noice.rgb(20, 20, 30)
+  for turn in 0..10
+    let ui = noice.Ui()
+    let font = noice.system_letters(window, 13.0 + number(turn % 5))
+    let sizes = [[200, 120], [250, 150], [300, 180], [350, 210], [517, 301]]
+    expect(set_window_size(window.handle, sizes[turn % 5][0], sizes[turn % 5][1]))
+    # The second five have no font in the `Ui`, so their round shapes come from a picture of its own.
+    if turn < 5
+      ui.font = noice.system_letters(window, 13.0 + number(turn % 5))
+    for again in 0..3
+      expect(noice.next_input(window, input, 1))
+      noice.clear(window, 0)
+      noice.begin(ui, input)
+      let grow = number(turn * 3 + again) * 0.1
+      noice.box(ui, 0.0, 0.0, 200.0, 120.0, back)
+      noice.box(ui, 5.0, 5.0, 20.0, 20.0, noice.rgb(255, 0, 0))
+      noice.round_box(ui, 35.0, 5.0, 20.0, 20.0, 5.0 + grow, noice.rgb(0, 255, 0))
+      noice.circle(ui, 75.0, 15.0, 7.0 + grow, noice.rgb(0, 0, 255))
+      noice.line(ui, 90.0, 15.0, 120.0, 15.0, 5.0 + grow, noice.rgb(255, 255, 0))
+      noice.lines_through(ui, [125.0, 5.0, 140.0, 15.0, 125.0, 25.0], false, 5.0 + grow, noice.rgb(255, 0, 255))
+      noice.polygon(ui, [150.0, 5.0, 170.0, 5.0, 160.0, 25.0], noice.rgb(0, 255, 255))
+      noice.picture(ui, picture, 5.0, 35.0, 24.0, 24.0)
+      noice.picture_part(ui, picture, [0.0, 0.0, 1.0, 1.0], 40.0, 35.0, 24.0, 24.0, 90.0, noice.rgb(255, 255, 255))
+      noice.write(ui, font, f"Text {turn} {again}", 80.0, 38.0, 1.0, noice.rgb(255, 255, 255))
+      noice.write(ui, own, f"Own {turn} {again}", 5.0, 75.0, 1.0, noice.rgb(255, 255, 255))
+      noice.round_frame(ui, 80.0, 70.0, 40.0, 30.0, 6.0 + grow, 4.0, noice.rgb(255, 128, 0))
+      noice.finish(ui)
+      noice.draw_boxes(window, ui)
+      # Before `show`, after it, and the first frame on the screen that was never read.
+      if again == 0
+        try noice.save_window(window, "build/all.png")
+      noice.show(window)
+      if again == 2 and window.card
+        try noice.save_window(window, "build/all.png")
+      if again == 1 or again == 2 and not window.card
+        continue
+      let seen = try noice.load_painting(window, "build/all.png")
+      let much = number(seen.w) / 200.0
+      for place in [[15, 15, 16711680], [45, 15, 65280], [75, 15, 255], [105, 15, 16776960], [138, 15, 16711935], [160, 10, 65535], [100, 72, 16744448], [100, 85, back]]
+        let there = noice.dot_at(seen, int((number(place[0]) + 0.5) * much), int((number(place[1]) + 0.5) * much)) % 16777216
+        if there != place[2]
+          print(f"turn {turn}, frame {again}, {place[0]} {place[1]}: {there} instead of {place[2]}")
+          expect(false)
+      # Pictures and texts: enough dots that aren't the background.
+      for area in [[5, 35, 24, 24, 200], [40, 35, 24, 24, 200], [80, 38, 60, 24, 60], [5, 75, 60, 14, 60]]
+        let count = 0
+        for y in 0..area[3]
+          for x in 0..area[2]
+            if noice.dot_at(seen, int((number(area[0] + x) + 0.5) * much), int((number(area[1] + y) + 0.5) * much)) % 16777216 != back
+              count += 1
+        if count < area[4]
+          print(f"turn {turn}, frame {again}, area at {area[0]} {area[1]}: only {count} dots")
+          expect(false)
+      noice.free_painting(window, seen)
+  noice.close_window(window)
+
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn set_window_size(window: int, w: int32, h: int32) -> bool = "SDL_SetWindowSize"
 
