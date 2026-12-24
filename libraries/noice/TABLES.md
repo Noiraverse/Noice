@@ -24,6 +24,7 @@ These are all fields that a program uses. They are written into `noice.Table(...
 | Field | What it does |
 |---|---|
 | `chosen=-1`, `sort=-1`, `down=false` | The row, the order, and whether the largest is first |
+| `fixed=false` | With true, a click on a name does nothing. For rows with an order of their own, such as the lines of a log |
 | `sorts` | True in the frame in which the person chose an order |
 | `parts=[]` | The widths of the columns: a number, 0.0 to share what is left, or -1.0 for as wide as what is in it |
 | `right=[]`, `numbers=false` | Columns that end at the right, or every cell that is a number |
@@ -45,7 +46,7 @@ if ui.key == "Delete"
   table.chosen = -1
 ```
 
-`parts` says how wide the columns are: a number, 0 to share what is left, or -1 for as wide as what is in it. `key` is the column that says which row is which. The chosen row stays the same one then when the program changes `rows`. Rows can have thicker letters and other colors, by their places in `rows`. `right=[1]` lets the texts of column 1 end at the right, together with its name. With a `key`, use `strong_of` and `colors_of` instead, which go by the text in that column and stay right when rows come and go, as in `people.strong_of["An"] = true`:
+`parts` says how wide the columns are: a number, 0 to share what is left, or -1 for as wide as what is in it. The widths have 20 dots of room for the sides in them, so a column for a sign needs about 40. `key` is the column that says which row is which. The chosen row stays the same one then when the program changes `rows`. Rows can have thicker letters and other colors, by their places in `rows`. `right=[1]` lets the texts of column 1 end at the right, together with its name. With a `key`, use `strong_of` and `colors_of` instead, which go by the text in that column and stay right when rows come and go, as in `people.strong_of["An"] = true`:
 
 ```
 let people = noice.Table(parts=[0.0, 80.0], key=0)

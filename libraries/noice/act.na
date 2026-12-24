@@ -31,6 +31,8 @@ record Said
   inner=false
   front=false
   listed=false
+  # All of a text that is cut on the screen, or "".
+  whole=""
 
 # In the order of their numbers in who.na.
 const kind_names = "area,button,slider,choice,check,text box,text area,tabs,number box,dropdown,menu,item,fold,table,color picker,divider,chart,reader,letters without a shape,tree,password box,link,date box,time box"
@@ -81,6 +83,12 @@ fn name_last(ui: Ui, kind: int, name: text)
     i -= 1
   if ui.tells and i >= 0 and name != ""
     ui.said[i].name = copy(name)
+
+# The text that was just written is only the start of this one.
+fn say_whole(ui: Ui, what: text, shown: text)
+  let i = length(ui.said) - 1
+  if ui.tells and i >= 0 and shown != what and ui.said[i].kind < 0 and ui.said[i].name == shown
+    ui.said[i].whole = copy(what)
 
 fn say_off(ui: Ui)
   if ui.tells and length(ui.said) > 0
@@ -201,6 +209,7 @@ fn end_said(ui: Ui)
     if length(ui.icons) > 0 and each.kind != missing_letters
       each.name = without_icons(ui, each.name)
       each.value = without_icons(ui, each.value)
+      each.whole = without_icons(ui, each.whole)
     if contains(each.name, "\n")
       # As people see it.
       each.name = replace(replace(each.name, "\r", ""), "\n", " ")
@@ -358,7 +367,7 @@ fn place_said(said: [Said], step: text) -> [number]
         continue
       if round == 4 or each.behind or (each.kind < 0) != (round % 2 == 1)
         continue
-      if each.name == name or round >= 2 and (contains(each.name, name) or contains(each.value, name))
+      if each.name == name or each.whole != "" and each.whole == name or round >= 2 and says(each, name)
         push(found, i)
     if length(found) == 0
       continue
@@ -384,9 +393,12 @@ fn unquoted(said: [Said], what: text) -> text
       return inside
   return copy(what)
 
+fn says(each: Said, what: text) -> bool
+  return contains(each.name, what) or contains(each.value, what) or contains(each.whole, what)
+
 fn is_said(said: [Said], what: text) -> bool
   for each in said
-    if each.w >= 0.0 and not each.behind and (contains(each.name, what) or contains(each.value, what))
+    if each.w >= 0.0 and not each.behind and says(each, what)
       return true
   for each in rows_said(said)
     if each.w >= 0.0 and not each.behind and in_line(each, what)
@@ -635,6 +647,7 @@ fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
         give_up("\"size\" needs two numbers, such as \"size 800 600\".", script.said)
       let times = scale_of(window)
       sdl_set_window_size(window.handle, int(size[0] * times + 0.5), int(size[1] * times + 0.5))
+      window.on_trial = true
       script.rest = 3
     else if what == "close"
       script.rest = 2

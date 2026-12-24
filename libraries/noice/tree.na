@@ -405,6 +405,7 @@ fn draw_entry(ui: Ui, font: Shapes, tree: Tree, which: int, under: bool, left: n
   let shown = start_of(font, tree.names[which], left + w - 14.0 - x - 20.0)
   let said = length(ui.said)
   put_text(ui, font, shown, x + 20.0, top + 4.0, 1.0, color)
+  say_whole(ui, tree.names[which], shown)
   if get(tree.strong, which, false)
     let tells = ui.tells
     ui.tells = false

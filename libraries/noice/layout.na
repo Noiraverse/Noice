@@ -116,6 +116,8 @@ fn open_level(ui: Ui, row: bool, place: [number], parts: [number])
   let out = Level(row=row, left=place[0], top=place[1], w=place[2], h=place[3], gap=ui.gap, room=ui.room, first=ui.count, drawn_colors=length(ui.colors), drawn_runs=length(ui.runs) // 8)
   for part in parts
     push(out.parts, part)
+  if row and length(parts) > 0 and out.w > 0.0
+    fit_parts(out)
   ui.room += 1
   if out.room < length(ui.rooms)
     let room = ui.rooms[out.room]
@@ -131,6 +133,26 @@ fn open_level(ui: Ui, row: bool, place: [number], parts: [number])
         out.share = max(floor((out.h - room.fixed) / number(length(room.mins))), 40.0)
   start_line(ui, out)
   push(ui.levels, out)
+
+# When a row with sizes is wider than its place, its wide parts give up some of theirs, so that the last one can be seen and
+# those that share the rest keep something too. A part never gets smaller than this by it.
+const least_part = 60.0
+
+fn fit_parts(level: Level)
+  let over = level.gap * number(length(level.parts) - 1) - level.w
+  let give = 0.0
+  for part in level.parts
+    if part > 0.0
+      over += part
+      give += max(part - least_part, 0.0)
+    else
+      over += least_part
+  if over <= 0.0 or give <= 0.0
+    return
+  let much = min(over / give, 1.0)
+  for i, part in level.parts
+    if part > least_part
+      level.parts[i] = max(floor(part - (part - least_part) * much), least_part)
 
 fn start_line(ui: Ui, level: Level)
   level.line_h = level.h

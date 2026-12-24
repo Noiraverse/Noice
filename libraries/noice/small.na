@@ -197,7 +197,9 @@ fn do_label(ui: Ui, what: text, size: number)
         put_text(ui, font, start_of(font, row, at[2] / size), at[0], at[1] + 1.0 + high * number(i), size, ui.front)
       return
     let at = find_place(ui, label_wide(ui, width_of(font, what) * size), line_high(font) * size, ui.gap)
-    put_line(ui, start_of(font, what, at[2] / size), at[0], at, size, ui.front)
+    let shown = start_of(font, what, at[2] / size)
+    put_line(ui, shown, at[0], at, size, ui.front)
+    say_whole(ui, what, shown)
     return
   write_small(ui, what, ui.x, ui.y + 3.5 * size, size, -1.0, small_front(ui, rgb(255, 255, 255)))
   ui.y += 7.0 * size + ui.gap

@@ -529,6 +529,8 @@ fn put_on_screen(window: Window)
   if window.back >= 0
     # Nothing was drawn since `clear`.
     to_renderer(window)
+  if window.trial != 0
+    sdl_set_render_target(window.renderer, 0)
   worked(window, sdl_render_present(window.renderer))
   if not window.fails
     window.failing = 0

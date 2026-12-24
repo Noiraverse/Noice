@@ -158,7 +158,7 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
     if table.drag == i
       move_line(table, i, floor(ui.mouse_x - x), room)
     x += table.widths[i]
-  if ui.click and named >= 0 and table.drag < 0 and not table.edits
+  if ui.click and named >= 0 and table.drag < 0 and not table.edits and not table.fixed
     table.down = table.sort == named and not table.down
     table.sort = named
     table.sorts = true
@@ -380,6 +380,7 @@ fn put_row(ui: Ui, font: Shapes, table: Table, i: int, cells: [text], strong: bo
           if contains(table.right, k) or table.numbers and k >= table.still and looks_like_number(what)
             begins = max(floor(x + table.widths[k] - 8.0 - width_of(font, shown)), x + 4.0)
           put_text(ui, font, shown, begins, top, 1.0, paint)
+          say_whole(ui, what, shown)
           if strong
             let tells = ui.tells
             ui.tells = false
@@ -431,6 +432,7 @@ fn table_name(ui: Ui, font: Shapes, table: Table, i: int, name: text, bright: bo
       room = 18.0
     from = max(floor(x + wide - room - width_of(font, shown)), x + 4.0)
   put_text(ui, font, shown, from, top + 6.0, 1.0, color)
+  say_whole(ui, name, shown)
   if shown != ""
     say_column(ui)
   if i == table.sort

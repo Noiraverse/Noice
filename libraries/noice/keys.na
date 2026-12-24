@@ -123,7 +123,7 @@ fn head_keys(ui: Ui, table: Table, me: int, names: int, count: int)
     table.head = -1
     return
   if table.head < 0
-    if ui.step < 0 and not ui.shift and not ui.ctrl and not ui.alt and count > 0 and place_in(table, table.chosen) == 0
+    if ui.step < 0 and not ui.shift and not ui.ctrl and not ui.alt and count > 0 and not table.fixed and place_in(table, table.chosen) == 0
       table.head = clamp(table.sort, 0, names - 1)
       ui.step = 0
       use_key(ui, false)

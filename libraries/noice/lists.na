@@ -353,6 +353,8 @@ fn mark_row(table: Table, row: int, reach: bool, more: bool)
     table.start = row
   sort(table.marked)
   table.last = row
+  # Ctrl and a click can take away the last one.
+  table.unmarked = length(table.marked) == 0
 
 # The program may have set `chosen` itself, and rows may be gone.
 fn keep_marks(table: Table, count: int)
@@ -360,7 +362,8 @@ fn keep_marks(table: Table, count: int)
     table.start = -1
   while length(table.marked) > 0 and table.marked[length(table.marked) - 1] >= count
     pop(table.marked)
-  if table.chosen != table.last
+  # A program that took the marked rows away and emptied the list still has a chosen row, and people should see it.
+  if table.chosen != table.last or table.several and not table.edits and length(table.marked) == 0 and table.chosen >= 0 and table.chosen < count and not table.unmarked
     table.last = table.chosen
     table.start = table.chosen
     table.marked = []

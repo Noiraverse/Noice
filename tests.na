@@ -5929,3 +5929,59 @@ fn test_svg_pictures()
     expect(contains(problem.message, "no shapes"))
   delete_file(base)
   noice.close_window(window)
+
+fn test_narrow_rows()
+  let ui = noice.Ui(w=500, h=200, tells=true)
+  let font = noice.pixel_letters("")
+  ui.font = font
+  let boxes: [[number]] = []
+  for turn in 0..3
+    boxes = []
+    noice.begin(ui, noice.Input(w=500, h=200))
+    noice.start_layout(ui, [0.0, 0.0, 500.0, 200.0], [])
+    noice.start_row(ui, [150.0, 6.0, 400.0, 6.0, 0.0])
+    for i in 0..5
+      push(boxes, noice.next_place(ui, 10.0, 20.0))
+    noice.end_row(ui)
+    noice.start_row(ui, [50.0, 50.0])
+    noice.check(ui, "Mute this", true)
+    noice.check(ui, "Solo", false)
+    noice.end_row(ui)
+    noice.end_layout(ui)
+    noice.finish(ui)
+  # The wide parts give up some of theirs, and the others stay as they are.
+  expect(boxes[0][2] < 150.0 and boxes[0][2] >= 60.0 and boxes[2][2] < 400.0)
+  expect(boxes[1][2] == 6.0 and boxes[4][2] >= 60.0 and boxes[4][0] + boxes[4][2] <= 500.0)
+  # A tick ends where its part ends, and a script still knows its name.
+  let said = noice.describe(ui)
+  expect(contains(said, "check \"Mute this\" = \"on\""))
+  let wide = split(split(said, "\"Mute this\" = \"on\" at 0,")[1], "x")[0]
+  expect(int(try number(split(wide, " ")[1]) + 0.5) <= 50)
+
+fn test_chosen_row_is_marked()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let table = noice.Table(several=true, fixed=true)
+  let rows = [["One"], ["Two"], ["Three"]]
+  noice.begin(ui, noice.Input())
+  noice.pixel_table(ui, font, table, ["Name"], rows, 0.0, 0.0, 200.0, 150.0)
+  noice.finish(ui)
+  # A click on the name changes nothing here, and then one on the second row.
+  for y in [10.0, 55.0]
+    noice.begin(ui, noice.Input(x=30.0, y=y, click=true, down=true))
+    noice.pixel_table(ui, font, table, ["Name"], rows, 0.0, 0.0, 200.0, 150.0)
+    noice.finish(ui)
+  expect(table.sort == -1 and table.chosen == 1 and table.marked == [1])
+  # The program takes it away. The next one is chosen now, and people see it.
+  remove(rows, 1)
+  table.marked = []
+  noice.begin(ui, noice.Input(x=30.0, y=140.0))
+  noice.pixel_table(ui, font, table, ["Name"], rows, 0.0, 0.0, 200.0, 150.0)
+  noice.finish(ui)
+  expect(table.chosen == 1 and table.marked == [1])
+  # Ctrl and a click take the mark away, and it stays away.
+  for ctrl in [true, false]
+    noice.begin(ui, noice.Input(x=30.0, y=55.0, click=ctrl, down=ctrl, ctrl=ctrl))
+    noice.pixel_table(ui, font, table, ["Name"], rows, 0.0, 0.0, 200.0, 150.0)
+    noice.finish(ui)
+  expect(length(table.marked) == 0)

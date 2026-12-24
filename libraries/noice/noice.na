@@ -1018,7 +1018,7 @@ fn wrapped(font: Shapes, what: text, room: number) -> [text]
 
 # A box that can be ticked, 18 high. Gives back whether it is.
 fn pixel_check(ui: Ui, font: Shapes, what: text, value: bool, left: number, top: number) -> bool
-  return do_pixel_check(ui, font, what, value, left, top)
+  return do_pixel_check(ui, font, what, value, left, top, 1000000.0)
 
 # One of several items, each on a line of 22. Gives back which one, counted from 0. The arrows go through the items first,
 # and then on to the next widget.
@@ -1239,6 +1239,7 @@ fn cells_of_text(what: text) -> [[text]]
 #                `table.strong[4] = true`. Both are dictionaries. Set them again when the rows change
 #   colors_of, strong_of    the same by the text in the column `key`: `table.strong_of["An"] = true`. They stay right when
 #                the rows change
+#   fixed        true when a click on a name does nothing, for rows that have an order of their own
 #   sorts        true in the frame in which the person chose another order. Only for `start_rows`
 #   begins, draft   `begins` is true in the frame in which the person begins to change a cell. The program can put another text
 #                into `draft` then than the cell shows, such as a formula
@@ -1295,6 +1296,8 @@ record Table
   # Where Shift began, and the row that `marked` was worked out for.
   start=-1
   last=-1
+  # Whether the person took the mark away from the last marked row, so that none is marked although one is chosen.
+  unmarked=false
   sorted_top=0
   # Whether to scroll to the chosen row in the next frame.
   finds=false
@@ -1316,6 +1319,7 @@ record Table
   colors_of:{text: int}
   strong_of:{text: bool}
   sorts=false
+  fixed=false
   # The name for `moved`, or "", and whether the rows only go into something else with it. `pressed` is a marked row that the mouse
   # is on, or -1: the others stay marked until it's clear that nothing is dragged.
   moves=""
@@ -1841,7 +1845,7 @@ fn check(ui: Ui, what: text, value: bool) -> bool
     # As high as a button, to be on one line with one.
     high = box_high(font)
   let at = find_place(ui, 24.0 + width_of(font, what), high, ui.gap)
-  return pixel_check(ui, font, what, value, at[0], at[1] + down_in(at[3], 2.0 + line_high(font)))
+  return do_pixel_check(ui, font, what, value, at[0], at[1] + down_in(at[3], 2.0 + line_high(font)), at[2] + 0.5)
 
 fn tabs(ui: Ui, names: [text], chosen: int) -> int
   let font = font_of(ui)
@@ -2088,6 +2092,11 @@ record Window
   timers:{int: int}
   fired:{int: int}
   script:Script
+  # A picture that a script draws on instead of the window, once it changed the size. 0 is for none, and `on_trial` says that
+  # one is needed.
+  on_trial=false
+  trial=0
+  trial_size:[int]
   settings:Settings
   # Drawing without shaders: what is behind everything, whether colors mix with it, the pictures of all canvases, and what
   # `finish_canvas` puts back. Empty while nothing draws into one.

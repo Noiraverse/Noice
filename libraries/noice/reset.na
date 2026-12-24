@@ -141,6 +141,9 @@ fn made_again(window: Window, source: Source) -> int
 fn renew(window: Window, no_card: bool)
   window.failing = 0
   window.last = none
+  if not no_card and window.trial != 0
+    sdl_destroy_texture(window.trial)
+  window.trial = 0
   # These load again by themselves.
   drop_previews(window)
   free_gone(window)
