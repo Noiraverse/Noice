@@ -25,6 +25,10 @@ record Level
   gap=0.0
   next=0
   list=-1
+  # Of a list: its first widget and its first text, and how far down the program wants it to open.
+  first_in=0
+  first_text=0
+  begins=-1.0
   whole=false
   scrolls=false
   head=0.0

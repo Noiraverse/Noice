@@ -7397,3 +7397,66 @@ fn test_a_double_click_saves_under_the_name_that_was_clicked()
   save_frame(ui, files, row)
   expect(files.name == "a.txt" and files.replaces and files.shown)
   expect(files.file == "")
+
+# One frame of a page with a list, as often as it takes until everything has its place. `kind` is 0 for items, 1 for texts, and 2 for
+# rows with a text that changes and a button.
+fn list_page(ui: noice.Ui, names: [text], kind: int, wheel: number) -> number
+  let input = noice.Input(x=50.0, y=50.0, wheel=wheel)
+  let turns = 0
+  while turns == 0 or ui.unsettled
+    noice.begin(ui, input)
+    noice.start_layout(ui, [0.0, 0.0, 200.0, 100.0], [0.0])
+    noice.start_list(ui)
+    for name in names
+      if kind == 0
+        noice.item(ui, name, false)
+      else if kind == 1
+        noice.words(ui, name, ui.front)
+      else
+        noice.start_row(ui, [])
+        noice.label(ui, name, 1.0)
+        noice.button(ui, "Delete")
+        noice.end_row(ui)
+    noice.end_list(ui)
+    noice.end_layout(ui)
+    noice.finish(ui)
+    input.wheel = 0.0
+    turns += 1
+    expect(turns < 6)
+  return ui.lists[0]
+
+fn numbered(name: text, from: int, to: int) -> [text]
+  let out: [text] = []
+  for i in from..to
+    push(out, f"{name} {i}")
+  return out
+
+fn test_lists_on_other_pages_keep_their_own_place()
+  for kind in 0..3
+    let ui = noice.Ui()
+    ui.font = noice.pixel_letters("")
+    let a = numbered("Song", 0, 50)
+    let b = numbered("Film", 0, 50)
+    list_page(ui, a, kind, 0.0)
+    expect(list_page(ui, a, kind, -5.0) == 240.0)
+    expect(list_page(ui, b, kind, 0.0) == 0.0)
+    expect(list_page(ui, b, kind, -1.0) == 48.0)
+    expect(list_page(ui, a, kind, 0.0) == 240.0)
+    expect(list_page(ui, b, kind, 0.0) == 48.0)
+
+fn test_a_list_that_changes_stays_where_it_is()
+  let ui = noice.Ui()
+  ui.font = noice.pixel_letters("")
+  list_page(ui, numbered("Line", 0, 50), 1, 0.0)
+  expect(list_page(ui, numbered("Line", 0, 50), 1, -5.0) == 240.0)
+  # Other numbers in all rows, rows that go and come, and a few texts that are all new.
+  expect(list_page(ui, numbered("Line", 500, 550), 1, 0.0) == 240.0)
+  let some = numbered("Line", 500, 530)
+  for name in numbered("New", 0, 20)
+    insert(some, 0, name)
+  expect(list_page(ui, some, 1, 0.0) == 240.0)
+  # Nothing that tells: every row says the same.
+  let same: [text] = []
+  for i in 0..50
+    push(same, "Delete")
+  expect(list_page(ui, same, 1, 0.0) == 240.0)

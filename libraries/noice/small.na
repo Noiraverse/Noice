@@ -5,6 +5,7 @@ use act
 use edit
 use layout
 use noice
+use pages
 use pixel
 use places
 use tools
@@ -185,6 +186,7 @@ fn do_choice(ui: Ui, items: [text], chosen: int) -> int
   return out
 
 fn do_label(ui: Ui, what: text, size: number)
+  note_text(ui, what)
   if length(ui.levels) > 0
     let font = font_of(ui)
     if contains(what, "\n")

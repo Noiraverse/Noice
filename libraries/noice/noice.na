@@ -507,6 +507,11 @@ record Ui
   form_foot=0.0
   lists:{int: number}
   tall:{int: number}
+  # What was in the lists, how many of them are open now, and the texts in those. See pages.na.
+  listed:[Listed]
+  in_lists=0
+  texts:[int]
+  soft_texts:[int]
   # Whether each `start_off` that is open turns something off, and what `end_off` puts back. The text box that is wrong.
   offs:[bool]
   awake:Awake

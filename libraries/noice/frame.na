@@ -92,6 +92,7 @@ fn do_begin(ui: Ui, input: Input)
   ui.shown = false
   ui.contexts = 0
   ui.levels = []
+  ui.in_lists = 0
   ui.room = 0
   ui.settles = ui.unsettled
   ui.unsettled = false

@@ -4,6 +4,7 @@ use edit
 use layout
 use moves
 use noice
+use pages
 use scroll
 use small
 use who
@@ -51,9 +52,12 @@ fn do_start_list(ui: Ui)
   ui.lists[me] = offset
   if ui.stays
     ui.at_ends[me] = offset >= tall - at[3] - 2.0
+  keep_place(ui, me, offset, get(ui.at_ends, me, true))
   open_level(ui, false, [at[0], at[1] - offset, at[2] - 10.0, 0.0], [])
   ui.levels[length(ui.levels) - 1].list = me
   ui.levels[length(ui.levels) - 1].stays = ui.stays
+  ui.levels[length(ui.levels) - 1].begins = ui.opens
+  enter_list(ui, ui.levels[length(ui.levels) - 1])
   if not known
     ui.levels[length(ui.levels) - 1].opens = ui.opens
   ui.opens = -1.0
@@ -76,6 +80,14 @@ fn do_end_list(ui: Ui)
     ui.lists[me] = clamp(level.opens, 0.0, max(tall - level.around[3], 0.0))
     ui.unsettled = true
   ui.tall[me] = tall
+  let place = list_changed(ui, leave_list(ui, level))
+  if place >= 0.0
+    # Another page with another list. This frame drew it where the last one was, so it comes again.
+    if place == 0.0 and level.begins > 0.0
+      place = level.begins
+    ui.lists[me] = clamp(place, 0.0, max(tall - level.around[3], 0.0))
+    ui.at_ends[me] = ui.listed[0].ends
+    ui.unsettled = true
   end_scroll(ui)
   # `context` is for the whole list then, and not for the last row.
   ui.placed = copy(level.around)
@@ -94,6 +106,7 @@ fn laid_button(ui: Ui, label: text, look: Look) -> bool
   return pixel_button(ui, font, label, shaped, at[0], at[1], at[2])
 
 fn do_words(ui: Ui, what: text, color: int)
+  note_text(ui, what)
   let font = font_of(ui)
   let level = ui.levels[length(ui.levels) - 1]
   let room = level.w
