@@ -224,6 +224,8 @@ fn open_direct(title: text, w: int, h: int, flags: int) -> Window?
     end_vulkan(v)
     w_destroy(handle)
     return none
+  if environment("NOICE_DIRECT_SAYS") == "1"
+    print_error("Noice draws this window with Vulkan on " + v.card_name)
   let dark = bytes(4)
   if not is_windows_light()
     put_int32(dark, 0, 1)

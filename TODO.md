@@ -1,6 +1,6 @@
 # What is left to do
 
-This is the state after v0.0.257. The first two parts come before anything new.
+This is the state after v0.0.258. The first two parts come before anything new.
 
 ## Not tried yet
 
@@ -13,7 +13,7 @@ This is the state after v0.0.257. The first two parts come before anything new.
 
 The plan is that Noice talks to each system itself, and that SDL goes once nothing needs it. Windows comes first, then Linux and Mac.
 
-On Windows, `NOICE_DIRECT=1` opens the window through Win32 and draws with Vulkan, called through its C interface from `direct.na` and `vulkan.na`. Without that variable nothing changes. When Vulkan can't start, the window opens with SDL as before, and `NOICE_DIRECT_SAYS=1` prints why. `NOICE_DIRECT_PROCESSOR=1` also takes a Vulkan that runs on the processor, which is for tests.
+On Windows, `NOICE_DIRECT=1` opens the window through Win32 and draws with Vulkan, called through its C interface from `direct.na` and `vulkan.na`. Without that variable nothing changes. When Vulkan can't start, the window opens with SDL as before, and `NOICE_DIRECT_SAYS=1` prints why, or else the name of the card. `NOICE_DIRECT_PROCESSOR=1` also takes a Vulkan that runs on the processor, which is for tests.
 
 So far it was tried in Wine, with a Vulkan on the processor. It hasn't run on a real graphics card yet. Missing there:
 
