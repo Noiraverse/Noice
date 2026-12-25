@@ -17,6 +17,7 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_render_read_pixels(renderer: int, part: int) -> int = "SDL_RenderReadPixels"
   fn sdl_convert_surface(surface: int, form: int32) -> int = "SDL_ConvertSurface"
   fn sdl_get_renderer_name(renderer: int) -> text = "SDL_GetRendererName"
+  fn sdl_get_render_vsync(renderer: int, out: bytes) -> bool = "SDL_GetRenderVSync"
   fn sdl_destroy_surface(surface: int) = "SDL_DestroySurface"
   fn sdl_copy_from(to: bytes, from: int, size: int) -> int = "SDL_memcpy"
   fn sdl_read_surface_pixel(surface: int, x: int32, y: int32, red: bytes, green: bytes, blue: bytes, alpha: bytes) -> bool = "SDL_ReadSurfacePixel"
@@ -24,10 +25,12 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
 record Test failed=0 clicks=0 value=""
 
 fn main()
+  let t = Test()
+  # Before the other window opens, because only the first one waits for the screen.
+  pace_of_two(t)
   let window = noice.open_window("Noice", 320, 180, 0)
   make_double(window)
   print(sdl_get_platform() + ", " + sdl_get_current_video_driver() + ", letters from keys: " + text(window.by_keys))
-  let t = Test()
   let font = noice.pixel_letters("")
   let ui = noice.Ui(follow=false)
   let input = noice.Input(x=-1.0, y=-1.0)
@@ -471,6 +474,38 @@ fn moves_over(t: Test)
     same(t, f"the red that SDL3 reads in frame {frame}", text(get_byte(red, 0)), text(frame * 50))
     noice.show(window)
   noice.close_window(window)
+
+# With two windows, the first one waits for the screen, and still does after it moved or lost its card.
+fn pace_of_two(t: Test)
+  let first = noice.open_app("First", 400, 300)
+  let second = noice.open_app("Second", 200, 100)
+  let ui = noice.Ui()
+  let input = noice.Input()
+  let before = f"{vsync_of(first)} {first.paces} {vsync_of(second)} {second.paces}"
+  same(t, "one of two windows waits", text(vsync_of(first) == 1 or first.paces), "true")
+  let way = copy(sdl_get_renderer_name(first.renderer))
+  for frame in 0..60
+    if frame == 50
+      # What SDL3 says when the card was reset.
+      noice.must(sdl_push_event(new_event(first, 8194)))
+    noice.next_input(first, input, 1)
+    noice.clear(first, 0)
+    noice.begin(ui, input)
+    for i in 0..11200
+      noice.box(ui, number(i % 160) * 2.5, number(i // 160) * 4.0 + number(frame % 3), 2.0, 1.5, noice.rgb(i % 256, 120, 200))
+    noice.finish(ui)
+    noice.draw_boxes(first, ui)
+    noice.show(first)
+    if frame == 45 or frame == 59
+      let now = f"{vsync_of(first)} {first.paces} {vsync_of(second)} {second.paces}"
+      same(t, f"the pace of two windows in frame {frame}, from {way} to {sdl_get_renderer_name(first.renderer)}", now, before)
+  noice.close_window(second)
+  noice.close_window(first)
+
+fn vsync_of(window: noice.Window) -> int
+  let out = bytes(4)
+  noice.must(sdl_get_render_vsync(window.renderer, out))
+  return get_int32(out, 0)
 
 # The first frame after a new size, saved before `show`: once with only a `Ui`, and once with a picture after it or before it.
 fn larger_and_saved(window: noice.Window, t: Test, photo: int)

@@ -2524,7 +2524,9 @@ record Window
   by_processor=false
   # The picture of the window that Noice draws itself then.
   glass:Glass
-  # Whether Noice waits for the next turn of the screen then, how long a frame is, and when the next one comes, in ns.
+  # Whether its frames follow the screen, whether Noice itself waits for the next turn then, how long a frame is, and when the next
+  # one comes, in ns.
+  in_step=false
   paces=false
   frame_time=0
   next_frame_at=0

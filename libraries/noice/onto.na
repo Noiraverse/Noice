@@ -142,7 +142,7 @@ fn move_to_card(window: Window)
     result = to_card(window)
   if result != kept_all
     set_size(window)
-    set_pace(window, count_windows() < 2 and not window.hurries)
+    set_pace(window, stays_in_step(window))
     window.last = none
     drop_glass(window)
     for one in all
@@ -187,7 +187,7 @@ fn to_card(window: Window) -> int
     if through.white == 0 or not is_stream_there(through)
       end_device(through)
       continue
-    let paces = count_windows() < 2 and not window.hurries
+    let paces = stays_in_step(window)
     let old = Old()
     if window.renderer != 0
       old = old_picture(window, through)

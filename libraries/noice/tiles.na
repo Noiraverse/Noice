@@ -249,6 +249,7 @@ fn is_shown_in_parts(window: Window) -> bool
 # Whether `show` waits for the screen. SDL3 only does that for frames that it shows itself, so Noice counts the time when the
 # processor draws.
 fn set_pace(window: Window, on: bool)
+  window.in_step = on
   window.paces = on and window.by_processor
   sdl_set_render_vsync(window.renderer, pick_int(on and not window.by_processor, 1, 0))
   window.frame_time = 16666667
@@ -259,6 +260,11 @@ fn set_pace(window: Window, on: bool)
     let rate = get_number(about, 20)
     if rate >= 20.0 and rate <= 1000.0
       window.frame_time = int(1000000000.0 / rate)
+
+# Whether a window goes on to follow the screen when it gets another way to draw. It does if it did before, because the first of
+# several windows waits for all of them.
+fn stays_in_step(window: Window) -> bool
+  return not window.hurries and (window.in_step or count_windows() < 2)
 
 fn wait_for_turn(window: Window)
   if not window.paces

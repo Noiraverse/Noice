@@ -1,6 +1,6 @@
 # What is left to do
 
-This is the state after v0.0.202. The first two parts come before anything new.
+This is the state after v0.0.254. The first two parts come before anything new.
 
 ## Not tried yet
 
@@ -31,6 +31,9 @@ This is the state after v0.0.202. The first two parts come before anything new.
 - With a graphics card on Windows, each new size of a window leaves about 70 KB behind.
 - A press on a button is lost when a number in its row changes meanwhile into one that another row had at the press, such as in rows like "job 12%" that count up in every frame. Nothing wrong is pressed. `set_name` before each row avoids it.
 - `start_program` on Windows adds no ".exe" to a name with a dot, such as "python3.12", and skips folders in the PATH that are written with "/". When the path of cmd.exe is spelled in another way, its line keeps the quotes of ordinary programs, and more than one text after "/c" isn't refused.
+- When the first of several windows closes, the others don't begin to wait for the screen, so a program that animates one of them draws as many frames as it can.
+- With OpenGL on Linux, `save_window` after `show` gives a black picture in the first frame after a new size.
+- A window that moves to the GPU way makes smaller copies of its last picture that nobody needs, about 44 MB for a moment at 4K (read, `old_picture` in `onto.na`).
 
 Found in the last reviews. Those with "read" were seen in the code and not tried:
 
@@ -51,6 +54,16 @@ Found in the last reviews. Those with "read" were seen in the code and not tried
 - When every row of a list gets a new text in one frame, it counts as another list and jumps to its top.
 - A double click on a word in quotes marks the closing quote too.
 - `view.time = number(clock()) / 1000000.0` in `3D.md` gets jerky after days, because such a number is too large for small steps (read).
+
+## Speed
+
+Measured on Windows with v0.0.249, in ms for a frame, and what was found so far:
+
+- A board with 1,000 notes, without a graphics card: 14.5, and Qt needs 10.1. The largest single part goes into mixing the letters into the picture, in `color_row` and `color_picked_row` in `rows.na`, and in the loops for small and turned letters. `sure_int` stands high in a profile only because loops without a call follow it.
+- 300 buttons whose names change, with a card: 0.62, and Dear ImGui needs 0.28 to 0.42. Nearly all the difference is Noice's own work before the card, and a newer Noira didn't make it less.
+- A line with 10,000 points, without a card: 7.9, and Qt needs 2.4, but Qt drew it without smoothing. With smoothing, Qt needs about twice as long.
+- Typing and long texts without a card got 4 to 10% slower between v0.0.244 and v0.0.249. The reason isn't known.
+- 100,000 boxes are drawn in bands of 180 rows since v0.0.253. Whether that is the best height depends on the processor's cache.
 
 ## Wishes
 
