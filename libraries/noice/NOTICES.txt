@@ -1,39 +1,17 @@
 Noice and what it contains from others. Put this file next to a program that uses Noice when you hand it on.
 
-1. Noice, and Noira, which built the program: Apache License 2.0, number 7 below.
+1. Noice, and Noira, which built the program: Apache License 2.0, number 6 below.
    https://github.com/Noiraverse/Noice and https://github.com/Noiraverse/Noira
-2. SDL3, the library next to the program: zlib License.
-3. Ark Pixel, the font behind the pixel letters in letters.txt: SIL Open Font License 1.1. Noice keeps its shapes in
+2. Ark Pixel, the font behind the pixel letters in letters.txt: SIL Open Font License 1.1. Noice keeps its shapes in
    a form of its own, and some signs, such as the one for the euro, were added.
-4. The Unicode Character Database 15.1, for signs.txt, mirrors.txt and accents.na, which keep parts of it in a form
+3. The Unicode Character Database 15.1, for signs.txt, mirrors.txt and accents.na, which keep parts of it in a form
    of their own: Unicode License.
-5. libwebp, for the numbers in webp.txt and for vp8.na and webp.na, which were written anew after it: BSD License.
-6. The tone mapper of Khronos, in model.hlsl, written anew after https://github.com/KhronosGroup/ToneMapping:
-   Apache License 2.0, number 7 below.
+4. libwebp, for the numbers in webp.txt and for vp8.na and webp.na, which were written anew after it: BSD License.
+5. The tone mapper of Khronos, in model.hlsl, written anew after https://github.com/KhronosGroup/ToneMapping:
+   Apache License 2.0, number 6 below.
 
 ================================================================================
-2. SDL3
-
-Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>
-
-This software is provided 'as-is', without any express or implied
-warranty.  In no event will the authors be held liable for any damages
-arising from the use of this software.
-
-Permission is granted to anyone to use this software for any purpose,
-including commercial applications, and to alter it and redistribute it
-freely, subject to the following restrictions:
-
-1. The origin of this software must not be misrepresented; you must not
-   claim that you wrote the original software. If you use this software
-   in a product, an acknowledgment in the product documentation would be
-   appreciated but is not required.
-2. Altered source versions must be plainly marked as such, and must not be
-   misrepresented as being the original software.
-3. This notice may not be removed or altered from any source distribution.
-
-================================================================================
-3. Ark Pixel
+2. Ark Pixel
 
 Ark Pixel Font
 https://github.com/TakWolf/ark-pixel-font
@@ -133,7 +111,7 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ================================================================================
-4. Unicode
+3. Unicode
 
 UNICODE LICENSE V3
 
@@ -176,7 +154,7 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 
 ================================================================================
-5. libwebp
+4. libwebp
 
 Copyright (c) 2010, Google Inc. All rights reserved.
 
@@ -209,7 +187,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ================================================================================
-7. Apache License 2.0, for numbers 1 and 6
+6. Apache License 2.0, for numbers 1 and 5
 
                                  Apache License
                            Version 2.0, January 2004

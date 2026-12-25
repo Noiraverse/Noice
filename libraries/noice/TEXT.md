@@ -10,8 +10,6 @@ Text boxes take what an input method such as Telex writes, and show its letters 
 
 A text area shows tabs, 4 digits apart, and keeps those in a text that is pasted. In `area`, the key Tab goes to the next widget, unless `noice.type_tabs(ui)` comes right before the text area. Then it types a tab, and Shift+Tab or the mouse lead out.
 
-On Linux, this was tried with Unikey in ibus and Fcitx 5. Fcitx 5 shows unfinished words in a window of its own at first and doesn't tell the program about them, so a click takes them into the next box. "Use On The Spot Style" in its settings for the X Input Method Frontend turns that off, and then everything is as with ibus.
-
 ## Undo
 
 Ctrl+Z keeps only what changed, so it costs little in a long text, up to 8 MB of changes for one text. A text box begins a new history whenever the keys come to it. `history_next` gives the next text box a history with a name, which stays while another text box or another text has the keys. So each tab of an editor takes back its own changes, and its cursor is where it was:

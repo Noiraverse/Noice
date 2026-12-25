@@ -15,7 +15,7 @@ fn main()
   let settings = noice.open_settings(window, "Noice Asks")
   let past = read_past(noice.setting(settings, "past", "[]"))
   let list = noice.Table(parts=[60.0, 0.0])
-  let now = Question(address="https://api.github.com/repos/libsdl-org/SDL")
+  let now = Question(address="https://api.github.com/repos/Noiraverse/Noice")
   let reply = Reply()
   let tree = noice.Tree()
   let ways = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"]

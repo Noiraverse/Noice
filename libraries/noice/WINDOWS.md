@@ -17,13 +17,13 @@ Colors, pictures, shapes and models can be drawn in this loop too.
 
 When the window is too small for everything in it, the page scrolls. When someone sets another scale in the settings of the system, the window grows with it as far as the screen allows.
 
-A small program, such as a list of tasks or a form, can use `noice.open_quick` instead of `noice.open_app`. The processor draws it then, and it starts several times faster and takes about a tenth of the memory, because the graphics card isn't started. Everything looks the same. Keep `open_app` for large windows in which much moves. On macOS and Wayland, both are the same.
+A small program, such as a list of tasks or a form, can use `noice.open_quick` instead of `noice.open_app`. The processor draws it then, and it starts several times faster and takes about a tenth of the memory, because the graphics card isn't started. Everything looks the same. Keep `open_app` for large windows in which much moves.
 
-On a computer without a graphics card, `open_app` and `open_window` use the processor by themselves. It draws only what changed since the last frame. To try both ways on one computer, start the app with `SDL_RENDER_DRIVER=software` or, on Linux, `SDL_RENDER_DRIVER=opengles2`.
+On a computer without a graphics card, `open_app` and `open_window` use the processor by themselves. It draws only what changed since the last frame. To see that on a computer with a card, start the app with the environment variable `NOICE_DIRECT=processor`.
 
-A window with so many shapes in a frame that it gains from it, such as 300 buttons, 1,500 boxes, 500 round shapes or lines, or 4,000 letters, moves to a faster way to draw, with Direct3D 12 on Windows and Vulkan on Linux. It does that by itself, once, and best while nothing happens, because the picture stands still for about a third of a second. It then takes about 70 MB more. Pictures and canvases keep their numbers. With `SDL_RENDER_DRIVER` set, a window stays with that way, and `SDL_RENDER_DRIVER=gpu` starts with the fast one. On Windows, `SDL_GPU_DRIVER=vulkan` takes Vulkan there. With an NVIDIA card, it drew most full frames a little faster in a test, but the picture stands still for about 0.6 seconds, the window takes 130 to 220 MB more than before, and more again after many new sizes. While Windows didn't show the desktop of the window, each frame took half a second. Windows of `open_shader_window` don't open with it. On a computer without Vulkan, a window stays with the usual way, but together with `SDL_RENDER_DRIVER=gpu`, the program ends with a message of SDL3.
+A window begins with the processor in any case, so that it opens quickly. When drawing takes much of the processor's time for a while, such as in a large window with many shapes that move, the graphics card takes over, through Vulkan. The window does that by itself, once, and pictures and canvases keep their numbers. `NOICE_DIRECT=vulkan` starts with the card, and `NOICE_DIRECT_SAYS=1` prints who draws, and why it isn't the card. A window of `open_quick` always stays with the processor.
 
-In that faster way, and without a graphics card, a frame goes to the window without SDL3's renderer, and a frame that looks like the last one isn't drawn at all. `noice.save_window` before `show` saves the frame in every way. After `show`, some drivers give the frame before the last one in windows that use SDL3's renderer. What a program draws or reads with SDL3 by itself, such as `SDL_RenderLine` or `SDL_RenderReadPixels` with `window.renderer`, can be missing. Write `window.by_sdl = true` once after opening the window, and every frame goes through the renderer.
+A frame that looks like the last one isn't drawn at all. `noice.save_window` before `show` saves the frame in every way.
 
 ## What the person did
 
@@ -209,7 +209,7 @@ fn main()
 
 Call `tray_menu` in every frame. It gives the number of the item that was chosen, counted from 0 with the lines `-` among them, or -1. The items, the picture and the tip can change at any time. A menu is made of texts only, so an item that turns something on and off changes its name, such as "Sound off" and "Sound on".
 
-`hide_window` hides the window on Windows. On Linux it is minimized, because some desktops, such as GNOME without an extension, show no such icons, and a hidden window would be lost. It is false when there is no icon at all, and the program should end then, as above. On Linux, the icon needs the library `libayatana-appindicator3`, which most desktops have. The program goes on in small steps of up to half a second while its window is hidden, so `noice.every` works as before.
+`hide_window` is false when there is no icon, and the program should end then, as above. The program goes on in small steps of up to half a second while its window is hidden, so `noice.every` works as before.
 
 ## Sizes
 

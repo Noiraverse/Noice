@@ -2,9 +2,9 @@
 
 # Noice
 
-An open-source, AI-first graphics and GUI framework for games and apps, made for [Noira](https://github.com/Noiraverse/Noira) and inspired by Qt. Designed for less code, fast drawing and the same look on every system.
+An open-source, AI-first graphics and GUI framework for games and apps, made for [Noira](https://github.com/Noiraverse/Noira) and inspired by Qt. Designed for less code and fast drawing.
 
-**Status:** early, and names can still change. Everything here works and has tests, on Windows and Linux. The first real program is [NoirEngine's project manager](https://github.com/Noiraverse/NoirEngine/tree/main/manager). Noice needs Noira 0.3.0 or later.
+**Status:** early, and names can still change. Noice is for Windows for now, and everything here works and has tests there. Linux and Macs come later. The first real program is [NoirEngine's project manager](https://github.com/Noiraverse/NoirEngine/tree/main/manager). Noice needs Noira 0.3.0 or later.
 
 ## A small app
 
@@ -21,7 +21,7 @@ fn main()
       clicks += 1
 ```
 
-Every frame, the program asks for each widget and gets the answer right away. Noice finds the places, waits while nobody does anything, and draws the same on every system.
+Every frame, the program asks for each widget and gets the answer right away. Noice finds the places, waits while nobody does anything, and draws everything itself.
 
 [`noi add noice`](https://github.com/Noiraverse/Noi) puts Noice into a project, with its docs in `libraries/noice`. Without Noi, put that folder next to the program. This builds the app without a console window:
 
@@ -67,23 +67,21 @@ noira build counter.na --window --out counter.exe
 - [viewer.na](https://github.com/Noiraverse/Noice/blob/main/viewer.na) shows a 3D model from all sides.
 - [shaders.na](https://github.com/Noiraverse/Noice/blob/main/shaders.na) runs shaders while you write them.
 
-## SDL3
-
-Programs with Noice need SDL 3.4 or later. On Windows, put `SDL3.dll` from [SDL 3.4.22](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22) next to them. On Linux and Macs, `libSDL3.so.0` or `libSDL3.dylib` can be next to them too, or where the system keeps its libraries. On Ubuntu 26.04, `sudo apt install libsdl3-0` installs it. Ubuntu 24.04 has no package for it, so build SDL 3.4.22 [from its source](https://wiki.libsdl.org/SDL3/README-linux) there and put `libSDL3.so.0` next to the program. When a program on Linux stops with `error while loading shared libraries: libSDL3.so.0`, this file is missing.
-
 ## Systems
 
-It works on Windows and Linux with Intel and AMD processors. On Linux, it is tested with Ubuntu 26.04 in WSL and in the cloud, where the processor draws, and its speed was measured with an NVIDIA GTX 1660 Ti. Macs are paused: their code is still here, and version 0.0.16 passed its tests there, but nobody tests newer versions for now. In WSL, SDL3 can't turn on typing, so Noice works out the letters from the keys. That leaves out input methods such as Telex.
+Noice runs on Windows 10 and 11 with Intel and AMD processors. It opens its windows through Win32 and draws them with the processor or, when there is much to draw, with the graphics card through Vulkan. A program needs no other file next to it. Shaders and 3D models need a graphics card with Vulkan, which its driver brings along.
+
+Linux and Macs are postponed. On Linux, the parts that need no window still work and are tested, such as reading models, pictures and JSON, and laying out widgets. A program that opens a window doesn't build there.
 
 ## Tests
 
-With [Noira](https://github.com/Noiraverse/Noira) 0.3.0 or later, and SDL3 in `build` or in your system:
+With [Noira](https://github.com/Noiraverse/Noira) 0.3.0 or later:
 
 ```sh
 noira build tests.na --out build/tests.exe
 ```
 
-Then run `build/tests.exe`. `noira test tests.na` runs the tests of the newer widgets, the `.obj` reader and the shapes. `sound_test.na` plays sounds, and with `SDL_AUDIO_DRIVER=dummy` nobody hears them. `window_test.na` does the same in a real window, and `shader_test.na` tests the shaders there. `paths_test.na` tries deleting, moving and copying in a folder that it makes itself, and the trash too with the word `trash` behind its name. `docs_test.na` makes programs of all examples in the docs and compares the list of functions with the code, so that both stay right.
+Then run `build/tests.exe`. `noira test tests.na` runs the tests of the newer widgets, the `.obj` reader and the shapes. `sound_test.na` plays sounds. `window_test.na` does the same in a real window, and `shader_test.na` tests the shaders there. `paths_test.na` tries deleting, moving and copying in a folder that it makes itself, and the trash too with the word `trash` behind its name. `docs_test.na` makes programs of all examples in the docs and compares the list of functions with the code, so that both stay right.
 
 ## Sponsor
 
@@ -91,4 +89,4 @@ If you want to see Noice happen, you can [sponsor its development on GitHub](htt
 
 ## License
 
-[Apache 2.0](https://github.com/Noiraverse/Noice/blob/main/LICENSE). Noice contains the letters of [Ark Pixel](https://github.com/TakWolf/ark-pixel-font) and data from Unicode, and [NOTICES.txt](https://github.com/Noiraverse/Noice/blob/main/libraries/noice/NOTICES.txt) names everything that comes from others, with the licenses. When you give your app to someone, put that file and SDL3 next to it. Your own code can have any license.
+[Apache 2.0](https://github.com/Noiraverse/Noice/blob/main/LICENSE). Noice contains the letters of [Ark Pixel](https://github.com/TakWolf/ark-pixel-font) and data from Unicode, and [NOTICES.txt](https://github.com/Noiraverse/Noice/blob/main/libraries/noice/NOTICES.txt) names everything that comes from others, with the licenses. When you give your app to someone, put that file next to it. Your own code can have any license.

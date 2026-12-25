@@ -58,7 +58,7 @@ fn main()
     noice.set_setting(settings, "size", text(size))
 ```
 
-All values are texts. `set_setting` can stand in every frame, because the same value again does nothing. A change is saved half a second later, and what is left when the window closes. The file is `settings.txt` in a folder with the app's name, in `%APPDATA%` on Windows and `~/.local/share` on Linux. When it couldn't be read or saved, `settings.problem` says why, and the app goes on without it. Two copies of the app can be open: each saves only what it changed itself, and sees the other's values from then on. Programs that a script tries begin without settings and save none.
+All values are texts. `set_setting` can stand in every frame, because the same value again does nothing. A change is saved half a second later, and what is left when the window closes. The file is `settings.txt` in a folder with the app's name, in `%APPDATA%`. When it couldn't be read or saved, `settings.problem` says why, and the app goes on without it. Two copies of the app can be open: each saves only what it changed itself, and sees the other's values from then on. Programs that a script tries begin without settings and save none.
 
 `noice.app_folder("My notes")` gives that folder, for files that the app keeps by itself. `noice.open_settings_in(window, "settings.txt")` takes a file of your own, such as next to the program. Passwords don't belong into either, because every program of the person can read them.
 
@@ -246,7 +246,7 @@ noice.reader(ui, app.log)
 
 ```
 if app.job == 0 and noice.button(ui, "Look")
-  app.job = noice.ask_web(window, "https://api.github.com/repos/libsdl-org/SDL") else problem
+  app.job = noice.ask_web(window, "https://api.github.com/repos/Noiraverse/Noice") else problem
     app.said = problem.message
     return
 let answer = noice.web_answer(window, app.job)
@@ -298,6 +298,6 @@ if pasted.w > 0
   app.said = f"{pasted.w} by {pasted.h} dots"
 ```
 
-`copied_painting` fetches the whole picture, so call it when the person pastes. `noice.picture_copied(window)` only says whether there is one, and is quick enough for every frame. On Linux with X11, another program gets a second to hand its picture or text over. When a very large one takes longer, SDL3 gives up and the clipboard is empty afterwards.
+`copied_painting` fetches the whole picture, so call it when the person pastes. `noice.picture_copied(window)` only says whether there is one, and is quick enough for every frame.
 
-`noice.tell_person(window, "Export", "The film is ready.")` shows a message of the system, which the person also sees while they use another program. Keep it for the end of something long, and use `noice.notice` for all that happens in front of them. Linux needs `notify-send` for it. It has the title of the window as its program, and as its own title when that is empty. It is false when the system has no way to show it, but true says only that the system got it.
+`noice.tell_person(window, "Export", "The film is ready.")` shows a message of the system, which the person also sees while they use another program. Keep it for the end of something long, and use `noice.notice` for all that happens in front of them. It has the title of the window as its program, and as its own title when that is empty. It is false when the system has no way to show it, but true says only that the system got it.
