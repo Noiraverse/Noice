@@ -5,6 +5,7 @@
 # nobody can put a link in the place of a folder while this works in it. On Windows, a folder that is held open can't be
 # replaced.
 use noice
+use system
 use files
 use folders
 use gpu
@@ -55,7 +56,7 @@ const as_new = 524481
 # What went wrong in the last call of the system on Linux.
 fn error_number() -> int
   let out = bytes(4)
-  sdl_memcpy_from(out, c_errno(), 4)
+  copy_out(out, c_errno(), 4)
   return get_int32(out, 0)
 
 fn unless_known() or mistake
@@ -473,7 +474,7 @@ fn move_it(from: text, to: text) or mistake
       # Some disks don't know the 1. It also comes for a folder that would go into itself, which fails again here.
       if is_present(to)
         fail is_taken
-      if sdl_rename_path(from, to)
+      if rename_path(from, to)
         return
       wrong = error_number()
       if wrong == 22
@@ -744,7 +745,7 @@ fn trash_into(trash: text, path: text, was: text) or mistake
       # A disk that doesn't know "replace nothing".
       if is_present(f"{trash}/files/{new}")
         wrong = 17
-      else if sdl_rename_path(path, f"{trash}/files/{new}")
+      else if rename_path(path, f"{trash}/files/{new}")
         return
       else
         wrong = error_number()
@@ -792,7 +793,7 @@ fn trash_there(whole: text) or mistake
   put_long(what, 16, kept)
   put_int32(what, 32, 16468)
   let wrong = shell_file(what)
-  sdl_free(kept)
+  end_room(kept)
   if get_int32(what, 36) != 0
     fail "the person stopped it"
   if wrong != 0

@@ -5,6 +5,7 @@ use dots
 use png
 use svg
 use noice
+use system
 use shrink
 use tools
 use shapes
@@ -22,11 +23,6 @@ use window
 use windows
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
-  fn sdl_malloc(size: int) -> int = "SDL_malloc"
-  fn sdl_memcpy(to: int, from: bytes, size: int) -> int = "SDL_memcpy"
-  fn sdl_memcpy_from(to: bytes, from: int, size: int) -> int = "SDL_memcpy"
-  fn sdl_memcpy_over(to: int, from: int, size: int) -> int = "SDL_memcpy"
-  fn sdl_memset4(to: bytes, what: int32, count: int) -> int = "SDL_memset4"
   fn sdl_create_surface_from(w: int32, h: int32, form: int32, dots: bytes, row: int32) -> int = "SDL_CreateSurfaceFrom"
   fn sdl_set_window_icon(window: int, surface: int) -> bool = "SDL_SetWindowIcon"
   fn sdl_convert_surface(surface: int, form: int32) -> int = "SDL_ConvertSurface"
@@ -134,12 +130,6 @@ fn put_address(to: bytes, at: int, address: int)
 fn address_in(from: bytes, at: int) -> int
   return bit_or(bit_and(get_int32(from, at), 4294967295), shift_left(get_int32(from, at + 4), 32))
 
-# A copy that stays where it is, for the addresses in what SDL3 gets. sdl_free ends it.
-fn keep(what: bytes) -> int
-  let out = sdl_malloc(length(what))
-  must(out != 0)
-  return sdl_memcpy(out, what, length(what))
-
 fn keep_text(what: text) -> int
   let out = bytes(length(what) + 1)
   for i in 0..length(what)
@@ -224,7 +214,7 @@ fn own_code(name: text) -> text
 fn kept_shader(file: text, source: text, start: text, form: text) -> Part
   let size = bytes(8)
   if exists(file)
-    let code = sdl_load_file(file, size)
+    let code = file_in_room(file, size)
     let out = Part(code=code, size=address_in(size, 0), start=start)
     # The last 4 bytes tell whether the file is whole, because a card can't be asked: some drivers end the program.
     if code != 0 and out.size % 4 == 0 and out.size > 8
@@ -233,20 +223,20 @@ fn kept_shader(file: text, source: text, start: text, form: text) -> Part
         return out
       out.size += 4
     if code != 0
-      sdl_free(code)
+      end_room(code)
       if out.size == 5
         # It has no such function.
         return Part(mistakes="error X3501")
   let out = compiled_by_glslc(source, start, form)
   if out.mistakes == ""
     let whole = bytes(out.size + 4)
-    sdl_memcpy_from(whole, out.code, out.size)
+    copy_out(whole, out.code, out.size)
     put_int32(whole, out.size, sum_of(out))
     let kept = keep(whole)
     # Under another name first, so that a program that ends in between leaves no half of a file.
-    if sdl_save_file(file + ".saving", kept, out.size + 4)
-      sdl_rename_path(file + ".saving", file)
-    sdl_free(kept)
+    if room_to_file(file + ".saving", kept, out.size + 4)
+      rename_path(file + ".saving", file)
+    end_room(kept)
   else if contains(out.mistakes, "X3501")
     write_file(file, "X3501") else problem
       return out
@@ -255,7 +245,7 @@ fn kept_shader(file: text, source: text, start: text, form: text) -> Part
 # A number that is another one when a byte of the code is.
 fn sum_of(part: Part) -> int
   let code = bytes(part.size)
-  sdl_memcpy_from(code, part.code, part.size)
+  copy_out(code, part.code, part.size)
   let out = 5381
   for i in 0..part.size // 4
     out = bit_and(out * 33 + bit_and(get_int32(code, i * 4), 4294967295), 72057594037927935)
@@ -263,7 +253,7 @@ fn sum_of(part: Part) -> int
 
 fn end_of_part(part: Part) -> int
   let all = bytes(part.size + 4)
-  sdl_memcpy_from(all, part.code, part.size + 4)
+  copy_out(all, part.code, part.size + 4)
   return get_int32(all, part.size)
 
 # glslc makes SPIR-V, which Vulkan takes, from the same HLSL.
@@ -287,7 +277,7 @@ fn compiled_by_glslc(source: text, start: text, form: text) -> Part
   let process = sdl_create_process(how)
   sdl_destroy_properties(how)
   for each in kept
-    sdl_free(each)
+    end_room(each)
   if process == 0
     return Part(mistakes="Shaders need the program glslc, which isn't here. On Ubuntu, this installs it:\nsudo apt install glslc\nA program with noice.keep_shaders and its folder of compiled shaders runs without it.")
   let to = sdl_get_process_input(process)
@@ -313,7 +303,7 @@ fn compiled_by_glslc(source: text, start: text, form: text) -> Part
 # called @entryPointOutput in it.
 fn has_function(part: Part) -> bool
   let code = bytes(part.size)
-  sdl_memcpy_from(code, part.code, part.size)
+  copy_out(code, part.code, part.size)
   for i in 0..part.size // 4
     # The bytes of @ent.
     if get_int32(code, i * 4) == 1953391936
@@ -325,7 +315,7 @@ fn let_go(part: Part)
     if part.code != 0
       ask_object(part.code, 2)
   else
-    sdl_free(part.code)
+    end_room(part.code)
 
 # `stage` is 0 for the corners and 1 for the dots, which use so many `pictures`. `copies` is 1 when it reads the places of copies.
 # 0 when the graphics card doesn't take it.
@@ -350,7 +340,7 @@ fn on_card(window: Window, part: Part, stage: int, pictures: int, copies: int) -
   put_int32(what, 40, copies)
   put_int32(what, 44, 1)
   let out = sdl_create_gpu_shader(window.device, what)
-  sdl_free(name)
+  end_room(name)
   return out
 
 # Puts both parts together. A solid takes corners from a mesh, and hides what is behind it. Something `clear` lets what is
@@ -411,9 +401,9 @@ fn pipeline_with(window: Window, corners: int, dots: int, buffer: bytes, fields:
     put_int32(what, 148, depth_form)
     put_byte(what, 152, 1)
   let out = sdl_create_gpu_graphics_pipeline(window.device, what)
-  sdl_free(target_at)
-  sdl_free(buffer_at)
-  sdl_free(fields_at)
+  end_room(target_at)
+  end_room(buffer_at)
+  end_room(fields_at)
   return out
 
 # The compiler's words as lines such as "Line 3: undeclared identifier 'x'", without its warnings.
@@ -618,7 +608,7 @@ fn handed_over(window: Window, what: bytes) -> int
   if place == 0
     sdl_release_gpu_transfer_buffer(window.device, out)
     return 0
-  sdl_memcpy(place, what, length(what))
+  copy_in(place, what, length(what))
   sdl_unmap_gpu_transfer_buffer(window.device, out)
   return out
 
@@ -634,7 +624,7 @@ fn all_handed_over(window: Window, parts: [bytes], size: int) -> int
     sdl_release_gpu_transfer_buffer(window.device, out)
     return 0
   for part in parts
-    sdl_memcpy(place, part, length(part))
+    copy_in(place, part, length(part))
     place += length(part)
   sdl_unmap_gpu_transfer_buffer(window.device, out)
   return out
@@ -954,11 +944,21 @@ fn only_in(window: Window, area: [number])
   sdl_set_gpu_scissor(window.pass, inside)
 
 fn put_spot(known: bytes, spot: Spot)
-  let c = cos(spot.turn * one_degree) * spot.size
-  let s = sin(spot.turn * one_degree) * spot.size
-  let matrix = [c, 0.0, s, spot.x, 0.0, spot.size, 0.0, spot.y, -s, 0.0, c, spot.z, 0.0, 0.0, 0.0, 1.0]
-  for i in 0..16
-    put_number(known, 64 + i * 4, matrix[i])
+  let c = spot.size
+  let s = 0.0
+  if spot.turn != 0.0
+    c = cos(spot.turn * one_degree) * spot.size
+    s = sin(spot.turn * one_degree) * spot.size
+  # A matrix with four rows. Its zeros never change.
+  put_number(known, 64, c)
+  put_number(known, 72, s)
+  put_number(known, 76, spot.x)
+  put_number(known, 84, spot.size)
+  put_number(known, 92, spot.y)
+  put_number(known, 96, -s)
+  put_number(known, 104, c)
+  put_number(known, 108, spot.z)
+  put_number(known, 124, 1.0)
   put_int32(known, 164, spot.which)
   put_int32(known, 168, 0)
   put_number(known, 176, shade(spot.color, 65536))
@@ -1083,7 +1083,7 @@ fn hand_painting(window: Window, painting: Painting, part: [int])
           return
         borrowed = turned
   let about = bytes(32)
-  sdl_memcpy_from(about, borrowed, 32)
+  copy_out(about, borrowed, 32)
   let row = get_int32(about, 16)
   let first = address_in(about, 24) + part[1] * row + part[0] * 4
   if window.device == 0
@@ -1119,7 +1119,7 @@ fn room_through(window: Window, first: int, wide: int, rows: int, row: int) -> i
     sdl_release_gpu_transfer_buffer(window.device, out)
     return 0
   for y in 0..rows
-    sdl_memcpy_over(place + y * wide, first + y * row, wide)
+    copy_across(place + y * wide, first + y * row, wide)
   sdl_unmap_gpu_transfer_buffer(window.device, out)
   return out
 
@@ -1160,7 +1160,7 @@ fn image_of(surface: int) -> Image
   if plain == 0
     return Image()
   let about = bytes(32)
-  sdl_memcpy_from(about, plain, 32)
+  copy_out(about, plain, 32)
   let w = get_int32(about, 8)
   let h = get_int32(about, 12)
   let out = Image(w=w, h=h, dots=surface_dots(plain, w, h))
@@ -1176,7 +1176,6 @@ fn surface_from(image: Image) -> int
   let out = sdl_convert_surface(borrowed, 376840196)
   sdl_destroy_surface(borrowed)
   return out
-
 
 # Copies letters that are new in this frame into the pictures of their fonts.
 fn hand_letters(window: Window, ui: Ui)

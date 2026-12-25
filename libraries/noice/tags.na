@@ -4,6 +4,7 @@ use font
 use mp3
 use music
 use noice
+use system
 use vorbis
 
 # A file that is read in small pieces. For an .ogg file, `rest` is how much of the packet is in this page, `last` whether it ends
@@ -14,10 +15,10 @@ record TagFile io=0 size=0 at=0 next=0 rest=0 last=false whose="" held=""
 const longest_tag = 1000
 
 fn do_read_tags(file: text) -> Tags or mistake
-  let io = open_growing(file)
+  let io = open_to_read(file)
   if io == 0
     fail "can't open " + file
-  let from = TagFile(io=io, size=growing_size(io))
+  let from = TagFile(io=io, size=size_of_open(io))
   let out = Tags()
   let start = piece_at(from, 0, 12)
   let fine = true
@@ -27,7 +28,7 @@ fn do_read_tags(file: text) -> Tags or mistake
     fine = tags_of_wav(from, out)
   else
     fine = tags_of_mp3(from, out)
-  close_growing(io)
+  end_reading(io)
   if not fine
     fail "can't read what " + file + " says about itself. Noice reads .wav, .mp3, .flac and .ogg with Vorbis"
   return out
@@ -39,7 +40,7 @@ fn piece_at(from: TagFile, at: int, count: int) -> text
     return slice(from.held, start, clamp(at + count, start, length(from.held)))
   if at < 0 or count <= 0 or at >= from.size
     return ""
-  return growing_part(from.io, at, min(count, from.size - at))
+  return bytes_in_open(from.io, at, min(count, from.size - at))
 
 # Goes to the next page of this sound. False at the end of the file.
 fn turn_page(from: TagFile) -> bool
@@ -234,7 +235,7 @@ fn tags_of_mp3(from: TagFile, out: Tags) -> bool
     put_byte(copy, i, some[i])
   let data = keep(copy)
   out.seconds = seconds_of_mp3(Music(data=data, size=length(some)), end - start)
-  sdl_free(data)
+  end_room(data)
   return out.seconds >= 0.0
 
 # How long an .mp3 file with `size` bytes of sound is, from its first piece. -1 when it is something else.

@@ -5,6 +5,7 @@ use tray
 use icons
 use cells
 use noice
+use system
 use chart
 use edit
 use pixel
@@ -550,7 +551,7 @@ fn pick_text(yes: bool, a: text, b: text) -> text
 
 # Reads the script that the environment variable NOICE_SCRIPT names. It has one step on each line.
 fn read_script(window: Window)
-  let file = sdl_variable("NOICE_SCRIPT")
+  let file = environment("NOICE_SCRIPT")
   if file == ""
     return
   let steps = lines(read_file(file)) else problem

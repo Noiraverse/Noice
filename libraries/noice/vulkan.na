@@ -231,6 +231,8 @@ record Vulkan
   begins:{int: text}
   # The shaders and pipelines that nobody freed yet, each with what frees it.
   made:{int: int}
+  # Goes up when the dots of a picture change, and when a picture or a buffer goes.
+  pictures_at=0
 
 # Calls one of Vulkan's functions. Each value takes 8 bytes, which is right for whole numbers of 32 bits too, and none of the
 # functions here takes any other. What comes back is the result of Vulkan: 0 is for success, and mistakes are below 0.
@@ -310,18 +312,21 @@ fn make(v: Vulkan, which: int, about: int) -> int
     return 0
   return place_at(v, out)
 
+# Makes `place`, which begins at `base`, ready for calls with up to `count` values.
+fn ready_for_calls(place: bytes, base: int, count: int)
+  for i in 0..count
+    # 20 is the kind of a whole number with 64 bits. Each value begins with it, and stands 24 bytes after the one before.
+    put_byte(place, i * 2, 20)
+    put_byte(place, 160 + i * 24, 20)
+    put_address(place, 32 + i * 8, base + 160 + i * 24)
+
 # Starts Vulkan for this window. When `ready` is false afterwards, this computer can't do it, and `why` says what was missing.
 # `processor` allows a Vulkan that draws with the processor, which is for tests, and `scenes` is for a window with shaders.
 fn start_vulkan(program: int, window: int, processor: bool, scenes: bool) -> Vulkan
   let v = Vulkan(scenes=scenes, scratch=bytes(65536), calls=bytes(640), result=bytes(24))
   v.base = vk_address(v.scratch, v.scratch, 0)
   v.calls_base = vk_address(v.calls, v.calls, 0)
-  for i in 0..16
-    # 20 is the kind of a whole number with 64 bits. Each value begins with it, and stands 24 bytes after the one before.
-    put_byte(v.calls, i * 2, 20)
-    put_byte(v.calls, 160 + i * 24, 20)
-    put_int32(v.calls, 32 + i * 8, bit_and(v.calls_base + 160 + i * 24, 4294967295))
-    put_int32(v.calls, 36 + i * 8, shift_right(v.calls_base + 160 + i * 24, 32))
+  ready_for_calls(v.calls, v.calls_base, 16)
   let library_place = vk_load_library("vulkan-1.dll")
   if library_place == 0
     v.why = "there is no vulkan-1.dll"
@@ -467,10 +472,14 @@ fn is_slot_added(v: Vulkan) -> bool
   slot.commands = place_at(v, out)
   slot.fence = make(v, create_fence, block_of(v, 24, [0, 8]))
   slot.ready = make(v, create_semaphore, block_of(v, 24, [0, 9]))
-  let kinds = block_of(v, 16, [0, 7, 4, 512, 8, 8, 12, 512])
-  slot.sets = make(v, create_set_pool, block_of(v, 40, [0, 33, 20, 1024, 24, 2, 32, kinds]))
+  slot.sets = made_slot_sets(v)
+  let good = slot.fence != 0 and slot.ready != 0 and slot.sets != 0
   push(v.slots, slot)
-  return slot.fence != 0 and slot.ready != 0 and slot.sets != 0
+  return good
+
+fn made_slot_sets(v: Vulkan) -> int
+  let kinds = block_of(v, 16, [0, 7, 4, 512, 8, 8, 12, 512])
+  return make(v, create_set_pool, block_of(v, 40, [0, 33, 20, 1024, 24, 2, 32, kinds]))
 
 fn set_layout(v: Vulkan, kind: int, stage: int) -> int
   let one = block_of(v, 24, [4, kind, 8, 1, 12, stage])
@@ -606,7 +615,7 @@ fn free_old(v: Vulkan, before: int)
 fn take_room(v: Vulkan, room: Memory, size: int, what_for: int, wishes: [int]) -> int
   let at = (room.used + 255) // 256 * 256
   if room.buffer == 0 or at + size > room.size
-    let larger = max(size + size // 2, max(room.size, 65536))
+    let larger = max(size + size // 2, max(room.size * 2, 65536))
     drop_room(v, room)
     if not made_room(v, room, larger, what_for, wishes)
       return -1
@@ -825,6 +834,7 @@ fn put_dots_in(v: Vulkan, which: int, x: int, y: int, w: int, h: int, from: int,
   vk(v, cmd_copy_in, [commands, news.buffer, texture.image, for_changes, 1, how])
   turn_image(v, commands, texture.image, for_changes, for_shaders, 0, 1)
   texture.stale = texture.levels > 1
+  v.pictures_at += 1
   return true
 
 # The number of this picture at a half, a quarter and so on. `level` is 1 for the half. They are made again after a change.
@@ -1046,22 +1056,30 @@ fn sets_for(v: Vulkan, at: int) -> [int]
     slot.list_sets = {}
     slot.value_set = new_set(v, slot, v.value_layout)
     let numbers = block_of(v, 24, [0, buffer, 8, 0, 16, 32])
+    if slot.value_set == 0
+      slot.set_room = 0
+      return []
     vk(v, update_sets, [v.device, 1, block_of(v, 64, [0, 35, 16, slot.value_set, 32, 1, 36, 8, 48, numbers]), 0, 0])
   if not contains(slot.list_sets, at)
     let one = new_set(v, slot, v.list_layout)
+    if one == 0
+      return []
     # -1 is for all of it from there on.
     let lists = block_of(v, 24, [0, buffer, 8, at, 16, -1])
     vk(v, update_sets, [v.device, 1, block_of(v, 64, [0, 35, 16, one, 32, 1, 36, 7, 48, lists]), 0, 0])
     slot.list_sets[at] = one
-  if slot.value_set == 0 or slot.list_sets[at] == 0
-    return []
   return [slot.list_sets[at], slot.value_set]
 
 fn new_set(v: Vulkan, slot: Slot, layout: int) -> int
-  let out = space(v, 8)
-  if vk(v, allocate_sets, [v.device, block_of(v, 40, [0, 34, 16, slot.sets, 24, 1, 32, block_of(v, 8, [0, layout])]), out]) != 0
-    return 0
-  return place_at(v, out)
+  for i in 0..2
+    let out = space(v, 8)
+    if slot.sets != 0 and vk(v, allocate_sets, [v.device, block_of(v, 40, [0, 34, 16, slot.sets, 24, 1, 32, block_of(v, 8, [0, layout])]), out]) == 0
+      return place_at(v, out)
+    if i == 0
+      # That one is full. This frame still uses what is in it, so it goes later.
+      let_go_later(v, destroy_set_pool, slot.sets)
+      slot.sets = made_slot_sets(v)
+  return 0
 
 # After the window is gone or before it goes.
 fn end_vulkan(v: Vulkan)

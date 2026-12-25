@@ -1,3 +1,4 @@
+use system
 # Needs Noira 0.3.0 or newer.
 # Noice: buttons, sliders, lists and text boxes, a pixel font, and a window to draw them in. A program says `use noice`
 # and writes `noice.` in front of these names. It can't see the names in the other files.
@@ -3397,7 +3398,7 @@ fn open_file(file: text) -> bool
 # From here on, the program ignores NOICE_SCRIPT. An app for others can call it before `open_window`, so that nobody works it
 # through a script.
 fn ignore_scripts()
-  sdl_set_variable(sdl_variables(), "NOICE_SCRIPT", "", true)
+  set_variable("NOICE_SCRIPT", "")
 
 # Puts everything that was drawn since `clear` on the screen.
 fn show(window: Window)
@@ -3480,7 +3481,7 @@ fn update_part(window: Window, painting: Painting, left: int, top: int, w: int, 
 
 # Gives all dots this color, such as `noice.rgb(255, 255, 255)` for white paper. `noice.faded(0, 0.0)` empties it.
 fn fill_painting(painting: Painting, color: int)
-  sdl_memset4(painting.dots, as_dot(color), painting.w * painting.h)
+  fill_own(painting.dots, as_dot(color), painting.w * painting.h)
 
 fn load_painting(window: Window, file: text) -> Painting or mistake
   return try do_load_painting(window, file)
@@ -3541,7 +3542,7 @@ fn free_sound(speaker: Speaker, sound: Sound)
       push(all, playing)
   for playing in all
     stop_sound(speaker, playing)
-  sdl_free(sound.data)
+  end_room(sound.data)
   sound.data = 0
 
 # Plays it once, together with everything that plays already. 1 is as loud as in the file. Gives back a number for the
@@ -3674,7 +3675,7 @@ fn keep_shaders(window: Window, folder: text)
     return
   window.shaders = copy(folder)
   if not exists(folder)
-    sdl_create_directory(folder)
+    make_path(folder)
 
 # `source` is HLSL with a function `ps`, which gives the color of a dot. With a function `vs` too, it draws a mesh, and
 # without one the whole window. shader.hlsl has what both can use.

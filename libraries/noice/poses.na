@@ -1,6 +1,7 @@
 # Models that move: what a .gltf file says about it, and how a model comes to look as it does at a moment. The bones are on the
 # graphics card, which moves the corners itself, so only the places of the bones change from frame to frame.
 use noice
+use system
 use json
 use gltf
 use gpu
@@ -297,7 +298,7 @@ fn new_on_card(window: Window, through: int, buffer: int, what: bytes) -> bool
   let place = sdl_map_gpu_transfer_buffer(window.device, through, true)
   if not worked(window, place != 0)
     return false
-  sdl_memcpy(place, what, length(what))
+  copy_in(place, what, length(what))
   sdl_unmap_gpu_transfer_buffer(window.device, through)
   # Together with the frame, unless its shaders began already.
   if window.pass == 0

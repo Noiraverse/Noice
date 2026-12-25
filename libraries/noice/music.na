@@ -10,6 +10,7 @@ use flac
 use gpu
 use mp3
 use noice
+use system
 use sound
 use vorbis
 use window
@@ -99,18 +100,18 @@ record Music
 
 fn tape_get(tape: int, at: int) -> int
   let out = bytes(8)
-  sdl_memcpy_from(out, tape + at, 8)
+  copy_out(out, tape + at, 8)
   return address_in(out, 0)
 
 fn tape_put(tape: int, at: int, value: int)
   let what = bytes(8)
   put_address(what, 0, value)
-  sdl_memcpy(tape + at, what, 8)
+  copy_in(tape + at, what, 8)
 
 fn bytes_from(m: Music, at: int, count: int) -> bytes
   let out = bytes(max(count, 1))
   if at >= 0 and count > 0 and at + count <= m.size
-    sdl_memcpy_from(out, m.data + at, count)
+    copy_out(out, m.data + at, count)
   return out
 
 # A page of an .ogg file: how long it is, the sound that it belongs to, what it counts at its end or -1, its kind, and the sizes of
@@ -433,8 +434,8 @@ fn make_tape(m: Music, stream: int, loops: bool) -> int
   let each = m.channels * 2
   # A tape always has room for more than what is written at once, also when a broken file says that a second has one frame.
   let room = max(min(m.rate * seconds_kept, 16777216 // each), least_room)
-  let ring = sdl_malloc(room * each)
-  let tape = sdl_malloc(tape_long)
+  let ring = new_room(room * each)
+  let tape = new_room(tape_long)
   must(ring != 0 and tape != 0)
   for i in 0..tape_long // 8
     tape_put(tape, i * 8, 0)
@@ -455,9 +456,9 @@ fn make_tape(m: Music, stream: int, loops: bool) -> int
   return tape
 
 fn free_tape(tape: int)
-  sdl_free(tape_get(tape, tape_ring))
-  sdl_free(tape_get(tape, tape_data))
-  sdl_free(tape)
+  end_room(tape_get(tape, tape_ring))
+  end_room(tape_get(tape, tape_data))
+  end_room(tape)
 
 fn tape_is(tape: int, what: int) -> bool
   return bit_and(tape_get(tape, tape_state), what) != 0
@@ -528,13 +529,13 @@ fn write_tape(tape: int, what: bytes, from: int, count: int)
   let at = end % room
   let part = min(count, room - at)
   if from == 0
-    sdl_memcpy(ring + at * each, what, part * each)
+    copy_in(ring + at * each, what, part * each)
     if count > part
-      sdl_memcpy(ring, slice_bytes(what, part * each, (count - part) * each), (count - part) * each)
+      copy_in(ring, slice_bytes(what, part * each, (count - part) * each), (count - part) * each)
   else
-    sdl_memcpy(ring + at * each, slice_bytes(what, from * each, part * each), part * each)
+    copy_in(ring + at * each, slice_bytes(what, from * each, part * each), part * each)
     if count > part
-      sdl_memcpy(ring, slice_bytes(what, (from + part) * each, (count - part) * each), (count - part) * each)
+      copy_in(ring, slice_bytes(what, (from + part) * each, (count - part) * each), (count - part) * each)
   tape_put(tape, tape_end, end + count)
   tape_put(tape, tape_low, max(tape_get(tape, tape_low), end + count - room))
   hand_over(tape, end, count)
@@ -658,7 +659,7 @@ fn forget_music(speaker: Speaker, voice: Voice)
 fn do_play_music(speaker: Speaker, file: text, volume: number, loops: bool) -> int or mistake
   forget_ended(speaker)
   let about = bytes(40)
-  if not sdl_path_info(file, about)
+  if not path_info(file, about)
     fail "can't read the music " + file + ": there is no such file"
   if get_int32(about, 0) != 1
     fail "can't read the music " + file + ": it isn't a file"
@@ -668,14 +669,14 @@ fn do_play_music(speaker: Speaker, file: text, volume: number, loops: bool) -> i
   if bytes_in_file(file, 0, 4) == "RIFF"
     return try play_whole(speaker, file, volume, loops)
   let count = bytes(8)
-  let data = sdl_load_file(file, count)
+  let data = file_in_room(file, count)
   if data == 0
-    fail "can't read the music " + file + ": " + sdl_get_error()
+    fail "can't read the music " + file + ": " + trouble()
   let m = open_music(data, address_in(count, 0)) else problem
-    sdl_free(data)
+    end_room(data)
     fail "can't read the music " + file + ": " + problem.message
   if speaker.device == 0
-    sdl_free(data)
+    end_room(data)
     return 0
   let how = bytes(12)
   put_int32(how, 0, short_waves)
@@ -687,7 +688,7 @@ fn do_play_music(speaker: Speaker, file: text, volume: number, loops: bool) -> i
   else
     voice.stream = new_stream(speaker, voice)
   if voice.stream == 0
-    sdl_free(data)
+    end_room(data)
     return 0
   voice.tape = make_tape(m, voice.stream, loops)
   voice.less = room_for_sound(speaker, Sound(loud=1.0), voice.volume)
@@ -710,30 +711,30 @@ fn play_whole(speaker: Speaker, file: text, volume: number, loops: bool) -> int 
   let sound = try do_load_sound(file)
   let playing = start_voice(speaker, sound, volume, loops)
   if playing == 0
-    sdl_free(sound.data)
+    end_room(sound.data)
     return 0
   let voice = speaker.voices[playing]
   voice.from = -1
   if voice.own == 0
     voice.own = sound.data
   else
-    sdl_free(sound.data)
+    end_room(sound.data)
   return playing
 
 # For `load_sound`: a file whose sound `open_music` unpacks, all at once.
 fn load_packed(file: text) -> Sound or mistake
   let count = bytes(8)
-  let data = sdl_load_file(file, count)
+  let data = file_in_room(file, count)
   if data == 0
-    fail "can't read the sound " + file + ": " + sdl_get_error()
+    fail "can't read the sound " + file + ": " + trouble()
   let m = open_music(data, address_in(count, 0)) else problem
-    sdl_free(data)
+    end_room(data)
     fail "can't read the sound " + file + ": " + problem.message
   let each = m.channels * 2
   if m.total * each > largest_sound
-    sdl_free(data)
+    end_room(data)
     fail "the sound " + file + " is too long for `load_sound`. `play_music` plays long ones"
-  let out = Sound(data=sdl_malloc(m.total * each), how=bytes(12))
+  let out = Sound(data=new_room(m.total * each), how=bytes(12))
   let what = bytes(piece_frames * each)
   let done = 0
   while out.data != 0 and done < m.total
@@ -741,11 +742,11 @@ fn load_packed(file: text) -> Sound or mistake
     let more = min(unpack(m, what, piece_frames), m.total - done)
     if more < 1
       break
-    sdl_memcpy(out.data + done * each, what, more * each)
+    copy_in(out.data + done * each, what, more * each)
     done += more
-  sdl_free(data)
+  end_room(data)
   if done == 0
-    sdl_free(out.data)
+    end_room(out.data)
     fail "can't read the sound " + file + ": it is empty"
   put_int32(out.how, 0, short_waves)
   put_int32(out.how, 4, m.channels)

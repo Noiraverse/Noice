@@ -77,11 +77,11 @@ fn do_ask_web(window: Window, way: text, address: text, heads: [text], body: tex
 fn too_much_saved(job: Job) -> bool
   if job.part == "" or job.most <= 0
     return false
-  let io = open_growing(job.part)
+  let io = open_to_read(job.part)
   if io == 0
     return false
-  let size = growing_size(io)
-  close_growing(io)
+  let size = size_of_open(io)
+  end_reading(io)
   return size > job.most
 
 # A new line would begin another line of the head, so that a text from a stranger could add some.

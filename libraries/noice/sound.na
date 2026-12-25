@@ -1,6 +1,7 @@
 # What sound needs of SDL3. Each sound that plays is a stream of its own, and SDL3 mixes them.
 use lines
 use noice
+use system
 use gpu
 use window
 use vorbis
@@ -32,7 +33,6 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_lock_audio_stream(stream: int) -> bool = "SDL_LockAudioStream"
   fn sdl_unlock_audio_stream(stream: int) -> bool = "SDL_UnlockAudioStream"
   fn sdl_convert_audio_samples(from: bytes, what: bytes, size: int32, to: bytes, out: bytes, out_size: bytes) -> bool = "SDL_ConvertAudioSamples"
-  fn sdl_copy(to: int, from: int, size: int) -> int = "SDL_memcpy"
   fn sdl_get_global_properties() -> int32 = "SDL_GetGlobalProperties"
   fn sdl_get_string_property(properties: int32, name: text, otherwise: int) -> int = "SDL_GetStringProperty"
   fn sdl_set_string_property(properties: int32, name: text, value: text) -> bool = "SDL_SetStringProperty"
@@ -93,7 +93,7 @@ fn is_stream_empty(stream: int) -> bool
 
 fn free_voice(speaker: Speaker, voice: Voice)
   if voice.own != 0
-    sdl_free(voice.own)
+    end_room(voice.own)
     voice.own = 0
   if voice.tape != 0
     forget_music(speaker, voice)
@@ -201,11 +201,11 @@ fn lengthen(voice: Voice)
   if voice.size <= 0 or voice.size >= wanted
     return
   let times = wanted // voice.size + 1
-  let place = sdl_malloc(voice.size * times)
+  let place = new_room(voice.size * times)
   if place == 0
     return
   for i in 0..times
-    sdl_copy(place + i * voice.size, voice.data, voice.size)
+    copy_across(place + i * voice.size, voice.data, voice.size)
   voice.own = place
   voice.data = place
   voice.size = voice.size * times
@@ -303,7 +303,7 @@ fn as_waves(how: bytes, what: bytes, count: int) -> bytes
   let place = bytes(8)
   let size = bytes(4)
   if sdl_convert_audio_samples(how, what, count * (get_int32(how, 0) % 256 // 8), plain, place, size)
-    sdl_memcpy_from(out, address_in(place, 0), min(get_int32(size, 0), count * 4))
+    copy_out(out, address_in(place, 0), min(get_int32(size, 0), count * 4))
     sdl_free(address_in(place, 0))
   return out
 
@@ -367,7 +367,7 @@ fn loudness_of(data: int, size: int, how: bytes) -> number
     piece = 4096
   let what = bytes(piece)
   for i in 0..pieces
-    sdl_memcpy_from(what, data + (size - piece) // max(pieces - 1, 1) * i // 8 * 8, piece)
+    copy_out(what, data + (size - piece) // max(pieces - 1, 1) * i // 8 * 8, piece)
     if form == float_waves
       for k in 0..piece // 4
         most = max(most, abs(get_number(what, k * 4)))
@@ -408,12 +408,12 @@ fn do_load_sound(file: text) -> Sound or mistake
   # No sound needs more, and a broken file would take all memory when it repeats.
   let rate = get_int32(out.how, 8)
   if rate < 1 or rate > most_rate
-    sdl_free(out.data)
+    end_room(out.data)
     fail f"the sound {file} says that it has {rate} numbers for each second, and Noice plays up to {most_rate}"
   # The lowest 8 bits of the form are the bits of one number.
   let each = get_int32(out.how, 0) % 256 // 8 * get_int32(out.how, 4)
   if out.size <= 0 or each <= 0
-    sdl_free(out.data)
+    end_room(out.data)
     fail "the sound " + file + " is empty"
   out.seconds = number(out.size // each) / number(get_int32(out.how, 8))
   out.loud = loudness_of(out.data, out.size, out.how)

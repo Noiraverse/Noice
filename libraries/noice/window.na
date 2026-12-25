@@ -2,6 +2,7 @@
 use direct
 use act
 use noice
+use system
 use gpu
 use reset
 use fingers
@@ -63,8 +64,6 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_get_platform() -> text = "SDL_GetPlatform"
   fn sdl_show_simple_message_box(kind: int32, title: text, what: text, window: int) -> bool = "SDL_ShowSimpleMessageBox"
   fn sdl_free(what: int) = "SDL_free"
-  fn sdl_load_file(file: text, size: bytes) -> int = "SDL_LoadFile"
-  fn sdl_save_file(file: text, data: int, size: int) -> bool = "SDL_SaveFile"
   fn sdl_create_window(title: text, w: int32, h: int32, flags: int) -> int = "SDL_CreateWindow"
   fn sdl_set_window_minimum_size(window: int, w: int32, h: int32) -> bool = "SDL_SetWindowMinimumSize"
   fn sdl_pump_events() = "SDL_PumpEvents"
@@ -82,11 +81,8 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_set_window_fullscreen(window: int, full: bool) -> bool = "SDL_SetWindowFullscreen"
   fn sdl_create_system_cursor(which: int32) -> int = "SDL_CreateSystemCursor"
   fn sdl_set_cursor(cursor: int) -> bool = "SDL_SetCursor"
-  fn sdl_variable(name: text) -> text = "SDL_getenv"
   fn sdl_variables() -> int = "SDL_GetEnvironment"
   fn sdl_set_variable(all: int, name: text, value: text, over: bool) -> bool = "SDL_SetEnvironmentVariable"
-  fn sdl_current_folder() -> text = "SDL_GetCurrentDirectory"
-  fn sdl_open_url(address: text) -> bool = "SDL_OpenURL"
   fn sdl_wait_event_timeout(event: bytes, longest: int32) -> bool = "SDL_WaitEventTimeout"
   fn sdl_poll_event(event: bytes) -> bool = "SDL_PollEvent"
   fn sdl_convert_event_to_render_coordinates(renderer: int, event: bytes) -> bool = "SDL_ConvertEventToRenderCoordinates"
@@ -273,7 +269,7 @@ fn put_free(window: Window, x: int, y: int)
   let off = 0
   let i = 0
   while all != 0 and i < get_int32(count, 0) and off < 300
-    sdl_memcpy_from(which, all + i * 8, 8)
+    copy_out(which, all + i * 8, 8)
     i += 1
     let other = get_int32(which, 0) + get_int32(which, 4) * 4294967296
     if get_int32(which, 0) < 0

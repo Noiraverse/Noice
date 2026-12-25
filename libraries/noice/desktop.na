@@ -4,6 +4,7 @@ use draw
 use files
 use gpu
 use noice
+use system
 use tags
 use tools
 use window
@@ -11,10 +12,6 @@ use window
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_get_clipboard_data(kind: text, size: bytes) -> int = "SDL_GetClipboardData"
   fn sdl_has_clipboard_data(kind: text) -> bool = "SDL_HasClipboardData"
-  fn sdl_free_at(which: int) = "SDL_free"
-  fn sdl_copy_out(to: bytes, from: int, size: int) -> int = "SDL_memcpy"
-  fn sdl_copy_in(to: int, from: bytes, size: int) -> int = "SDL_memcpy"
-  fn sdl_copy_across(to: int, from: int, size: int) -> int = "SDL_memcpy"
 
 library "user32.dll"
   fn open_clipboard(window: int) -> bool = "OpenClipboard"
@@ -65,9 +62,9 @@ fn do_copied_painting(window: Window) -> Painting or mistake
     let size = address_in(count, 0)
     if data != 0
       let out = painting_in(window, data, size) else problem
-        sdl_free_at(data)
+        sdl_free(data)
         fail problem.message
-      sdl_free_at(data)
+      sdl_free(data)
       if length(out) > 0
         return pop(out)
   fail no_copied_picture
@@ -79,7 +76,7 @@ fn painting_in(window: Window, data: int, size: int) -> [Painting] or mistake
   if size < 30 or size > 2147483647
     return []
   let all = bytes(size)
-  sdl_copy_out(all, data, size)
+  copy_out(all, data, size)
   let file = text_in_bytes(all, size)
   check_picture(file, window.most_dots) else problem
     fail "can't take the picture from the clipboard: " + problem.message
@@ -111,7 +108,7 @@ fn copied_on_windows(window: Window) -> Painting or mistake
         wrong = problem.message
         continue
   for data in found
-    sdl_free_at(data)
+    end_room(data)
   if length(out) == 0
     fail wrong
   return pop(out)
@@ -144,8 +141,8 @@ fn file_on_clipboard(kind: int, size: bytes) -> int
       global_unlock(memory)
       return 0
     before = 14
-    sdl_copy_out(head, there, 40)
-  let out = sdl_malloc(count + before)
+    copy_out(head, there, 40)
+  let out = new_room(count + before)
   if out != 0
     if before > 0
       let start = bytes(14)
@@ -153,8 +150,8 @@ fn file_on_clipboard(kind: int, size: bytes) -> int
       put_byte(start, 1, 77)
       put_int32(start, 2, count + 14)
       put_int32(start, 10, 14 + dots_begin(head))
-      sdl_copy_in(out, start, 14)
-    sdl_copy_across(out + before, there, count)
+      copy_in(out, start, 14)
+    copy_across(out + before, there, count)
     put_address(size, 0, count + before)
   global_unlock(memory)
   return out
@@ -175,7 +172,7 @@ fn wait_for_clipboard(own: int) -> bool
   for i in 0..5
     if open_clipboard(own)
       return true
-    sdl_delay(10)
+    sleep_exactly(10000000)
   return false
 
 fn do_copy_painting(window: Window, painting: Painting) -> bool
@@ -196,14 +193,14 @@ fn do_copy_painting(window: Window, painting: Painting) -> bool
   if file == ""
     return false
   save_painting(painting, file) else problem
-    sdl_remove_path(file)
+    remove_path(file)
     return false
   # Asking for the text sends what SDL3 still has to say to the system. Otherwise a text copied right before would come after the
   # picture and take its place.
   clipboard()
   # Both read all of it at once, and go on by themselves to hand it to other programs.
   let done = run("sh", ["-c", "if [ -n \"$WAYLAND_DISPLAY\" ] && command -v wl-copy; then wl-copy -t image/png < \"$1\"; else xclip -selection clipboard -t image/png -i \"$1\"; fi > /dev/null 2>&1", "sh", file]) else 1
-  sdl_remove_path(file)
+  remove_path(file)
   return done == 0
 
 # As dots in the way that Windows programs read them, with how much can be seen of each one.
@@ -263,7 +260,7 @@ fn shared_memory(all: bytes, size: int) -> int
   if there == 0
     global_free(out)
     return 0
-  sdl_copy_in(there, all, size)
+  copy_in(there, all, size)
   global_unlock(out)
   return out
 

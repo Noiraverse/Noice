@@ -2,6 +2,7 @@
 use direct
 use tools
 use noice
+use system
 use files
 use folders
 use gpu
@@ -9,7 +10,6 @@ use window
 use windows
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
-  fn sdl_get_pref_path(maker: int, app: text) -> int = "SDL_GetPrefPath"
   fn sdl_get_displays(count: bytes) -> int = "SDL_GetDisplays"
   fn sdl_maximize_window(window: int) -> bool = "SDL_MaximizeWindow"
 
@@ -25,14 +25,10 @@ fn do_app_folder(app: text) -> text or mistake
     name = slice(name, 0, length(name) - 1)
   if name == ""
     fail "an app needs a name for its folder"
-  let place = sdl_get_pref_path(0, name)
-  if place == 0
-    fail "can't make a folder for " + name + ": " + sdl_get_error()
-  let at = bytes(8)
-  put_address(at, 0, place)
-  let out = tidy(get_text(at, 0))
-  sdl_free(place)
-  return out
+  let out = folder_of_app(name)
+  if out == ""
+    fail "can't make a folder for " + name + ": " + trouble()
+  return tidy(out)
 
 fn do_open_settings(window: Window, app: text) -> Settings
   if window.script
@@ -176,9 +172,11 @@ fn note_window(window: Window, settings: Settings)
   let p = settings.place
   if length(p) != 4
     return
-  let full = bit_and(sdl_get_window_flags(window.handle), 128) != 0
+  let full = false
   if platform() == "windows" and window.direct
     full = is_direct_large(window)
+  else
+    full = bit_and(sdl_get_window_flags(window.handle), 128) != 0
   change_setting(settings, of_window, f"{p[0]} {p[1]} {p[2]} {p[3]} {full}")
 
 # Left, top, width and height of the last time, and 1 when the window filled the screen. Nothing when there was none.
@@ -244,7 +242,7 @@ fn can_be_reached(place: [int]) -> bool
   let out = false
   for i in 0..get_int32(count, 0)
     let which = bytes(4)
-    sdl_memcpy_from(which, list + i * 4, 4)
+    copy_out(which, list + i * 4, 4)
     let area = bytes(16)
     if sdl_get_display_usable_bounds(get_int32(which, 0), area)
       let left = get_int32(area, 0)

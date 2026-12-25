@@ -5,6 +5,7 @@ use dots
 use gpu
 use letters
 use noice
+use system
 use preview
 use records
 use reset
@@ -101,7 +102,7 @@ fn move_when_full(window: Window)
   if platform() == "windows" and window.direct
     move_to_vulkan(window, window.direct)
     return
-  if sdl_variable("SDL_RENDER_DRIVER") == ""
+  if environment("SDL_RENDER_DRIVER") == ""
     move_to_card(window)
 
 # A picture while it isn't on any card.

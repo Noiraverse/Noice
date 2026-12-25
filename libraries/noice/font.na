@@ -4,6 +4,7 @@ use png
 use reset
 use rounds
 use noice
+use system
 use tools
 use letters
 use signs
@@ -310,18 +311,18 @@ fn width_in(font: Font, which: int) -> int
 # A few bytes of the file of a large font. `close_fonts` closes it.
 fn bytes_of_font(font: Font, at: int, count: int) -> text
   if font.io == 0
-    font.io = sdl_io_from_file(font.file, "rb")
+    font.io = open_to_read(font.file)
   if font.io == 0
     return ""
   return bytes_in_open(font.io, at, count)
 
 fn close_fonts(font: Font)
   if font.io != 0
-    sdl_close_io(font.io)
+    end_reading(font.io)
     font.io = 0
   for other in font.others
     if other.io != 0
-      sdl_close_io(other.io)
+      end_reading(other.io)
       other.io = 0
 
 # Where the outline of a letter begins and ends in the file. An empty one, such as the space, has no size.

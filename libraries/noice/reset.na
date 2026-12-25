@@ -6,6 +6,7 @@ use png
 use vulkan
 use dots
 use noice
+use system
 use onto
 use plain
 use font
@@ -15,10 +16,6 @@ use tiles
 use preview
 use window
 use windows
-
-library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
-  fn sdl_get_ticks() -> int = "SDL_GetTicks"
-  fn sdl_delay(ms: int32) = "SDL_Delay"
 
 # How to make a picture again: from a file, from the letters that were put into it, or empty. `canvas` is for one that the
 # program draws into. For the letters of a font, `drawn_at` is when they were last used, and `parked` whether they are off the
@@ -45,7 +42,7 @@ fn real(window: Window, number: int) -> int
 # five seconds ends the program, because nobody could see anything.
 fn failed(window: Window)
   let why = sdl_get_error()
-  let now = sdl_get_ticks()
+  let now = clock() // 1000
   if window.failing == 0
     window.failing = now
   window.fails = true
@@ -258,7 +255,7 @@ fn try_again(window: Window) -> bool
     window.was_reset = true
     window.busy = true
     return true
-  if window.handle == 0 or window.failing == 0 or window.remade or sdl_get_ticks() - window.failing < 1000
+  if window.handle == 0 or window.failing == 0 or window.remade or clock() // 1000 - window.failing < 1000
     return false
   window.remade = true
   renew(window, true)

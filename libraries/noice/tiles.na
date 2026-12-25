@@ -6,6 +6,7 @@ use dots
 use gpu
 use letters
 use noice
+use system
 use plain
 use reset
 use shapes
@@ -16,8 +17,6 @@ use window
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_update_window_surface_rects(window: int, areas: bytes, count: int32) -> bool = "SDL_UpdateWindowSurfaceRects"
-  fn sdl_get_ticks_ns() -> int = "SDL_GetTicksNS"
-  fn sdl_delay_ns(ns: int) = "SDL_DelayNS"
   fn sdl_get_current_display_mode(display: int32) -> int = "SDL_GetCurrentDisplayMode"
 
 const tile = 32
@@ -274,7 +273,7 @@ fn set_pace(window: Window, on: bool)
   let mode = sdl_get_current_display_mode(sdl_get_display_for_window(window.handle))
   if window.paces and mode != 0
     let about = bytes(24)
-    sdl_memcpy_from(about, mode, 24)
+    copy_out(about, mode, 24)
     let rate = get_number(about, 20)
     if rate >= 20.0 and rate <= 1000.0
       window.frame_time = int(1000000000.0 / rate)
@@ -289,9 +288,9 @@ fn stays_in_step(window: Window) -> bool
 fn wait_for_turn(window: Window)
   if not window.paces
     return
-  let now = sdl_get_ticks_ns()
+  let now = clock() * 1000
   if now < window.next_frame_at
-    sdl_delay_ns(window.next_frame_at - now)
+    sleep_exactly(window.next_frame_at - now)
     window.next_frame_at += window.frame_time
   else
     window.next_frame_at = now + window.frame_time

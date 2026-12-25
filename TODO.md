@@ -1,6 +1,6 @@
 # What is left to do
 
-This is the state after v0.0.277. The first two parts come before anything new.
+This is the state after v0.0.278. The first two parts come before anything new.
 
 ## Not tried yet
 
@@ -17,10 +17,11 @@ On Windows, `NOICE_DIRECT=1` opens the window through Win32. Without that variab
 
 It ran on an NVIDIA GeForce RTX 4070 Ti SUPER, where 18 of 20 examples look the same as with SDL and the other two change by themselves. Everything else was tried in Wine, with a Vulkan on the processor. Missing there:
 
-- Windows with shaders open without SDL since v0.0.277, with Vulkan from the start. Windows' own compiler, `d3dcompiler_47.dll`, reads the shader, and `translate.na` turns what it makes into SPIR-V. `shader_test.na`, the examples and the viewer give the same pictures as with SDL, but only in Wine with a Vulkan on the processor, not on a real card yet. Without a card for Vulkan, SDL opens such a window as before.
+- Windows with shaders open without SDL since v0.0.277, with Vulkan from the start. Windows' own compiler, `d3dcompiler_47.dll`, reads the shader, and `translate.na` turns what it makes into SPIR-V. `shader_test.na`, the examples and the viewer give the same pictures as with SDL, also on an NVIDIA GeForce RTX 4070 Ti SUPER. There, v0.0.277 took 2 to 10 times as long as SDL for many shapes. v0.0.278 is faster, but nobody has measured it there yet. Without a card for Vulkan, SDL opens such a window as before.
 - When a frame shows a canvas, changes it and shows it again, both show the new one.
 - Gamepads that Windows doesn't know as one of the Xbox, such as those of a PlayStation. The others work, but were only tried with a made-up one.
-- Sound goes through XAudio2 since v0.0.276. That was only heard by a recording in Wine, and not on a real speaker yet. Pictures and .wav files are read by Noice itself now, on every system, and other programs and the icon next to the clock go through Windows.
+- Sound goes through XAudio2 since v0.0.276. Its test passed on a real PC too, but nobody has said yet whether it sounds clean there. Pictures and .wav files are read by Noice itself now, on every system, and other programs and the icon next to the clock go through Windows.
+- Memory, files, folders, the time and languages go through Windows itself on Windows, in `system.na`, with or without `NOICE_DIRECT`. With it, `widgets`, `paint`, `notes` and `shader_test` call no function of SDL any more. Programs still need `SDL3.dll` next to them, because the way through SDL is in them too.
 - When the graphics driver restarts, the processor draws from then on, and pictures from files and all letters come back. That was only tried with a made-up loss of the card in Wine.
 - Noira can't give Windows a function to call. So a window stands still while its title bar is held or the menu of the title bar is open.
 - With Vulkan, the new part of a window that jumps to a larger size was black for up to 0.05 s in 3 of 12 tries. It didn't happen again in the next 12.

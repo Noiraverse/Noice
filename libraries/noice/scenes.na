@@ -14,7 +14,8 @@ use windows
 
 # One draw. `copies` and `pictures` are sets, `values_at` and `colors_at` are where the values for the corners and for the dots
 # are in the memory of the frame, which `values` and `colors` are the sets of. `places` is a second list of corners, with one for each time that the
-# mesh is drawn. `view` is the part of the picture that the mesh is drawn into: its left, top, width and height.
+# mesh is drawn. `left`, `top`, `w` and `h` are the part of the picture that it is drawn into. `again` has further places of values, for
+# drawing the same again with each of them.
 record Call
   pipeline=0
   copies=0
@@ -31,7 +32,11 @@ record Call
   first_order=0
   first_corner=0
   first=0
-  view:[number]
+  left=0.0
+  top=0.0
+  w=0.0
+  h=0.0
+  again:[int]
 
 # What stays the same for the next draws of a window. The first six are for the pieces of a model, `no_copies` is a buffer for
 # meshes without copies, `why` says what was wrong with the last shader, and `links` is what `spirv_from` needs.
@@ -44,12 +49,22 @@ record Scene
   places=0
   view:[number]
   white=0
+  # The pictures that `pictures` was made for, when `v.pictures_at` still is `seen_at`.
+  seen:[int]
+  seen_at=-1
+  # The same for the last mesh and its copies: their numbers, and what the card calls them.
+  mesh=-1
+  corners=0
+  copies_of=-1
+  copies=0
   no_copies=0
   why=""
   links:{text: int}
 
 # How many pictures a shader can read here, and how many bytes of values it can get.
 const scene_most = 8
+# How many of them a program can give to `draw_shader`.
+const scene_pictures = 4
 const scene_room = 768
 # When so many bytes wait for the card, it gets them before the frame is done.
 const waiting_most = 67108864
@@ -208,6 +223,7 @@ fn set_of_pictures(v: Vulkan, pictures: [int]) -> int
   return set
 
 fn drop_sets_with(v: Vulkan, picture: int)
+  v.pictures_at += 1
   let names: [text] = []
   for name, each in v.picture_sets
     if find(each.textures, picture) >= 0
@@ -235,6 +251,7 @@ fn made_scene_buffer(v: Vulkan, size: int) -> int
 fn drop_scene_buffer(v: Vulkan, which: int)
   if not contains(v.buffers, which)
     return
+  v.pictures_at += 1
   if contains(v.buffer_sets, which)
     let one = remove(v.buffer_sets, which)
     push(v.old, Leftover(which=free_sets, what=one.set, turn=v.turn, pool=one.pool))
@@ -318,36 +335,95 @@ fn put_values(v: Vulkan, values: bytes) -> int
     v.lost = true
     return -1
   vk_copy_in(room.place + at, values, min(length(values), scene_room))
+  # A shader may read all of `scene_room`, but it gets no more than there is.
+  room.used = at + min(length(values), scene_room)
   if slot.scene_room != room.number
+    slot.old_sets = slot.old_sets or slot.scene_room != 0
     slot.scene_room = room.number
     slot.scene_set = new_set(v, slot, v.scene_values)
+    if slot.scene_set == 0
+      slot.scene_room = 0
+      v.lost = true
+      return -1
     let numbers = block_of(v, 24, [0, room.buffer, 8, 0, 16, scene_room])
     vk(v, update_sets, [v.device, 1, block_of(v, 64, [0, 35, 16, slot.scene_set, 32, 1, 36, 8, 48, numbers]), 0, 0])
   return at
 
+# One call of Vulkan that comes thousands of times with nearly the same values, laid out as `vk` does it. Only what changes has to be
+# written again. `more` bytes behind the call are for what its values are the addresses of.
+record Often which=0 count=0 all:bytes base=0
+
+const often_more = 424
+
+fn new_often(which: int, values: [int]) -> Often
+  let out = Often(which=which, count=length(values), all=bytes(often_more + 48))
+  out.base = vk_address(out.all, out.all, 0)
+  ready_for_calls(out.all, out.base, length(values))
+  put_values_in(out, values)
+  return out
+
+fn put_values_in(often: Often, values: [int])
+  for i, value in values
+    put_address(often.all, 168 + i * 24, value)
+
+fn call_again(v: Vulkan, often: Often)
+  vk_call(0, v.functions[often.which], 4, 20, often.count, often.base, often.base + 32, v.result)
+
 fn draw_calls(v: Vulkan, commands: int, calls: [Call])
+  if v.lost
+    return
+  v.recorded = true
+  let setting = new_often(cmd_sets, [commands, 0, v.scene_layout, 0, 4, 0, 2, 0])
+  put_values_in(setting, [commands, 0, v.scene_layout, 0, 4, setting.base + often_more, 2, setting.base + often_more + 32])
+  let drawing = new_often(cmd_draw, [commands, 0, 0, 0, 0])
+  let count = -1
+  let times = -1
   let pipeline = 0
-  let sets: [int] = []
   let corners = 0
   let places = 0
   let order = 0
-  let view: [number] = []
+  let left = 0.0
+  let top = 0.0
+  let w = -1.0
+  let h = -1.0
+  # The sets and their places, which are the same for the pieces of one model.
+  let copies = 0
+  let pictures = 0
+  let values = 0
+  let values_at = -1
+  let colors = 0
+  let colors_at = -1
   for call in calls
-    if call.view != view
-      view = copy(call.view)
+    if call.left != left or call.top != top or call.w != w or call.h != h
+      left = call.left
+      top = call.top
+      w = call.w
+      h = call.h
       # Upside down, because Direct3D counts from the bottom to the top there, and shaders are written for that.
       let area = space(v, 24)
-      for i, n in [view[0], view[1] + view[3], view[2], -view[3], 0.0, 1.0]
+      for i, n in [left, top + h, w, -h, 0.0, 1.0]
         put_number(v.scratch, area - v.base + i * 4, n)
       vk(v, cmd_viewport, [commands, 0, 1, area])
-      vk(v, cmd_scissor, [commands, 0, 1, block_of(v, 16, [0, int(view[0]), 4, int(view[1]), 8, int(view[2]), 12, int(view[3])])])
+      vk(v, cmd_scissor, [commands, 0, 1, block_of(v, 16, [0, int(left), 4, int(top), 8, int(w), 12, int(h)])])
     if call.pipeline != pipeline
       pipeline = call.pipeline
       vk(v, cmd_pipeline, [commands, 0, pipeline])
-    let now = [call.copies, call.values, call.pictures, call.colors, call.values_at, call.colors_at]
-    if now != sets
-      sets = now
-      vk(v, cmd_sets, [commands, 0, v.scene_layout, 0, 4, block_of(v, 32, [0, call.copies, 8, call.values, 16, call.pictures, 24, call.colors]), 2, block_of(v, 8, [0, call.values_at, 4, call.colors_at])])
+    let others = call.copies != copies or call.pictures != pictures or call.values != values or call.colors != colors
+    if others
+      copies = call.copies
+      pictures = call.pictures
+      values = call.values
+      colors = call.colors
+      put_address(setting.all, often_more, copies)
+      put_address(setting.all, often_more + 8, values)
+      put_address(setting.all, often_more + 16, pictures)
+      put_address(setting.all, often_more + 24, colors)
+    if others or call.values_at != values_at or call.colors_at != colors_at
+      values_at = call.values_at
+      colors_at = call.colors_at
+      put_int32(setting.all, often_more + 32, values_at)
+      put_int32(setting.all, often_more + 36, colors_at)
+      call_again(v, setting)
     if call.corners != 0 and call.corners != corners
       corners = call.corners
       vk(v, cmd_corners, [commands, 0, 1, block_of(v, 8, [0, corners]), space(v, 8)])
@@ -355,7 +431,18 @@ fn draw_calls(v: Vulkan, commands: int, calls: [Call])
       places = call.places
       vk(v, cmd_corners, [commands, 1, 1, block_of(v, 8, [0, places]), space(v, 8)])
     if call.order == 0
-      vk(v, cmd_draw, [commands, call.count, call.times, 0, 0])
+      if call.count != count or call.times != times
+        count = call.count
+        times = call.times
+        put_values_in(drawing, [commands, count, times])
+      call_again(v, drawing)
+      for at in call.again
+        put_int32(setting.all, often_more + 32, at)
+        put_int32(setting.all, often_more + 36, at)
+        call_again(v, setting)
+        call_again(v, drawing)
+        values_at = at
+        colors_at = at
       continue
     if call.order != order
       order = call.order
@@ -556,18 +643,63 @@ fn scene_draw(window: Window, shader: Shader, mesh: Mesh, places: int, count: in
   let at = put_values(v, window.known)
   if at < 0
     return
-  # White for those that are missing.
-  let seen: [int] = []
-  for i in 0..4
-    push(seen, scene.white)
-    if i < length(pictures) and pictures[i].texture != 0
-      seen[i] = pictures[i].texture
-  let call = Call(pipeline=shader.pipeline, copies=set_of_buffer(v, places), values=v.slots[v.slot].scene_set, colors=v.slots[v.slot].scene_set, values_at=at, colors_at=at, pictures=set_of_pictures(v, seen), count=3, view=copy(scene.view))
+  if not is_seen_again(v, scene, pictures)
+    # White for those that are missing.
+    let seen: [int] = []
+    for i in 0..scene_pictures
+      push(seen, picture_or_white(scene, pictures, i))
+    scene.pictures = set_of_pictures(v, seen)
+    scene.seen = seen
+    scene.seen_at = v.pictures_at
+    scene.mesh = -1
+    scene.copies_of = -1
+  if scene.copies_of != places
+    scene.copies_of = places
+    scene.copies = set_of_buffer(v, places)
+  if scene.mesh != mesh.buffer
+    scene.mesh = mesh.buffer
+    scene.corners = buffer_of(v, mesh.buffer)
+  let values = v.slots[v.slot].scene_set
+  if is_drawn_again(window, scene, shader.pipeline, values, pick_int(shader.solid, scene.corners, 0), pick_int(shader.solid, mesh.count, 3), pick_int(shader.solid, count, 1), at)
+    return
+  let call = Call(pipeline=shader.pipeline, copies=scene.copies, values=values, colors=values, values_at=at, colors_at=at, pictures=scene.pictures, count=3, left=scene.view[0], top=scene.view[1], w=scene.view[2], h=scene.view[3])
   if shader.solid
-    call.corners = buffer_of(v, mesh.buffer)
+    call.corners = scene.corners
     call.count = mesh.count
     call.times = count
   add_call(window, call)
+
+# Adds this place to the last call, when that draws the same with other values. That takes a tenth of the time of a call of its own.
+fn is_drawn_again(window: Window, scene: Scene, pipeline: int, values: int, corners: int, count: int, times: int, at: int) -> bool
+  let d = window.direct
+  if not d or window.waiting or length(d.layers) == 0
+    return false
+  let layer = d.layers[length(d.layers) - 1]
+  if length(layer.calls) == 0
+    return false
+  let last = layer.calls[length(layer.calls) - 1]
+  if last.order != 0 or last.pipeline != pipeline or last.values != values or last.colors != values or last.corners != corners
+    return false
+  if last.count != count or last.times != times or last.pictures != scene.pictures or last.copies != scene.copies
+    return false
+  if last.left != scene.view[0] or last.top != scene.view[1] or last.w != scene.view[2] or last.h != scene.view[3]
+    return false
+  push(last.again, at)
+  return true
+
+fn picture_or_white(scene: Scene, pictures: [Picture], i: int) -> int
+  if i < length(pictures) and pictures[i].texture != 0
+    return pictures[i].texture
+  return scene.white
+
+# Whether `scene.pictures` still is the set for these, from the draw before.
+fn is_seen_again(v: Vulkan, scene: Scene, pictures: [Picture]) -> bool
+  if scene.seen_at != v.pictures_at
+    return false
+  for i in 0..scene_pictures
+    if scene.seen[i] != picture_or_white(scene, pictures, i)
+      return false
+  return true
 
 # The values for the corners of a model, and the places of its pieces.
 fn scene_model(window: Window, places: int, values: bytes)
@@ -586,6 +718,8 @@ fn scene_stuff(window: Window, pictures: [int], values: bytes)
   for each in pictures
     push(seen, pick_int(each == 0, scene.white, each))
   scene.pictures = set_of_pictures(v, seen)
+  # `scene_draw` has to look for its own again.
+  scene.seen_at = -1
   scene.colors = v.slots[v.slot].scene_set
 
 # Draws a piece `count` times, from the place `first` on. `skin` is the buffer with its bones, or 0.
@@ -594,4 +728,4 @@ fn scene_piece(window: Window, pipeline: int, piece: Piece, first: int, count: i
   let scene = scene_of(window)
   if v.lost
     return
-  add_call(window, Call(pipeline=pipeline, copies=set_of_buffer(v, pick_int(skin == 0, scene.no_copies, skin)), values=scene.values, colors=scene.colors, values_at=scene.values_at, colors_at=scene.colors_at, pictures=scene.pictures, corners=buffer_of(v, piece.corners), places=buffer_of(v, scene.places), order=buffer_of(v, piece.order), count=piece.count, times=count, first_order=piece.first_order, first_corner=piece.first_corner, first=first, view=copy(scene.view)))
+  add_call(window, Call(pipeline=pipeline, copies=set_of_buffer(v, pick_int(skin == 0, scene.no_copies, skin)), values=scene.values, colors=scene.colors, values_at=scene.values_at, colors_at=scene.colors_at, pictures=scene.pictures, corners=buffer_of(v, piece.corners), places=buffer_of(v, scene.places), order=buffer_of(v, piece.order), count=piece.count, times=count, first_order=piece.first_order, first_corner=piece.first_corner, first=first, left=scene.view[0], top=scene.view[1], w=scene.view[2], h=scene.view[3]))

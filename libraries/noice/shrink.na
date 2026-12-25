@@ -6,6 +6,7 @@ use dots
 use gpu
 use draw
 use noice
+use system
 use onto
 use reset
 use tools
@@ -160,7 +161,7 @@ fn drop_all_smaller(window: Window, gone: bool)
 fn size_of_texture(texture: int) -> [int]
   # SDL3 has the format, the width and the height at the start of each.
   let about = bytes(12)
-  sdl_memcpy_from(about, texture, 12)
+  copy_out(about, texture, 12)
   return [get_int32(about, 4), get_int32(about, 8), get_int32(about, 0)]
 
 # Whether the dots of this format have an alpha.

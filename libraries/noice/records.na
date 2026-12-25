@@ -8,6 +8,7 @@ use reset
 use shrink
 use dots
 use noice
+use system
 use strips
 use tools
 use window
@@ -380,11 +381,11 @@ fn is_put_in(window: Window, stream: Stream, lists: int, ui: Ui, commands: int) 
   let place = sdl_map_gpu_transfer_buffer(window.device, stream.through, true)
   if not worked(window, place != 0)
     return false
-  sdl_memcpy(place, stream.dots, lists)
+  copy_in(place, stream.dots, lists)
   if ui.packed_end > 0
-    sdl_memcpy(place + lists, ui.packed, ui.packed_end)
+    copy_in(place + lists, ui.packed, ui.packed_end)
     if glyphs > 0
-      sdl_memcpy(place + lists + ui.packed_end + 32, ui.glyphs, glyphs)
+      copy_in(place + lists + ui.packed_end + 32, ui.glyphs, glyphs)
   sdl_unmap_gpu_transfer_buffer(window.device, stream.through)
   put_into(commands, stream.through, stream.buffer, size, true)
   return true

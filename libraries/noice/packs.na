@@ -16,6 +16,7 @@ use font
 use kern
 use letters
 use noice
+use system
 use rounds
 use shapes
 use signs
@@ -48,16 +49,12 @@ const most_glyph_places = 64
 # From here on, a turn is a sharp one: the square of 0.34. Then the way out in `ways_out` is shorter than the root of 0.33.
 const sharp_turn = 0.1156
 
-library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
-  fn sdl_memcpy_bytes(to: bytes, from: bytes, size: int) -> int = "SDL_memcpy"
-  fn sdl_memcmp(a: bytes, b: bytes, size: int) -> int32 = "SDL_memcmp"
-
 # Makes room for `count` records with this picture, and gives back where they begin. `ui.packed_end` says how many came.
 fn room_for_records(ui: Ui, count: int, picture: int) -> int
   let at = ui.packed_end
   if at + count * 32 > length(ui.packed)
     let more = bytes(max(length(ui.packed) * 2, at + count * 32 + 32768))
-    sdl_memcpy_bytes(more, ui.packed, at)
+    copy_over(more, ui.packed, at)
     ui.packed = more
   if ui.packing != length(ui.colors) or picture != ui.packed_picture and picture != 0
     note_picture(ui, picture, at)
@@ -436,7 +433,7 @@ fn note_ready(ui: Ui, font: Font, what: text, quarters: int)
     start = ui.glyphs_end
     if start + 4096 > length(ui.glyphs)
       let more = bytes(start * 2 + 8192)
-      sdl_memcpy_bytes(more, ui.glyphs, start)
+      copy_over(more, ui.glyphs, start)
       ui.glyphs = more
     for i in 0..128
       put_int32(ui.glyphs, start + i * 32, 0)

@@ -1,5 +1,6 @@
 # What the dialogs for files do behind the scenes.
 use noice
+use system
 use gpu
 use window
 use lists
@@ -7,11 +8,6 @@ use files
 use layout
 use write
 use paths
-
-library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
-  fn sdl_get_path_info(path: text, info: bytes) -> bool = "SDL_GetPathInfo"
-  fn sdl_time_to_date_time(ticks: int, date: bytes, local: bool) -> bool = "SDL_TimeToDateTime"
-  fn sdl_get_user_folder(which: int32) -> text = "SDL_GetUserFolder"
 
 library "kernel32.dll"
   fn from_wide(page: int32, flags: int32, from: int, size: int32, to: bytes, room: int32, other: int, used: int) -> int32 = "WideCharToMultiByte"
@@ -64,7 +60,7 @@ fn last_slash(path: text) -> int
   return -1
 
 fn home() -> text
-  let out = tidy(sdl_get_user_folder(0))
+  let out = tidy(own_folder(0))
   if out == ""
     out = tidy(environment("HOME"))
   if out == "" or not is_folder(out)
@@ -74,7 +70,7 @@ fn home() -> text
 # Where "Go to" leads: the person's own folders, and all disks on Windows.
 fn known_places(names: [text], paths: [text])
   for i, name in ["Home", "Desktop", "Documents", "Downloads"]
-    let path = tidy(sdl_get_user_folder([0, 1, 2, 3][i]))
+    let path = tidy(own_folder([0, 1, 2, 3][i]))
     if path != "" and is_folder(path)
       push(names, name)
       push(paths, path)
@@ -108,11 +104,11 @@ fn entries_in(folder: text) -> [FolderEntry] or mistake
 
 # A link with nothing at its other end, and not one to something that is no file and no folder.
 fn leads_nowhere(entry: FolderEntry, path: text, info: bytes) -> bool
-  return entry.link and not sdl_get_path_info(path, info)
+  return entry.link and not path_info(path, info)
 
 # False when there is nothing at the end of a link, or something that is no file and no folder.
 fn add_info(entry: FolderEntry, path: text, info: bytes) -> bool
-  if not sdl_get_path_info(path, info)
+  if not path_info(path, info)
     return false
   let kind = get_int32(info, 0)
   entry.folder = kind == 2
@@ -124,7 +120,7 @@ fn add_info(entry: FolderEntry, path: text, info: bytes) -> bool
 fn windows_entries(folder: text, out: [FolderEntry]) -> bool
   # What Windows says about one: its kind at 0, when it changed at 20, its size at 28 and 32, the kind of link at 36, and its
   # name at 44.
-  let place = sdl_malloc(592)
+  let place = new_room(592)
   must(place != 0)
   let found = bytes(44)
   let name = bytes(1024)
@@ -132,11 +128,11 @@ fn windows_entries(folder: text, out: [FolderEntry]) -> bool
   # Without the short names, and many at once.
   let which = find_first(wide_path(in_folder(folder, "*")), 1, place, 0, 0, 2)
   if which == -1
-    sdl_free(place)
+    end_room(place)
     return false
   let more = true
   while more
-    sdl_memcpy_from(found, place, 44)
+    copy_out(found, place, 44)
     # The zero at the end isn't a part of the name.
     let count = from_wide(65001, 0, place + 44, -1, name, 1024, 0, 0) - 1
     let entry = FolderEntry(name=text_in_bytes(name, count))
@@ -160,7 +156,7 @@ fn windows_entries(folder: text, out: [FolderEntry]) -> bool
   # 18 is that there are no more.
   let whole = last_error() == 18
   find_close(which)
-  sdl_free(place)
+  end_room(place)
   return whole
 
 # Four bytes as a number that is never below 0.
@@ -245,7 +241,7 @@ fn two(n: int) -> text
   return f"{n}"
 
 fn date_of(when: int, date: bytes) -> text
-  if not sdl_time_to_date_time(when, date, true)
+  if not date_parts(when, date)
     return ""
   return f"{get_int32(date, 0)}-{two(get_int32(date, 4))}-{two(get_int32(date, 8))} {two(get_int32(date, 12))}:{two(get_int32(date, 16))}"
 
@@ -349,7 +345,7 @@ fn make_folder(files: Files, ends: [text], goal: int)
   if exists(path)
     files.said = "This name is taken"
     return
-  if not sdl_create_directory(path)
+  if not make_path(path)
     files.said = "The folder can't be made here"
     return
   files.makes = false

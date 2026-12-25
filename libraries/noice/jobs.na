@@ -1,5 +1,6 @@
 # Other programs that run while the app goes on. The window holds them, reads what they say, and gives the app a frame for it.
 use noice
+use system
 use gpu
 use direct
 use files
@@ -89,7 +90,7 @@ fn do_start_program(window: Window, words: [text], folder: text, talks: bool) ->
   let process = sdl_create_process(how)
   sdl_destroy_properties(how)
   for each in kept
-    sdl_free(each)
+    end_room(each)
   if process == 0
     fail f"can't start {words[0]}: {sdl_get_error()}"
   window.last_job += 1

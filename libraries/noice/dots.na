@@ -7,6 +7,7 @@ use font
 use gpu
 use letters
 use noice
+use system
 use plain
 use reset
 use rows
@@ -19,7 +20,6 @@ use window
 use windows
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
-  fn sdl_fill_dots(to: int, color: int32, count: int) -> int = "SDL_memset4"
   fn sdl_fill_surface(onto: int, place: bytes, color: int32) -> bool = "SDL_FillSurfaceRect"
   fn sdl_blit_surface(from: int, part: bytes, onto: int, place: bytes) -> bool = "SDL_BlitSurface"
   fn sdl_set_surface_blend_mode(surface: int, how: int32) -> bool = "SDL_SetSurfaceBlendMode"
@@ -148,7 +148,7 @@ fn paint_many(glass: Glass, at: int, count: int, color: int)
   if count < 32
     paint_plain(glass.dots, at * 4, count, color)
   else
-    sdl_fill_dots(glass.address + at * 4, color, count)
+    fill_dots(glass.address + at * 4, color, count)
 
 fn made_glass(window: Window, glass: Glass, w: int, h: int) -> bool
   end_glass(glass)
@@ -160,7 +160,7 @@ fn made_glass(window: Window, glass: Glass, w: int, h: int) -> bool
     sdl_set_surface_blend_mode(glass.surface, 0)
     # Where its dots are, which stands 24 bytes into what SDL3 knows about it.
     let about = bytes(32)
-    sdl_memcpy_from(about, glass.surface, 32)
+    copy_out(about, glass.surface, 32)
     glass.address = address_in(about, 24)
   glass.row = bytes(w * 4)
   glass.spans = bytes(h * 8)
@@ -440,16 +440,16 @@ fn multiplied_dots(look: Copied) -> bytes
 # The dots of a surface, with no gaps between the rows.
 fn surface_dots(surface: int, w: int, h: int) -> bytes
   let about = bytes(32)
-  sdl_memcpy_from(about, surface, 32)
+  copy_out(about, surface, 32)
   let wide = get_int32(about, 16)
   let from = address_in(about, 24)
   let out = bytes(w * h * 4)
   if wide == w * 4
-    sdl_memcpy_from(out, from, w * h * 4)
+    copy_out(out, from, w * h * 4)
     return out
   let row = bytes(w * 4)
   for y in 0..h
-    sdl_memcpy_from(row, from + y * wide, w * 4)
+    copy_out(row, from + y * wide, w * 4)
     copy_row(out, y * w * 4, row, 0, w)
   return out
 

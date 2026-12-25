@@ -8,6 +8,7 @@ use files
 use gpu
 use jpeg
 use noice
+use system
 use reset
 use shrink
 use tools
@@ -212,7 +213,7 @@ fn hand_rows(window: Window, all: Previews, jpeg: Jpeg, until: int) -> bool
     drop_begun(window, all)
     return true
   let about = bytes(32)
-  sdl_memcpy_from(about, borrowed, 32)
+  copy_out(about, borrowed, 32)
   let dots = address_in(about, 24)
   sdl_destroy_surface(borrowed)
   let step = max(262144 // all.w, 1)

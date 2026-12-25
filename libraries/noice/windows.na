@@ -11,6 +11,7 @@ use gpu
 use jobs
 use layout
 use noice
+use system
 use onto
 use tiles
 use tray
@@ -35,7 +36,7 @@ const to_fit = 1099511627808
 
 fn window_with(handle: int, renderer: int, w: int, h: int) -> Window
   let out = Window(handle=handle, renderer=renderer, w=w, h=h, event=bytes(128), corners=bytes(192000))
-  if sdl_variable("SDL_RENDER_DRIVER") == "gpu"
+  if environment("SDL_RENDER_DRIVER") == "gpu"
     to_card(out)
   ready(out)
   says_letters("C.UTF-8")
@@ -56,7 +57,7 @@ fn new_window(title: text, w: int, h: int, flags: int) -> int
   sdl_set_hint("SDL_TOUCH_MOUSE_EVENTS", "0")
   # Video and gamepads.
   let shown = flags
-  if sdl_variable("NOICE_SCRIPT") != ""
+  if environment("NOICE_SCRIPT") != ""
     # Nobody has to see or hear a program that a script works.
     sdl_set_hint("SDL_AUDIO_DRIVER", "dummy")
     if platform() == "windows"
@@ -209,7 +210,7 @@ fn wait_for_input(window: Window, input: Input, longest: int) -> bool
   let wait = longest
   watch_fingers(window, input)
   if window.soon > 0
-    wait = min(wait, window.soon)
+    wait = min(wait, pick_int(window.hurries, 0, window.soon))
   window.soon = 0
   let others = take_wish(window)
   if others > 0
@@ -346,7 +347,7 @@ fn do_open_quick(title: text, w: int, h: int) -> Window
     if window
       return as_app(window, w, h)
   let handle = new_window(title, w, h, to_fit)
-  if sdl_variable("SDL_RENDER_DRIVER") != ""
+  if environment("SDL_RENDER_DRIVER") != ""
     return as_app(window_with(handle, new_renderer(handle), w, h), w, h)
   return as_app(window_with(handle, plain_renderer(handle), w, h), w, h)
 
@@ -401,10 +402,10 @@ fn is_shown(window: Window, ui: Ui) -> bool
     return false
   before_drawing(window, ui)
   # Showing a picture waits for the screen, and without one, a fast mouse would bring many more frames than anyone can see.
-  let since = sdl_get_ticks() - window.shown_at
+  let since = clock() // 1000 - window.shown_at
   if since < 8
-    sdl_delay(8 - since)
-  window.shown_at = sdl_get_ticks()
+    sleep_exactly((8 - since) * 1000000)
+  window.shown_at = clock() // 1000
   return true
 
 fn shows_already(window: Window, ui: Ui, back: int) -> bool
@@ -418,7 +419,7 @@ fn shows_already(window: Window, ui: Ui, back: int) -> bool
       return false
     if ui.colors != last.colors or ui.boxes != last.boxes or ui.corners != last.corners or ui.strips != last.strips or ui.runs != last.runs or ui.inks != last.inks or ui.pictures != last.pictures
       return false
-    if ui.packed_end > 0 and sdl_memcmp(ui.packed, last.packed, ui.packed_end) != 0
+    if ui.packed_end > 0 and not is_equal(ui.packed, last.packed, ui.packed_end)
       return false
     return true
   return false
@@ -432,11 +433,11 @@ fn keep_drawn(window: Window, ui: Ui, back: int)
     if color >= drawn and color != lettered and color != striped and color != ready_records and (color != drawn or ui.boxes[i * 4 + 2] >= 0.0)
       return
   let records = bytes(ui.packed_end)
-  sdl_memcpy_bytes(records, ui.packed, ui.packed_end)
+  copy_over(records, ui.packed, ui.packed_end)
   let glyphs = bytes(0)
   if ui.packed_end > 0
     glyphs = bytes(ui.glyphs_end)
-    sdl_memcpy_bytes(glyphs, ui.glyphs, ui.glyphs_end)
+    copy_over(glyphs, ui.glyphs, ui.glyphs_end)
   window.last = Drawn(packed=records, glyphs=glyphs, pack_starts=copy(ui.pack_starts), boxes=copy(ui.boxes), colors=copy(ui.colors), corners=copy(ui.corners), strips=copy(ui.strips), runs=copy(ui.runs), inks=copy(ui.inks), pictures=copy(ui.pictures), back=back, scale=scale_of(window))
 
 fn do_start_page(ui: Ui, parts: [number])
@@ -555,7 +556,7 @@ fn do_set_pointer(window: Window, pointer: Pointer)
 fn do_open_file(file: text) -> bool
   let all = file
   if not is_absolute(file)
-    all = sdl_current_folder() + file
+    all = folder_now() + file
   if platform() == "windows"
     # As an address, Windows would read the bytes of a letter such as "ư" as other letters.
     return open_address(all)
@@ -569,10 +570,10 @@ fn do_open_file(file: text) -> bool
   return open_address(out)
 
 fn open_address(address: text) -> bool
-  if sdl_variable("NOICE_SCRIPT") != ""
+  if environment("NOICE_SCRIPT") != ""
     print("(opens " + address + ")")
     return true
-  return sdl_open_url(address)
+  return open_outside(address)
 
 fn put_on_screen(window: Window)
   if window.handle == 0

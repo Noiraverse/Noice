@@ -1,5 +1,6 @@
 # Files that others made. A model may only name files in its own folder, and nothing is read or decoded before its size is known.
 use noice
+use system
 use png
 use window
 use gltf
@@ -7,17 +8,7 @@ use gpu
 use webp
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
-  fn sdl_path_info(path: text, info: bytes) -> bool = "SDL_GetPathInfo"
-  fn sdl_rename_path(from: text, to: text) -> bool = "SDL_RenamePath"
-  fn sdl_io_from_file(path: text, how: text) -> int = "SDL_IOFromFile"
-  fn sdl_seek_io(io: int, at: int, from: int32) -> int = "SDL_SeekIO"
   fn sdl_get_io_size(io: int) -> int = "SDL_GetIOSize"
-  fn sdl_read_io(io: int, to: bytes, size: int) -> int = "SDL_ReadIO"
-  fn sdl_remove_path(path: text) -> bool = "SDL_RemovePath"
-  # Not Noira's `create_folder`, which older and newer versions of it want to have written in different ways.
-  fn sdl_create_directory(path: text) -> bool = "SDL_CreateDirectory"
-  fn sdl_time_now(ticks: bytes) -> bool = "SDL_GetCurrentTime"
-  fn sdl_time_to_date(ticks: int, date: bytes, local: bool) -> bool = "SDL_TimeToDateTime"
 
 library "kernel32.dll"
   fn to_wide(page: int32, flags: int32, from: text, size: int32, to: bytes, room: int32) -> int32 = "MultiByteToWideChar"
@@ -45,7 +36,7 @@ const largest_file = 1073741824
 # How many bytes a file has, or 0 when it isn't there or has more than 2 GB.
 fn file_size(file: text) -> int
   let info = bytes(40)
-  if not sdl_path_info(file, info)
+  if not path_info(file, info)
     return 0
   if get_int32(info, 12) != 0
     return 0
@@ -54,7 +45,7 @@ fn file_size(file: text) -> int
 # Reads a file that a model names. Something without an end, such as /dev/zero, is no file here.
 fn read_part(file: text) -> text or mistake
   let info = bytes(40)
-  if sdl_path_info(file, info)
+  if path_info(file, info)
     if get_int32(info, 0) != 1
       fail file + " isn't a file"
     if get_int32(info, 12) != 0 or get_int32(info, 8) < 0 or get_int32(info, 8) > largest_file
@@ -63,11 +54,11 @@ fn read_part(file: text) -> text or mistake
 
 # A few bytes in the middle of a file, or "" when they aren't there.
 fn bytes_in_file(file: text, at: int, count: int) -> text
-  let io = sdl_io_from_file(file, "rb")
+  let io = open_to_read(file)
   if io == 0
     return ""
   let out = bytes_in_open(io, at, count)
-  sdl_close_io(io)
+  end_reading(io)
   return out
 
 # The same for a file that is open.
@@ -75,7 +66,7 @@ fn bytes_in_open(io: int, at: int, count: int) -> text
   if count <= 0 or count > 16777216
     return ""
   let what = bytes(count)
-  if sdl_seek_io(io, at, 0) != at or sdl_read_io(io, what, count) != count
+  if not read_open(io, at, what, count)
     return ""
   return text_in_bytes(what, count)
 
@@ -97,63 +88,30 @@ fn text_in_bytes(what: bytes, count: int) -> text
 fn part_from(file: text, place: int) -> Grown or mistake
   if place <= 0
     return try whole_file(file, false)
-  let io = open_growing(file)
+  let io = open_to_read(file)
   if io == 0
     fail "can't open " + file
-  let size = growing_size(io)
+  let size = size_of_open(io)
   if size < 0
-    close_growing(io)
+    end_reading(io)
     fail "can't tell how large " + file + " is"
   if size < place
-    close_growing(io)
+    end_reading(io)
     return try whole_file(file, true)
   let parts: [text] = []
   let at = place
   while at < size
     let count = min(size - at, 4194304)
-    let part = growing_part(io, at, count)
+    let part = bytes_in_open(io, at, count)
     if part == ""
-      close_growing(io)
+      end_reading(io)
       fail "can't read " + file
     push(parts, part)
     at += count
-  close_growing(io)
+  end_reading(io)
   let what = join(parts, "")
   let end = whole_letters(what)
   return Grown(text=slice(what, 0, end), place=place + end)
-
-# SDL3 can't open a file on Windows while another program writes into it, so these four ask Windows itself.
-fn open_growing(file: text) -> int
-  if platform() == "windows"
-    # To read, while others may do everything with it.
-    let out = create_file(wide_path(file), -2147483648, 7, 0, 3, 128, 0)
-    if out == -1
-      return 0
-    return out
-  return sdl_io_from_file(file, "rb")
-
-fn growing_size(io: int) -> int
-  if platform() == "windows"
-    let size = bytes(8)
-    if not handle_size(io, size)
-      return -1
-    return address_in(size, 0)
-  return sdl_get_io_size(io)
-
-fn growing_part(io: int, at: int, count: int) -> text
-  if platform() == "windows"
-    let what = bytes(count)
-    let done = bytes(4)
-    if not move_handle(io, at, 0, 0) or not read_handle(io, what, count, done, 0) or get_int32(done, 0) != count
-      return ""
-    return text_in_bytes(what, count)
-  return bytes_in_open(io, at, count)
-
-fn close_growing(io: int)
-  if platform() == "windows"
-    close_handle(io)
-  else
-    sdl_close_io(io)
 
 fn whole_file(file: text, again: bool) -> Grown or mistake
   let what = try read_file(file)
@@ -335,7 +293,7 @@ fn new_beside(file: text) -> text or mistake
       if opened != -1
         close_handle(opened)
         return new
-    else if not sdl_path_info(new, bytes(40))
+    else if not path_info(new, bytes(40))
       return new
   fail "no new file can be made next to it"
 
@@ -395,8 +353,8 @@ fn put_over(new: text, file: text) or mistake
         rights = bit_and(rights, 455) + bit_and(rights, 7) * 8
       if c_chmod(new, rights) != 0
         fail "it can't get the rights of the old file"
-  if not sdl_rename_path(new, file)
-    fail sdl_get_error()
+  if not rename_path(new, file)
+    fail trouble()
 
 # Windows doesn't allow it while another program reads the old one, as virus scanners do for a moment, so this tries for a
 # tenth of a second.
@@ -407,19 +365,19 @@ fn put_over_there(new: text, file: text) or mistake
   let to = wide_path(file)
   for i in 0..10
     if not exists(file)
-      if sdl_rename_path(new, file)
+      if rename_path(new, file)
         return
     else
       # This one keeps who may read the file, and whether it's hidden.
       if replace_file(to, from, 0, 2, 0, 0)
         return
-      if contains([1, 50], last_error()) and sdl_rename_path(new, file)
+      if contains([1, 50], last_error()) and rename_path(new, file)
         # Some drives in a network can't do that.
         return
     sleep(10000)
   if not exists(file)
     # Such as a name that Windows doesn't allow.
-    fail sdl_get_error()
+    fail trouble()
   fail "another program has it open, or it's write-protected"
 
 # As Windows wants it: two bytes for each letter, and a zero at the end.
@@ -440,31 +398,28 @@ fn save_whole(name: text, what: text) or mistake
 
 fn end_new(new: text, file: text)
   if new != file
-    sdl_remove_path(new)
+    remove_path(new)
 
 fn time_of_file(file: text) -> int
   let info = bytes(40)
-  if not sdl_path_info(file, info)
+  if not path_info(file, info)
     return 0
   return address_in(info, 24) // 1000000
 
 fn time_now() -> int
-  let ticks = bytes(8)
-  if not sdl_time_now(ticks)
-    return 0
-  return address_in(ticks, 0) // 1000000
+  return world_time() // 1000000
 
 fn date_and_time(when: int) -> Moment
   let date = bytes(40)
-  if not sdl_time_to_date(when * 1000000, date, true)
+  if not date_parts(when * 1000000, date)
     return Moment()
-  # Sunday is 0 in SDL3.
+  # Sunday is 0 there.
   return Moment(year=get_int32(date, 0), month=get_int32(date, 4), day=get_int32(date, 8), hour=get_int32(date, 12), minute=get_int32(date, 16), second=get_int32(date, 20), weekday=(get_int32(date, 28) + 6) % 7 + 1)
 
 # How far the clock of the person is from the one of the world then, in milliseconds.
 fn clock_shift(when: int) -> int
   let date = bytes(40)
-  if not sdl_time_to_date(when * 1000000, date, true)
+  if not date_parts(when * 1000000, date)
     return 0
   return get_int32(date, 32) * 1000
 
