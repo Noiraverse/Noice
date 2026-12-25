@@ -186,12 +186,27 @@ fn to_card(window: Window) -> int
     if through.white == 0 or not is_stream_there(through)
       end_device(through)
       continue
+    let paces = count_windows() < 2 and not window.hurries
+    let old = Old()
     if window.renderer != 0
+      old = old_picture(window, through)
       sdl_destroy_renderer(window.renderer)
-    window.renderer = sdl_create_gpu_renderer(device, window.handle)
+      window.renderer = 0
+    # From here to the first picture, Windows shows a black window. So the old picture comes back before anything that takes long.
+    let has = sdl_claim_window(device, window.handle)
+    if has
+      show_old(window, through, old)
+      window.renderer = renderer_on(device, window.handle, paces)
+      # The renderer has the window by itself now.
+      sdl_release_window(device, window.handle)
     if window.renderer == 0
+      end_old(through, old)
       end_device(through)
       continue
+    if not paces
+      # It took another way to show pictures, which begins with a black window again.
+      show_old(window, through, old)
+    end_old(through, old)
     # SDL3's renderer waits for each frame before it begins the next one. With two on the way, neither side waits for the other.
     must(sdl_set_gpu_allowed_frames_in_flight(device, 2))
     through.form = sdl_get_gpu_swapchain_texture_format(device, window.handle)
@@ -208,6 +223,78 @@ fn to_card(window: Window) -> int
   window.renderer = sdl_create_renderer(window.handle, 0)
   must(window.renderer != 0)
   return came_back
+
+# What the window showed last, on the new device. 0 when it couldn't be read.
+record Old texture=0 w=0 h=0
+
+fn old_picture(window: Window, through: Window) -> Old
+  let out = Old()
+  # Without this, only the part inside of the black around the picture would come.
+  sdl_set_render_logical_presentation(window.renderer, 0, 0, 0)
+  sdl_set_render_scale(window.renderer, 1.0, 1.0)
+  let size = size_of(window)
+  let seen = sdl_render_read_pixels(window.renderer, 0)
+  if seen == 0
+    return out
+  out.texture = max(surface_on_card(through, seen, plain_form), 0)
+  out.w = size[0]
+  out.h = size[1]
+  # The first copy takes longer, so that one goes into a dot that nobody sees, with the usual form of windows.
+  let dot = picture_on_card(through, bytes(4), 1, 1, 1, window_form)
+  let commands = sdl_acquire_gpu_command_buffer(through.device)
+  if commands != 0
+    if out.texture != 0 and dot != 0
+      copy_old(commands, out, dot, 1, 1)
+    sdl_submit_gpu_command_buffer(commands)
+  if dot != 0
+    sdl_release_gpu_texture(through.device, dot)
+  return out
+
+# Blue, green, red and alpha with a byte each.
+const window_form = 12
+
+fn show_old(window: Window, through: Window, old: Old)
+  if old.texture == 0
+    return
+  let commands = sdl_acquire_gpu_command_buffer(through.device)
+  if commands == 0
+    return
+  let got = bytes(8)
+  let w = bytes(4)
+  let h = bytes(4)
+  # A hidden window has nothing to show it in.
+  if sdl_wait_and_acquire_gpu_swapchain_texture(commands, window.handle, got, w, h) and address_in(got, 0) != 0
+    copy_old(commands, old, address_in(got, 0), get_int32(w, 0), get_int32(h, 0))
+  sdl_submit_gpu_command_buffer(commands)
+
+fn copy_old(commands: int, old: Old, onto: int, w: int, h: int)
+  # Two regions with a texture, 2 numbers for its part, and left, top, width and height. Then 2 says that what was there before
+  # doesn't matter.
+  let how = bytes(96)
+  put_address(how, 0, old.texture)
+  put_int32(how, 24, old.w)
+  put_int32(how, 28, old.h)
+  put_address(how, 32, onto)
+  put_int32(how, 56, w)
+  put_int32(how, 60, h)
+  put_int32(how, 64, 2)
+  sdl_blit_gpu_texture(commands, how)
+
+fn end_old(through: Window, old: Old)
+  if old.texture != 0
+    sdl_release_gpu_texture(through.device, old.texture)
+
+# SDL3's renderer on this device. It waits for the screen from the start if it will later, because each change of that begins with a
+# black window.
+fn renderer_on(device: int, handle: int, paces: bool) -> int
+  let how = sdl_create_properties()
+  sdl_set_string_property(how, "SDL.renderer.create.name", "gpu")
+  sdl_set_pointer_property(how, "SDL.renderer.create.gpu.device", device)
+  sdl_set_pointer_property(how, "SDL.renderer.create.window", handle)
+  sdl_set_number_property(how, "SDL.renderer.create.present_vsync", pick_int(paces, 1, 0))
+  let out = sdl_create_renderer_with(how)
+  sdl_destroy_properties(how)
+  return out
 
 # SDL3's names for the ways to the card, the best one first. SDL_GPU_DRIVER goes before them in SDL3.
 # On Windows, Vulkan took 0.05 to 0.15 ms less for a full frame with an NVIDIA card. But the program then waited half a second in each
