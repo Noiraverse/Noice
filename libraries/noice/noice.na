@@ -2551,7 +2551,7 @@ const resizable = 32
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   if platform() == "windows" and is_direct_wished()
-    let window = open_direct(title, w, h, flags)
+    let window = open_direct(title, w, h, flags, false)
     if window
       return window
   let handle = new_window(title, w, h, flags)

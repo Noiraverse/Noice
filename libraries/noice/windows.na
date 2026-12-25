@@ -332,7 +332,7 @@ fn as_app(take window: Window, w: int, h: int) -> Window
 
 fn do_open_app(title: text, w: int, h: int) -> Window
   if platform() == "windows" and is_direct_wished()
-    let window = open_direct(title, w, h, to_fit)
+    let window = open_direct(title, w, h, to_fit, false)
     if window
       return as_app(window, w, h)
   let handle = new_window(title, w, h, to_fit)
@@ -340,7 +340,9 @@ fn do_open_app(title: text, w: int, h: int) -> Window
 
 fn do_open_quick(title: text, w: int, h: int) -> Window
   if platform() == "windows" and is_direct_wished()
-    return do_open_app(title, w, h)
+    let window = open_direct(title, w, h, to_fit, true)
+    if window
+      return as_app(window, w, h)
   let handle = new_window(title, w, h, to_fit)
   if sdl_variable("SDL_RENDER_DRIVER") != ""
     return as_app(window_with(handle, new_renderer(handle), w, h), w, h)

@@ -6,6 +6,7 @@ use vulkan
 use dots
 use noice
 use onto
+use plain
 use font
 use gpu
 use shrink
@@ -63,7 +64,10 @@ fn put_letters(window: Window, picture: int, dots: Dots)
   if picture == 0
     return
   if platform() == "windows" and window.direct
-    put_dots_in(vulkan_of(window), picture, dots.x, dots.y, dots.w, dots.h, vk_address(dots.dots, dots.dots, 0), dots.w * 4)
+    if is_painted(window)
+      put_plain_letters(window, picture, dots)
+    else
+      put_dots_in(vulkan_of(window), picture, dots.x, dots.y, dots.w, dots.h, vk_address(dots.dots, dots.dots, 0), dots.w * 4)
     return
   let area = bytes(16)
   put_int32(area, 0, dots.x)

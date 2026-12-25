@@ -5,6 +5,20 @@ fn paint_plain(to: bytes, at: int, count: int, color: int)
   for i in 0..count
     put_int32(to, at + i * 4, color)
 
+# A narrow box, two dots at a time. `row` is how many bytes a row of the window has.
+fn paint_narrow(to: bytes, at: int, wide: int, high: int, row: int, color: int)
+  let two = color * 4294967297
+  let begin = at
+  for y in 0..high
+    let place = begin
+    let stop = begin + wide // 2 * 8
+    while place < stop
+      put_address(to, place, two)
+      place += 8
+    if wide % 2 == 1
+      put_int32(to, place, color)
+    begin += row
+
 # A color over what is there. `much` goes from 0 to 256.
 fn blend_row(to: bytes, at: int, count: int, color: int, much: int)
   if much >= 256
@@ -221,6 +235,36 @@ fn clear_row(to: bytes, at: int, from: bytes, start: int, count: int)
     let g = bit_and(s // 256, 255) * m // 256
     let b = bit_and(s // 65536, 255) * m // 256
     put_int32(to, at + i * 4, a * 16777216 + r * 65536 + g * 256 + b)
+
+# A canvas on white: what shines through gets lighter. Its colors have their alpha in them.
+fn white_row(to: bytes, from: bytes, count: int)
+  for i in 0..count
+    let s = get_int32(from, i * 4)
+    let more = 255 - bit_and(s // 16777216, 255)
+    put_int32(to, i * 4, bit_and(s, 16777215) + more * 65793)
+
+# The other way around: `to` was drawn on black and `white` on white, and `to` gets its alpha from how much they differ.
+fn alpha_row(to: bytes, white: bytes, count: int)
+  for i in 0..count
+    let s = bit_and(get_int32(to, i * 4), 16777215)
+    let more = bit_and(get_int32(white, i * 4) // 256, 255) - bit_and(s // 256, 255)
+    # No part of a color may be larger than its alpha.
+    let most = max(max(bit_and(s // 65536, 255), bit_and(s // 256, 255)), bit_and(s, 255))
+    put_int32(to, i * 4, s + min(max(255 - more, most), 255) * 16777216)
+
+fn solid_row(to: bytes, count: int)
+  for i in 0..count
+    put_int32(to, i * 4, bit_and(get_int32(to, i * 4), 16777215) + 4278190080)
+
+# As `tint_row`, with a tint that changes along the row, each part in 65536ths of a 256th.
+fn tint_changing_row(to: bytes, count: int, red: int, by_red: int, green: int, by_green: int, blue: int, by_blue: int, alpha: int, by_alpha: int)
+  for i in 0..count
+    let d = get_int32(to, i * 4)
+    let much = min(max((alpha + i * by_alpha) // 65536, 0), 256)
+    let r = bit_and(d // 65536, 255) * min(max((red + i * by_red) // 65536, 0), 256) // 256 * much // 256
+    let g = bit_and(d // 256, 255) * min(max((green + i * by_green) // 65536, 0), 256) // 256 * much // 256
+    let b = bit_and(d, 255) * min(max((blue + i * by_blue) // 65536, 0), 256) // 256 * much // 256
+    put_int32(to, i * 4, bit_and(d // 16777216, 255) * much // 256 * 16777216 + r * 65536 + g * 256 + b)
 
 fn is_solid(dots: bytes) -> bool
   for i in 0..length(dots) // 4

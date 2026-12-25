@@ -6,6 +6,7 @@ use dots
 use gpu
 use letters
 use noice
+use plain
 use reset
 use shapes
 use shrink
@@ -253,6 +254,12 @@ fn set_pace(window: Window, on: bool)
   window.in_step = on
   if platform() == "windows" and window.direct
     set_direct_pace(window.direct, on)
+    window.paces = on and window.by_processor
+    window.frame_time = 16666667
+    if window.paces
+      let times = screen_rate(window)
+      if times >= 20 and times <= 1000
+        window.frame_time = 1000000000 // times
     return
   window.paces = on and window.by_processor
   sdl_set_render_vsync(window.renderer, pick_int(on and not window.by_processor, 1, 0))
