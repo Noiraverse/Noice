@@ -210,14 +210,15 @@ fn to_card(window: Window) -> int
   return came_back
 
 # SDL3's names for the ways to the card, the best one first. SDL_GPU_DRIVER goes before them in SDL3.
+# On Windows, Vulkan took 0.05 to 0.15 ms less for a full frame with an NVIDIA card. But the program then waited half a second in each
+# frame while Windows didn't show its desktop, because SDL3 waits for Vulkan's next picture without a limit. It also took twice as long
+# to move there and up to 200 MB more, so only SDL_GPU_DRIVER=vulkan takes it.
 fn ways_to_card() -> [text]
   if platform() == "linux"
     return ["vulkan"]
-  if platform() != "windows"
-    return []
-  if sdl_variable("SDL_GPU_DRIVER") == "" and is_vulkan_better()
-    return ["vulkan", "direct3d12"]
-  return ["direct3d12"]
+  if platform() == "windows"
+    return ["direct3d12"]
+  return []
 
 # 0 when this computer doesn't have it.
 fn device_for(way: text) -> int
