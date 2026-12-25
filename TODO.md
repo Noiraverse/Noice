@@ -1,6 +1,6 @@
 # What is left to do
 
-This is the state after v0.0.267. The first two parts come before anything new.
+This is the state after v0.0.271. The first two parts come before anything new.
 
 ## Not tried yet
 
@@ -13,7 +13,7 @@ This is the state after v0.0.267. The first two parts come before anything new.
 
 The plan is that Noice talks to each system itself, and that SDL goes once nothing needs it. Windows comes first, then Linux and Mac.
 
-On Windows, `NOICE_DIRECT=1` opens the window through Win32. Without that variable nothing changes. A window begins with the processor, in `plain.na` and `dots.na`, and Windows copies the picture onto the screen. When drawing takes the processor more than 3 ms in many frames, or a tenth of the time, the window moves to Vulkan, called through its C interface from `direct.na` and `vulkan.na`. Windows of `open_quick` never move, and neither does one without a card for Vulkan. `NOICE_DIRECT=vulkan` begins with the card, `NOICE_DIRECT=processor` never takes it, and `NOICE_DIRECT=move` is for tests and moves after the second frame. `NOICE_DIRECT_SAYS=1` prints who draws, and why it isn't the card. `NOICE_DIRECT_PROCESSOR=1` also takes a Vulkan that runs on the processor, which is for tests.
+On Windows, `NOICE_DIRECT=1` opens the window through Win32. Without that variable nothing changes. A window begins with the processor, in `plain.na` and `dots.na`, and Windows copies the picture onto the screen. When drawing takes the processor more than 3 ms in many frames, or a tenth of the time, the window moves to Vulkan, called through its C interface from `direct.na` and `vulkan.na`. Windows of `open_quick` never move, and neither does one without a card for Vulkan. `NOICE_DIRECT=vulkan` begins with the card, `NOICE_DIRECT=processor` never takes it, and `NOICE_DIRECT=move` is for tests and moves after the second frame. `NOICE_DIRECT_WAITS=chain` leaves the wait for the screen to the driver, to compare the two. `NOICE_DIRECT_SAYS=1` prints who draws, and why it isn't the card. `NOICE_DIRECT_PROCESSOR=1` also takes a Vulkan that runs on the processor, which is for tests.
 
 It ran on an NVIDIA GeForce RTX 4070 Ti SUPER, where 18 of 20 examples look the same as with SDL and the other two change by themselves. Everything else was tried in Wine, with a Vulkan on the processor. Missing there:
 

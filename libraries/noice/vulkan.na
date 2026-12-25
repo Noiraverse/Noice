@@ -184,6 +184,9 @@ record Vulkan
   w=0
   h=0
   paced=true
+  # Whether the program can wait for the screen itself, and whether it has to.
+  can_wait=false
+  waits=false
   stale=true
   hidden=false
   textures:{int: Texture}
@@ -821,19 +824,25 @@ fn has_images(v: Vulkan) -> bool
     count = min(count, most)
   # Showing each picture when the screen is ready for it is what every card can do. For `hurry`, it doesn't wait.
   let pace = 2
-  if not v.paced
+  v.waits = false
+  if not v.paced or v.swapchain == 0 or v.can_wait
     let pace_count = block_of(v, 4, [0, 16])
     let paces = space(v, 64)
     vk(v, surface_paces, [v.card, v.surface, pace_count, paces])
     for i in 0..number_at(v, pace_count)
       let one = number_at(v, paces + i * 4)
-      if one < pace
-        pace = one
-  let before = v.swapchain
-  let what = block_of(v, 104, [0, 1000001000, 24, v.surface, 32, count, 36, v.form, 40, v.form_space, 44, w, 48, h, 52, 1, 56, 16, 60, 0, 80, number_at(v, about + 40), 84, 1, 88, pace, 92, 1, 96, before])
-  v.swapchain = make(v, create_swapchain, what)
-  if before != 0
-    vk(v, destroy_swapchain, [v.device, before, 0])
+      pace = min(pace, one)
+      # The newest picture at each turn of the screen. The program waits for that turn itself, in `wait_for_screen`, because waiting in
+      # here makes NVIDIA's driver stand still for 0.17 to 0.25 s before the first picture.
+      v.waits = v.waits or v.paced and v.can_wait and one == 1
+  if v.waits
+    pace = 1
+  let about_chain = [0, 1000001000, 24, v.surface, 32, count, 36, v.form, 40, v.form_space, 44, w, 48, h, 52, 1, 56, 16, 60, 0, 80, number_at(v, about + 40), 84, 1]
+  renew_swapchain(v, about_chain, pace)
+  if v.paced and not v.waits and pace != 2
+    # When the first one of a window waits for the screen, NVIDIA's driver loads all of Direct3D 12 for it, which takes 80 MB. It doesn't
+    # when that one comes after another.
+    renew_swapchain(v, about_chain, 2)
   if v.swapchain == 0
     return false
   let there = block_of(v, 4, [0, 32])
@@ -849,6 +858,15 @@ fn has_images(v: Vulkan) -> bool
   v.h = h
   v.stale = false
   return true
+
+fn renew_swapchain(v: Vulkan, about: [int], pace: int)
+  let before = v.swapchain
+  let what = copy(about)
+  for each in [88, pace, 92, 1, 96, before]
+    push(what, each)
+  v.swapchain = make(v, create_swapchain, block_of(v, 104, what))
+  if before != 0
+    vk(v, destroy_swapchain, [v.device, before, 0])
 
 fn made_frame(v: Vulkan, pass: int, view: int, w: int, h: int) -> int
   return make(v, create_frame, block_of(v, 64, [0, 37, 24, pass, 32, 1, 40, block_of(v, 8, [0, view]), 48, w, 52, h, 56, 1]))

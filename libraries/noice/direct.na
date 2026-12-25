@@ -158,6 +158,13 @@ record Direct
   pace=true
   # The last frame didn't come onto the screen.
   skipped=false
+  # The screen that the window is on, the number of its card for `wait_place`, and when the program waited for it last.
+  screen=0
+  screen_card=0
+  screen_source=0
+  wait_place=0
+  waited=0
+  short_waits=0
   # How long the processor drew for this frame.
   spent=0
   # How long drawing took since `busy_since`, and whether that was a lot.
@@ -308,6 +315,7 @@ fn start_card(d: Direct, handle: int) -> bool
   say_who(d, "Vulkan on " + v.card_name)
   let dot = bytes(4)
   put_int32(dot, 0, 4294967295)
+  v.can_wait = environment("NOICE_DIRECT_WAITS") != "chain" and knows_screen(d, handle)
   v.last_texture = d.last_picture
   d.white = made_texture(v, 1, 1, false)
   put_dots_in(v, d.white, 0, 0, 1, 1, vk_address(dot, dot, 0), 4)
@@ -1404,6 +1412,8 @@ fn show_direct(window: Window)
   if d.skipped and image < 0
     # The next frame comes even when nothing else happens, or the window would keep an old picture.
     window.soon = pick_int(window.soon > 0, min(window.soon, 500), 500)
+  if image >= 0 and v.waits
+    wait_for_screen(d, window.handle)
   if image < 0 and v.paced
     # Nobody sees the window, so nothing holds the program back.
     w_sleep(15)
@@ -1444,6 +1454,56 @@ fn show_first(window: Window, d: Direct)
     let glass = glass_of(window)
     d.parts = [0, 0, glass.w, glass.h]
     show_plain(window, d)
+
+# Waits until the screen takes its next picture. The first picture after a while doesn't wait, so that a key or a click is answered
+# at once.
+fn wait_for_screen(d: Direct, handle: int)
+  let now = clock()
+  let last = d.waited
+  d.waited = now
+  if now - last > 25000
+    return
+  let good = false
+  if knows_screen(d, handle)
+    let how = bytes(16)
+    put_int32(how, 0, d.screen_card)
+    put_int32(how, 8, d.screen_source)
+    good = bit_and(call_place(d.wait_place, [vk_address(how, how, 0)]), 4294967295) == 0
+  d.waited = clock()
+  # While the screen is off, Windows can come back at once each time.
+  d.short_waits = pick_int(d.waited - now < 500, d.short_waits + 1, 0)
+  if not good or d.short_waits > 2
+    w_sleep(15)
+
+# Whether Windows can say when the screen that the window is on takes its next picture.
+fn knows_screen(d: Direct, handle: int) -> bool
+  let screen = w_screen(handle, 2)
+  if screen == d.screen
+    return d.screen_card != 0
+  d.screen = screen
+  let drawing = vk_load_library("gdi32.dll")
+  let open = vk_function_in(drawing, "D3DKMTOpenAdapterFromGdiDisplayName")
+  let close = vk_function_in(drawing, "D3DKMTCloseAdapter")
+  d.wait_place = vk_function_in(drawing, "D3DKMTWaitForVerticalBlankEvent")
+  if open == 0 or close == 0 or d.wait_place == 0
+    return false
+  let how = bytes(80)
+  if d.screen_card != 0
+    put_int32(how, 0, d.screen_card)
+    call_place(close, [vk_address(how, how, 0)])
+    d.screen_card = 0
+  let about = bytes(104)
+  put_int32(about, 0, 104)
+  if w_about_screen(screen, about) == 0
+    return false
+  # The name of the screen, such as DISPLAY1.
+  for i in 0..16
+    put_int32(how, i * 4, get_int32(about, 40 + i * 4))
+  if bit_and(call_place(open, [vk_address(how, how, 0)]), 4294967295) != 0
+    return false
+  d.screen_card = get_int32(how, 64)
+  d.screen_source = get_int32(how, 76)
+  return d.screen_card != 0
 
 fn set_direct_pace(d: Direct, on: bool)
   if d.vulkan and d.vulkan.paced != on
