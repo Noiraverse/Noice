@@ -92,7 +92,9 @@ fn are_pieces_drawn(ui: Ui, font: Font, left: number, top: number, w: number, h:
   let from = length(ui.runs)
   let right = left + w
   let bottom = top + h
-  if ui.whole_rounds and r >= 0.5 and (at < 0 or left - half >= ui.clip[at] and right + half <= ui.clip[at + 2] and top - half >= ui.clip[at + 1] and bottom + half <= ui.clip[at + 3])
+  # Only a quarter that is empty at its end can be the middle of a frame.
+  let ends_empty = thick <= 0.0 or r - t >= 1.0
+  if ui.whole_rounds and r >= 0.5 and ends_empty and (at < 0 or left - half >= ui.clip[at] and right + half <= ui.clip[at + 2] and top - half >= ui.clip[at + 1] and bottom + half <= ui.clip[at + 3])
     # The shader finds the pieces. It takes the middle from the quarter too, which isn't full there in one smaller than a dot.
     let begin = left - half
     if ui.mirror > 0.0

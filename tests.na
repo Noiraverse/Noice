@@ -1294,6 +1294,34 @@ fn test_cut_lines_and_polygons()
   expect(others <= 12 or window.by_processor)
   noice.close_window(window)
 
+# Nothing of a frame is in its middle, also when it is nearly as thick as its corners are round.
+fn test_middle_of_round_frames()
+  let window = noice.open_quick("Frames", 400, 300)
+  let input = noice.Input()
+  let ui = noice.Ui()
+  let back = noice.rgb(20, 20, 30)
+  for turn in 0..2
+    expect(noice.next_input(window, input, 1))
+    noice.clear(window, back)
+    noice.begin(ui, input)
+    for r in 0..10
+      for t in 0..12
+        noice.round_frame(ui, number(t) * 32.0 + 5.0, number(r) * 29.0 + 4.0, 24.0, 22.0, number(r), 1.0 + number(t) * 0.25, noice.rgb(255, 255, 255))
+    noice.finish(ui)
+    noice.draw_boxes(window, ui)
+    try noice.save_window(window, "build/frames.png")
+    noice.show(window)
+    let seen = try noice.load_painting(window, "build/frames.png")
+    let much = number(seen.w) / 400.0
+    for r in 0..10
+      for t in 0..12
+        let dot = noice.dot_at(seen, int((number(t) * 32.0 + 17.0) * much), int((number(r) * 29.0 + 15.0) * much)) % 16777216
+        if dot != back
+          print(f"radius {r}, thickness {1.0 + number(t) * 0.25}: {dot}")
+        expect(dot == back)
+    noice.free_painting(window, seen)
+  noice.close_window(window)
+
 # So many changes between kinds of shapes that the frame goes to the card in several parts. The last ones have to end on top.
 fn test_very_full_frame()
   let window = noice.open_quick("Full", 200, 120)
