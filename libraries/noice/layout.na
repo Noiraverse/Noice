@@ -97,6 +97,8 @@ record Level
   drawn_colors=0
   drawn_runs=0
   around:[number]
+  # Whether it's a place for one widget, from `start_place` with `[0.0]`.
+  single=false
 
 # What a level needs: `fixed` is the height of all that has one, with the gaps, and `mins` the least for each of the others.
 # In a row, `mins` has a number for each line, below 0 when nothing in it takes the height that is left, and `across` and
@@ -123,6 +125,8 @@ record Room
   fits:[number]
   # Of a grid: how wide what is in each column was by itself.
   sizes:[number]
+  # Whether it has just what a place with a single widget leaves in it, so that the next one needn't write it again.
+  single=false
 
 # The least that a table, a list or a text area gets.
 const least_wide = 120.0
@@ -203,7 +207,47 @@ fn new_level(ui: Ui, row: bool, left: number, top: number, w: number, h: number)
   out.drawn_colors = length(ui.colors)
   out.drawn_runs = length(ui.runs) // 8
   empty(out.around)
+  out.single = false
   return out
+
+# A place that is all for one widget, as `start_place` gives it with `[0.0]`. Programs put hundreds of widgets at places of their own
+# with it, and most of what a level finds out is known before then: the widget gets all of the height, and nobody asks for the rest.
+# So the level that ends in `is_single_done` only had `at`, `next`, `count` and `flat` changed, and is used again as it is. The last
+# frame says whether there will be a single widget in it.
+fn open_single(ui: Ui, left: number, top: number, w: number, h: number)
+  let out = pop(ui.singles)
+  out.unturned = ui.lefts > 0
+  out.left = left
+  out.top = top
+  out.w = w
+  out.h = h
+  out.line_h = h
+  out.gap = ui.gap
+  out.room = ui.room
+  out.first = ui.count
+  out.drawn_colors = length(ui.colors)
+  out.drawn_runs = length(ui.runs) // 8
+  ui.room += 1
+  push(ui.levels, out)
+
+# Ends a place with a single widget. False when `end_layout` has to do it, because there was more in it, or none.
+fn is_single_done(ui: Ui) -> bool
+  let last = length(ui.levels) - 1
+  if last < 0
+    return false
+  let level = ui.levels[last]
+  # Another room means that there was a row or a list in it.
+  if not level.single or level.next != 1 or level.wide or ui.room != level.room + 1
+    return false
+  if level.room >= length(ui.rooms) or not ui.rooms[level.room].single
+    return false
+  let done = pop(ui.levels)
+  done.at = 0.0
+  done.next = 0
+  done.count = 0
+  done.flat = 0.0
+  push(ui.singles, done)
+  return true
 
 fn open_level(ui: Ui, row: bool, place: [number], parts: [number])
   open_level_at(ui, row, place[0], place[1], place[2], place[3], parts)
@@ -438,6 +482,7 @@ fn measure(ui: Ui, level: Level)
     room.mins = copy(level.mins)
   if not is_same(room.wides, level.wides)
     room.wides = copy(level.wides)
+  room.single = level.single and level.next == 1 and ui.room == level.room + 1 and not level.wide and room.foot < 0
 
 # The labels in front of text boxes get one width, so that the boxes stand under each other. A label that is much longer than
 # the others would push all of them away, so it keeps its own.
@@ -682,6 +727,8 @@ fn next_part(level: Level) -> number
   level.next += 1
   if out > 0.0 or fits_itself(level, level.next - 1)
     return out
+  if level.single
+    return max(floored(level.h), 1.0)
   let all = level.h
   if level.row
     all = level.w
@@ -826,6 +873,14 @@ fn placed_left(ui: Ui) -> number
 
 # The same, but the place is only in `ui.placed`, because each new list takes time.
 fn take_spot(ui: Ui, w: number, h: number, gap: number, takes_w: bool, takes_h: bool, least_w: number, least_h: number)
+  give_spot(ui, w, h, gap, takes_w, takes_h, least_w, least_h)
+  note_box(ui, ui.placed[0], ui.placed[1], ui.placed[2], ui.placed[3])
+  ui.boxed_first = ui.count
+  ui.boxed_colors = length(ui.colors)
+  ui.boxed_runs = length(ui.runs) // 8
+
+# The same for something that calls `put_widget` right after it, which notes all of that itself.
+fn give_spot(ui: Ui, w: number, h: number, gap: number, takes_w: bool, takes_h: bool, least_w: number, least_h: number)
   let level = ui.levels[length(ui.levels) - 1]
   let part = grid_part(ui, level, w)
   level.count += 1
@@ -888,10 +943,6 @@ fn take_spot(ui: Ui, w: number, h: number, gap: number, takes_w: bool, takes_h: 
     ui.placed[3] = high
   else
     ui.placed = [left, top, wide, high]
-  note_box(ui, left, top, wide, high)
-  ui.boxed_first = ui.count
-  ui.boxed_colors = length(ui.colors)
-  ui.boxed_runs = length(ui.runs) // 8
 
 # How wide the next widget of a row without sizes gets. When it doesn't fit any more, it begins a new line.
 fn wide_in(ui: Ui, level: Level, w: number, takes: bool, least: number) -> number

@@ -583,6 +583,8 @@ record Ui
   font:Shapes
   levels:[Level]
   ended:[Level]
+  # The same for places with a single widget in them, which need less to begin again.
+  singles:[Level]
   placed:[number]
   # What each level of a layout needed in the last frame, the number of the next one, and whether this frame was laid out with
   # something that isn't true any more. `form_offset` is how far a dialog is scrolled.
@@ -1754,11 +1756,18 @@ fn end_layout(ui: Ui)
 # Widgets at a place of your own, also inside of another layout or on a board, up to `end_place`. With 0 for `h`, they get the height
 # that they need.
 fn start_place(ui: Ui, left: number, top: number, w: number, h: number, parts: [number])
+  let single = length(parts) == 1 and parts[0] == 0.0
+  if single and length(ui.singles) > 0 and ui.room < length(ui.rooms) and ui.rooms[ui.room].single
+    open_single(ui, left, top, w, h)
+    return
   open_level_at(ui, false, left, top, w, h, parts)
-  ui.levels[length(ui.levels) - 1].whole = true
+  let level = ui.levels[length(ui.levels) - 1]
+  level.whole = true
+  level.single = single
 
 fn end_place(ui: Ui)
-  end_layout(ui)
+  if not is_single_done(ui)
+    end_layout(ui)
 
 # A dialog of your own with a layout in it, until `end_form`. `wide` and `high` are how large the whole dialog is. It gets
 # higher when more is in it, so 0 for `high` is as high as what is in it, and it scrolls when the window is too small. A row at

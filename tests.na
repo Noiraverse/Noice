@@ -4529,6 +4529,63 @@ fn some_widgets(ui: noice.Ui, seed: [int], deep: int)
     else
       noice.button(ui, "Button")
 
+# A place with a single widget has a short way through the layout. What is in it changes from frame to frame here, and everything
+# stands where it does without that way.
+fn test_places_with_a_single_widget()
+  let quick = noice.Ui()
+  let usual = noice.Ui()
+  quick.font = noice.pixel_letters("")
+  usual.font = noice.pixel_letters("")
+  let seed = 11
+  let short = 0
+  for turn in 0..600
+    if turn % 3 == 0
+      seed = (seed * 1103515245 + 12345) % 2147483648
+    places_frame(quick, seed, true)
+    short = max(short, length(quick.singles))
+    places_frame(usual, seed, false)
+    expect(quick.last == usual.last and quick.last_spots == usual.last_spots and quick.last_ids == usual.last_ids)
+    expect(quick.boxes == usual.boxes and quick.colors == usual.colors)
+    expect(quick.unsettled == usual.unsettled and quick.boxed == usual.boxed)
+  expect(short > 0 and length(usual.singles) == 0)
+
+fn places_frame(ui: noice.Ui, from: int, quick: bool)
+  noice.begin(ui, noice.Input(w=900, h=300))
+  let seed = from
+  for i in 0..9
+    # Most of them hold a button in most frames.
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    let what = max(seed // 65536 % 16 - 8, 0)
+    noice.start_place(ui, number(i * 90), 10.0, 80.0, number(seed // 1024 % 3) * 30.0, [0.0])
+    if not quick
+      ui.levels[length(ui.levels) - 1].single = false
+    if what == 1
+      noice.skip(ui)
+    else if what == 2
+      noice.area(ui, "Text")
+    else if what == 3
+      noice.start_row(ui, [])
+      noice.button(ui, "One")
+      noice.button(ui, "Two")
+      noice.end_row(ui)
+    else if what == 4
+      noice.start_column(ui, [])
+      noice.label(ui, "Name", 0.0)
+      noice.edit(ui, "x", "")
+      noice.end_column(ui)
+    else if what == 5
+      noice.words(ui, "Several words that need more than one line.", ui.quiet)
+    else if what == 6
+      noice.start_list(ui)
+      noice.button(ui, "In a list")
+      noice.end_list(ui)
+    else if what == 7
+      noice.edit(ui, "Text", "")
+    else
+      noice.button(ui, f"Button {i}")
+    noice.end_place(ui)
+  noice.finish(ui)
+
 # Everything with a line of text in it gets higher with larger letters.
 fn test_larger_letters()
   let window = noice.open_app("Larger", 200, 200)

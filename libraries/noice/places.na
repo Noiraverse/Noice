@@ -114,7 +114,7 @@ fn laid_button(ui: Ui, label: text, look: Look) -> bool
 
 fn placed_button(ui: Ui, font: Shapes, label: text, look: Look, wide: number, rows: int) -> bool
   needs_layout(ui)
-  take_spot(ui, wide + 24.0, max(name_high(font, rows), look.high), ui.gap, false, false, least_wide, least_high)
+  give_spot(ui, wide + 24.0, max(name_high(font, rows), look.high), ui.gap, false, false, least_wide, least_high)
   return measured_button(ui, font, label, look, placed_left(ui), ui.placed[1], ui.placed[2], wide, rows)
 
 fn do_words(ui: Ui, what: text, color: int)
