@@ -42,7 +42,7 @@ fn main()
 
 fn load(app: App) or mistake
   if not exists(app.folder)
-    create_folder(app.folder)
+    try create_folder(app.folder)
   for name in try list_folder(app.folder)
     if ends_with(name, ".txt")
       let what = try read_file(app.folder + "/" + name)
@@ -102,7 +102,12 @@ fn free_name(app: App) -> text
 # Nothing is asked before, because a button brings the note back.
 fn delete(ui: noice.Ui, app: App)
   let note = copy(app.notes[app.chosen])
-  delete_file(app.folder + "/" + note.file)
+  let path = app.folder + "/" + note.file
+  # A new note has no file until it is saved.
+  if exists(path)
+    delete_file(path) else problem
+      app.said = "Not deleted: " + problem.message
+      return
   remove(app.notes, app.chosen)
   app.chosen = 0
   let which = noice.notice_with(ui, "Deleted: " + title_of(note.value), "Undo")

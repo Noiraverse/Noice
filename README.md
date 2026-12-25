@@ -4,7 +4,7 @@
 
 An open-source, AI-first graphics and GUI framework for games and apps, made for [Noira](https://github.com/Noiraverse/Noira) and inspired by Qt. Designed for less code, fast drawing and the same look on every system.
 
-**Status:** early, and names can still change. Everything here works and has tests, on Windows and Linux. The first real program is [NoirEngine's project manager](https://github.com/Noiraverse/NoirEngine/tree/main/manager). Noice needs Noira 0.2.22 or later.
+**Status:** early, and names can still change. Everything here works and has tests, on Windows and Linux. The first real program is [NoirEngine's project manager](https://github.com/Noiraverse/NoirEngine/tree/main/manager). Noice needs Noira 0.3.0 or later.
 
 ## A small app
 
@@ -77,7 +77,7 @@ It works on Windows and Linux with Intel and AMD processors. On Linux, it is tes
 
 ## Tests
 
-With [Noira](https://github.com/Noiraverse/Noira) 0.2.22 or later, and SDL3 in `build` or in your system:
+With [Noira](https://github.com/Noiraverse/Noira) 0.3.0 or later, and SDL3 in `build` or in your system:
 
 ```sh
 noira build tests.na --out build/tests.exe

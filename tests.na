@@ -2232,10 +2232,12 @@ fn test_file_dialogs()
   let font = noice.pixel_letters("")
   ui.font = font
   let base = "build/file-dialogs"
-  expect(create_folder(base + "/b10") and create_folder(base + "/b9/in"))
+  try create_folder(base + "/b10")
+  try create_folder(base + "/b9/in")
   for name in ["c.txt", "a.TXT", "d.png"]
     try write_file(base + "/" + name, name)
-  delete_file(base + "/new.txt")
+  if exists(base + "/new.txt")
+    try delete_file(base + "/new.txt")
   let files = noice.Files(folder=base, several=true)
   # Opening: the keys are in the table, folders come first, and other files aren't there.
   expect(ask_for(ui, files, 0, noice.Input()) == -1)
@@ -2305,8 +2307,8 @@ fn test_file_dialogs()
 
 fn test_read_folder()
   let base = "build/test_read_folder"
-  create_folder(base + "/Ảnh 😀")
-  create_folder(base + "/b")
+  try create_folder(base + "/Ảnh 😀")
+  try create_folder(base + "/b")
   try write_file(base + "/B.txt", "12345")
   try write_file(base + "/a.txt", "")
   try write_file(base + "/.c", "1")
@@ -2326,7 +2328,7 @@ fn test_going_up_shows_the_folder()
   ui.font = noice.pixel_letters("")
   let base = "build/many-folders"
   for i in 10..60
-    expect(create_folder(base + f"/f{i}"))
+    try create_folder(base + f"/f{i}")
   let files = noice.Files(folder=base + "/f15")
   ask_for(ui, files, 0, noice.Input())
   ask_for(ui, files, 0, noice.Input(key="Backspace"))
@@ -2651,7 +2653,7 @@ fn test_more_obj_files()
         expect(abs(size_of_mesh(out) - expected) < 0.0001)
 
 fn test_materials()
-  create_folder("build")
+  try create_folder("build")
   try write_file("build/two.obj", "mtllib two colors.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\nusemtl dark red\nf 1 2 3\nf 3 2 1\nusemtl none\nf 1 2 3\n")
   try write_file("build/two colors.mtl", "newmtl dark red\nKa 1 1 1\nKd 0.4 0 0.2\nmap_Kd -s 1 1 1 bricks.png\n")
   let parts = try noice.read_model("build/two.obj")
@@ -2659,8 +2661,8 @@ fn test_materials()
   expect(parts[0].color == noice.rgb(255, 255, 255) and length(parts[0].corners) == 24)
   expect(parts[1].material == "dark red" and parts[1].color == noice.rgb(102, 0, 51) and length(parts[1].corners) == 48)
   expect(parts[1].picture == "build/bricks.png" and parts[2].picture == "")
-  delete_file("build/two.obj")
-  delete_file("build/two colors.mtl")
+  try delete_file("build/two.obj")
+  try delete_file("build/two colors.mtl")
 
 fn test_no_room()
   let font = noice.pixel_letters("")
@@ -2726,7 +2728,7 @@ fn test_entered()
     noice.finish(ui)
 
 fn test_gltf_and_jpg()
-  create_folder("build")
+  try create_folder("build")
   let source = "{\"asset\":{\"version\":\"2.0\"},\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"translation\":[10,0,0],\"scale\":[-2,2,2],\"children\":[1]},{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":1,\"material\":0}]}],\"materials\":[{\"name\":\"red half\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[1,0.5,0,1],\"baseColorTexture\":{\"index\":0}}}],\"textures\":[{\"source\":0}],\"images\":[{\"uri\":\"data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wgARCAARABgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAWAQEBAQAAAAAAAAAAAAAAAAAHCAb/2gAMAwEAAhADEAAAAYkZtqlxRwHUCcXyXFHAf//EABQQAQAAAAAAAAAAAAAAAAAAADD/2gAIAQEAAQUCH//EABQRAQAAAAAAAAAAAAAAAAAAACD/2gAIAQMBAT8BH//EABQRAQAAAAAAAAAAAAAAAAAAACD/2gAIAQIBAT8BH//EABQQAQAAAAAAAAAAAAAAAAAAADD/2gAIAQEABj8CH//EABQQAQAAAAAAAAAAAAAAAAAAADD/2gAIAQEAAT8hH//aAAwDAQACAAMAAAAQ9/8Af//EABQRAQAAAAAAAAAAAAAAAAAAACD/2gAIAQMBAT8QH//EABQRAQAAAAAAAAAAAAAAAAAAACD/2gAIAQIBAT8QH//EABQQAQAAAAAAAAAAAAAAAAAAADD/2gAIAQEAAT8QH//Z\"}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":1,\"componentType\":5121,\"count\":3,\"type\":\"SCALAR\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":3}],\"buffers\":[{\"byteLength\":39,\"uri\":\"data:;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAEC\"}]}"
   try write_file("build/one.gltf", source)
   let parts = try noice.read_model("build/one.gltf")
@@ -3460,8 +3462,8 @@ fn test_steps_by_line()
 
 # A model only gets to files next to it, or in the folder that the program allows.
 fn test_files_of_a_model()
-  create_folder("build/models")
-  create_folder("build/models/textures")
+  try create_folder("build/models")
+  try create_folder("build/models/textures")
   for where in ["../two.obj", "/etc/passwd", "C:/x.bin", "\\\\pc\\x", "%2e%2e/two.obj", "a/../../two.obj", "..\\two.obj", "nul", "a/COM1.bin", "a/COM².bin", ".. /two.obj", "a./two.obj", "... /x"]
     let named = replace(where, "\\", "\\\\")
     try write_file("build/models/bad.gltf", "{\"buffers\": [{\"uri\": \"" + named + "\"}]}")
@@ -4354,7 +4356,7 @@ fn test_read_from()
   part = try noice.read_from(file, part.place)
   c_fclose(writer)
   expect(part.text == "\r\nmore" and part.place == 9)
-  delete_file(file)
+  try delete_file(file)
   let gone = noice.read_from(file, 3) else noice.Grown(place=-1)
   expect(gone.place == -1)
 
@@ -4874,11 +4876,11 @@ fn rights(file: text) -> int
 fn test_save_keeps_rights()
   if platform() != "linux"
     return
-  create_folder("build/save")
+  try create_folder("build/save")
   for name in ["secret", "start", "link", "link2", "later", "circle"]
     let file = "build/save/" + name
     if rights(file) != 0
-      delete_file(file)
+      try delete_file(file)
   try write_file("build/save/secret", "old")
   try write_file("build/save/start", "old")
   c_chmod("build/save/secret", 384)
@@ -4901,10 +4903,10 @@ fn test_save_keeps_rights()
   expect(rights("/dev/null") // 4096 == 2)
 
 fn test_save_text()
-  create_folder("build/save")
+  try create_folder("build/save")
   let file = "build/save/a.txt"
   if exists(file)
-    delete_file(file)
+    try delete_file(file)
   expect(noice.file_time(file) == 0)
   try noice.save_text(file, "one\n")
   expect((try read_file(file)) == "one\n")
@@ -4929,8 +4931,8 @@ fn test_save_text()
   let long = "build/save/" + join(filled(most, "n"), "") + ".txt"
   try noice.save_text(long, "long")
   expect((try read_file(long)) == "long")
-  delete_file(long)
-  delete_file("build/save/.saving1")
+  try delete_file(long)
+  try delete_file("build/save/.saving1")
   let said = ""
   noice.save_text("build/save/nowhere/b.txt", "two") else problem
     said = problem.message
@@ -5011,7 +5013,7 @@ fn four(n: int) -> text
   return from_bytes([n % 256, n // 256 % 256, n // 65536 % 256, n // 16777216 % 256])
 
 fn test_small_photos()
-  create_folder("build")
+  try create_folder("build")
   # Red is at the top left of the file, so it's at the top right of the photo that was taken upright.
   try small_photo("samples/upright.jpg", 128, 192, true)
   try small_photo("samples/wide.jpg", 192, 128, false)
@@ -7035,7 +7037,7 @@ fn test_svg_pictures()
   try write_file(base, "<svg><text>nothing</text></svg>")
   noice.load_picture(window, base, 10, 10) else problem
     expect(contains(problem.message, "no shapes"))
-  delete_file(base)
+  try delete_file(base)
   noice.close_window(window)
 
 # Small files that ask for the same part again and again end with a message, and soon.
@@ -7051,22 +7053,22 @@ fn test_svg_that_never_ends()
     uses += "<use href='#a'/>"
     rules += ".a{fill:red}"
     shapes += "<path class='a' d='M0 0h9v9'/>"
-  expect(svg_mistake(f"<svg><defs><g id='a'>{tags}</g></defs>{uses}{part}</svg>") == "this .svg file takes too long to draw")
-  expect(svg_mistake(f"<svg><style>{rules}</style>{shapes}</svg>") == "this .svg file takes too long to draw")
+  expect(try svg_mistake(f"<svg><defs><g id='a'>{tags}</g></defs>{uses}{part}</svg>") == "this .svg file takes too long to draw")
+  expect(try svg_mistake(f"<svg><style>{rules}</style>{shapes}</svg>") == "this .svg file takes too long to draw")
   # Many names that aren't there cost nothing.
   uses = ""
   for i in 0..5000
     uses += f"<use href='#m{i}'/>"
-  expect(svg_mistake(f"<svg>{uses}{part}</svg>") == "")
+  expect(try svg_mistake(f"<svg>{uses}{part}</svg>") == "")
   expect(clock() - start < 20000000)
 
-fn svg_mistake(source: text) -> text
+fn svg_mistake(source: text) -> text or mistake
   write_file("build/slow.svg", source) else problem
     return problem.message
   let size = noice.picture_size("build/slow.svg") else problem
-    delete_file("build/slow.svg")
+    try delete_file("build/slow.svg")
     return problem.message
-  delete_file("build/slow.svg")
+  try delete_file("build/slow.svg")
   if size != [300, 150]
     return "another size"
   return ""
@@ -7314,8 +7316,8 @@ fn why_not_copied(from: text, to: text) -> text
 fn fresh_paths() or mistake
   if exists("build/paths")
     try noice.delete_all("build/paths")
-  create_folder("build/paths/outside")
-  create_folder("build/paths/in/deep/Ảnh đẹp")
+  try create_folder("build/paths/outside")
+  try create_folder("build/paths/in/deep/Ảnh đẹp")
   try write_file("build/paths/outside/keep.txt", "keep")
   try write_file("build/paths/in/a.txt", "a")
   try write_file("build/paths/in/deep/Ảnh đẹp/b.txt", "b")
@@ -8280,7 +8282,7 @@ fn save_frame(ui: noice.Ui, files: noice.Files, input: noice.Input) -> int
 # A file is marked, another name is typed, and then the marked file gets a double click.
 fn test_a_double_click_saves_under_the_name_that_was_clicked()
   if not exists("build/save_names")
-    expect(create_folder("build/save_names"))
+    try create_folder("build/save_names")
   try noice.save_text("build/save_names/a.txt", "a")
   let ui = noice.Ui(follow=false)
   ui.font = noice.pixel_letters("")

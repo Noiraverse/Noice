@@ -170,16 +170,16 @@ fn main()
   noice.next_input(window, input, 20)
   same(t, "a gamepad", input.key + " " + text(input.stick_x) + " " + text(noice.is_held(input, "Pad X")), "Pad X -1 true")
 
-  shapes(window, t, font)
-  canvases(window, t)
-  paintings(window, t)
-  webp_pictures(window, t)
-  moving_picture(window, t)
+  try shapes(window, t, font)
+  try canvases(window, t)
+  try paintings(window, t)
+  try webp_pictures(window, t)
+  try moving_picture(window, t)
   parts(window, t, false)
   parts(window, t, true)
-  sizes(window, t)
+  try sizes(window, t)
   letters_from_steps(window, t, "samples/shapes.otf")
-  letters_of_a_large_file(window, t)
+  try letters_of_a_large_file(window, t)
   more_letters_than_fit(window, t)
   letter_before_click(window, t)
   noice.set_title(window, "Đường")
@@ -193,13 +193,13 @@ fn main()
     switched_while_typing(t)
     pictures_between_programs(window, t)
   words_in_cells(t)
-  settings_stay(t)
+  try settings_stay(t)
   word_between_windows(t)
   cell_between_windows(t)
   many_speakers(t)
   try other_programs(t)
   if platform() == "windows"
-    lines_for_windows(t)
+    try lines_for_windows(t)
   reset(t)
   quick(t)
   freed_early(t)
@@ -237,7 +237,7 @@ fn main()
   print("the window works")
 
 # Colors that let things show through, a circle, a cut shape, and letters from a font of the system.
-fn shapes(window: noice.Window, t: Test, font: noice.Shapes)
+fn shapes(window: noice.Window, t: Test, font: noice.Shapes) or mistake
   let ui = noice.Ui()
   let letters = noice.pixel_letters("")
   let file = noice.system_font()
@@ -270,7 +270,7 @@ fn shapes(window: noice.Window, t: Test, font: noice.Shapes)
   noice.save_window(window, saved) else problem
     same(t, "saving the window", problem.message, "")
   same(t, "a saved window", text(exists(saved)), "true")
-  delete_file(saved)
+  try delete_file(saved)
   noice.show(window)
 
 # How much ink the letters of an .otf file need. They are drawn with lines, bends, flat bends from a shared part, and a hole.
@@ -293,7 +293,7 @@ fn letters_from_steps(window: noice.Window, t: Test, file: text)
     same(t, "letter " + pair[0] + " of " + file, text(abs(number(all) / 255.0 - right) < 6.0), "true")
 
 # The same font with so much after it that only parts of it are read.
-fn letters_of_a_large_file(window: noice.Window, t: Test)
+fn letters_of_a_large_file(window: noice.Window, t: Test) or mistake
   let more = "0123456789abcdef"
   for i in 0..16
     more += more
@@ -303,7 +303,7 @@ fn letters_of_a_large_file(window: noice.Window, t: Test)
     same(t, "a large font", problem.message, "")
     return
   letters_from_steps(window, t, file)
-  delete_file(file)
+  try delete_file(file)
 
 # Letters that don't fit into their picture get a larger one in the next frame.
 fn more_letters_than_fit(window: noice.Window, t: Test)
@@ -347,7 +347,7 @@ fn letter_before_click(window: noice.Window, t: Test)
     noice.forget_input(input)
   same(t, "a letter before a click", got, "typed click ")
 
-fn canvases(window: noice.Window, t: Test)
+fn canvases(window: noice.Window, t: Test) or mistake
   let solid = noice.new_canvas(window, 40, 30)
   let light = noice.new_canvas(window, 40, 30)
   let ui = noice.Ui()
@@ -360,7 +360,7 @@ fn canvases(window: noice.Window, t: Test)
   noice.save_canvas(window, light, file) else problem
     same(t, "saving a canvas", problem.message, "")
   let again = noice.load_picture(window, file, 40, 30) else 0
-  delete_file(file)
+  try delete_file(file)
   noice.begin(ui, noice.Input())
   noice.box(ui, 0.0, 0.0, 320.0, 180.0, noice.rgb(255, 0, 0))
   noice.picture(ui, solid.picture, 10.0, 10.0, 40.0, 30.0)
@@ -570,7 +570,7 @@ fn steps(window: noice.Window, t: Test, font: noice.Shapes, ui: noice.Ui, input:
     left -= 1
 
 # A .gif with two frames of 2 by 2 dots, for 0.5 and 2 seconds, that is shown twice: all red, and then blue on the right.
-fn moving_picture(window: noice.Window, t: Test)
+fn moving_picture(window: noice.Window, t: Test) or mistake
   let file = "build/moving.gif"
   let frames = from_bytes([33, 249, 4, 4, 50, 0, 0, 0, 44, 0, 0, 0, 0, 2, 0, 2, 0, 0, 2, 2, 132, 81, 0, 33, 249, 4, 9, 200, 0, 2, 0, 44, 0, 0, 0, 0, 2, 0, 2, 0, 0, 2, 2, 84, 92, 0, 59])
   let head = from_bytes([2, 0, 2, 0, 129, 0, 0, 255, 0, 0, 0, 0, 255, 0, 255, 0, 0, 0, 0, 33, 255, 11])
@@ -581,7 +581,7 @@ fn moving_picture(window: noice.Window, t: Test)
     return
   let still = noice.load_painting(window, file) else noice.Painting()
   same(t, "the first frame", f"{still.w} {still.h} {noice.dot_at(still, 1, 1)}", f"2 2 {noice.rgb(255, 0, 0)}")
-  delete_file(file)
+  try delete_file(file)
   let ui = noice.Ui()
   let seen: [text] = []
   for wait in [0, 100000, 450000, 2000000, 500000, 1000000, 90000000]
@@ -600,7 +600,7 @@ fn moving_picture(window: noice.Window, t: Test)
   noice.forget_picture(window, still.picture)
 
 # The dots of a .webp, as other programs read them too: one that moves and lost something, and one without loss.
-fn webp_pictures(window: noice.Window, t: Test)
+fn webp_pictures(window: noice.Window, t: Test) or mistake
   same(t, "a .webp with loss", sum_of_dots(window, "samples/ball.webp"), "48 48 959910")
   same(t, "a .webp without loss", sum_of_dots(window, "samples/tile.webp"), "64 64 209374")
   let size = noice.picture_size("samples/ball.webp") else [0, 0]
@@ -616,7 +616,7 @@ fn webp_pictures(window: noice.Window, t: Test)
   noice.load_painting(window, file) else problem
     said = problem.message
   same(t, "half of a .webp", said, "can't read the picture build/cut.webp: the .webp ends too early")
-  delete_file(file)
+  try delete_file(file)
   let picture = noice.load_picture(window, "samples/ball.webp", 48, 48) else 0
   let ui = noice.Ui()
   let seen: [text] = []
@@ -640,7 +640,7 @@ fn sum_of_dots(window: noice.Window, file: text) -> text
     sum = (sum * 31 + bit_and(get_int32(art.dots, i * 4), 4294967295)) % 1000003
   return f"{art.w} {art.h} {sum}"
 
-fn paintings(window: noice.Window, t: Test)
+fn paintings(window: noice.Window, t: Test) or mistake
   let painting = noice.new_painting(window, 4, 3)
   noice.set_dot(painting, 1, 2, noice.rgb(255, 128, 3))
   noice.set_dot(painting, 2, 0, noice.faded(noice.rgb(0, 0, 255), 0.4))
@@ -658,7 +658,7 @@ fn paintings(window: noice.Window, t: Test)
     # Without a screen, Linux has no icons.
     if platform() != "linux" or not contains(problem.message, "didn't take the icon")
       same(t, "an icon", problem.message, "")
-  delete_file(file)
+  try delete_file(file)
   let ui = noice.Ui()
   noice.begin(ui, noice.Input())
   noice.box(ui, 0.0, 0.0, 320.0, 180.0, noice.rgb(255, 0, 0))
@@ -737,7 +737,7 @@ fn dots_of(window: noice.Window) -> Seen
   return out
 
 # A picture stays sharp at its own size, and what can't be seen leaves no dark line around it in another one.
-fn sizes(window: noice.Window, t: Test)
+fn sizes(window: noice.Window, t: Test) or mistake
   let painting = noice.new_painting(window, 4, 4)
   for y in 0..4
     noice.set_dot(painting, 0, y, noice.rgb(255, 255, 255))
@@ -752,7 +752,7 @@ fn sizes(window: noice.Window, t: Test)
   for size in [[0, 0], [0, 4], [4, -1]]
     let empty = noice.load_picture(window, file, size[0], size[1]) else -1
     same(t, "a picture without a size", text(empty), "-1")
-  delete_file(file)
+  try delete_file(file)
   let ui = noice.Ui()
   noice.begin(ui, noice.Input())
   noice.box(ui, 0.0, 0.0, 320.0, 180.0, noice.rgb(255, 0, 0))
@@ -1259,8 +1259,9 @@ fn switched_while_typing(t: Test)
   same(t, "typing before a click on another entry", f"{cells[0]} {cells[1]} {sizes[0]} {sizes[1]} {turn < 60}", "new b 1 7 true")
 
 # Two copies of a program are open, and each saves what it changed and nothing else.
-fn two_copies(t: Test, file: text)
-  delete_file(file)
+fn two_copies(t: Test, file: text) or mistake
+  if exists(file)
+    try delete_file(file)
   let one = noice.open_quick("One", 300, 200)
   let two = noice.open_quick("Two", 300, 200)
   let first = noice.open_settings_in(one, file)
@@ -1274,9 +1275,10 @@ fn two_copies(t: Test, file: text)
   same(t, "settings of two copies", text(contains(all, "\nsize = 12\n") and contains(all, "\ntheme = dark\n") and contains(all, "\nlate = yes\n")), "true")
 
 # What a program keeps for the next time, and where its window was.
-fn settings_stay(t: Test)
+fn settings_stay(t: Test) or mistake
   let file = "build/settings_test.txt"
-  delete_file(file)
+  if exists(file)
+    try delete_file(file)
   let odd = "two\nlines \\n = #1, Tiếng Việt "
   let kept: [text] = []
   for turn in 0..3
@@ -1298,7 +1300,7 @@ fn settings_stay(t: Test)
   same(t, "settings", join(kept, "|"), join(["none", "412 324", odd, "412 324", odd, "412 324"], "|"))
   let all = read_file(file) else ""
   same(t, "the last settings", text(contains(all, "\ntimes = 2\n") and contains(all, "\nlate = 2\n")), "true")
-  two_copies(t, file)
+  try two_copies(t, file)
   # A damaged file and a window that would be nowhere.
   write_file(file, "(window) = 90000 -5 200000 0 maybe\n(window\nlate = \\\n = x\nlate\n") else problem
     same(t, "a damaged file", problem.message, "")
@@ -1308,7 +1310,7 @@ fn settings_stay(t: Test)
   noice.next_frame(window, ui, [])
   same(t, "damaged settings", f"{window.w} {window.h} {noice.setting(settings, "late", "")}", "300 200 \\")
   noice.close_window(window)
-  delete_file(file)
+  try delete_file(file)
 
 # Words that an input method for Vietnamese writes into a chosen cell, with Enter after each. They take the place of the old text.
 fn words_in_cells(t: Test)
@@ -1428,7 +1430,7 @@ fn split_words(what: text) -> [text]
   return out
 
 # cmd has its own rules for quotes and letters.
-fn lines_for_windows(t: Test)
+fn lines_for_windows(t: Test) or mistake
   let window = noice.open_window("First", 200, 100, 0)
   same(t, "a line with letters", said_by(window, ["cmd", "/c", "echo đỏ& exit 4"], 0, ""), "đỏ 4")
   same(t, "a line with quotes", said_by(window, ["cmd", "/c", "echo \"a & b\" ^& c^^d& (echo e|findstr e)"], 0, ""), "\"a & b\" & c^d e 0")
@@ -1448,24 +1450,24 @@ fn lines_for_windows(t: Test)
     for name in [batch, "build\\words.BAT. "]
       same(t, "a batch file with " + bad, text(contains(said_by(window, [name, bad], 0, ""), "can't take a text with one of these signs")), "true")
   # A file that looks like a program of Windows, in the folder where the line runs.
-  create_folder("build/lines")
+  try create_folder("build/lines")
   for name in ["chcp.bat", "cmd.bat"]
     write_file("build/lines/" + name, "@echo off\r\necho wrong\r\n") else problem
       same(t, "writing " + name, problem.message, "")
   same(t, "a line in the folder of a stranger", said_by(window, ["cmd", "/c", "echo right"], 0, "build/lines"), "right 0")
-  delete_file("build/lines/chcp.bat")
-  delete_file("build/lines/cmd.bat")
+  try delete_file("build/lines/chcp.bat")
+  try delete_file("build/lines/cmd.bat")
   for name in ["build\\words", batch + "::$DATA"]
     same(t, "no program: " + name, text(starts_with(said_by(window, [name, "a&echo b"], 0, ""), "can't start")), "true")
   for words in [["cmd", "/c", "echo a", "b&echo c"], ["cmd", "/d", "/c", "echo a"]]
     same(t, "more words for cmd", said_by(window, words, 0, ""), "cmd takes \"/c\" and then one text with the whole line")
   same(t, "two lines for cmd", text(contains(said_by(window, ["cmd.exe", "/c", "echo a\necho b"], 0, ""), "can't have a new line")), "true")
-  delete_file(batch)
+  try delete_file(batch)
   # A bare name means nothing that lies where the program was started.
   write_file("noice-words.bat", "@echo off\r\necho wrong\r\n") else problem
     same(t, "writing another batch file", problem.message, "")
   same(t, "a bare name", said_by(window, ["noice-words.bat"], 0, ""), "can't start noice-words.bat: there is no program with this name in the PATH")
-  delete_file("noice-words.bat")
+  try delete_file("noice-words.bat")
   noice.close_window(window)
 
 # Other programs run beside the window: their text, their mistakes and their code come, letters stay whole, and nobody waits.

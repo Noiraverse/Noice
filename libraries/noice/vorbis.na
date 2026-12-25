@@ -700,9 +700,12 @@ fn packets_of(data: text, out: [text]) -> int
         from = i
     if mine and i > from
       push(open, slice(data, min(from, length(data)), min(i, length(data))))
-    let ends = little(data, at + 6) + little(data, at + 10) * 4294967296
-    if mine and ends > 0 and little(data, at + 10) < 65536
-      total = ends
+    # A page in which no packet ends has only ones here, and that is more than an int can hold.
+    let high = little(data, at + 10)
+    if mine and high < 65536
+      let ends = little(data, at + 6) + high * 4294967296
+      if ends > 0
+        total = ends
     at = i
   return total
 

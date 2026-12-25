@@ -108,9 +108,9 @@ fn last_page(from: TagFile, out: Tags, rate: int)
   let end = piece_at(from, start, from.size - start)
   let at = find(end, "OggS")
   while at >= 0 and at + 27 <= length(end)
-    let frames = little(end, at + 6) + little(end, at + 10) * 4294967296
-    if slice(end, at + 14, at + 18) == from.whose and little(end, at + 10) < 65536 and rate > 0 and page_fits(end, at)
-      out.seconds = number(frames) / number(rate)
+    let high = little(end, at + 10)
+    if slice(end, at + 14, at + 18) == from.whose and high < 65536 and rate > 0 and page_fits(end, at)
+      out.seconds = number(little(end, at + 6) + high * 4294967296) / number(rate)
     let next = find(slice(end, at + 4, length(end)), "OggS")
     if next < 0
       break

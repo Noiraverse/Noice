@@ -67,7 +67,7 @@ fn main()
   noice.free_sound(speaker, loaded)
   expect(not noice.is_playing(speaker, playing))
   expect(noice.play_sound(speaker, loaded, 1.0) == 0)
-  delete_file(file)
+  try delete_file(file)
   # An .ogg file with 2 channels and 0.6 seconds.
   let ring = try noice.load_sound("samples/ring.ogg")
   expect(abs(ring.seconds - 0.6) < 0.001 and ring.size == 13230 * 4)
@@ -84,7 +84,7 @@ fn main()
     push(cut, whole[i])
   try write_bytes("build/cut.ogg", cut)
   expect(is_refused("build/cut.ogg") and is_refused("build/no.wav") and is_refused("build/no.ogg"))
-  delete_file("build/cut.ogg")
+  try delete_file("build/cut.ogg")
   noice.free_sound(speaker, short)
   # Freeing a sound of 2 milliseconds stops it, although Noice makes a longer one from it to repeat it.
   let tick = noice.make_sound(filled(88, 0.1))
@@ -131,7 +131,7 @@ fn music_works(speaker: noice.Speaker) or mistake
   let whole = try read_file("samples/song.ogg")
   try write_file("build/song.ogg", whole)
   let again = try noice.repeat_music(speaker, "build/song.ogg", 0.5)
-  delete_file("build/song.ogg")
+  try delete_file("build/song.ogg")
   noice.set_sound_place(speaker, again, 3.8)
   sleep(600000)
   at = noice.sound_place(speaker, again)
@@ -157,7 +157,7 @@ fn music_works(speaker: noice.Speaker) or mistake
   let none_at_all = noice.play_music(speaker, "build/slow.ogg", 0.5) else problem
     said = problem.message
     expect(contains(said, "its start is"))
-    delete_file("build/slow.ogg")
+    try delete_file("build/slow.ogg")
     return
   expect(none_at_all < 0)
 
@@ -193,7 +193,7 @@ fn other_files_work(speaker: noice.Speaker) or mistake
       try write_file("build/broken", slice(whole, 0, at))
       broken = noice.play_music(speaker, "build/broken", 0.1) else 0
       noice.stop_sound(speaker, broken)
-  delete_file("build/broken")
+  try delete_file("build/broken")
 
 fn numbers_of(sound: noice.Sound) -> [int]
   let what = bytes(sound.size)

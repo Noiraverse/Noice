@@ -1,4 +1,4 @@
-# Needs Noira 0.2.22 or newer.
+# Needs Noira 0.3.0 or newer.
 # Noice: buttons, sliders, lists and text boxes, a pixel font, and a window to draw them in. A program says `use noice`
 # and writes `noice.` in front of these names. It can't see the names in the other files.
 # What takes more than a few lines is in one of those: `do_` and a name is what the function with that name here does.

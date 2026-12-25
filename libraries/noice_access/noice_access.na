@@ -1,4 +1,4 @@
-# Needs Noira 0.2.22 or newer.
+# Needs Noira 0.3.0 or newer.
 # Lets a screen reader read and use a Noice app, Orca on Linux and Narrator or NVDA on Windows: the names and kinds of
 # its widgets, which one has the keys, the text and the cursor of a text box, the rows of lists, tables and trees, menus,
 # dialogs, and pressing a button. A program that doesn't say `use noice_access` has nothing of this in it.

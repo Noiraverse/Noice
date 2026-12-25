@@ -24,7 +24,7 @@ fn main()
   make_double(window)
   window.kept = true
   let t = Test()
-  own_shaders(t, window)
+  try own_shaders(t, window)
   let none_yet = noice.Mesh()
   let spot = noice.Spot()
   let view = noice.View()
@@ -52,14 +52,14 @@ fn main()
   same(t, "a black picture", color_at(window, 216, 56), "0 0 0")
   noice.show(window)
 
-  canvases(window, t)
+  try canvases(window, t)
   models(window, t)
   moving_models(t, window)
   freed_early(t, window)
   thousands(t, window)
   long_picture(t, window)
   in_a_page(t)
-  paintings(window, t)
+  try paintings(window, t)
   # Shaders in a canvas, which the next shader reads: where the mouse is.
   let effect = noice.new_canvas(window, 64, 32)
   let half = works(t, window, "float4 ps(Dot p) : SV_Target\n{\n  return float4(mouse.x / 80, mouse.y / 32, size.x / 160, 1);\n}\n")
@@ -267,7 +267,7 @@ fn main()
   same(t, "red in a sharp window", color_at(sharp, 168, 63), "224 0 0")
   same(t, "a sharp edge", text(between(sharp)), "0")
   noice.show(sharp)
-  canvases(sharp, t)
+  try canvases(sharp, t)
   noice.close_window(sharp)
   if t.failed > 0
     exit(1)
@@ -331,7 +331,7 @@ fn works(t: Test, window: noice.Window, source: text) -> noice.Shader
   return out
 
 # What was drawn into a canvas, kept in it, mixed with what is behind it, and saved.
-fn canvases(window: noice.Window, t: Test)
+fn canvases(window: noice.Window, t: Test) or mistake
   let view = noice.View()
   let solid = noice.new_canvas(window, 40, 30)
   let light = noice.new_canvas(window, 40, 30)
@@ -345,7 +345,7 @@ fn canvases(window: noice.Window, t: Test)
   noice.save_canvas(window, light, file) else problem
     same(t, "saving a canvas", problem.message, "")
   let again = noice.load_picture(window, file, 40, 30) else 0
-  delete_file(file)
+  try delete_file(file)
   noice.begin(ui, noice.Input())
   noice.box(ui, 0.0, 0.0, 320.0, 180.0, noice.rgb(255, 0, 0))
   noice.picture(ui, solid.picture, 10.0, 10.0, 40.0, 30.0)
@@ -370,7 +370,7 @@ fn canvases(window: noice.Window, t: Test)
   noice.free_canvas(window, light)
   noice.free_canvas(window, light)
 
-fn paintings(window: noice.Window, t: Test)
+fn paintings(window: noice.Window, t: Test) or mistake
   let painting = noice.new_painting(window, 4, 3)
   noice.set_dot(painting, 1, 2, noice.rgb(255, 128, 3))
   noice.set_dot(painting, 2, 0, noice.faded(noice.rgb(0, 0, 255), 0.4))
@@ -388,7 +388,7 @@ fn paintings(window: noice.Window, t: Test)
     # Without a screen, Linux has no icons.
     if platform() != "linux" or not contains(problem.message, "didn't take the icon")
       same(t, "an icon", problem.message, "")
-  delete_file(file)
+  try delete_file(file)
   # Only one of these two is in the part that is shown.
   noice.set_dot(painting, 3, 1, noice.rgb(10, 200, 30))
   noice.set_dot(painting, 0, 1, noice.rgb(10, 200, 30))
@@ -687,13 +687,13 @@ fn why(window: noice.Window, file: text, what: text) -> text
 # The shaders of Noice itself come compiled for Linux. Those that don't are made here, and have to go into
 # libraries/noice as records-vs.spv, records-ps.spv, model-vs.spv, model-ps.spv and bones-vs.spv, with their new names in gpu.na
 # and without their last 4 bytes, which only say whether a kept file is whole.
-fn own_shaders(t: Test, window: noice.Window)
+fn own_shaders(t: Test, window: noice.Window) or mistake
   if platform() != "linux"
     return
   let folder = "build/own_shaders"
   let old = list_folder(folder) else []
   for name in old
-    delete_file(folder + "/" + name)
+    try delete_file(folder + "/" + name)
   noice.keep_shaders(window, folder)
   let ui = noice.Ui()
   noice.begin(ui, noice.Input())

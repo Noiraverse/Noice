@@ -7,7 +7,8 @@ fn paint_plain(to: bytes, at: int, count: int, color: int)
 
 # A narrow box, two dots at a time. `row` is how many bytes a row of the window has.
 fn paint_narrow(to: bytes, at: int, wide: int, high: int, row: int, color: int)
-  let two = color * 4294967297
+  # The two dots side by side can be more than the largest int, and are meant to be.
+  let two = wrapping_mul(color, 4294967297)
   let begin = at
   for y in 0..high
     let place = begin

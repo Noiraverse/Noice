@@ -13,7 +13,7 @@ permissions:
 env:
   # Otherwise a mistake waits for somebody to click it away.
   NOICE_QUIET: 1
-  NOIRA: https://github.com/Noiraverse/Noira/releases/download/compiler-v0.2.22
+  NOIRA: https://github.com/Noiraverse/Noira/releases/download/compiler-v0.3.0
   SDL3: https://github.com/libsdl-org/SDL/releases/download/release-3.4.22
 
 jobs:
@@ -30,15 +30,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: windows, os: windows-latest, noira: noira.exe, sha: 4ae02e4a94d7b5a033d420936bab2a3a8301a224f5b398f0dabb663b62bb28de }
+          - { name: windows, os: windows-latest, noira: noira.exe, sha: 7415b3b3fbc98e7d3ce251994153f5f8437fee42864f3115858a6ca04be58a47 }
           # Without a screen or a graphics card, SDL draws into memory and the processor runs the shaders.
-          - { name: linux, os: ubuntu-26.04, noira: noira, sha: ab520caa59dc52901b3106b76a845fdcb9e1989fa17b864beff6d080d17d0ee0, video: offscreen }
+          - { name: linux, os: ubuntu-26.04, noira: noira, sha: 661f2ded83817f32278c1fa5ae68df196a42a5d0818c662d4d80b8817f8d7069, video: offscreen }
           # The others are off for now. The steps below still work for them, with a Noira for them. These are of 0.1.53.
           # - { name: linux-arm, os: ubuntu-26.04-arm, noira: noira-linux-arm, sha: d29f5819891a42f5a794feb374a1340bf16229855beb1e8a52d7475331f9c279, video: offscreen }
           # - { name: mac, os: macos-latest, noira: noira-mac, sha: 304f4af540b88e73594de16e2ff7a9f47981d90c18304d3a94834568acab4205 }
     steps:
       - uses: actions/checkout@v7
-      - name: Get Noira 0.2.22
+      - name: Get Noira 0.3.0
         run: |
           mkdir -p build
           curl -fsSL -o build/noira.exe "$NOIRA/${{ matrix.noira }}"
