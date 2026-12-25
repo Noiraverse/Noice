@@ -219,7 +219,7 @@ fn wait_for_input(window: Window, input: Input, longest: int) -> bool
     wait = min(wait, max(others, 15 - (clock() - window.last_at) // 1000))
   if window.again or heard
     wait = 0
-  let own = sdl_get_window_id(window.handle)
+  let own = event_number(window)
   let more = window.put_back
   if not more
     let tray = window.tray
@@ -263,14 +263,21 @@ fn do_other_input(first: Window, window: Window, input: Input) -> bool
   forget_input(input)
   if window.handle == 0
     return false
-  let number_of = sdl_get_window_id(window.handle)
+  let own_number = event_number(window)
   if length(window.editing) > 0
-    first.editing_in = number_of
-  else if first.editing_in == number_of
+    first.editing_in = own_number
+  else if first.editing_in == own_number
     first.editing_in = 0
   if window.beside == 0
     window.beside = first.handle
-    put_beside(window, first.handle)
+    if platform() == "windows"
+      put_direct_beside(window)
+    else
+      put_beside(window, first.handle)
+  if platform() == "windows"
+    if w_is_there(window.handle) == 0
+      return false
+    tell_other(first, window)
   window.turn += 1
   window.soon = 0
   input.w = window.w
@@ -299,7 +306,7 @@ fn do_other_input(first: Window, window: Window, input: Input) -> bool
   note_time(window)
   if first.script
     return step_beside(window, first, first.script, input)
-  let own = sdl_get_window_id(window.handle)
+  let own = event_number(window)
   watch_fingers(window, input)
   wish_frame(window, window.soon)
   let i = 0
@@ -490,11 +497,16 @@ fn do_every(window: Window, seconds: number) -> bool
   return out
 
 # A window beside the first one tells it that the next frame has to come after so many milliseconds, because only the first one
-# waits. Neither knows the other's record, so SDL3 keeps the number with the first window.
+# waits. Neither knows the other's record, so the system keeps the number with the first window.
 const wished = "noice.soon"
 
 fn wish_frame(window: Window, soon: int)
   if window.beside == 0 or soon <= 0
+    return
+  if platform() == "windows"
+    let known = w_kept(window.beside, wide(wished))
+    if known == 0 or soon < known
+      w_keep(window.beside, wide(wished), soon)
     return
   let first = sdl_get_window_properties(window.beside)
   let known = sdl_get_number_property(first, wished, 0)
@@ -502,6 +514,11 @@ fn wish_frame(window: Window, soon: int)
     sdl_set_number_property(first, wished, soon)
 
 fn take_wish(window: Window) -> int
+  if platform() == "windows"
+    let soon = w_kept(window.handle, wide(wished))
+    if soon != 0
+      w_keep(window.handle, wide(wished), 0)
+    return soon
   let own = sdl_get_window_properties(window.handle)
   let out = sdl_get_number_property(own, wished, 0)
   if out > 0
@@ -593,7 +610,7 @@ fn put_on_screen(window: Window)
       draw_held(window)
       is_handed_over(window)
   if window.kept
-    look(window)
+    do_look(window)
   if window.skips
     # It is on the screen already.
     window.skips = false

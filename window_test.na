@@ -1,50 +1,70 @@
-# Opens a real window, works a button and a text box in it with events that go through SDL3, and looks at the colors that
-# came out. It needs a screen, so `tests.na` has everything that works without one. With `clipboard` after its name, it also
-# pastes, which replaces what you copied last.
+# Opens a real window, works a button and a text box in it with events of its own and with messages of Windows, and looks at the
+# colors that came out. It needs Windows, so `tests.na` has everything that works without a window. With `clipboard` after its name,
+# it also pastes, which replaces what you copied last.
 use noice
 
-library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
-  fn sdl_text_input_active(window: int) -> bool = "SDL_TextInputActive"
-  fn sdl_set_window_size(window: int, w: int32, h: int32) -> bool = "SDL_SetWindowSize"
-  fn sdl_sync_window(window: int) -> bool = "SDL_SyncWindow"
-  fn sdl_get_platform() -> text = "SDL_GetPlatform"
-  fn sdl_get_current_video_driver() -> text = "SDL_GetCurrentVideoDriver"
-  fn sdl_get_window_title(window: int) -> text = "SDL_GetWindowTitle"
-  fn sdl_push_event(event: bytes) -> bool = "SDL_PushEvent"
-  fn sdl_get_window_id(window: int) -> int32 = "SDL_GetWindowID"
-  fn sdl_set_clipboard_text(what: text) -> bool = "SDL_SetClipboardText"
-  fn sdl_strdup(what: text) -> int = "SDL_strdup"
-  fn sdl_render_read_pixels(renderer: int, part: int) -> int = "SDL_RenderReadPixels"
-  fn sdl_convert_surface(surface: int, form: int32) -> int = "SDL_ConvertSurface"
-  fn sdl_get_renderer_name(renderer: int) -> text = "SDL_GetRendererName"
-  fn sdl_get_render_vsync(renderer: int, out: bytes) -> bool = "SDL_GetRenderVSync"
-  fn sdl_destroy_surface(surface: int) = "SDL_DestroySurface"
-  fn sdl_copy_from(to: bytes, from: int, size: int) -> int = "SDL_memcpy"
-  fn sdl_read_surface_pixel(surface: int, x: int32, y: int32, red: bytes, green: bytes, blue: bytes, alpha: bytes) -> bool = "SDL_ReadSurfacePixel"
+library "user32.dll"
+  fn title_there(window: int, out: bytes, most: int32) -> int32 = "GetWindowTextW"
+  fn part_inside(window: int, area: bytes) -> bool = "GetClientRect"
+  fn whole_part(window: int, area: bytes) -> bool = "GetWindowRect"
+  fn place_window(window: int, after: int, x: int32, y: int32, w: int32, h: int32, how: int32) -> bool = "SetWindowPos"
+  fn post(window: int, what: int32, one: int, two: int) -> bool = "PostMessageW"
 
 record Test failed=0 clicks=0 value=""
 
 fn main()
   let t = Test()
-  if length(args()) > 0 and args()[0] == "programs"
-    try other_programs(t)
-    if platform() == "windows"
-      try lines_for_windows(t)
-    if t.failed > 0
-      exit(1)
-    print("other programs work")
-    return
   if length(args()) > 0 and args()[0] == "say"
     print(join(slice(args(), 1, length(args())), "|"))
     return
   if length(args()) > 0 and args()[0] == "repeat"
     write(read_input())
     return
+  # With `part` and one of these names, only that part runs, so that several can run at the same time.
+  let part = ""
+  if length(args()) > 1 and args()[0] == "part"
+    part = args()[1]
+  if part == "" or part == "first"
+    try in_one_window(t)
+  if part == "" or part == "cells"
+    words_in_cells(t)
+    try settings_stay(t)
+    word_between_windows(t)
+    messages_for_two(t)
+    cell_between_windows(t)
+  if part == "" or part == "programs"
+    try other_programs(t)
+    try lines_for_windows(t)
+  if part == "" or part == "reset"
+    reset(t)
+    quick(t)
+    freed_early(t)
+    next_to_the_clock(t)
+    pages(t)
+    pictures_in_text(t)
+    secret(t)
+  if part == "" or part == "fingers"
+    fingers(t)
+    fingers_elsewhere(t)
+  if part == "" or part == "others"
+    other_windows(t)
+    left_out(t)
+  if part == "" or part == "sounds"
+    many_speakers(t)
+    sound_after_window(t)
+  if part == "" or part == "moves"
+    moves_over(t)
+  if t.failed > 0
+    exit(1)
+  print("the window works")
+
+# Everything that happens in one window, one after the other.
+fn in_one_window(t: Test) or mistake
   # Before the other window opens, because only the first one waits for the screen.
   pace_of_two(t)
   let window = noice.open_window("Noice", 320, 180, 0)
   make_double(window)
-  print(sdl_get_platform() + ", " + sdl_get_current_video_driver() + ", letters from keys: " + text(window.by_keys))
+  print("drawn by " + drawn_by(window))
   let font = noice.pixel_letters("")
   let ui = noice.Ui(follow=false)
   let input = noice.Input(x=-1.0, y=-1.0)
@@ -58,7 +78,7 @@ fn main()
   mouse(window, 1025, 40.0, 60.0)
   steps(window, t, font, ui, input)
   if length(args()) > 0 and args()[0] == "clipboard"
-    noice.must(sdl_set_clipboard_text("đường"))
+    noice.copy_text("đường")
     key(window, 25, 64)
     steps(window, t, font, ui, input)
     same(t, "pasting with Ctrl", t.value, "đường")
@@ -68,10 +88,7 @@ fn main()
     same(t, "no pasting with the right Alt key", t.value, "đường")
     key(window, 25, 1024)
     steps(window, t, font, ui, input)
-    let expected = "đường"
-    if sdl_get_platform() == "macOS"
-      expected += "đường"
-    same(t, "pasting with Cmd, only on Macs", t.value, expected)
+    same(t, "no pasting with the Windows key", t.value, "đường")
   t.value = "đen"
   key(window, 74, 0)
   steps(window, t, font, ui, input)
@@ -83,13 +100,12 @@ fn main()
     key(window, k[0], k[1])
     steps(window, t, font, ui, input)
   same(t, "the right Alt key and A", t.value, "n")
-  if sdl_get_platform() != "macOS"
-    # The number block without Num Lock, as Home and Delete, and with it.
-    t.value = "abc"
-    for k in [[95, 0], [99, 0], [99, 4096]]
-      key(window, k[0], k[1])
-      steps(window, t, font, ui, input)
-    same(t, "the number block without Num Lock", t.value, "bc")
+  # The number block without Num Lock, as Home and Delete, and with it.
+  t.value = "abc"
+  for k in [[95, 0], [99, 0], [99, 4096]]
+    key(window, k[0], k[1])
+    steps(window, t, font, ui, input)
+  same(t, "the number block without Num Lock", t.value, "bc")
   # Ctrl comes up again before the next frame.
   t.value = "two words"
   key(window, 77, 0)
@@ -97,7 +113,7 @@ fn main()
   key(window, 42, 64)
   let release = new_event(window, 769)
   put_int32(release, 24, 224)
-  noice.must(sdl_push_event(release))
+  send(window, release)
   steps(window, t, font, ui, input)
   same(t, "a quick Ctrl and Backspace", t.value, "two ")
   t.value = "n"
@@ -142,45 +158,36 @@ fn main()
   steps(window, t, font, ui, input)
   t.value = "n"
 
-  # Letters from keys, as in WSL: a, A with Shift, a space, and nothing with Ctrl and B.
-  window.by_keys = true
-  t.value = ""
-  for k in [[4, 0], [4, 1], [44, 0], [5, 64], [40, 0], [4, 0]]
-    key(window, k[0], k[1])
-    steps(window, t, font, ui, input)
-  same(t, "letters from keys", t.value, "aA a")
-
   # Keys that stay down, the other buttons of the mouse and a gamepad.
-  window.by_keys = false
   key(window, 26, 1)
   noice.next_input(window, input, 20)
   same(t, "a key", input.key + " " + text(noice.is_held(input, "W")) + " " + text(input.shift), "W true true")
   let up = new_event(window, 769)
   put_int32(up, 24, 26)
-  noice.must(sdl_push_event(up))
+  send(window, up)
   noice.next_input(window, input, 20)
   same(t, "a key that came up", input.key + text(noice.is_held(input, "W")) + " " + text(input.shift), "false false")
   let right = new_event(window, 1025)
   put_byte(right, 24, 3)
   put_byte(right, 26, 2)
-  noice.must(sdl_push_event(right))
+  send(window, right)
   noice.next_input(window, input, 20)
   same(t, "the right button", text(input.right_click) + " " + text(input.click), "true false")
   let drop = new_event(window, 4100)
-  put_number(drop, 20, 70.0)
-  put_number(drop, 24, 50.0)
-  noice.must(sdl_push_event(drop))
+  put_number(drop, 20, 35.0)
+  put_number(drop, 24, 25.0)
+  send(window, drop)
   noice.next_input(window, input, 20)
   same(t, "where a file is held over the window", f"{input.x} {input.y} {window.drops}", "35 25 true")
-  noice.must(sdl_push_event(new_event(window, 4099)))
+  send(window, new_event(window, 4099))
   noice.next_input(window, input, 20)
   same(t, "a file that isn't held any more", text(window.drops), "false")
   let stick = new_event(window, 1616)
   put_int32(stick, 24, 32768)
-  noice.must(sdl_push_event(stick))
+  send(window, stick)
   let pad = new_event(window, 1617)
   put_byte(pad, 20, 2)
-  noice.must(sdl_push_event(pad))
+  send(window, pad)
   noice.next_input(window, input, 20)
   same(t, "a gamepad", input.key + " " + text(input.stick_x) + " " + text(noice.is_held(input, "Pad X")), "Pad X -1 true")
 
@@ -197,7 +204,7 @@ fn main()
   more_letters_than_fit(window, t)
   letter_before_click(window, t)
   noice.set_title(window, "Đường")
-  same(t, "the title", sdl_get_window_title(window.handle), "Đường")
+  same(t, "the title", title_of(window), "272 432 7901 110 103")
   noice.set_pointer(window, noice.Pointer.hand)
   noice.set_pointer(window, noice.Pointer.arrow)
   if length(args()) > 0 and args()[0] == "clipboard"
@@ -206,25 +213,12 @@ fn main()
     quick_paste(t)
     switched_while_typing(t)
     pictures_between_programs(window, t)
-  words_in_cells(t)
-  try settings_stay(t)
-  word_between_windows(t)
-  cell_between_windows(t)
-  many_speakers(t)
-  try other_programs(t)
-  if platform() == "windows"
-    try lines_for_windows(t)
-  reset(t)
-  quick(t)
-  freed_early(t)
-  fingers(t)
-  fingers_elsewhere(t)
-  next_to_the_clock(t)
-  pages(t)
-  pictures_in_text(t)
-  secret(t)
-  other_windows(t)
-  left_out(t)
+  noice.close_window(window)
+
+fn sound_after_window(t: Test)
+  let window = noice.open_window("Noice", 320, 180, 0)
+  let ui = noice.Ui()
+  let input = noice.Input()
   # Sound goes on without a window, and in the next one.
   let speaker = noice.open_speaker()
   let beep = noice.make_sound([0.0, 0.1, 0.0, -0.1])
@@ -245,10 +239,6 @@ fn main()
   noice.free_sound(speaker, beep)
   noice.close_speaker(speaker)
   same(t, "a sound without a speaker", text(noice.play_sound(speaker, beep, 1.0)), "0")
-  moves_over(t)
-  if t.failed > 0
-    exit(1)
-  print("the window works")
 
 # Colors that let things show through, a circle, a cut shape, and letters from a font of the system.
 fn shapes(window: noice.Window, t: Test, font: noice.Shapes) or mistake
@@ -391,7 +381,7 @@ fn canvases(window: noice.Window, t: Test) or mistake
   same(t, "an empty place in a canvas", color_at(window, 80, 15), "255 0 0")
   # A graphics card and the processor round it differently.
   same(t, "a canvas that lets some through", text(contains(["204 0 51", "205 0 50"], color_at(window, 115, 15))), "true")
-  same(t, "a saved canvas", color_at(window, 165, 15) + ", " + color_at(window, 180, 15), "153 0 102, 255 0 0")
+  alike(t, "a saved canvas", color_at(window, 165, 15) + ", " + color_at(window, 180, 15), "153 0 102, 255 0 0")
   same(t, "a canvas on its own", color_at(window, 215, 15), "153 0 102")
   # What is drawn already stays as it is when the canvas or the painting changes after it, or goes.
   let painting = noice.new_painting(window, 20, 20)
@@ -426,8 +416,22 @@ fn same(t: Test, what: text, got: text, expected: text)
     t.failed += 1
     print("FAILED: " + what + "\n  expected: " + expected + "\n  got: " + got)
 
-# With many shapes, a window on a graphics card moves to SDL3's GPU interface. Nobody may see that, and its pictures, paintings,
-# canvases and letters have to go along. Without a card, or with a driver that SDL_RENDER_DRIVER names, it stays.
+# The same for colors, which can be a step or two off, because the processor and cards round in different ways.
+fn alike(t: Test, what: text, got: text, expected: text)
+  let a = split(replace(got, ",", ""))
+  let b = split(replace(expected, ",", ""))
+  let good = length(a) == length(b)
+  for i, each in a
+    let wanted = -99
+    if good
+      wanted = int(b[i]) else -99
+    let seen = int(each) else -9
+    good = good and abs(seen - wanted) <= 2
+  if not good
+    same(t, what, got, expected)
+
+# With many shapes, a window moves from the processor to the graphics card. Nobody may see that, and its pictures, paintings, canvases
+# and letters have to go along. Without a card, it stays.
 fn moves_over(t: Test)
   let window = noice.open_window("Many shapes", 400, 300, 0)
   noice.hurry(window)
@@ -443,7 +447,7 @@ fn moves_over(t: Test)
   noice.next_input(window, input, 1)
   noice.clear(window, 0)
   one_box(window, noice.Ui(), canvas, 5.0, noice.faded(noice.rgb(0, 0, 255), 0.4), -1)
-  let first = copy(sdl_get_renderer_name(window.renderer))
+  let first = drawn_by(window)
   let files = ["build/before.png", "build/after.png"]
   let longest = 0
   for frame in 0..60
@@ -470,7 +474,7 @@ fn moves_over(t: Test)
         same(t, "saving the window", problem.message, "")
     noice.show(window)
     longest = max(longest, clock() - begun)
-  print(f"many shapes: {first}, then {sdl_get_renderer_name(window.renderer)}, longest frame {longest // 1000} ms")
+  print(f"many shapes: {first}, then {drawn_by(window)}, longest frame {longest // 1000} ms")
   let before = noice.load_painting(window, files[0]) else noice.new_painting(window, 1, 1)
   let after = noice.load_painting(window, files[1]) else noice.new_painting(window, 1, 1)
   same(t, "the size of a window that moved", f"{after.w}x{after.h}", f"{before.w}x{before.h}")
@@ -488,20 +492,6 @@ fn moves_over(t: Test)
   if others > 12
     same(t, "dots that changed when the window moved", text(others), "0")
   larger_and_saved(window, t, photo)
-  # A program that reads the frame with SDL3 by itself.
-  window.by_sdl = true
-  for frame in 0..3
-    noice.next_input(window, input, 1)
-    noice.clear(window, 0)
-    noice.begin(ui, noice.Input(scale=input.scale))
-    noice.box(ui, 0.0, 0.0, 400.0, 300.0, noice.rgb(frame * 50, 0, 7))
-    noice.finish(ui)
-    noice.draw_boxes(window, ui)
-    let picture = sdl_render_read_pixels(window.renderer, 0)
-    let red = bytes(1)
-    noice.must(sdl_read_surface_pixel(picture, 40, 40, red, bytes(1), bytes(1), bytes(1)))
-    same(t, f"the red that SDL3 reads in frame {frame}", text(get_byte(red, 0)), text(frame * 50))
-    noice.show(window)
   noice.close_window(window)
 
 # With two windows, the first one waits for the screen, and still does after it moved or lost its card.
@@ -510,13 +500,12 @@ fn pace_of_two(t: Test)
   let second = noice.open_app("Second", 200, 100)
   let ui = noice.Ui()
   let input = noice.Input()
-  let before = f"{vsync_of(first)} {first.paces} {vsync_of(second)} {second.paces}"
-  same(t, "one of two windows waits", text(vsync_of(first) == 1 or first.paces), "true")
-  let way = copy(sdl_get_renderer_name(first.renderer))
+  let before = f"{waits(first)} {waits(second)}"
+  same(t, "one of two windows waits", before, "true false")
+  let way = drawn_by(first)
   for frame in 0..60
     if frame == 50
-      # What SDL3 says when the card was reset.
-      noice.must(sdl_push_event(new_event(first, 8194)))
+      lose_card(first)
     noice.next_input(first, input, 1)
     noice.clear(first, 0)
     noice.begin(ui, input)
@@ -526,15 +515,49 @@ fn pace_of_two(t: Test)
     noice.draw_boxes(first, ui)
     noice.show(first)
     if frame == 45 or frame == 59
-      let now = f"{vsync_of(first)} {first.paces} {vsync_of(second)} {second.paces}"
-      same(t, f"the pace of two windows in frame {frame}, from {way} to {sdl_get_renderer_name(first.renderer)}", now, before)
+      let now = f"{waits(first)} {waits(second)}"
+      same(t, f"the pace of two windows in frame {frame}, from {way} to {drawn_by(first)}", now, before)
   noice.close_window(second)
   noice.close_window(first)
 
-fn vsync_of(window: noice.Window) -> int
-  let out = bytes(4)
-  noice.must(sdl_get_render_vsync(window.renderer, out))
-  return get_int32(out, 0)
+# Whether the frames of a window follow the screen.
+fn waits(window: noice.Window) -> bool
+  if window.direct
+    let d = window.direct
+    if d.vulkan
+      return d.vulkan.paced
+  return window.paces
+
+fn drawn_by(window: noice.Window) -> text
+  if window.by_processor
+    return "the processor"
+  return "the card"
+
+# As if the graphics card was gone, for example after its driver was updated.
+fn lose_card(window: noice.Window)
+  if window.direct
+    let d = window.direct
+    if d.vulkan
+      d.vulkan.lost = true
+      noice.show(window)
+    else
+      d.renews = true
+
+fn title_of(window: noice.Window) -> text
+  let out = bytes(200)
+  let letters: [text] = []
+  for i in 0..title_there(window.handle, out, 100)
+    push(letters, text(get_byte(out, i * 2) + get_byte(out, i * 2 + 1) * 256))
+  return join(letters, " ")
+
+# Makes the part inside of the edges so large.
+fn resize(window: noice.Window, w: int, h: int)
+  let whole = bytes(16)
+  let inside = bytes(16)
+  whole_part(window.handle, whole)
+  part_inside(window.handle, inside)
+  # 22 leaves its place, its order and the keys as they are.
+  place_window(window.handle, 0, 0, 0, w + get_int32(whole, 8) - get_int32(whole, 0) - get_int32(inside, 8), h + get_int32(whole, 12) - get_int32(whole, 4) - get_int32(inside, 12), 22)
 
 # The first frame after a new size, saved before `show`: once with only a `Ui`, and once with a picture after it or before it.
 fn larger_and_saved(window: noice.Window, t: Test, photo: int)
@@ -544,8 +567,7 @@ fn larger_and_saved(window: noice.Window, t: Test, photo: int)
   # The first call opens it in this size.
   noice.fit_window(window, 400, 300)
   for turn in 0..4
-    noice.must(sdl_set_window_size(window.handle, sizes[turn][0], sizes[turn][1]))
-    sdl_sync_window(window.handle)
+    resize(window, sizes[turn][0], sizes[turn][1])
     for frame in 0..4
       noice.next_input(window, input, 1)
       noice.fit_window(window, 400, 300)
@@ -559,15 +581,9 @@ fn larger_and_saved(window: noice.Window, t: Test, photo: int)
       noice.draw_boxes(window, ui)
       if turn == 1
         noice.draw_picture(window, photo, 10.0, 10.0, 60.0, 60.0)
-      noice.save_window(window, "build/larger.png") else problem
-        same(t, f"saving after new size {turn}, frame {frame}", problem.message, "")
-        return
-      let seen = noice.load_painting(window, "build/larger.png") else noice.new_painting(window, 1, 1)
+      let seen = noice.look(window)
       let corner = noice.dot_at(seen, seen.w - 3, seen.h - 3) % 16777216
-      # With OpenGL, Mesa's own window only grows with the first `show`.
-      if window.card or frame > 0
-        same(t, f"what was saved after new size {turn}, frame {frame}", f"{seen.w}x{seen.h} {corner}", f"{sizes[turn][0]}x{sizes[turn][1]} 255")
-      noice.free_painting(window, seen)
+      same(t, f"what was saved after new size {turn}, frame {frame}", f"{seen.w}x{seen.h} {corner}", f"{sizes[turn][0]}x{sizes[turn][1]} 255")
       noice.show(window)
     # After `show`, it is still the frame that can be seen. The others weren't saved before.
     for frame in 0..3
@@ -579,14 +595,10 @@ fn larger_and_saved(window: noice.Window, t: Test, photo: int)
       noice.finish(ui)
       noice.draw_boxes(window, ui)
       noice.show(window)
-    noice.save_window(window, "build/larger.png") else problem
-      same(t, "saving after show", problem.message, "")
-      return
-    let later = noice.load_painting(window, "build/larger.png") else noice.new_painting(window, 1, 1)
+    let later = noice.look(window)
     same(t, f"what was saved after show, {turn}", f"{later.w}x{later.h} {noice.dot_at(later, later.w - 3, 20) % 16777216}", f"{sizes[turn][0]}x{sizes[turn][1]} {noice.rgb(100, 0, 7)}")
-    noice.free_painting(window, later)
 
-# Until nothing more happens. The last picture isn't shown, because SDL3 can only read it before that.
+# Until nothing more happens. The last picture isn't shown, so that it can be read.
 fn steps(window: noice.Window, t: Test, font: noice.Shapes, ui: noice.Ui, input: noice.Input)
   let left = 20
   while left > 0
@@ -684,9 +696,7 @@ fn paintings(window: noice.Window, t: Test) or mistake
   let again = noice.load_painting(window, file) else noice.Painting()
   same(t, "a saved painting", f"{again.w} {again.h} {noice.dot_at(again, 1, 2)} {noice.dot_at(again, 2, 0)}", f"4 3 {noice.dot_at(painting, 1, 2)} {noice.dot_at(painting, 2, 0)}")
   noice.set_icon(window, file) else problem
-    # Without a screen, Linux has no icons.
-    if platform() != "linux" or not contains(problem.message, "didn't take the icon")
-      same(t, "an icon", problem.message, "")
+    same(t, "an icon", problem.message, "")
   try delete_file(file)
   let ui = noice.Ui()
   noice.begin(ui, noice.Input())
@@ -696,8 +706,8 @@ fn paintings(window: noice.Window, t: Test) or mistake
   noice.finish(ui)
   noice.clear(window, 0)
   noice.draw_boxes(window, ui)
-  same(t, "a painting", color_at(window, 25, 35) + ", " + color_at(window, 35, 15) + ", " + color_at(window, 15, 15), "255 128 3, 153 0 102, 255 0 0")
-  same(t, "a loaded painting", color_at(window, 75, 35) + ", " + color_at(window, 85, 15), "255 128 3, 153 0 102")
+  alike(t, "a painting", color_at(window, 25, 35) + ", " + color_at(window, 35, 15) + ", " + color_at(window, 15, 15), "255 128 3, 153 0 102, 255 0 0")
+  alike(t, "a loaded painting", color_at(window, 75, 35) + ", " + color_at(window, 85, 15), "255 128 3, 153 0 102")
   noice.show(window)
   noice.free_painting(window, painting)
   noice.free_painting(window, again)
@@ -750,20 +760,8 @@ record Seen wide=0 all:bytes
 
 # All dots of the window, for a test that looks at many.
 fn dots_of(window: noice.Window) -> Seen
-  let picture = read_window(window)
-  noice.must(picture != 0)
-  let plain = sdl_convert_surface(picture, 376840196)
-  let about = bytes(32)
-  sdl_copy_from(about, plain, 32)
-  let out = Seen(wide=get_int32(about, 8))
-  let row = get_int32(about, 16)
-  noice.must(row == out.wide * 4)
-  let size = row * get_int32(about, 12)
-  out.all = bytes(size)
-  sdl_copy_from(out.all, bit_or(bit_and(get_int32(about, 24), 4294967295), shift_left(get_int32(about, 28), 32)), size)
-  sdl_destroy_surface(plain)
-  sdl_destroy_surface(picture)
-  return out
+  let seen = noice.look(window)
+  return Seen(wide=seen.w, all=take seen.dots)
 
 # A picture stays sharp at its own size, and what can't be seen leaves no dark line around it in another one.
 fn sizes(window: noice.Window, t: Test) or mistake
@@ -792,10 +790,7 @@ fn sizes(window: noice.Window, t: Test) or mistake
   noice.clear(window, 0)
   noice.draw_boxes(window, ui)
   same(t, "a picture at its own size", color_at(window, 15, 30) + ", " + color_at(window, 25, 30) + ", " + color_at(window, 35, 30) + ", " + color_at(window, 45, 30), "255 255 255, 255 0 0, 0 255 0, 0 0 255")
-  # Half of 255 is one more or less on some cards.
-  let halves = color_at(window, 65, 30) + ", " + color_at(window, 95, 30)
-  if halves != "255 127 127, 0 127 127"
-    same(t, "a picture at half its size", halves, "255 128 128, 0 128 128")
+  alike(t, "a picture at half its size", color_at(window, 65, 30) + ", " + color_at(window, 95, 30), "255 128 128, 0 128 128")
   same(t, "a picture at twice its size", color_at(window, 111, 30) + ", " + color_at(window, 149, 30), "255 255 255, 0 0 255")
   noice.show(window)
   noice.free_painting(window, painting)
@@ -803,8 +798,7 @@ fn sizes(window: noice.Window, t: Test) or mistake
   noice.forget_picture(window, half)
   noice.forget_picture(window, large)
 
-# The driver was updated, or Windows started the card again. What was on it is gone, and SDL3 says so with an event. The
-# second kind means that it didn't come back. 1 stands for a second of mistakes without any event, as on a locked screen.
+# The driver was updated, or Windows started the card again, and everything that was on it is gone.
 fn reset(t: Test)
   let window = noice.open_window("Reset", 320, 180, 0)
   make_double(window)
@@ -821,13 +815,10 @@ fn reset(t: Test)
     return
   let painting = red_dot(window)
   let canvas = noice.new_canvas(window, 20, 20)
-  let before = ""
-  for round in [0, 8193, 8193, 8194, 8193, 1]
+  let before = bytes(0)
+  for round in 0..4
     if round != 0
-      if round == 1
-        window.failing = -1000
-      else
-        noice.must(sdl_push_event(new_event(window, round)))
+      lose_card(window)
       noice.next_input(window, input, 200)
       while not window.was_reset and window.busy
         noice.next_input(window, input, 0)
@@ -850,12 +841,10 @@ fn reset(t: Test)
     noice.finish(ui)
     noice.clear(window, 0)
     noice.draw_boxes(window, ui)
-    noice.save_window(window, "build/reset_all.png") else problem
-      same(t, "saving", problem.message, "")
-    let now = read_file("build/reset_all.png") else ""
+    let now = noice.look(window)
     if round == 0
-      before = now
-    same(t, f"everything is back after a reset, {round}", text(now != "" and now == before), "true")
+      before = copy(now.dots)
+    same(t, f"everything is back after a reset, {round}", text(now.w > 0 and now.dots == before), "true")
     same(t, f"the colors, {round}", color_at(window, 30, 60) + ", " + color_at(window, 75, 60) + ", " + color_at(window, 110, 50), "255 0 0, 255 0 0, 0 255 0")
     noice.show(window)
   noice.forget_picture(window, loaded)
@@ -947,7 +936,7 @@ fn quick(t: Test)
   noice.next_frame(window, ui, [])
   noice.free_canvas(window, canvas)
   # Another window can be moved away from it. Then all of it is drawn again.
-  noice.must(sdl_push_event(new_event(window, 516)))
+  send(window, new_event(window, 516))
   window.wait = 9
   noice.next_frame(window, ui, [])
   if window.last
@@ -969,26 +958,21 @@ fn secret(t: Test)
     noice.draw_boxes(window, ui)
     noice.show(window)
     noice.next_input(window, noice.Input(), 1)
-    if window.typing >= 0
-      # 3 is for a password.
-      same(t, "a box for a password, " + step, text(window.typing), text(2 + int_of(step == "click 50,60" or step == "key Left")))
-      same(t, "typing goes on, " + step, text(sdl_text_input_active(window.handle)), "true")
-  # Without a text box, letters are keys, and those of an input method come no more.
-  if window.typing >= 0
-    let typed = ""
-    for step in ["keys", "", "", "", ""]
-      if step == "keys"
-        noice.begin(ui, input)
-        noice.pixel_button(ui, font, "Press", noice.Look(), 10.0, 10.0, 100.0)
-        noice.finish(ui)
-        noice.draw_boxes(window, ui)
-        noice.next_input(window, input, 1)
-        same(t, "no typing without a text box", text(sdl_text_input_active(window.handle)), "false")
-        for k in [[4, 1], [44, 0], [91, 4096], [87, 0]]
-          key(window, k[0], k[1])
-      noice.next_input(window, input, 1)
-      typed += input.typed
-    same(t, "letters without a text box", typed, "A 3+")
+    # 3 is for a password.
+    same(t, "a box for a password, " + step, text(window.typing), text(2 + int_of(step == "click 50,60" or step == "key Left")))
+  # Without a text box, letters still come, but not from an input method.
+  let typed = ""
+  noice.begin(ui, input)
+  noice.pixel_button(ui, font, "Press", noice.Look(), 10.0, 10.0, 100.0)
+  noice.finish(ui)
+  noice.draw_boxes(window, ui)
+  noice.next_input(window, input, 1)
+  same(t, "no typing without a text box", text(window.typing), "1")
+  press_a(window)
+  for turn in 0..5
+    noice.next_input(window, input, 1)
+    typed += input.typed
+  same(t, "letters without a text box", typed, "a")
   noice.close_window(window)
 
 fn int_of(yes: bool) -> int
@@ -1016,29 +1000,37 @@ fn draw(window: noice.Window, t: Test, font: noice.Shapes, ui: noice.Ui, input: 
 # In the size that the program draws in. The window has two dots for each.
 # The tests count on 2 dots of the screen for each of the program's, also where the person set a larger scale.
 fn make_double(window: noice.Window)
-  noice.must(sdl_set_window_size(window.handle, 640, 360))
-  sdl_sync_window(window.handle)
-
-# On the GPU interface, a frame only comes to SDL3 when somebody wants to read it.
-fn read_window(window: noice.Window) -> int
-  if window.card
-    noice.save_window(window, "build/read.png") else problem
-      noice.must(false)
-  return sdl_render_read_pixels(window.renderer, 0)
+  resize(window, 640, 360)
 
 fn color_at(window: noice.Window, x: int, y: int) -> text
-  let picture = read_window(window)
-  noice.must(picture != 0)
-  let red = bytes(1)
-  let green = bytes(1)
-  let blue = bytes(1)
-  noice.must(sdl_read_surface_pixel(picture, x * 2, y * 2, red, green, blue, bytes(1)))
-  return text(get_byte(red, 0)) + " " + text(get_byte(green, 0)) + " " + text(get_byte(blue, 0))
+  let seen = noice.look(window)
+  let at = (y * 2 * seen.w + x * 2) * 4
+  if x < 0 or y < 0 or x * 2 >= seen.w or y * 2 >= seen.h
+    return f"nothing in {seen.w} by {seen.h}"
+  return f"{get_byte(seen.dots, at)} {get_byte(seen.dots, at + 1)} {get_byte(seen.dots, at + 2)}"
+
+# Events go the way of messages, so they come in the order in which they were sent, also with more than one window. `send_event` in
+# direct.na does the same.
+fn send(window: noice.Window, e: bytes)
+  let kind = get_int32(e, 0)
+  let from = 20
+  if kind >= 1792 and kind <= 1795 or kind == 768 or kind == 769
+    from = 32
+  else if kind >= 1024 and kind <= 1026
+    from = 28
+  send_two(window, e, get_int32(e, from), get_int32(e, from + 4))
+
+fn send_two(window: noice.Window, e: bytes, first: int, second: int)
+  post(window.handle, 33000, get_int32(e, 0) + bit_and(get_int32(e, 24), 4294967295) * 65536, bit_and(first, 4294967295) + second * 4294967296)
+
+# The key A, as Windows sends it: 65 is its number, and 30 its place on the keyboard.
+fn press_a(window: noice.Window)
+  post(window.handle, 256, 65, 1 + 30 * 65536)
+  post(window.handle, 257, 65, 1 + 30 * 65536 + 3221225472)
 
 fn new_event(window: noice.Window, kind: int) -> bytes
   let e = bytes(128)
   put_int32(e, 0, kind)
-  put_int32(e, 16, sdl_get_window_id(window.handle))
   return e
 
 # The button comes up again right after it went down.
@@ -1046,23 +1038,38 @@ fn mouse(window: noice.Window, kind: int, x: number, y: number)
   for what in [kind, kind + 1]
     let e = new_event(window, what)
     put_byte(e, 24, 1)
-    put_number(e, 28, x * 2.0)
-    put_number(e, 32, y * 2.0)
-    noice.must(sdl_push_event(e))
+    put_place(window, e, x * 2.0, y * 2.0)
+    send(window, e)
+
+# From dots of the screen to those of the program.
+fn put_place(window: noice.Window, e: bytes, x: number, y: number)
+  let place = place_of(window)
+  put_number(e, 28, (x - place[0]) / place[2])
+  put_number(e, 32, (y - place[1]) / place[2])
+
+# Where the program draws in the window, and how many dots of the screen one of its own has.
+fn place_of(window: noice.Window) -> [number]
+  let scale = noice.scale_of(window)
+  if window.scale > 0.0
+    return [0.0, 0.0, scale]
+  let inside = bytes(16)
+  part_inside(window.handle, inside)
+  let left = floor((number(get_int32(inside, 8)) - number(window.w) * scale) / 2.0)
+  let top = floor((number(get_int32(inside, 12)) - number(window.h) * scale) / 2.0)
+  return [max(left, 0.0), max(top, 0.0), scale]
 
 fn composing(window: noice.Window, kind: int, what: text)
   let e = new_event(window, kind)
-  let place = sdl_strdup(what)
-  put_int32(e, 24, place % 4294967296)
-  put_int32(e, 28, place // 4294967296)
-  put_int32(e, 32, -1)
-  noice.must(sdl_push_event(e))
+  let letters = bytes(8)
+  for i in 0..length(what)
+    put_byte(letters, i, what[i])
+  send_two(window, e, get_int32(letters, 0), get_int32(letters, 4))
 
 fn key(window: noice.Window, which: int, held: int)
   let e = new_event(window, 768)
   put_int32(e, 24, which)
   put_int32(e, 32, held)
-  noice.must(sdl_push_event(e))
+  send(window, e)
 
 # What happens in the last window while nothing happens in the first one, which is the only one that waits. The one in the
 # middle closes and opens in between.
@@ -1138,9 +1145,8 @@ fn other_windows(t: Test)
 fn left_button(window: noice.Window, kind: int, x: number, y: number)
   let e = new_event(window, kind)
   put_byte(e, 24, 1)
-  put_number(e, 28, x)
-  put_number(e, 32, y)
-  noice.must(sdl_push_event(e))
+  put_place(window, e, x, y)
+  send(window, e)
 
 # A window beside the first one leaves out what it shows already. When more is drawn on top after all, nothing is missing.
 fn seen_there(window: noice.Window, art: noice.Painting) -> text
@@ -1247,7 +1253,7 @@ fn quick_paste(t: Test)
       key(window, 25, 64)
       let release = new_event(window, 769)
       put_int32(release, 24, 224)
-      noice.must(sdl_push_event(release))
+      send(window, release)
   same(t, "a block with Ctrl up at once", join(rows[0], ",") + ";" + join(rows[1], ","), "a,b;c,d")
   noice.close_window(window)
 
@@ -1283,7 +1289,7 @@ fn switched_while_typing(t: Test)
     else if turn == 34
       mouse(window, 1025, box[0] * half + 2.0, box[1] * half + 2.0)
       composing(window, 771, "7")
-      noice.must(sdl_push_event(new_event(window, 528)))
+      send(window, new_event(window, 528))
     turn += 1
   same(t, "typing before a click on another entry", f"{cells[0]} {cells[1]} {sizes[0]} {sizes[1]} {turn < 60}", "new b 1 7 true")
 
@@ -1320,7 +1326,7 @@ fn settings_stay(t: Test) or mistake
       noice.set_setting(settings, "a = b", odd)
       noice.set_setting(settings, "times", text(turn))
       if turn == 0
-        noice.must(sdl_set_window_size(window.handle, int(412.0 * window.scale + 0.5), int(324.0 * window.scale + 0.5)))
+        resize(window, int(412.0 * window.scale + 0.5), int(324.0 * window.scale + 0.5))
     push(kept, f"{window.w} {window.h}")
     noice.close_window(window)
     # After the window, a change is saved at once.
@@ -1472,10 +1478,8 @@ fn lines_for_windows(t: Test) or mistake
   let file = "build/late.txt"
   let line = "cmd /c \"ping -n 3 127.0.0.1 >nul& echo late>build\\late.txt\""
   if exists("build/window.exe")
-    if environment("NOICE_DIRECT") != ""
-      # SDL3 loses a word that is only a quote.
-      let odd = ["a \\\"b\\", "", "\\", "c:\\d e\\\\", "\"", "đỏ", "%PATH%"]
-      same(t, "odd words", said_by(window, flat(["build\\window.exe", "say"], odd), 0, ""), join(split_words(join(odd, "|")), " ") + " 0")
+    let odd = ["a \\\"b\\", "", "\\", "c:\\d e\\\\", "\"", "đỏ", "%PATH%"]
+    same(t, "odd words", said_by(window, flat(["build\\window.exe", "say"], odd), 0, ""), join(split_words(join(odd, "|")), " ") + " 0")
     let much = ""
     for i in 0..20000
       much += f"line {i} ữ\n"
@@ -1629,8 +1633,8 @@ fn word_between_windows(t: Test)
     # The order of Unikey with ibus: the click comes before the keys, and then the word for the window that has them now.
     if turn == 9
       mouse(first, 1025, 60.0, 14.0)
-      noice.must(sdl_push_event(new_event(other, 527)))
-      noice.must(sdl_push_event(new_event(first, 526)))
+      send(other, new_event(other, 527))
+      send(first, new_event(first, 526))
       composing(first, 770, "")
       composing(first, 771, "hai")
       mouse(first, 1026, 60.0, 14.0)
@@ -1640,15 +1644,15 @@ fn word_between_windows(t: Test)
     # The other way round, and to a program that isn't ours.
     if turn == 17
       mouse(other, 1025, 60.0, 14.0)
-      noice.must(sdl_push_event(new_event(first, 527)))
-      noice.must(sdl_push_event(new_event(other, 526)))
+      send(first, new_event(first, 527))
+      send(other, new_event(other, 526))
       composing(other, 771, "ba")
       mouse(other, 1026, 60.0, 14.0)
     if turn == 22
       push(seen, texts[0] + "|" + texts[1])
       composing(other, 770, "x")
     if turn == 25
-      noice.must(sdl_push_event(new_event(other, 527)))
+      send(other, new_event(other, 527))
       composing(other, 771, "x")
     # The same word typed again counts.
     if turn == 28
@@ -1658,6 +1662,45 @@ fn word_between_windows(t: Test)
   same(t, "a word and a click into another window", join(seen, " "), "|hai ba|hai ba|haixx")
   noice.close_window(other)
   noice.close_window(first)
+
+# What Windows itself sends to two windows: a click into a text box and a letter, first in the second window.
+fn messages_for_two(t: Test)
+  let first = noice.open_window("First", 200, 100, 0)
+  let other = noice.open_window("Other", 200, 100, 0)
+  let uis = [noice.Ui(font=noice.pixel_letters("")), noice.Ui(font=noice.pixel_letters(""))]
+  let inputs = [noice.Input(x=-1.0, y=-1.0), noice.Input(x=-1.0, y=-1.0)]
+  let texts = ["", ""]
+  for turn in 0..24
+    noice.must(noice.next_input(first, inputs[0], 20) and noice.other_input(first, other, inputs[1]))
+    for i in 0..2
+      noice.begin(uis[i], inputs[i])
+      noice.start_layout(uis[i], [0.0, 0.0, 200.0, 100.0], [])
+      texts[i] = noice.edit(uis[i], texts[i], "Text")
+      noice.end_layout(uis[i])
+      noice.finish(uis[i])
+    noice.draw_boxes(first, uis[0])
+    noice.show(first)
+    noice.draw_boxes(other, uis[1])
+    noice.show(other)
+    if turn == 3
+      press_there(other, 60.0, 14.0)
+    if turn == 8
+      press_a(other)
+    if turn == 12
+      press_there(first, 60.0, 14.0)
+    if turn == 17
+      press_a(first)
+      press_a(first)
+  same(t, "a click and letters in two windows", join(texts, "|"), "aa|a")
+  noice.close_window(other)
+  noice.close_window(first)
+
+# The left button goes down and up at this place of the program, as Windows sends it.
+fn press_there(window: noice.Window, x: number, y: number)
+  let place = place_of(window)
+  let at = int(x * place[2] + place[0]) + int(y * place[2] + place[1]) * 65536
+  post(window.handle, 513, 1, at)
+  post(window.handle, 514, 0, at)
 
 # Where nothing can show an icon, nothing is chosen and the window stays.
 fn next_to_the_clock(t: Test)
@@ -1844,13 +1887,10 @@ fn touched_frame(window: noice.Window, ui: noice.Ui, app: Touched, table: noice.
 fn finger(window: noice.Window, kind: int, which: int, x: number, y: number)
   let e = bytes(128)
   put_int32(e, 0, 1792 + kind)
-  # The number of a screen that SDL doesn't know, so it can't say that it is a touchpad.
-  put_int32(e, 16, 77)
   put_int32(e, 24, which)
-  put_number(e, 32, x / number(window.w))
-  put_number(e, 36, y / number(window.h))
-  put_int32(e, 52, sdl_get_window_id(window.handle))
-  noice.must(sdl_push_event(e))
+  put_number(e, 32, x)
+  put_number(e, 36, y)
+  send(window, e)
 
 # Goes on for so many milliseconds. A tap takes up to 4 frames until its button hears of it, also where frames are slow.
 fn go_on(window: noice.Window, ui: noice.Ui, app: Touched, table: noice.Table, board: noice.Board, long: int)
@@ -2111,20 +2151,4 @@ fn fingers_elsewhere(t: Test)
   finger(game, 1, 1, 40.0, 30.0)
   for i in 0..4
     noice.must(noice.next_input(game, hand, 5))
-  # SDL can make fingers of a pen and a mouse too. Those are mice already.
-  went = ""
-  for touch in [-1, -2]
-    for kind in 0..2
-      let e = bytes(128)
-      put_int32(e, 0, 1792 + kind)
-      put_int32(e, 16, touch)
-      put_int32(e, 20, -1)
-      put_int32(e, 24, 1)
-      put_int32(e, 52, sdl_get_window_id(game.handle))
-      noice.must(sdl_push_event(e))
-  for i in 0..10
-    noice.must(noice.next_input(game, hand, 5))
-    if hand.click or hand.let_go
-      went += "clicks"
-  same(t, "a pen and a mouse aren't fingers", went, "")
   noice.close_window(game)

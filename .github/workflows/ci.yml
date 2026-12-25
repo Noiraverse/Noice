@@ -68,27 +68,18 @@ jobs:
       - run: build/noira.exe build tests.na --out build/tests.exe
       - run: build/tests.exe
       - run: build/noira.exe test tests.na
+      # Only on Windows, because it opens windows and sends them messages of Windows.
       - run: build/noira.exe build window_test.na --out build/window.exe
+        if: runner.os == 'Windows'
       - run: build/window.exe clipboard
-      # Other programs, which Windows starts itself without SDL3.
-      - run: build/window.exe programs
-        env:
-          NOICE_DIRECT: 1
+        if: runner.os == 'Windows'
       - run: build/noira.exe build sound_test.na --out build/sound_test.exe
+      # The computers of GitHub may have no speaker, and then it has to say so.
       - run: build/sound_test.exe
         env:
           SDL_AUDIO_DRIVER: dummy
-      # Through XAudio2 on Windows. The computers of GitHub may have no speaker, and then it has to say so.
-      - run: build/sound_test.exe
-        env:
-          SDL_AUDIO_DRIVER: dummy
-          NOICE_DIRECT: 1
       - run: build/noira.exe build shader_test.na --out build/shader_test.exe
       - run: build/shader_test.exe
-      # Windows opens these without SDL3 when it has Vulkan, and with it when not.
-      - run: build/shader_test.exe
-        env:
-          NOICE_DIRECT: 1
       - run: build/noira.exe test shaders.na
       - run: build/noira.exe build shaders.na --window --out build/shaders.exe
       - run: build/noira.exe build main.na --window --out build/menu.exe

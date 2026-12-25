@@ -512,10 +512,14 @@ fn fill_known(window: Window)
       put_int32(window.many_order, i * 24 + k * 4, i * 4 + corner)
 
 fn do_save_window(window: Window, file: text) or mistake
+  try save_image(try seen_so_far(window), file)
+
+# What was drawn in this frame, or after `show` the frame that can be seen.
+fn seen_so_far(window: Window) -> Image or mistake
   if window.pass != 0
     if not window.kept
       fail "a window for shaders needs `window.kept = true` before the frame"
-  look(window)
+  do_look(window)
   if window.lost
     fail "the graphics card was reset"
   to_renderer(window)
@@ -526,9 +530,9 @@ fn do_save_window(window: Window, file: text) or mistake
     seen = image_of(read_window(window))
   if seen.w == 0
     fail "can't read the window: " + sdl_get_error()
-  try save_image(seen, file)
   if window.trial != 0
     sdl_set_render_target(window.renderer, 0)
+  return seen
 
 fn do_new_canvas(window: Window, w: int, h: int) -> Canvas
   if w < 1 or h < 1 or w > 16384 or h > 16384
@@ -617,7 +621,7 @@ fn do_finish_canvas(window: Window)
 fn do_save_canvas(window: Window, canvas: Canvas, file: text) or mistake
   if window.pass != 0 or length(window.before) > 0
     fail "a canvas can't be saved while something is drawn"
-  look(window)
+  do_look(window)
   if window.lost or canvas.picture == 0
     fail "the graphics card was reset"
   let seen = Image()

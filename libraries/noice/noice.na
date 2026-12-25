@@ -3802,9 +3802,11 @@ fn start_part(window: Window, view: View, left: number, top: number, w: number, 
 fn finish_shaders(window: Window)
   do_finish_shaders(window)
 
-# Hands in the frame of a `kept` window early and puts it where SDL3's own drawing can read it, for tests.
-fn look(window: Window)
-  do_look(window)
+# What this frame has so far, for tests, which can read its colors with `dot_at`. It is no picture for `picture`. Call it before
+# `show`. A window for shaders needs `window.kept = true`.
+fn look(window: Window) -> Painting
+  let seen = seen_so_far(window) else Image()
+  return Painting(w=seen.w, h=seen.h, dots=take seen.dots)
 
 # The corners of a cube for `load_mesh`, from -1 to 1.
 fn cube() -> [number]

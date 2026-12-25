@@ -155,6 +155,12 @@ fn window_of(e: bytes, kind: int) -> int
     return get_int32(e, 16)
   return 0
 
+# The number that the events of a window have.
+fn event_number(window: Window) -> int
+  if platform() == "windows"
+    return number_from(window.handle)
+  return sdl_get_window_id(window.handle)
+
 # The text in an event. SDL3 only keeps it until the next event.
 fn said_in(e: bytes, kind: int) -> text
   if kind == letters_composing or kind == letters_typed
@@ -421,7 +427,7 @@ fn take(window: Window, input: Input, kind: int, said: text) -> bool
 
 fn key_name(window: Window, which: int, held: int) -> text
   if platform() == "windows" and window.direct
-    return direct_key_name(window.direct, which)
+    return direct_key_name(which)
   return sdl_get_key_name(sdl_get_key_from_scancode(which, held, true))
 
 # The next thing that happened. `wait_event` waits for it, for so many milliseconds at most, or without an end below 0.
@@ -491,7 +497,7 @@ fn types_elsewhere(window: Window, input: Input, whose: int, own: int) -> bool
 # means something for the program.
 fn leaves_box(window: Window, e: bytes) -> bool
   let kind = get_int32(e, 0)
-  if kind == mouse_down and get_int32(e, 16) != sdl_get_window_id(window.handle)
+  if kind == mouse_down and get_int32(e, 16) != event_number(window)
     return true
   if kind == mouse_down
     # On a copy, because the event itself comes again.

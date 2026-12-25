@@ -601,7 +601,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `fit_model(parts: [ModelPart])`: makes them as large as `cube`
 - `load_part_picture(window, part: ModelPart) -> Picture or mistake`, `free_shader(window, shader: Shader)`, `free_mesh(window, mesh: Mesh)`, `free_copies(window, copies: Copies)`, `free_picture(window, picture: Picture)`: the picture of a part
 - `restart_card(window)`: starts again when `window.lost` is true
-- `look(window)`: hands a frame to a test
+- `look(window) -> Painting`: the frame so far, for a test
 
 ### Tests
 
