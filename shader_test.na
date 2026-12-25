@@ -374,6 +374,23 @@ fn canvases(window: noice.Window, t: Test) or mistake
   same(t, "a canvas that lets some through", color_at(window, 115, 15), "204 0 51")
   same(t, "a saved canvas", color_at(window, 165, 15) + ", " + color_at(window, 180, 15), "153 0 102, 255 0 0")
   same(t, "a canvas on its own", color_at(window, 215, 15), "153 0 102")
+  # What is drawn already stays as it is when the canvas or the painting changes after it, or goes.
+  let painting = noice.new_painting(window, 20, 20)
+  noice.fill_painting(painting, noice.rgb(0, 0, 255))
+  noice.update_painting(window, painting)
+  noice.draw_picture(window, solid.picture, 10.0, 60.0, 40.0, 30.0)
+  noice.draw_picture(window, painting.picture, 110.0, 60.0, 20.0, 20.0)
+  one_box(window, ui, solid, 0.0, noice.rgb(255, 0, 255), -1)
+  noice.fill_painting(painting, noice.rgb(0, 255, 255))
+  noice.update_painting(window, painting)
+  noice.draw_picture(window, solid.picture, 60.0, 60.0, 40.0, 30.0)
+  noice.draw_picture(window, painting.picture, 140.0, 60.0, 20.0, 20.0)
+  noice.free_painting(window, painting)
+  # Through SDL, a window with shaders shows the last one in both places.
+  if platform() == "windows" and window.direct
+    same(t, "a canvas before and after a change", color_at(window, 15, 65) + ", " + color_at(window, 65, 65), "0 0 255, 255 0 255")
+    same(t, "what both of them keep", color_at(window, 35, 65) + ", " + color_at(window, 85, 65), "255 255 0, 255 255 0")
+    same(t, "a painting before and after a change", color_at(window, 115, 65) + ", " + color_at(window, 145, 65), "0 0 255, 0 255 255")
   noice.show(window)
   noice.free_canvas(window, solid)
   noice.free_canvas(window, light)

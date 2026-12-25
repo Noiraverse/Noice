@@ -883,7 +883,7 @@ fn write_font(ui: Ui, font: Font, what: text, left: number, y: number, size: num
 # later, because another Ui may still draw with it.
 fn grow_letters(window: Window, ui: Ui)
   for texture in ui.smaller
-    forget_picture(window, texture)
+    do_forget_picture(window, texture)
   ui.smaller = take ui.small
   for i, texture in ui.full
     if not contains(ui.grown, texture)

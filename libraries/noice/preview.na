@@ -256,7 +256,7 @@ fn drop_whole(window: Window, all: Previews)
 fn drop_preview(window: Window, all: Previews, key: text)
   let one = all.all[key]
   if one.picture > 0
-    forget_picture(window, one.picture)
+    do_forget_picture(window, one.picture)
     if not one.whole
       all.dots -= one.w * one.h
   if get(all.latest, one.file, "") == key
@@ -297,7 +297,7 @@ fn drop_previews(window: Window)
   if window.previews
     for key, one in window.previews.all
       if one.picture > 0
-        forget_picture(window, one.picture)
+        do_forget_picture(window, one.picture)
     window.previews = none
 
 # How wide and high a picture is, as it is seen. It reads only the few bytes that say so.

@@ -1013,6 +1013,17 @@ fn next_picture(v: Vulkan) -> int
   return -1
 
 # Gives all dots of a canvas one color, whose parts are bits of numbers.
+fn copy_picture(v: Vulkan, from: int, to: int)
+  let commands = commands_of(v)
+  let old = v.textures[from]
+  let new = v.textures[to]
+  turn_image(v, commands, old.image, for_shaders, for_copies, 0, 1)
+  turn_image(v, commands, new.image, for_shaders, for_changes, 0, 1)
+  let how = block_of(v, 80, [0, 1, 12, 1, 28, old.w, 32, old.h, 36, 1, 40, 1, 52, 1, 68, old.w, 72, old.h, 76, 1])
+  vk(v, cmd_blit, [commands, old.image, for_copies, new.image, for_changes, 1, how, 0])
+  turn_image(v, commands, old.image, for_copies, for_shaders, 0, 1)
+  turn_image(v, commands, new.image, for_changes, for_shaders, 0, 1)
+
 fn wash_canvas(v: Vulkan, which: int, color: [int])
   let commands = commands_of(v)
   let image = v.textures[which].image

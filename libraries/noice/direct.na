@@ -164,6 +164,9 @@ record Direct
   losses=0
   renews=false
   shown_layers:[Layer]
+  # Pictures that only the draws of this frame still need, and those of the last one.
+  spares:[int]
+  old_spares:[int]
   # The canvas that is drawn into, what the window had before it, and its size.
   canvas=0
   easel:Easel
@@ -1207,7 +1210,72 @@ fn drop_direct(window: Window, picture: int)
   if is_painted(window)
     drop_plain(window, picture)
     return
-  drop_texture(vulkan_of(window), picture)
+  let d = window.direct
+  if not d
+    return
+  let v = vulkan_of(window)
+  # Boxes that wait may show it too.
+  let needed = is_still_drawn(d, picture)
+  if window.waiting
+    needed = true
+  if contains(v.textures, picture)
+    # The smaller copies of it go with it.
+    for step in v.textures[picture].steps
+      needed = needed or is_still_drawn(d, step)
+  if needed
+    push(d.spares, picture)
+  else
+    drop_texture(v, picture)
+
+# The draws of a frame go to the card in `show`. So a picture that changes before that has to stay as it was for those that are there already.
+fn is_still_drawn(d: Direct, picture: int) -> bool
+  return is_in_layers(d.layers, picture) or is_in_layers(d.kept, picture)
+
+fn is_in_layers(layers: [Layer], picture: int) -> bool
+  for layer in layers
+    if length(layer.calls) > 0
+      return true
+    for draw in layer.draws
+      if draw.texture == picture
+        return true
+  return false
+
+# For a picture that the program is about to change.
+fn before_change(window: Window, picture: int)
+  if platform() == "windows" and window.direct
+    direct_waiting(window)
+    let own = real(window, picture)
+    if not is_painted(window)
+      copy_for_draws(window, own)
+
+fn copy_for_draws(window: Window, picture: int)
+  let d = window.direct
+  if d
+    keep_as_drawn(d, vulkan_of(window), picture)
+
+# Gives the draws that are there already a copy of this picture, because it is about to change.
+fn keep_as_drawn(d: Direct, v: Vulkan, picture: int)
+  if not contains(v.textures, picture) or not is_still_drawn(d, picture)
+    return
+  let levels = v.textures[picture].levels
+  let kept = made_image(v, v.textures[picture].w, v.textures[picture].h, levels, v.textures[picture].form, 7)
+  if kept == 0
+    return
+  copy_picture(v, picture, kept)
+  v.textures[kept].how = v.textures[picture].how
+  v.textures[kept].stale = levels > 1
+  push(d.spares, kept)
+  for layer in d.layers
+    draw_instead(v, layer, picture, kept)
+  for layer in d.kept
+    draw_instead(v, layer, picture, kept)
+
+fn draw_instead(v: Vulkan, layer: Layer, picture: int, other: int)
+  for draw in layer.draws
+    if draw.texture == picture
+      draw.texture = other
+  if length(layer.calls) > 0
+    calls_instead(v, layer.calls, picture, other)
 
 fn direct_how(window: Window, picture: int) -> int
   let v = vulkan_of(window)
@@ -1339,6 +1407,8 @@ fn lose_vulkan(window: Window, d: Direct)
     window.pass = 0
     d.layers = []
     d.shown_layers = []
+    d.spares = []
+    d.old_spares = []
     return
   let v = take d.vulkan
   if v
@@ -1346,6 +1416,8 @@ fn lose_vulkan(window: Window, d: Direct)
     end_vulkan(v)
   d.layers = []
   d.shown_layers = []
+  d.spares = []
+  d.old_spares = []
   d.skipped = true
   d.losses += 1
   say_who(d, "the processor, because the graphics card stopped")
@@ -1419,8 +1491,7 @@ fn direct_canvas(window: Window, w: int, h: int) -> int
   return out
 
 # Everything goes into the canvas until `finish_direct_canvas`. With a `back` below 0, it keeps what it has.
-# shortcut: the canvas is drawn before all that the window shows in this frame. So when a frame shows it, changes it and shows it
-# again, both show the new one. With SDL3, the first shows the old one.
+# The canvas is drawn before all that the window shows in this frame, so what shows it already gets a copy of how it was.
 fn start_direct_canvas(window: Window, d: Direct, picture: int, back: int)
   direct_waiting(window)
   if is_painted(window)
@@ -1432,6 +1503,7 @@ fn start_direct_canvas(window: Window, d: Direct, picture: int, back: int)
   let v = vulkan_of(window)
   if not contains(v.textures, picture)
     return
+  keep_as_drawn(d, v, picture)
   d.kept = take d.layers
   d.layers = []
   d.kept_size = [d.w, d.h]
@@ -1502,6 +1574,10 @@ fn show_direct(window: Window)
   # Until the next frame begins, `save_window` can still ask for them.
   d.shown_layers = take d.layers
   d.layers = []
+  for picture in d.old_spares
+    drop_texture(v, picture)
+  d.old_spares = take d.spares
+  d.spares = []
   let good = true
   if image >= 0 or v.recorded
     good = submit(v, image)

@@ -1,6 +1,6 @@
 # What is left to do
 
-This is the state after v0.0.280. The first two parts come before anything new.
+This is the state after v0.0.281. The first two parts come before anything new.
 
 ## Not tried yet
 
@@ -18,7 +18,6 @@ On Windows, `NOICE_DIRECT=1` opens the window through Win32. Without that variab
 It ran on an NVIDIA GeForce RTX 4070 Ti SUPER, where 18 of 20 examples look the same as with SDL and the other two change by themselves. Everything else was tried in Wine, with a Vulkan on the processor. Missing there:
 
 - Windows with shaders open without SDL since v0.0.277, with Vulkan from the start. Windows' own compiler, `d3dcompiler_47.dll`, reads the shader, and `translate.na` turns what it makes into SPIR-V. `shader_test.na`, the examples and the viewer give the same pictures as with SDL, also on an NVIDIA GeForce RTX 4070 Ti SUPER. There, v0.0.277 took 2 to 10 times as long as SDL for many shapes. v0.0.278 is faster, but nobody has measured it there yet. Without a card for Vulkan, SDL opens such a window as before.
-- When a frame shows a canvas, changes it and shows it again, both show the new one.
 - Gamepads that Windows doesn't know as one of the Xbox, such as those of a PlayStation. The others work, but were only tried with a made-up one.
 - Sound goes through XAudio2 since v0.0.276. Its test passed on a real PC too, but nobody has said yet whether it sounds clean there. Pictures and .wav files are read by Noice itself now, on every system, and other programs and the icon next to the clock go through Windows.
 - Memory, files, folders, the time and languages go through Windows itself on Windows, in `system.na`, with or without `NOICE_DIRECT`. With it, `widgets`, `paint`, `notes` and `shader_test` call no function of SDL any more but `SDL_memset4`, which fills dots with a color. Programs still need `SDL3.dll` next to them, because the way through SDL is in them too.
@@ -39,6 +38,7 @@ It ran on an NVIDIA GeForce RTX 4070 Ti SUPER, where 18 of 20 examples look the 
 - A row in a table of a PDF loses the space between its cells when one of them is in Hebrew.
 - Markdown: `![a](<a b.png>)` stays a link, a line with bold and Hebrew letters loses the bold, and a paragraph of 1 MB of open brackets takes seconds.
 - On software Vulkan, about 20,000 `draw_shader` calls in a frame crash.
+- In a window with shaders that SDL opens, a frame that shows a canvas, changes it and shows it again shows the new one in both places. The same goes for a painting. Without SDL, both are right.
 - A suggestion box offers what is already typed.
 - In a row, a size of -1 shares what is left, but in a grid and a column it is as large as what is in it.
 - An app that saves an answer from a website can't show how far it is.

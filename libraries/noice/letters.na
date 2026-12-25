@@ -314,7 +314,7 @@ fn forget_sheet(window: Window, key: int)
   let texture = window.sheets[key]
   remove(window.sheets, key)
   remove(window.sheet_parts, key)
-  forget_picture(window, texture)
+  do_forget_picture(window, texture)
 
 # Those that this frame doesn't need. A program that makes other fonts all the time, or a window that goes through many
 # sizes, would fill the card without it.

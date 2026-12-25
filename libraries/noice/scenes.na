@@ -222,6 +222,26 @@ fn set_of_pictures(v: Vulkan, pictures: [int]) -> int
   v.picture_sets[name] = out
   return set
 
+# The set for the same pictures as in this one, but with `other` in the place of `picture`.
+fn set_with_other(v: Vulkan, set: int, picture: int, other: int) -> int
+  for name, each in v.picture_sets
+    if each.set == set and find(each.textures, picture) >= 0
+      let all: [int] = []
+      for part in split(name)
+        let which = int(part) else 0
+        push(all, pick_int(which == picture, other, which))
+      return set_of_pictures(v, all)
+  return set
+
+fn calls_instead(v: Vulkan, calls: [Call], picture: int, other: int)
+  let before = 0
+  let after = 0
+  for call in calls
+    if call.pictures != before
+      before = call.pictures
+      after = set_with_other(v, before, picture, other)
+    call.pictures = after
+
 fn drop_sets_with(v: Vulkan, picture: int)
   v.pictures_at += 1
   let names: [text] = []
