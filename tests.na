@@ -4633,6 +4633,7 @@ fn test_parts_that_stay()
     expect(quick.last == usual.last and quick.last_spots == usual.last_spots and quick.last_ids == usual.last_ids)
     expect(quick.last_keys == usual.last_keys and quick.focus == usual.focus and quick.over == usual.over and quick.y == usual.y)
     expect(quick.boxes == usual.boxes and quick.colors == usual.colors and quick.packed_end == usual.packed_end)
+    expect(quick.runs == usual.runs and quick.inks == usual.inks and quick.pictures == usual.pictures)
     expect(quick.texts == usual.texts and quick.soon == usual.soon and quick.tip == usual.tip)
     expect(one.values == two.values and one.level == two.level and one.name == two.name and one.shows == two.shows)
     for i in 0..quick.packed_end // 4

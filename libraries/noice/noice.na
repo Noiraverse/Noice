@@ -1841,6 +1841,11 @@ record Still
   rooms=0
   first_text=0
   records:bytes
+  boxes:[number]
+  paints:[int]
+  inks:[int]
+  runs:[number]
+  first_run=0
   picture=0
   letters=false
   places:[number]

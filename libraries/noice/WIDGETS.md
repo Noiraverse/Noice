@@ -289,7 +289,7 @@ The text after the `Still` has to change whenever the part would look different.
 - `end_still` comes in every frame, outside the `if`.
 - In a layout, the part is a column, as from `start_column`.
 - Noice builds the part anyway when the person clicks or presses a key, when the theme, the font or the size changes, and when it isn't sure for another reason.
-- Parts with text boxes, tabs, tables, lists that scroll, menus or pictures in them work, but Noice builds them in every frame. The same goes for `smooth`, and for windows that draw without the graphics card. A list that scrolls goes around the parts, as above.
+- Parts with text boxes, tabs, tables, lists that scroll, menus or pictures in them work, but Noice builds them in every frame. The same goes for `smooth`. Without the graphics card, it also goes for parts with lines or round shapes. A list that scrolls goes around the parts, as above.
 - A long list can have a `Still` for each row, or for each hundred rows. Then a change in one row only builds that part again.
 
 ## Dates and times
