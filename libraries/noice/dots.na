@@ -132,6 +132,12 @@ fn paint_box(glass: Glass, left: int, top: int, right: int, bottom: int, color: 
 fn fill_part(glass: Glass, x: int, y: int, wide: int, y_end: int, color: int)
   if glass.surface == 0 and wide < 32
     paint_narrow(glass.dots, (y * glass.w + x) * 4, wide, y_end - y, glass.w * 4, color)
+  else if platform() == "windows" and glass.surface == 0 and y_end > y
+    # The other rows are copies of the first.
+    fill_dots(glass.dots, glass.address, y * glass.w + x, wide, color)
+    let first = glass.address + (y * glass.w + x) * 4
+    for i in 1..y_end - y
+      vk_copy(first + i * glass.w * 4, first, wide * 4)
   else if glass.surface == 0 or wide >= 16 or wide * (y_end - y) < few_dots
     for row in y..y_end
       paint_many(glass, row * glass.w + x, wide, color)
@@ -148,7 +154,7 @@ fn paint_many(glass: Glass, at: int, count: int, color: int)
   if count < 32
     paint_plain(glass.dots, at * 4, count, color)
   else
-    fill_dots(glass.address + at * 4, color, count)
+    fill_dots(glass.dots, glass.address, at, count, color)
 
 fn made_glass(window: Window, glass: Glass, w: int, h: int) -> bool
   end_glass(glass)

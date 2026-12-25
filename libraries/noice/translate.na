@@ -27,6 +27,8 @@ record Spirv
   deep=0
   depth=false
   early=false
+  # Whether one draw is for many meshes, each with its own values.
+  many=false
 
 # An if, a loop or a switch. `out` is the label after it, `other` that of the else or of the next round, and `reached` says that
 # something goes to `out`. `cases` has the label of each case by its place in the code.
@@ -41,6 +43,9 @@ record Tokens words:[int] at=0
 
 # Something that goes into a shader or comes out of it.
 record Passed name="" index=0 kind=0 place=0 mask=0 used=0
+
+# Where the number of the mesh goes from the corners to the dots, when one draw is for many of them.
+const place_of_many = 15
 
 const in_registers = 0
 const in_input = 1
@@ -62,8 +67,9 @@ fn plain_steps() -> [text]
   return split("add f 2 f 129,mul f 2 f 133,div f 2 f 136,min f 2 f 1079,max f 2 f 1080,sqrt f 1 f 1031,rsq f 1 f 1032,exp f 1 f 1029,log f 1 f 1030,frc f 1 f 1010,round_ne f 1 f 1002,round_ni f 1 f 1008,round_pi f 1 f 1009,round_z f 1 f 1003,iadd u 2 u 128,and u 2 u 199,or u 2 u 197,xor u 2 u 198,not u 1 u 200,ineg u 1 u 126,imax u 2 u 1042,imin u 2 u 1039,umax u 2 u 1041,umin u 2 u 1038,itof f 1 u 111,utof f 1 u 112,eq b 2 f 180,ne b 2 f 183,lt b 2 f 184,ge b 2 f 190,ieq b 2 u 170,ine b 2 u 171,ilt b 2 u 177,ige b 2 u 175,ult b 2 u 176,uge b 2 u 174,countbits u 1 u 205,bfrev u 1 u 204,firstbit_lo u 1 u 1073,deriv_rtx f 1 f 207,deriv_rty f 1 f 208,deriv_rtx_coarse f 1 f 207,deriv_rty_coarse f 1 f 208,deriv_rtx_fine f 1 f 210,deriv_rty_fine f 1 f 211", ",")
 
 # SPIR-V for a compiled shader, as words. `links` has the numbers of what goes from the corners to the dots, so the shader for the
-# corners has to come first, and both get the same `links`. `begins` is the name of its first function.
-fn spirv_from(compiled: bytes, links: {text: int}, begins: text) -> [int] or mistake
+# corners has to come first, and both get the same `links`. `begins` is the name of its first function. With `many`, the values are in a long
+# list, 256 bytes for each mesh, and the number of the copy says which ones a mesh gets.
+fn spirv_from(compiled: bytes, links: {text: int}, begins: text, many: bool) -> [int] or mistake
   let words: [int] = []
   for i in 0..length(compiled) // 4
     push(words, bit_and(get_int32(compiled, i * 4), 4294967295))
@@ -84,7 +90,7 @@ fn spirv_from(compiled: bytes, links: {text: int}, begins: text) -> [int] or mis
   if code == 0
     fail "the shader compiler gave no code"
   # The number 1 is GLSL.std.450, and 2 is its first function.
-  let s = Spirv(last=2, corners=shift_right(words[code], 16) == 1)
+  let s = Spirv(last=2, corners=shift_right(words[code], 16) == 1, many=many)
   let wide = bit_and(words[code], 255)
   if wide != 81
     fail "the shader was compiled in another way than Noice needs"
@@ -358,6 +364,16 @@ fn kind_letter(one: Passed) -> text
 
 # Reads all that comes in at once, because it never changes.
 fn take_inputs(s: Spirv, inside: [Passed], links: {text: int})
+  if s.many
+    let number_of = 0
+    if s.corners
+      number_of = worked_out(s, 61, "u", [passed_variable(s, Passed(name="mesh", kind=1, mask=1), "i", 0, 43)])
+      add_words(s.code, 62, [passed_variable(s, Passed(name="mesh", kind=1, mask=1), "o", place_of_many, -1), number_of])
+    else
+      let from = passed_variable(s, Passed(name="mesh", kind=1, mask=1), "i", place_of_many, -1)
+      add_words(s.marks, 71, [from, 14])
+      number_of = worked_out(s, 61, "u", [from])
+    s.known["first value"] = worked_out(s, 132, "u", [number_of, whole(s, 16)])
   for one in inside
     if one.used == 0
       continue
@@ -367,6 +383,10 @@ fn take_inputs(s: Spirv, inside: [Passed], links: {text: int})
       built_in = 15
     else if name == "sv_vertexid"
       built_in = 42
+    else if name == "sv_instanceid" and s.corners and s.many
+      # Each of them is drawn once.
+      s.known[f"v{one.place}.0"] = whole(s, 0)
+      continue
     else if name == "sv_instanceid" and s.corners
       built_in = 43
     else if name == "sv_isfrontface"
@@ -511,7 +531,10 @@ fn read_bits(s: Spirv, one: Operand, which: int) -> int
     if count == 0
       s.why = "other values than those of Noice"
       return whole(s, 0)
-    let at = worked_out(s, 65, "tow u", [s.known["values"], whole(s, 0), place_number(s, one, 2, count), whole(s, part)])
+    let place = place_number(s, one, 2, count)
+    if s.many
+      place = worked_out(s, 128, "u", [s.known["first value"], place])
+    let at = worked_out(s, 65, "tow u", [s.known["values"], whole(s, 0), place, whole(s, part)])
     return worked_out(s, 61, "u", [at])
   if one.kind == in_table or one.kind == in_lists
     return worked_out(s, 61, "u", [list_place(s, one, part)])
@@ -629,9 +652,13 @@ fn declare(s: Spirv, t: Tokens, name: text, token: int)
       return
     let four = kind_of(s, "u4")
     let list = number_named(s, "values list")
-    add_words(s.kinds, 28, [list, four, whole(s, count)])
+    if s.many
+      add_words(s.kinds, 29, [list, four])
+      bound(s, "values", list, 3, 1, 0, 2)
+    else
+      add_words(s.kinds, 28, [list, four, whole(s, count)])
+      bound(s, "values", list, 2, pick_int(s.corners, 1, 3), 0, 2)
     add_words(s.marks, 71, [list, 6, 16])
-    bound(s, "values", list, 2, pick_int(s.corners, 1, 3), 0, 2)
     s.sizes["values"] = count
     return
   if name == "dcl_raw"

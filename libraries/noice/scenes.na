@@ -14,8 +14,8 @@ use windows
 
 # One draw. `copies` and `pictures` are sets, `values_at` and `colors_at` are where the values for the corners and for the dots
 # are in the memory of the frame, which `values` and `colors` are the sets of. `places` is a second list of corners, with one for each time that the
-# mesh is drawn. `left`, `top`, `w` and `h` are the part of the picture that it is drawn into. `again` has further places of values, for
-# drawing the same again with each of them.
+# mesh is drawn. `left`, `top`, `w` and `h` are the part of the picture that it is drawn into. It is drawn `run` times, each time with the
+# values 256 bytes further on.
 record Call
   pipeline=0
   copies=0
@@ -36,7 +36,20 @@ record Call
   top=0.0
   w=0.0
   h=0.0
-  again:[int]
+  run=1
+  many=0
+
+# What a pipeline was made of. `many` is the one that draws many meshes at once, 0 as long as nobody needed it, and -1 when it can't be made.
+record Recipe
+  corners:bytes
+  dots:bytes
+  begins:[text]
+  buffer:bytes
+  fields:bytes
+  count=0
+  clear=false
+  cull=0
+  many=0
 
 # What stays the same for the next draws of a window. The first six are for the pieces of a model, `no_copies` is a buffer for
 # meshes without copies, `why` says what was wrong with the last shader, and `links` is what `spirv_from` needs.
@@ -66,6 +79,8 @@ const scene_most = 8
 # How many of them a program can give to `draw_shader`.
 const scene_pictures = 4
 const scene_room = 768
+# How far the values of one draw are from those of the next.
+const value_step = 256
 # When so many bytes wait for the card, it gets them before the frame is done.
 const waiting_most = 67108864
 
@@ -149,6 +164,16 @@ fn are_scenes_ready(v: Vulkan) -> bool
   v.scene_pictures = make(v, create_set_layout, block_of(v, 32, [0, 32, 20, scene_most, 24, block_of(v, 24 * scene_most, places)]))
   let layouts = block_of(v, 32, [0, v.list_layout, 8, v.scene_values, 16, v.scene_pictures, 24, v.scene_values])
   v.scene_layout = make(v, create_layout, block_of(v, 48, [0, 30, 20, 4, 24, layouts]))
+  # The same with the values of all draws as one list. Without it, each mesh is a draw of its own.
+  v.many_values = make(v, create_set_layout, block_of(v, 32, [0, 32, 20, 1, 24, block_of(v, 24, [4, 7, 8, 1, 12, 17])]))
+  let many = block_of(v, 24, [0, v.list_layout, 8, v.many_values, 16, v.scene_pictures])
+  v.many_layout = make(v, create_layout, block_of(v, 48, [0, 30, 20, 3, 24, many]))
+  v.many_from = 16
+  let wanted = environment("NOICE_DIRECT_MANY")
+  if wanted != ""
+    v.many_from = int(wanted) else 0
+  if v.many_values == 0 or v.many_layout == 0
+    v.many_from = 0
   # Mixes the dots of pictures, also between their smaller copies, and repeats them.
   v.repeating = make(v, create_sampler, block_of(v, 80, [0, 31, 20, 1, 24, 1, 28, 1, 68, thousand_as_bits]))
   return v.scene_layout != 0 and v.repeating != 0
@@ -367,6 +392,12 @@ fn put_values(v: Vulkan, values: bytes) -> int
       return -1
     let numbers = block_of(v, 24, [0, room.buffer, 8, 0, 16, scene_room])
     vk(v, update_sets, [v.device, 1, block_of(v, 64, [0, 35, 16, slot.scene_set, 32, 1, 36, 8, 48, numbers]), 0, 0])
+    slot.many_set = 0
+    if v.many_from > 0
+      slot.many_set = new_set(v, slot, v.many_values)
+    if slot.many_set != 0
+      let all = block_of(v, 24, [0, room.buffer, 8, 0, 16, -1])
+      vk(v, update_sets, [v.device, 1, block_of(v, 64, [0, 35, 16, slot.many_set, 32, 1, 36, 7, 48, all]), 0, 0])
   return at
 
 # One call of Vulkan that comes thousands of times with nearly the same values, laid out as `vk` does it. Only what changes has to be
@@ -425,6 +456,19 @@ fn draw_calls(v: Vulkan, commands: int, calls: [Call])
         put_number(v.scratch, area - v.base + i * 4, n)
       vk(v, cmd_viewport, [commands, 0, 1, area])
       vk(v, cmd_scissor, [commands, 0, 1, block_of(v, 16, [0, int(left), 4, int(top), 8, int(w), 12, int(h)])])
+    if call.many != 0 and call.run >= v.many_from
+      let many = many_pipeline(v, call.pipeline)
+      if many > 0
+        vk(v, cmd_pipeline, [commands, 0, many])
+        vk(v, cmd_sets, [commands, 0, v.many_layout, 0, 3, block_of(v, 24, [0, call.copies, 8, call.many, 16, call.pictures]), 0, 0])
+        if call.corners != 0 and call.corners != corners
+          corners = call.corners
+          vk(v, cmd_corners, [commands, 0, 1, block_of(v, 8, [0, corners]), space(v, 8)])
+        vk(v, cmd_draw, [commands, call.count, call.run, 0, call.values_at // value_step])
+        # The next one needs all of its own again.
+        pipeline = 0
+        values_at = -1
+        continue
     if call.pipeline != pipeline
       pipeline = call.pipeline
       vk(v, cmd_pipeline, [commands, 0, pipeline])
@@ -456,7 +500,8 @@ fn draw_calls(v: Vulkan, commands: int, calls: [Call])
         times = call.times
         put_values_in(drawing, [commands, count, times])
       call_again(v, drawing)
-      for at in call.again
+      for i in 1..call.run
+        let at = call.values_at + i * value_step
         put_int32(setting.all, often_more + 32, at)
         put_int32(setting.all, often_more + 36, at)
         call_again(v, setting)
@@ -468,6 +513,43 @@ fn draw_calls(v: Vulkan, commands: int, calls: [Call])
       order = call.order
       vk(v, cmd_order, [commands, order, 0, 1])
     vk(v, cmd_draw_order, [commands, call.count, call.times, call.first_order, call.first_corner, call.first])
+
+# The pipeline that draws many meshes at once, each with its own values, or -1. It is made when a program first draws so many.
+fn many_pipeline(v: Vulkan, pipeline: int) -> int
+  if not contains(v.recipes, pipeline)
+    return -1
+  if v.recipes[pipeline].many == 0
+    v.recipes[pipeline].many = made_many(v, pipeline)
+  return v.recipes[pipeline].many
+
+fn made_many(v: Vulkan, pipeline: int) -> int
+  let recipe = copy(v.recipes[pipeline])
+  let links: {text: int} = {}
+  let first = spirv_from(recipe.corners, links, recipe.begins[0], true) else problem
+    return -1
+  let second = spirv_from(recipe.dots, links, recipe.begins[1], true) else problem
+    return -1
+  for name, place in links
+    if place == place_of_many
+      return -1
+  let corners = shader_of_words(v, first)
+  let dots = shader_of_words(v, second)
+  let out = 0
+  if corners != 0 and dots != 0
+    out = made_pipeline(v, [corners, dots], recipe.begins, v.many_layout, corners_as(v, recipe.buffer, recipe.fields, recipe.count), recipe.count > 0, recipe.clear, recipe.cull)
+  for each in [corners, dots]
+    if each != 0
+      vk(v, destroy_shader, [v.device, each, 0])
+  if out == 0
+    return -1
+  v.made[out] = destroy_pipeline
+  return out
+
+fn shader_of_words(v: Vulkan, words: [int]) -> int
+  let code = bytes(length(words) * 4)
+  for i, word in words
+    put_int32(code, i * 4, word)
+  return make(v, create_shader, block_of(v, 40, [0, 16, 24, length(code), 32, vk_address(code, code, 0)]))
 
 fn end_scenes(v: Vulkan)
   for number, room in v.buffers
@@ -481,7 +563,8 @@ fn end_scenes(v: Vulkan)
     vk(v, destroy_set_pool, [v.device, pool, 0])
   vk(v, destroy_sampler, [v.device, v.repeating, 0])
   vk(v, destroy_layout, [v.device, v.scene_layout, 0])
-  for each in [v.scene_values, v.scene_pictures]
+  vk(v, destroy_layout, [v.device, v.many_layout, 0])
+  for each in [v.scene_values, v.scene_pictures, v.many_values]
     vk(v, destroy_set_layout, [v.device, each, 0])
   vk(v, destroy_pass, [v.device, v.fresh_pass, 0])
 
@@ -544,31 +627,29 @@ fn scene_samples(window: Window) -> int
 fn scene_shader(window: Window, part: Part) -> int
   let v = vulkan_of(window)
   let scene = scene_of(window)
-  let code = bytes(0)
+  let out = 0
   if part.size > 0
-    code = bytes(part.size)
+    let code = bytes(part.size)
     vk_copy_out(code, part.code, part.size)
+    out = make(v, create_shader, block_of(v, 40, [0, 16, 24, length(code), 32, vk_address(code, code, 0)]))
   else
     let compiled_code = bytes(ask_object(part.code, 4))
     vk_copy_out(compiled_code, ask_object(part.code, 3), length(compiled_code))
     if starts_with(part.start, "vs") or part.start == "noice_window"
       scene.links = {}
-    let words = spirv_from(compiled_code, scene.links, part.start) else problem
+    let words = spirv_from(compiled_code, scene.links, part.start, false) else problem
       scene.why = problem.message
       return 0
-    code = bytes(length(words) * 4)
-    for i, word in words
-      put_int32(code, i * 4, word)
-  let out = make(v, create_shader, block_of(v, 40, [0, 16, 24, length(code), 32, vk_address(code, code, 0)]))
+    out = shader_of_words(v, words)
+    if out != 0
+      v.compiled[out] = compiled_code
   if out != 0
     v.begins[out] = copy(part.start)
     v.made[out] = destroy_shader
   return out
 
-# The same as `pipeline_with` in gpu.na, whose `buffer` and `fields` are as SDL3 has them.
-fn scene_pipeline(window: Window, corners: int, dots: int, buffer: bytes, fields: bytes, count: int, clear: bool, cull: int) -> int
-  let v = vulkan_of(window)
-  fit_samples(v, scene_samples(window))
+# How the corners of a mesh lie in its buffer. `buffer` and `fields` are as SDL3 has them.
+fn corners_as(v: Vulkan, buffer: bytes, fields: bytes, count: int) -> int
   let input = block_of(v, 48, [0, 19])
   if count > 0
     let lists: [int] = []
@@ -581,16 +662,33 @@ fn scene_pipeline(window: Window, corners: int, dots: int, buffer: bytes, fields
       push(parts, i * 16, get_int32(fields, i * 16), i * 16 + 4, get_int32(fields, i * 16 + 4))
       push(parts, i * 16 + 8, forms[get_int32(fields, i * 16 + 8)], i * 16 + 12, get_int32(fields, i * 16 + 12))
     input = block_of(v, 48, [0, 19, 20, length(buffer) // 16, 24, block_of(v, length(buffer), lists), 32, count, 40, block_of(v, count * 16, parts)])
+  return input
+
+# The same as `pipeline_with` in gpu.na, whose `buffer` and `fields` are as SDL3 has them.
+fn scene_pipeline(window: Window, corners: int, dots: int, buffer: bytes, fields: bytes, count: int, clear: bool, cull: int) -> int
+  let v = vulkan_of(window)
+  fit_samples(v, scene_samples(window))
+  let input = corners_as(v, buffer, fields, count)
   let out = made_pipeline(v, [corners, dots], [v.begins[corners], v.begins[dots]], v.scene_layout, input, count > 0, clear, cull)
   if out == 0
     scene_of(window).why = v.why
   else
     v.made[out] = destroy_pipeline
+    if contains(v.compiled, corners) and contains(v.compiled, dots)
+      v.recipes[out] = Recipe(corners=copy(v.compiled[corners]), dots=copy(v.compiled[dots]), begins=[copy(v.begins[corners]), copy(v.begins[dots])], buffer=copy(buffer), fields=copy(fields), count=count, clear=clear, cull=cull)
   return out
 
 # Frees a shader or a pipeline. The card may still use it, so it goes after the frame.
 fn free_scene_part(window: Window, what: int)
   let v = vulkan_of(window)
+  if contains(v.recipes, what)
+    let many = v.recipes[what].many
+    if many > 0
+      let_go_later(v, destroy_pipeline, many)
+      remove(v.made, many)
+    remove(v.recipes, what)
+  if contains(v.compiled, what)
+    remove(v.compiled, what)
   if contains(v.made, what)
     let_go_later(v, v.made[what], what)
     remove(v.made, what)
@@ -683,6 +781,8 @@ fn scene_draw(window: Window, shader: Shader, mesh: Mesh, places: int, count: in
   if is_drawn_again(window, scene, shader.pipeline, values, pick_int(shader.solid, scene.corners, 0), pick_int(shader.solid, mesh.count, 3), pick_int(shader.solid, count, 1), at)
     return
   let call = Call(pipeline=shader.pipeline, copies=scene.copies, values=values, colors=values, values_at=at, colors_at=at, pictures=scene.pictures, count=3, left=scene.view[0], top=scene.view[1], w=scene.view[2], h=scene.view[3])
+  if shader.solid and count == 1
+    call.many = v.slots[v.slot].many_set
   if shader.solid
     call.corners = scene.corners
     call.count = mesh.count
@@ -704,7 +804,9 @@ fn is_drawn_again(window: Window, scene: Scene, pipeline: int, values: int, corn
     return false
   if last.left != scene.view[0] or last.top != scene.view[1] or last.w != scene.view[2] or last.h != scene.view[3]
     return false
-  push(last.again, at)
+  if at != last.values_at + last.run * value_step
+    return false
+  last.run += 1
   return true
 
 fn picture_or_white(scene: Scene, pictures: [Picture], i: int) -> int

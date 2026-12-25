@@ -166,6 +166,16 @@ fn main()
   draw(window, painted, squares, noice.Spot(color=noice.rgb(255, 51, 0)), [], view)
   same(t, "a color for a mesh", color_at(window, 160, 90), "255 51 0")
   noice.show(window)
+  # Many in a row, where each one has its own place and color. The later ones are drawn over the earlier ones.
+  noice.start_shaders(window, view)
+  for i in 0..40
+    let side = number(i % 2)
+    noice.draw_shader(window, painted, squares, noice.Spot(x=side * 4.0 - 2.0, z=number(i) * 0.0001, size=0.5, color=noice.rgb(i * 5, 255 * (i % 2), 0)), [])
+  noice.finish_shaders(window)
+  same(t, "the left ones of many", color_at(window, 72, 90), "190 0 0")
+  same(t, "the right ones of many", color_at(window, 247, 90), "195 255 0")
+  same(t, "nothing between the many", color_at(window, 160, 90), "11 10 20")
+  noice.show(window)
   # The same two places as copies in one draw, then moved in the next frame, then with one more of them.
   let copies = noice.load_copies(window, [noice.Spot(x=-2.0, size=0.5, color=noice.rgb(255, 0, 0)), noice.Spot(x=2.0, size=0.5, turn=180.0, color=noice.rgb(0, 255, 0))])
   draw_all(window, painted, squares, copies, view)

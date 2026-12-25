@@ -13,7 +13,7 @@ library "kernel32.dll"
 library "oleaut32.dll"
   fn vk_call(object: int, place: int, how: int32, gives: int32, count: int32, kinds: int, values: int, result: bytes) -> int32 = "DispCallFunc"
 
-library "ntdll.dll"
+library "msvcrt.dll"
   fn vk_copy(to: int, from: int, size: int) -> int = "memmove"
   fn vk_copy_in(to: int, from: bytes, size: int) -> int = "memmove"
   fn vk_copy_out(to: bytes, from: int, size: int) -> int = "memmove"
@@ -133,8 +133,8 @@ record Memory buffer=0 memory=0 place=0 size=0 used=0 number=0
 # for the lists of a frame, and then the one for new dots of pictures. `since` is when the card got it.
 # `list_sets` are the sets for its lists, by where those begin in the memory with the number `set_room`, and `old_sets` says that
 # there are some for memory that is gone.
-# `scene_set` is for the values of shaders, in the memory with the number `scene_room`.
-record Slot commands=0 fence=0 ready=0 sets=0 waits=false turn=0 since=0 rooms:[Memory] list_sets:{int: int} value_set=0 set_room=0 old_sets=false scene_set=0 scene_room=0
+# `scene_set` is for the values of shaders, in the memory with the number `scene_room`, and `many_set` for the same as one long list.
+record Slot commands=0 fence=0 ready=0 sets=0 waits=false turn=0 since=0 rooms:[Memory] list_sets:{int: int} value_set=0 set_room=0 old_sets=false scene_set=0 scene_room=0 many_set=0
 
 # The pictures that a shader reads, together.
 record PictureSet textures:[int] set=0 pool=0
@@ -229,6 +229,13 @@ record Vulkan
   picture_sets:{text: PictureSet}
   # The first function of each shader, by its number.
   begins:{int: text}
+  # What the compiler of Windows gave for a shader, and what each pipeline was made of, to make the one for many meshes when it's needed.
+  compiled:{int: bytes}
+  recipes:{int: Recipe}
+  # How many meshes in a row, which only differ in their values, become one draw. 0 is never.
+  many_from=0
+  many_values=0
+  many_layout=0
   # The shaders and pipelines that nobody freed yet, each with what frees it.
   made:{int: int}
   # Goes up when the dots of a picture change, and when a picture or a buffer goes.
