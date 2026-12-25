@@ -349,7 +349,7 @@ fn make_folder(files: Files, ends: [text], goal: int)
   if exists(path)
     files.said = "This name is taken"
     return
-  if not create_folder(path)
+  if not sdl_create_directory(path)
     files.said = "The folder can't be made here"
     return
   files.makes = false

@@ -13,6 +13,8 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_get_io_size(io: int) -> int = "SDL_GetIOSize"
   fn sdl_read_io(io: int, to: bytes, size: int) -> int = "SDL_ReadIO"
   fn sdl_remove_path(path: text) -> bool = "SDL_RemovePath"
+  # Not Noira's `create_folder`, which older and newer versions of it want to have written in different ways.
+  fn sdl_create_directory(path: text) -> bool = "SDL_CreateDirectory"
   fn sdl_time_now(ticks: bytes) -> bool = "SDL_GetCurrentTime"
   fn sdl_time_to_date(ticks: int, date: bytes, local: bool) -> bool = "SDL_TimeToDateTime"
 

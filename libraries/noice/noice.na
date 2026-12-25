@@ -3565,7 +3565,7 @@ fn keep_shaders(window: Window, folder: text)
     return
   window.shaders = copy(folder)
   if not exists(folder)
-    create_folder(folder)
+    sdl_create_directory(folder)
 
 # `source` is HLSL with a function `ps`, which gives the color of a dot. With a function `vs` too, it draws a mesh, and
 # without one the whole window. shader.hlsl has what both can use.
