@@ -94,7 +94,7 @@ library "dwmapi.dll"
 
 # Some boxes of a frame, ready for the card: the sets with their lists and values, and what to draw. `inside` is the part of the window that
 # they can reach.
-record Layer sets:[int] draws:[Draw] inside:[int]
+record Layer sets:[int] values=0 draws:[Draw] inside:[int]
 
 # `waiting` has events that weren't asked for yet, and `said` keeps the letters or the file of the last one, because an event only has
 # their address. `edge` is the edge of the window that the mouse pulls, from `from` and `from_mouse`. `dots` is where the lists of a
@@ -1170,7 +1170,7 @@ fn add_layer(window: Window, ui: Ui)
     put_int32(known, k + 24, bit_and(draw.how, 3))
     put_int32(known, k + 28, pick_int(draw.packed, batch.glyphs, 0))
   vk_copy_in(to + values, known, length(known))
-  let sets = sets_for(v, at, max(size, 16), at + values)
+  let sets = sets_for(v, at)
   if length(sets) != 2
     lose_direct(v)
     return
@@ -1179,7 +1179,7 @@ fn add_layer(window: Window, ui: Ui)
   if d.canvas == 0
     right = min(int(place[0] + number(window.w) * place[2] + 0.99), d.w)
     bottom = min(int(place[1] + number(window.h) * place[2] + 0.99), d.h)
-  push(d.layers, Layer(sets=sets, draws=take batch.draws, inside=[int(place[0]), int(place[1]), right, bottom]))
+  push(d.layers, Layer(sets=sets, values=at + values, draws=take batch.draws, inside=[int(place[0]), int(place[1]), right, bottom]))
 
 # shortcut: after a reset of the card, the program ends with a message. With SDL3, it goes on.
 fn lose_direct(v: Vulkan)
@@ -1201,9 +1201,9 @@ fn draw_layers(d: Direct, v: Vulkan, commands: int, w: int, h: int)
       if bit_and(draw.how, soft_dots) != 0
         set = one.soft
       if i == 0
-        vk(v, cmd_sets, [commands, 0, v.layout, 0, 3, block_of(v, 24, [0, layer.sets[0], 8, layer.sets[1], 16, set]), 1, block_of(v, 4, [0, 0])])
+        vk(v, cmd_sets, [commands, 0, v.layout, 0, 3, block_of(v, 24, [0, layer.sets[0], 8, layer.sets[1], 16, set]), 1, block_of(v, 4, [0, layer.values])])
       else
-        vk(v, cmd_sets, [commands, 0, v.layout, 1, pick_int(set == seen, 1, 2), block_of(v, 16, [0, layer.sets[1], 8, set]), 1, block_of(v, 4, [0, i * 256])])
+        vk(v, cmd_sets, [commands, 0, v.layout, 1, pick_int(set == seen, 1, 2), block_of(v, 16, [0, layer.sets[1], 8, set]), 1, block_of(v, 4, [0, layer.values + i * 256])])
       seen = set
       vk(v, cmd_draw, [commands, draw.corners, draw.count, 0, 0])
 

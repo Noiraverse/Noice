@@ -114,12 +114,15 @@ const no_family = 4294967295
 const one_as_bits = 1065353216
 const thousand_as_bits = 1148846080
 
-# Memory on the card that this program can write to. `used` is how much of it this frame has taken.
-record Memory buffer=0 memory=0 place=0 size=0 used=0
+# Memory on the card that this program can write to. `used` is how much of it this frame has taken, and
+# `number` is another one for each, because Vulkan may give the same `buffer` again.
+record Memory buffer=0 memory=0 place=0 size=0 used=0 number=0
 
 # What this program works on while the card draws the frame before. `turn` is the number of its last frame. In `rooms` is the memory
 # for the lists of a frame, and then the one for new dots of pictures. `since` is when the card got it.
-record Slot commands=0 fence=0 ready=0 sets=0 waits=false turn=0 since=0 rooms:[Memory]
+# `list_sets` are the sets for its lists, by where those begin in the memory with the number `set_room`, and `old_sets` says that
+# there are some for memory that is gone.
+record Slot commands=0 fence=0 ready=0 sets=0 waits=false turn=0 since=0 rooms:[Memory] list_sets:{int: int} value_set=0 set_room=0 old_sets=false
 
 # A picture on the card. `how` is as in records.na. `steps` are the numbers of the same picture at a half, a quarter and so on,
 # and `of` is the number of the large one for those.
@@ -170,6 +173,7 @@ record Vulkan
   slot=0
   turn=1
   open=false
+  rooms_made=0
   recorded=false
   missed=false
   swapchain=0
@@ -412,8 +416,8 @@ fn is_slot_added(v: Vulkan) -> bool
   slot.commands = place_at(v, out)
   slot.fence = make(v, create_fence, block_of(v, 24, [0, 8]))
   slot.ready = make(v, create_semaphore, block_of(v, 24, [0, 9]))
-  let kinds = block_of(v, 16, [0, 7, 4, 64, 8, 8, 12, 64])
-  slot.sets = make(v, create_set_pool, block_of(v, 40, [0, 33, 20, 128, 24, 2, 32, kinds]))
+  let kinds = block_of(v, 16, [0, 7, 4, 512, 8, 8, 12, 512])
+  slot.sets = make(v, create_set_pool, block_of(v, 40, [0, 33, 20, 1024, 24, 2, 32, kinds]))
   push(v.slots, slot)
   return slot.fence != 0 and slot.ready != 0 and slot.sets != 0
 
@@ -501,6 +505,8 @@ fn made_room(v: Vulkan, room: Memory, size: int, what_for: int, wishes: [int]) -
   room.place = place_at(v, place)
   room.size = size
   room.used = 0
+  v.rooms_made += 1
+  room.number = v.rooms_made
   return true
 
 # The card may still read from it, so it goes when that frame is over.
@@ -564,7 +570,11 @@ fn commands_of(v: Vulkan) -> int
   free_old(v, oldest)
   slot.rooms[0].used = 0
   slot.rooms[1].used = 0
-  vk(v, reset_set_pool, [v.device, slot.sets, 0])
+  if slot.old_sets or length(slot.list_sets) > most_list_sets
+    vk(v, reset_set_pool, [v.device, slot.sets, 0])
+    slot.old_sets = false
+    slot.set_room = 0
+    slot.list_sets = {}
   vk(v, begin_commands, [slot.commands, block_of(v, 32, [0, 42, 16, 1])])
   v.open = true
   return slot.commands
@@ -584,6 +594,9 @@ fn is_slot_free(v: Vulkan, slot: Slot, longest: int) -> bool
   return true
 
 const most_slots = 8
+
+# When a frame begins with more sets than this for lists, all of them are made anew.
+const most_list_sets = 32
 
 fn take_free_slot(v: Vulkan)
   for i, slot in v.slots
@@ -903,18 +916,34 @@ fn present(v: Vulkan, image: int)
   if v.missed or result == 1000001003
     v.stale = true
 
-# A set for the lists of one `Ui` and one for its values, both in the memory of this frame.
-fn sets_for(v: Vulkan, at: int, size: int, values: int) -> [int]
+# A set for the lists that begin at `at` in the memory of this frame, and one for the values, which `vkCmdBindDescriptorSets` finds by how
+# far they are from its start. Both stay for the next frames until the memory is another, because making them takes longer than all other calls
+# of a frame before `vkQueueSubmit`.
+fn sets_for(v: Vulkan, at: int) -> [int]
   let slot = v.slots[v.slot]
-  let sets = space(v, 16)
-  let layouts = block_of(v, 16, [0, v.list_layout, 8, v.value_layout])
-  if vk(v, allocate_sets, [v.device, block_of(v, 40, [0, 34, 16, slot.sets, 24, 2, 32, layouts]), sets]) != 0
+  let buffer = slot.rooms[0].buffer
+  if slot.set_room != slot.rooms[0].number
+    slot.set_room = slot.rooms[0].number
+    slot.old_sets = slot.old_sets or length(slot.list_sets) > 0
+    slot.list_sets = {}
+    slot.value_set = new_set(v, slot, v.value_layout)
+    let numbers = block_of(v, 24, [0, buffer, 8, 0, 16, 32])
+    vk(v, update_sets, [v.device, 1, block_of(v, 64, [0, 35, 16, slot.value_set, 32, 1, 36, 8, 48, numbers]), 0, 0])
+  if not contains(slot.list_sets, at)
+    let one = new_set(v, slot, v.list_layout)
+    # -1 is for all of it from there on.
+    let lists = block_of(v, 24, [0, buffer, 8, at, 16, -1])
+    vk(v, update_sets, [v.device, 1, block_of(v, 64, [0, 35, 16, one, 32, 1, 36, 7, 48, lists]), 0, 0])
+    slot.list_sets[at] = one
+  if slot.value_set == 0 or slot.list_sets[at] == 0
     return []
-  let lists = block_of(v, 24, [0, slot.rooms[0].buffer, 8, at, 16, size])
-  vk(v, update_sets, [v.device, 1, block_of(v, 64, [0, 35, 16, place_at(v, sets), 32, 1, 36, 7, 48, lists]), 0, 0])
-  let numbers = block_of(v, 24, [0, slot.rooms[0].buffer, 8, values, 16, 32])
-  vk(v, update_sets, [v.device, 1, block_of(v, 64, [0, 35, 16, place_at(v, sets + 8), 32, 1, 36, 8, 48, numbers]), 0, 0])
-  return [place_at(v, sets), place_at(v, sets + 8)]
+  return [slot.list_sets[at], slot.value_set]
+
+fn new_set(v: Vulkan, slot: Slot, layout: int) -> int
+  let out = space(v, 8)
+  if vk(v, allocate_sets, [v.device, block_of(v, 40, [0, 34, 16, slot.sets, 24, 1, 32, block_of(v, 8, [0, layout])]), out]) != 0
+    return 0
+  return place_at(v, out)
 
 # After the window is gone or before it goes.
 fn end_vulkan(v: Vulkan)
