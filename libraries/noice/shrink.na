@@ -12,11 +12,6 @@ use reset
 use tools
 use window
 
-library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
-  fn sdl_get_render_target(renderer: int) -> int = "SDL_GetRenderTarget"
-  fn sdl_render_texture_part(renderer: int, picture: int, from: bytes, to: bytes) -> bool = "SDL_RenderTexture"
-  fn sdl_get_texture_blend_mode(texture: int, how: bytes) -> bool = "SDL_GetTextureBlendMode"
-
 # `copies` are the pictures at a half, a quarter and so on. `whole` is one of full size, or 0: it is only for small pictures with
 # dots that can be seen through, because those have to be multiplied by their alpha before they are mixed. `solid` says that all
 # dots are known to hide what is behind them. `fit` is one of exactly the size on the screen, because the processor doesn't mix dots
@@ -28,7 +23,7 @@ const most_whole = 1048576
 
 # Lets this picture have copies. Letters and canvases have none.
 fn can_shrink(window: Window, picture: int, solid: bool, soft: bool)
-  if picture > 0 and window.device == 0
+  if picture > 0
     window.smaller[picture] = Smaller(solid=solid, soft=soft)
 
 fn drop_smaller(window: Window, number: int)
@@ -46,104 +41,13 @@ fn drop_smaller(window: Window, number: int)
   one.fit = 0
   one.copies = []
 
-# Brings the copies up to date after this part of the picture changed: a left, top, width and height. `there` is the picture.
-fn renew_smaller(window: Window, number: int, there: int, part: [int])
-  if not contains(window.smaller, number)
-    return
-  if platform() == "windows" and window.direct
-    # Its copies are made again by themselves.
-    return
-  let one = window.smaller[number]
-  let size = size_of_texture(there)
-  if window.by_processor or length(one.copies) == 0 or part[2] * part[3] * 4 > size[0] * size[1]
-    # They are made again when they are needed. The processor draws a part a little differently from the whole.
-    drop_smaller(window, number)
-    return
-  if one.fit != 0
-    end_texture(window, one.fit)
-    one.fit = 0
-  let solid = one.solid or not has_alpha(size[2])
-  let from = there
-  # Where `from` begins on the picture.
-  let left = 0
-  let top = 0
-  let area = wider(part, size)
-  if not solid
-    # The dots have to be multiplied by their alpha before they are mixed, in a picture that is only as large as this part.
-    let around = wider(area, size)
-    left = around[0]
-    top = around[1]
-    from = plain_picture(window, around[2], around[3], true)
-    if from == 0 or not part_copied(window, there, from, around, [0, 0, around[2], around[3]], 1)
-      if from != 0
-        end_texture(window, from)
-      drop_smaller(window, number)
-      return
-    if one.whole != 0
-      part_copied(window, from, one.whole, [area[0] - left, area[1] - top, area[2], area[3]], area, 0)
-  let was = copy(size)
-  for i, copy in one.copies
-    let now = size_of_texture(copy)
-    # Both edges a dot further out, because each dot mixes those next to it.
-    let to_left = max(area[0] // 2 - 1, 0)
-    let to_top = max(area[1] // 2 - 1, 0)
-    let to = [to_left, to_top, min((area[0] + area[2]) // 2 + 2, now[0]) - to_left, min((area[1] + area[3]) // 2 + 2, now[1]) - to_top]
-    let across = number(was[0]) / number(now[0])
-    let down = number(was[1]) / number(now[1])
-    let place = bytes(16)
-    put_number(place, 0, number(to[0]) * across - number(left))
-    put_number(place, 4, number(to[1]) * down - number(top))
-    put_number(place, 8, number(to[2]) * across)
-    put_number(place, 12, number(to[3]) * down)
-    if i == 0 and not solid
-      # Only as far as the small picture goes.
-      let end_x = min(number(to[0] + to[2]) * across, number(left + size_of_texture(from)[0]))
-      let end_y = min(number(to[1] + to[3]) * down, number(top + size_of_texture(from)[1]))
-      put_number(place, 8, end_x - number(left) - get_number(place, 0))
-      put_number(place, 12, end_y - number(top) - get_number(place, 4))
-    drawn_into(window, from, copy, place, to, 0)
-    if i == 0 and not solid
-      end_texture(window, from)
-    from = copy
-    left = 0
-    top = 0
-    was = copy(now)
-    area = to
-
 # This part with some dots more around it, as far as the picture goes.
 fn wider(part: [int], size: [int]) -> [int]
   let left = max(part[0] - 6, 0)
   let top = max(part[1] - 6, 0)
   return [left, top, min(part[0] + part[2] + 6, size[0]) - left, min(part[1] + part[3] + 6, size[1]) - top]
 
-fn part_copied(window: Window, from: int, onto: int, part: [int], to: [int], mix: int) -> bool
-  let place = bytes(16)
-  for i in 0..4
-    put_number(place, i * 4, number(part[i]))
-  return drawn_into(window, from, onto, place, to, mix)
-
-# Draws `place` of a picture over `to` of another one.
-fn drawn_into(window: Window, from: int, onto: int, place: bytes, to: [int], mix: int) -> bool
-  let mode = bytes(4)
-  sdl_get_texture_blend_mode(from, mode)
-  let before = sdl_get_render_target(window.renderer)
-  let there = bytes(16)
-  for i in 0..4
-    put_number(there, i * 4, number(to[i]))
-  sdl_set_texture_blend_mode(from, mix)
-  sdl_set_texture_scale_mode(from, 1)
-  sdl_drew(window)
-  let fine = sdl_set_render_target(window.renderer, onto)
-  if fine
-    if mix == 1
-      sdl_set_render_draw_color_float(window.renderer, 0.0, 0.0, 0.0, 0.0)
-      sdl_render_clear(window.renderer)
-    fine = sdl_render_texture_part(window.renderer, from, place, there)
-  sdl_set_render_target(window.renderer, before)
-  sdl_set_texture_blend_mode(from, get_int32(mode, 0))
-  return fine
-
-# After a reset, or when SDL3 freed them with all others. `gone` says that they aren't there any more.
+# After a reset, or when they were freed with all others. `gone` says that they aren't there any more.
 fn drop_all_smaller(window: Window, gone: bool)
   for number, one in window.smaller
     if gone
@@ -158,126 +62,14 @@ fn drop_all_smaller(window: Window, gone: bool)
   for number in all
     drop_smaller(window, number)
 
-fn size_of_texture(texture: int) -> [int]
-  # SDL3 has the format, the width and the height at the start of each.
-  let about = bytes(12)
-  copy_out(about, texture, 12)
-  return [get_int32(about, 4), get_int32(about, 8), get_int32(about, 0)]
-
-# Whether the dots of this format have an alpha.
-fn has_alpha(form: int) -> bool
-  # The kind and the order of the colors, as SDL3 puts them into the number. Kinds 4 to 6 are packed.
-  let kind = form // 16777216 % 16
-  let order = form // 1048576 % 16
-  return kind < 4 or kind > 6 or order == 3 or order == 4 or order == 7 or order == 8
-
 # The picture to draw in place of `there`, when it is `wide` by `high` dots of the screen large. It is `there` for one that isn't
 # drawn smaller, or has no copies.
 fn shrunk(window: Window, number: int, there: int, wide: number, high: number) -> int
   if there == 0 or not contains(window.smaller, number)
     return there
-  if platform() == "windows" and window.direct
+  if window.direct
     return direct_shrunk(window, there, wide, high, window.smaller[number].soft)
-  let size = size_of_texture(there)
-  let share = max(abs(wide) / number(size[0]), abs(high) / number(size[1]))
-  let one = window.smaller[number]
-  if share > 0.998 or share <= 0.0
-    # 0 takes the nearest dot, and 1 mixes them.
-    let mixes = 0
-    if one.soft and share > 1.002
-      mixes = 1
-    sdl_set_texture_scale_mode(there, mixes)
-    return there
-  if not window.by_processor
-    return nearest_copy(window, one, there, share)
-  let w = max(int(abs(wide) + 0.5), 1)
-  let h = max(int(abs(high) + 0.5), 1)
-  if one.fit != 0
-    let now = size_of_texture(one.fit)
-    if now[0] == w and now[1] == h
-      return one.fit
-    end_texture(window, one.fit)
-    one.fit = 0
-  let from = nearest_copy(window, one, there, share)
-  one.fit = copied_to(window, from, w, h, from == there and not one.solid)
-  if one.fit == 0
-    return from
-  return one.fit
-
-# The smallest one that isn't smaller than what is drawn. `share` is how many dots of the screen one of its dots gets.
-fn nearest_copy(window: Window, one: Smaller, there: int, share: number) -> int
-  let size = size_of_texture(there)
-  let steps = 0
-  while share <= 0.501 and (size[0] > 1 or size[1] > 1)
-    share *= 2.0
-    steps += 1
-    size[0] = (size[0] + 1) // 2
-    size[1] = (size[1] + 1) // 2
-  let solid = one.solid or not has_alpha(size[2])
-  if steps == 0
-    if solid
-      sdl_set_texture_scale_mode(there, 1)
-      return there
-    if one.whole == 0
-      let all = size_of_texture(there)
-      if all[0] * all[1] <= most_whole
-        one.whole = copied_to(window, there, all[0], all[1], true)
-    if one.whole != 0
-      return one.whole
-    steps = 1
-  while length(one.copies) < steps
-    let next = next_copy(window, one, there, solid)
-    if next == 0
-      # No memory for it, for example.
-      return there
-    push(one.copies, next)
-  return one.copies[steps - 1]
-
-fn next_copy(window: Window, one: Smaller, there: int, solid: bool) -> int
-  if length(one.copies) > 0
-    let last = one.copies[length(one.copies) - 1]
-    let size = size_of_texture(last)
-    return copied_to(window, last, (size[0] + 1) // 2, (size[1] + 1) // 2, false)
-  let size = size_of_texture(there)
-  if solid
-    return copied_to(window, there, (size[0] + 1) // 2, (size[1] + 1) // 2, false)
-  if one.whole != 0
-    return copied_to(window, one.whole, (size[0] + 1) // 2, (size[1] + 1) // 2, false)
-  let whole = copied_to(window, there, size[0], size[1], true)
-  if whole == 0
-    return 0
-  let out = copied_to(window, whole, (size[0] + 1) // 2, (size[1] + 1) // 2, false)
-  end_texture(window, whole)
-  return out
-
-# A copy with this size. With `multiplies`, its colors are multiplied by their alpha.
-fn copied_to(window: Window, from: int, w: int, h: int, multiplies: bool) -> int
-  let out = plain_picture(window, w, h, true)
-  if out == 0
-    return 0
-  let mode = bytes(4)
-  sdl_get_texture_blend_mode(from, mode)
-  let before = sdl_get_render_target(window.renderer)
-  let to = bytes(16)
-  put_number(to, 8, number(w))
-  put_number(to, 12, number(h))
-  let mix = 0
-  if multiplies
-    mix = 1
-  sdl_set_texture_blend_mode(from, mix)
-  sdl_set_texture_scale_mode(from, 1)
-  sdl_drew(window)
-  let fine = sdl_set_render_target(window.renderer, out)
-  if fine
-    sdl_set_render_draw_color_float(window.renderer, 0.0, 0.0, 0.0, 0.0)
-    fine = sdl_render_clear(window.renderer) and sdl_render_texture(window.renderer, from, 0, to)
-  sdl_set_texture_scale_mode(out, 1)
-  sdl_set_render_target(window.renderer, before)
-  sdl_set_texture_blend_mode(from, get_int32(mode, 0))
-  if not fine
-    end_texture(window, out)
-    return 0
-  return out
+  return there
 
 # The picture to draw for number `at` of `ui.pictures`. Programs draw thousands with the same size in turn, so it looks only once.
 fn picked(window: Window, ui: Ui, at: int, w: number, h: number) -> int

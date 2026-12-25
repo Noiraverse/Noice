@@ -1,6 +1,5 @@
 # Windows: opening one, waiting for what a person does, showing a frame, and their size, icon and pointer.
 use direct
-use cards
 use dots
 use strips
 use fingers
@@ -26,112 +25,21 @@ use desktop
 use window
 use letters
 
-# The parts of SDL.
-const for_sound = 16
-const for_video = 32
-const for_gamepads = 8192
-
-# In the place of `resizable`, for windows of `next_frame`. SDL has no such flag.
+# In the place of `resizable`, for windows of `next_frame`.
 const to_fit = 1099511627808
-
-fn window_with(handle: int, renderer: int, w: int, h: int) -> Window
-  let out = Window(handle=handle, renderer=renderer, w=w, h=h, event=bytes(128), corners=bytes(192000))
-  if environment("SDL_RENDER_DRIVER") == "gpu"
-    to_card(out)
-  ready(out)
-  says_letters("C.UTF-8")
-  start_typing(out)
-  read_script(out)
-  return out
-
-fn new_window(title: text, w: int, h: int, flags: int) -> int
-  if says_letters("C.UTF-8")
-    # Text boxes show the letters that an input method still works on.
-    sdl_set_hint("SDL_IME_IMPLEMENTED_UI", "composition")
-  # The first window ends the program, also while others are open.
-  sdl_set_hint("SDL_QUIT_ON_LAST_WINDOW_CLOSE", "0")
-  # shortcut: gamepads from before 2005 that only know DirectInput don't work. Looking for them takes a quarter of a second at
-  # each start. The environment variable SDL_JOYSTICK_DIRECTINPUT=1 brings them back.
-  sdl_set_hint("SDL_JOYSTICK_DIRECTINPUT", "0")
-  # Noice asks for the fingers themselves. Otherwise, the first one is a mouse, which can't scroll.
-  sdl_set_hint("SDL_TOUCH_MOUSE_EVENTS", "0")
-  # Video and gamepads.
-  let shown = flags
-  if environment("NOICE_SCRIPT") != ""
-    # Nobody has to see or hear a program that a script works.
-    sdl_set_hint("SDL_AUDIO_DRIVER", "dummy")
-    if platform() == "windows"
-      shown = bit_or(flags, 8)
-    else if environment("SDL_VIDEO_DRIVER") == ""
-      sdl_set_hint("SDL_VIDEO_DRIVER", "offscreen")
-  must(has_sdl(for_video + for_gamepads))
-  let size = first_size(w, h)
-  if flags == to_fit
-    # `next_frame` gives it its size before anyone sees it. Some systems on Linux would keep a larger one as wide as the screen.
-    shown = shown - to_fit + resizable
-    size = max(sdl_get_display_content_scale(sdl_get_primary_display()), 1.0)
-  if is_plain(title)
-    # Tools that look for a window by its title only know it in the old way.
-    says_letters("C")
-  let handle = sdl_create_window(title, int(number(w) * size), int(number(h) * size), shown)
-  must(handle != 0)
-  return handle
-
-# How many dots of the screen one dot of the program gets at first: 2, and more where the person set a larger scale. Fewer when
-# the window doesn't fit on the screen.
-fn first_size(w: int, h: int) -> number
-  let screen = sdl_get_primary_display()
-  let out = int(sdl_get_display_content_scale(screen) * 2.0 + 0.5)
-  let area = bytes(16)
-  if not sdl_get_display_usable_bounds(screen, area)
-    return 2.0
-  out = max(out, 2)
-  while out > 1 and (w * out > get_int32(area, 8) or h * out > get_int32(area, 12))
-    out -= 1
-  return number(out)
-
-fn start_typing(window: Window)
-  window.by_keys = not sdl_start_text_input(window.handle)
-  if window.by_keys
-    window.typing = typing_fails
-
-# Sets up a new renderer of the window.
-fn ready(window: Window)
-  must(window.renderer != 0)
-  window.by_processor = sdl_get_renderer_name(window.renderer) == "software"
-  set_size(window)
-  must(sdl_set_window_minimum_size(window.handle, window.w, window.h))
-  # A window works without this and without typing. Wayland can't turn on typing everywhere, as in WSL.
-  # Only the first window waits for the screen, because each one would wait for a picture of its own.
-  set_pace(window, count_windows() < 2)
-
-# Tells SDL3 the size that the program draws in.
-fn set_size(window: Window)
-  if window.renderer == 0
-    return
-  if window.scale > 0.0
-    must(sdl_set_render_logical_presentation(window.renderer, 0, 0, 0))
-    must(sdl_set_render_scale(window.renderer, window.scale, window.scale))
-    return
-  must(sdl_set_render_scale(window.renderer, 1.0, 1.0))
-  # 4 scales by whole numbers only, so every dot has the same size.
-  must(sdl_set_render_logical_presentation(window.renderer, window.w, window.h, 4))
 
 # The size of the window in dots of the screen.
 fn size_of(window: Window) -> [int]
-  if platform() == "windows" and window.direct
+  if window.direct
     return [max(window.direct.w, 1), max(window.direct.h, 1)]
-  let wide = bytes(4)
-  let high = bytes(4)
-  must(sdl_get_render_output_size(window.renderer, wide, high))
-  return [max(get_int32(wide, 0), 1), max(get_int32(high, 0), 1)]
+  return [1, 1]
 
 fn stop(what: text)
   print_error(what)
   # A program built with --window has nowhere to print. 16 is for a mistake. Tests set NOICE_QUIET, so nothing waits for a
   # click then.
-  if environment("NOICE_QUIET") == ""
-    sdl_show_simple_message_box(16, "This program has to stop", what, 0)
+  if platform() == "windows" and environment("NOICE_QUIET") == ""
+    w_message_box(0, wide(what), wide("This program has to stop"), 16)
   exit(1)
 
 fn do_forget_input(input: Input)
@@ -163,7 +71,6 @@ fn do_forget_input(input: Input)
 
 fn do_next_input(window: Window, input: Input, longest: int) -> bool
   window.turn += 1
-  top_up_loops()
   let most = feed_music(window, longest)
   if window.told_at > 0 and (most < 0 or most > 1000)
     most = 1000
@@ -187,7 +94,7 @@ fn do_next_input(window: Window, input: Input, longest: int) -> bool
     window.settling = false
     return true
   let out = wait_for_input(window, input, most)
-  if platform() == "windows" and window.direct
+  if window.direct
     tell_direct_size(window, window.direct, input)
   note_time(window)
   watch_settings(window)
@@ -233,7 +140,7 @@ fn wait_for_input(window: Window, input: Input, longest: int) -> bool
       more = wait_event(window, e, wait)
   window.put_back = false
   if window.again and not more
-    # The first look can end where SDL3 marked the end of the last one, with newer events after that.
+    # Something newer can have come since.
     more = poll_event(window, e)
   window.busy = more or window.again
   window.again = more
@@ -270,14 +177,10 @@ fn do_other_input(first: Window, window: Window, input: Input) -> bool
     first.editing_in = 0
   if window.beside == 0
     window.beside = first.handle
-    if platform() == "windows"
-      put_direct_beside(window)
-    else
-      put_beside(window, first.handle)
-  if platform() == "windows"
-    if w_is_there(window.handle) == 0
-      return false
-    tell_other(first, window)
+    put_direct_beside(window)
+  if w_is_there(window.handle) == 0
+    return false
+  tell_other(first, window)
   window.turn += 1
   window.soon = 0
   input.w = window.w
@@ -341,22 +244,10 @@ fn as_app(take window: Window, w: int, h: int) -> Window
   return window
 
 fn do_open_app(title: text, w: int, h: int) -> Window
-  if platform() == "windows" and is_direct_wished()
-    let window = open_direct(title, w, h, to_fit, false, false)
-    if window
-      return as_app(window, w, h)
-  let handle = new_window(title, w, h, to_fit)
-  return as_app(window_with(handle, new_renderer(handle), w, h), w, h)
+  return as_app(opened_direct(title, w, h, to_fit, false), w, h)
 
 fn do_open_quick(title: text, w: int, h: int) -> Window
-  if platform() == "windows" and is_direct_wished()
-    let window = open_direct(title, w, h, to_fit, true, false)
-    if window
-      return as_app(window, w, h)
-  let handle = new_window(title, w, h, to_fit)
-  if environment("SDL_RENDER_DRIVER") != ""
-    return as_app(window_with(handle, new_renderer(handle), w, h), w, h)
-  return as_app(window_with(handle, plain_renderer(handle), w, h), w, h)
+  return as_app(opened_direct(title, w, h, to_fit, true), w, h)
 
 fn do_next_frame(window: Window, ui: Ui, parts: [number]) -> bool
   if window.began
@@ -375,8 +266,6 @@ fn do_next_frame(window: Window, ui: Ui, parts: [number]) -> bool
     else if window.pass != 0
       # The same frame comes again, and its shaders start again with an empty picture.
       window.waiting = none
-      if window.device != 0
-        sdl_end_gpu_render_pass(window.pass)
       window.pass = 0
       window.parted = false
   if window.input
@@ -416,7 +305,7 @@ fn is_shown(window: Window, ui: Ui) -> bool
   return true
 
 fn shows_already(window: Window, ui: Ui, back: int) -> bool
-  if window.device != 0 or has_scenes(window) or window.by_sdl or window.wait < 10 or window.script or window.failing != 0 or length(ui.fresh) > 0 or length(ui.full) > 0
+  if has_scenes(window) or window.wait < 10 or window.script or length(ui.fresh) > 0 or length(ui.full) > 0
     return false
   if window.direct and window.direct.skipped
     return false
@@ -433,7 +322,7 @@ fn shows_already(window: Window, ui: Ui, back: int) -> bool
 
 fn keep_drawn(window: Window, ui: Ui, back: int)
   window.last = none
-  if window.device != 0 or has_scenes(window) or window.wait < 10 or window.handle == 0 or window.failing != 0
+  if has_scenes(window) or window.wait < 10 or window.handle == 0
     return
   for i, color in ui.colors
     # What is on a picture can change without anything else. And what nobody knows here is drawn each time.
@@ -503,88 +392,35 @@ const wished = "noice.soon"
 fn wish_frame(window: Window, soon: int)
   if window.beside == 0 or soon <= 0
     return
-  if platform() == "windows"
-    let known = w_kept(window.beside, wide(wished))
-    if known == 0 or soon < known
-      w_keep(window.beside, wide(wished), soon)
-    return
-  let first = sdl_get_window_properties(window.beside)
-  let known = sdl_get_number_property(first, wished, 0)
+  let known = w_kept(window.beside, wide(wished))
   if known == 0 or soon < known
-    sdl_set_number_property(first, wished, soon)
+    w_keep(window.beside, wide(wished), soon)
 
 fn take_wish(window: Window) -> int
-  if platform() == "windows"
-    let soon = w_kept(window.handle, wide(wished))
-    if soon != 0
-      w_keep(window.handle, wide(wished), 0)
-    return soon
-  let own = sdl_get_window_properties(window.handle)
-  let out = sdl_get_number_property(own, wished, 0)
-  if out > 0
-    sdl_set_number_property(own, wished, 0)
-  return out
+  let soon = w_kept(window.handle, wide(wished))
+  if soon != 0
+    w_keep(window.handle, wide(wished), 0)
+  return soon
 
 fn do_set_icon(window: Window, file: text) or mistake
-  if platform() == "windows" and window.direct
+  if window.direct
     # The small one is for the title, and the other for the list of windows.
     for large in [false, true]
       let side = direct_icon_side(large)
       let image = try image_of_size(window, file, side, side)
       if not is_direct_icon_set(window, image.dots, side, large)
         fail "the system didn't take the icon"
-    return
-  let icon = surface_from(try open_image(file, window.most_dots, 0, 0))
-  let worked_out = sdl_set_window_icon(window.handle, icon)
-  sdl_destroy_surface(icon)
-  # A window that a script works can be one that nothing shows.
-  let shown = true
-  if window.script
-    shown = false
-  if not worked_out and shown
-    fail "the system didn't take the icon: " + sdl_get_error()
 
 fn do_set_pointer(window: Window, pointer: Pointer)
-  if platform() == "windows" and window.direct
+  if window.direct
     set_direct_pointer(window.direct, pointer)
-    return
-  let under = sdl_get_mouse_focus()
-  if under != 0 and under != window.handle
-    # The mouse is over another window of the program, which has its own.
-    window.pointed = false
-    return
-  if not window.pointed
-    window.pointed = true
-    if pointer == Pointer.arrow
-      sdl_set_cursor(sdl_get_default_cursor())
-    window.pointer = Pointer.arrow
-  if pointer == window.pointer
-    return
-  window.pointer = pointer
-  let which = pointer_number(pointer)
-  let made = get(window.pointers, which, 0)
-  if made == 0
-    # A system without this one keeps the pointer that it has.
-    made = sdl_create_system_cursor(which)
-    window.pointers[which] = made
-  if made != 0
-    sdl_set_cursor(made)
 
 fn do_open_file(file: text) -> bool
   let all = file
   if not is_absolute(file)
     all = folder_now() + file
-  if platform() == "windows"
-    # As an address, Windows would read the bytes of a letter such as "ư" as other letters.
-    return open_address(all)
-  let out = "file://"
-  for i in 0..length(all)
-    let c = all[i]
-    if c <= 32 or c >= 127 or contains("%#?\"<>^`{|}", from_bytes([c]))
-      out += "%" + slice("0123456789ABCDEF", c // 16, c // 16 + 1) + slice("0123456789ABCDEF", c % 16, c % 16 + 1)
-    else
-      out += slice(all, i, i + 1)
-  return open_address(out)
+  # As an address, Windows would read the bytes of a letter such as "ư" as other letters.
+  return open_address(all)
 
 fn open_address(address: text) -> bool
   if environment("NOICE_SCRIPT") != ""
@@ -605,49 +441,15 @@ fn put_on_screen(window: Window)
         exit(1)
       script.saves = ""
     script.frames += 1
-    if window.device == 0 and window.renderer != 0 and script.frames % 20 == 0
-      # Reading a dot waits for the driver, or the frames of a long script pile up in the memory.
-      draw_held(window)
-      is_handed_over(window)
   if window.kept
     do_look(window)
   if window.skips
     # It is on the screen already.
     window.skips = false
     return
-  if platform() == "windows" and window.direct
+  if window.direct
     show_direct(window)
     window.behind = false
-    return
-  if window.commands != 0
-    if window.pass != 0
-      draw_waiting(window)
-      sdl_end_gpu_render_pass(window.pass)
-    let shaders = window.pass != 0
-    let commands = window.commands
-    window.pass = 0
-    window.commands = 0
-    window.target = 0
-    if not done_before(window, commands) or shaders
-      return
-  if window.back >= 0
-    # Nothing was drawn since `clear`.
-    to_renderer(window)
-  let straight = is_held_shown(window)
-  if window.card
-    window.card.begun = false
-    if not straight
-      window.card.shown = size_of(window)
-  if window.trial != 0
-    sdl_set_render_target(window.renderer, 0)
-  if not straight and (window.trial != 0 or not is_shown_in_parts(window))
-    worked(window, sdl_render_present(window.renderer))
-  wait_for_turn(window)
-  if not window.fails
-    window.failing = 0
-    window.remade = false
-  window.fails = false
-  window.behind = false
 
 fn do_close_window(window: Window)
   if window.handle == 0
@@ -656,7 +458,7 @@ fn do_close_window(window: Window)
   end_jobs(window)
   close_tray(window)
   end_message(window, 0)
-  if platform() == "windows" and window.direct
+  if window.direct
     close_direct(window, window.direct)
     window.handle = 0
     window.direct = none
@@ -665,98 +467,7 @@ fn do_close_window(window: Window)
     window.renewed = {}
     window.sheets = {}
     window.smaller = {}
-    return
-  if window.device != 0
-    leave_card(window)
-  else
-    drop_glass(window)
-    sdl_destroy_renderer(window.renderer)
-    if window.card
-      end_card(window.card)
-    window.card = none
-    window.gone = []
-    window.sources = {}
-    window.renewed = {}
-    window.sheets = {}
-    window.smaller = {}
-  sdl_destroy_window(window.handle)
-  window.handle = 0
-  window.renderer = 0
-  # Not all of SDL3, because sounds go on without a window.
-  while count_windows() == 0 and sdl_was_init(for_video) != 0
-    sdl_quit_part(for_video + for_gamepads)
-
-# Starts these parts of SDL3 unless they are there already. It counts how often it's asked in 8 bits, and begins anew under the
-# open windows after 255 times.
-fn has_sdl(parts: int) -> bool
-  return bit_and(sdl_was_init(parts), parts) == parts or sdl_init(parts)
-
-fn count_windows() -> int
-  let count = bytes(4)
-  sdl_free(sdl_get_windows(count))
-  return get_int32(count, 0)
-
-fn keep_smallest(window: Window)
-  let more = window.scale / max(sdl_get_window_pixel_density(window.handle), 0.1)
-  sdl_set_window_minimum_size(window.handle, int(number(window.least_w) * more + 0.5), int(number(window.least_h) * more + 0.5))
 
 fn do_fit_window(window: Window, w: int, h: int)
-  if platform() == "windows" and window.direct
+  if window.direct
     fit_direct(window, window.direct, w, h)
-    return
-  let scale = sdl_get_window_display_scale(window.handle)
-  if scale <= 0.0
-    scale = 1.0
-  if window.scale == 0.0
-    let dense = max(sdl_get_window_pixel_density(window.handle), 0.1)
-    sdl_set_window_minimum_size(window.handle, 1, 1)
-    if put_back_window(window)
-      sdl_sync_window(window.handle)
-      scale = max(sdl_get_window_display_scale(window.handle), 0.1)
-    else
-      sdl_set_window_size(window.handle, int(number(w) * scale / dense), int(number(h) * scale / dense))
-      # It gets smaller from its top left corner, so it has to go back to the middle of the screen.
-      sdl_set_window_position(window.handle, 805240832, 805240832)
-      if window.beside != 0
-        put_beside(window, window.beside)
-      sdl_sync_window(window.handle)
-  if window.scale != scale
-    let before = window.scale
-    window.scale = scale
-    keep_smallest(window)
-    if before > 0.0
-      keep_room(window)
-  let all = size_of(window)
-  # The last dot can be cut off.
-  window.w = int(number(all[0]) / scale + 0.999)
-  window.h = int(number(all[1]) / scale + 0.999)
-  set_size(window)
-
-# When someone sets another scale while the program runs, the window grows or shrinks with what is in it, as far as the screen
-# allows. The system may have done so already. A window that fills the screen stays as it is.
-fn keep_room(window: Window)
-  if platform() == "windows" and bit_and(sdl_get_window_flags(window.handle), resizable) != 0
-    # SDL gives a window that people can resize the size that Windows wants for it, maybe a frame earlier.
-    return
-  let area = bytes(16)
-  # Full screen, maximized or hidden in the taskbar.
-  if bit_and(sdl_get_window_flags(window.handle), 193) != 0 or not sdl_get_display_usable_bounds(sdl_get_display_for_window(window.handle), area)
-    return
-  let dense = max(sdl_get_window_pixel_density(window.handle), 0.1)
-  let edge = [bytes(4), bytes(4), bytes(4), bytes(4)]
-  # Without an answer, they stay 0.
-  sdl_get_window_borders_size(window.handle, edge[0], edge[1], edge[2], edge[3])
-  let most_w = get_int32(area, 8) - get_int32(edge[1], 0) - get_int32(edge[3], 0)
-  let most_h = get_int32(area, 12) - get_int32(edge[0], 0) - get_int32(edge[2], 0)
-  let w = min(int(number(window.w) * window.scale / dense + 0.5), most_w)
-  let h = min(int(number(window.h) * window.scale / dense + 0.5), most_h)
-  sdl_set_window_size(window.handle, w, h)
-  # Its right and bottom edges stay on the screen too.
-  let x = bytes(4)
-  let y = bytes(4)
-  if sdl_get_window_position(window.handle, x, y)
-    let left = max(min(get_int32(x, 0), get_int32(area, 0) + most_w - w + get_int32(edge[1], 0)), get_int32(area, 0) + get_int32(edge[1], 0))
-    let top = max(min(get_int32(y, 0), get_int32(area, 4) + most_h - h + get_int32(edge[0], 0)), get_int32(area, 4) + get_int32(edge[0], 0))
-    if left != get_int32(x, 0) or top != get_int32(y, 0)
-      sdl_set_window_position(window.handle, left, top)
-  sdl_sync_window(window.handle)

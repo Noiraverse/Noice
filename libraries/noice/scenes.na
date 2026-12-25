@@ -1,5 +1,4 @@
-# Windows with shaders without SDL3: meshes, models and pictures through Vulkan. shaders.na, models.na and gpu.na call this where a
-# window has no `device` of SDL3.
+# Windows with shaders: meshes, models and pictures through Vulkan. shaders.na, models.na and gpu.na call this.
 #
 # As with boxes, nothing goes to the card at once. Each draw becomes a `Call` in the layers of the frame, which `show` draws in one pass,
 # in their order. So buffers and pictures that change in between are ready before the pass begins.
@@ -84,9 +83,9 @@ const value_step = 256
 # When so many bytes wait for the card, it gets them before the frame is done.
 const waiting_most = 67108864
 
-# Whether this window has shaders, but no SDL3.
+# Whether this window has shaders.
 fn has_scenes(window: Window) -> bool
-  return platform() == "windows" and window.direct and window.direct.scenes
+  return window.direct and window.direct.scenes
 
 fn scene_of(window: Window) -> Scene
   if window.direct
@@ -154,7 +153,7 @@ fn drop_plane(v: Vulkan, plane: [int])
   while length(plane) > 0
     pop(plane)
 
-# What all shaders share: how their copies, values and pictures get to them. The numbers of the four sets are those that SDL3 has for them.
+# What all shaders share: how their copies, values and pictures get to them.
 fn are_scenes_ready(v: Vulkan) -> bool
   v.scene_values = make(v, create_set_layout, block_of(v, 32, [0, 32, 20, 1, 24, block_of(v, 24, [4, 8, 8, 1, 12, 17])]))
   let places: [int] = []
@@ -570,15 +569,18 @@ fn end_scenes(v: Vulkan)
 
 # From here on, it is about windows.
 
-# Opens a window with shaders, or gives back none when this computer can't do that without SDL3.
-fn open_scenes(title: text, w: int, h: int, flags: int) -> Window?
+# Opens a window with shaders. Without a graphics card that knows Vulkan, the program stops and says why.
+fn open_scenes(title: text, w: int, h: int, flags: int) -> Window
   let window = open_direct(title, w, h, flags, true, true)
   if window
     if start_scenes(window)
       return window
+    let why = ""
     if window.direct
+      why = window.direct.why
       close_direct(window, window.direct)
-  return none
+    stop("This program needs a graphics card with Vulkan, and that didn't work here: " + why + ". A newer driver for the graphics card may help.")
+  return no_window()
 
 # Starts to use the card for the window, also after it was lost.
 fn start_scenes(window: Window) -> bool
@@ -648,7 +650,7 @@ fn scene_shader(window: Window, part: Part) -> int
     v.made[out] = destroy_shader
   return out
 
-# How the corners of a mesh lie in its buffer. `buffer` and `fields` are as SDL3 has them.
+# How the corners of a mesh lie in its buffer. `pipeline` in gpu.na makes `buffer` and `fields`.
 fn corners_as(v: Vulkan, buffer: bytes, fields: bytes, count: int) -> int
   let input = block_of(v, 48, [0, 19])
   if count > 0
@@ -656,7 +658,7 @@ fn corners_as(v: Vulkan, buffer: bytes, fields: bytes, count: int) -> int
     for i in 0..length(buffer) // 16
       push(lists, i * 12, get_int32(buffer, i * 16), i * 12 + 4, get_int32(buffer, i * 16 + 4), i * 12 + 8, get_int32(buffer, i * 16 + 8))
     let parts: [int] = []
-    # SDL3's names for two to four floats, 4 bytes from 0 to 1, and 4 whole numbers of two bytes, as they are and from 0 to 1.
+    # Noice's numbers for two to four floats, 4 bytes from 0 to 1, and 4 whole numbers of two bytes, as they are and from 0 to 1.
     let forms = {10: 103, 11: 106, 12: 109, 20: 37, 24: 95, 28: 91}
     for i in 0..count
       push(parts, i * 16, get_int32(fields, i * 16), i * 16 + 4, get_int32(fields, i * 16 + 4))
@@ -664,7 +666,7 @@ fn corners_as(v: Vulkan, buffer: bytes, fields: bytes, count: int) -> int
     input = block_of(v, 48, [0, 19, 20, length(buffer) // 16, 24, block_of(v, length(buffer), lists), 32, count, 40, block_of(v, count * 16, parts)])
   return input
 
-# The same as `pipeline_with` in gpu.na, whose `buffer` and `fields` are as SDL3 has them.
+# The same as `pipeline_with` in gpu.na.
 fn scene_pipeline(window: Window, corners: int, dots: int, buffer: bytes, fields: bytes, count: int, clear: bool, cull: int) -> int
   let v = vulkan_of(window)
   fit_samples(v, scene_samples(window))

@@ -15,10 +15,6 @@ use strips
 use tools
 use window
 
-library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
-  fn sdl_update_window_surface_rects(window: int, areas: bytes, count: int32) -> bool = "SDL_UpdateWindowSurfaceRects"
-  fn sdl_get_current_display_mode(display: int32) -> int = "SDL_GetCurrentDisplayMode"
-
 const tile = 32
 
 # How many frames don't count then.
@@ -123,7 +119,7 @@ fn count_on_tiles(glass: Glass, left: number, top: number, right: number, bottom
 fn fine(at: number) -> int
   return sure_int(at * 64.0)
 
-# False when SDL3 has to draw some of it, which only goes for the whole window.
+# False when only the whole window can be drawn.
 fn count_tiles(window: Window, glass: Glass, ui: Ui, scale: number, left: number, top: number) -> bool
   let seen = 0
   let known = false
@@ -239,26 +235,10 @@ fn count_corners(glass: Glass, corners: [number], at: int, paint: int, scale: nu
       what = add_to_number(what, sure_int(corners[part] * 65536.0))
   count_on_tiles(glass, x * scale + left, y * scale + top, x_end * scale + left, y_end * scale + top, what)
 
-# Shows only the parts that were drawn. False when SDL3 has to show the whole window.
-fn is_shown_in_parts(window: Window) -> bool
-  if window.glass and not window.by_sdl
-    let glass = window.glass
-    if not glass.good
-      return false
-    let count = length(glass.parts_to_draw) // 4
-    if count == 0
-      return true
-    let areas = bytes(count * 16)
-    for i, at in glass.parts_to_draw
-      put_int32(areas, i * 4, at)
-    return sdl_update_window_surface_rects(window.handle, areas, count)
-  return false
-
-# Whether `show` waits for the screen. SDL3 only does that for frames that it shows itself, so Noice counts the time when the
-# processor draws.
+# Whether `show` waits for the screen. Vulkan does that by itself, and Noice counts the time when the processor draws.
 fn set_pace(window: Window, on: bool)
   window.in_step = on
-  if platform() == "windows" and window.direct
+  if window.direct
     set_direct_pace(window.direct, on)
     window.paces = on and window.by_processor
     window.frame_time = 16666667
@@ -266,24 +246,6 @@ fn set_pace(window: Window, on: bool)
       let times = screen_rate(window)
       if times >= 20 and times <= 1000
         window.frame_time = 1000000000 // times
-    return
-  window.paces = on and window.by_processor
-  sdl_set_render_vsync(window.renderer, pick_int(on and not window.by_processor, 1, 0))
-  window.frame_time = 16666667
-  let mode = sdl_get_current_display_mode(sdl_get_display_for_window(window.handle))
-  if window.paces and mode != 0
-    let about = bytes(24)
-    copy_out(about, mode, 24)
-    let rate = get_number(about, 20)
-    if rate >= 20.0 and rate <= 1000.0
-      window.frame_time = int(1000000000.0 / rate)
-
-# Whether a window goes on to follow the screen when it gets another way to draw. It does if it did before, because the first of
-# several windows waits for all of them.
-fn stays_in_step(window: Window) -> bool
-  if platform() == "windows" and window.direct
-    return not window.hurries and (window.in_step or count_direct() < 2)
-  return not window.hurries and (window.in_step or count_windows() < 2)
 
 fn wait_for_turn(window: Window)
   if not window.paces

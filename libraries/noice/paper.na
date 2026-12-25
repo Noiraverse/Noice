@@ -27,9 +27,6 @@ use tables
 use tools
 use window
 
-library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
-  fn sdl_texture_size(texture: int, w: bytes, h: bytes) -> bool = "SDL_GetTextureSize"
-
 # A font in the file, with only the letters that are used. A `plain` one keeps the outlines of a .ttf file. The others are for
 # all else, such as icons and the outlines of .otf files: there, each letter is a small drawing, and 255 are the most.
 #   shapes, wides, says     each letter, how wide it is, as parts of a thousand, and which text it stands for
@@ -744,7 +741,7 @@ fn mark_pixels(ui: Ui, font: Shapes, what: text, left: number, top: number, size
 
 # A number with up to 3 digits after the point, and nothing that isn't needed.
 fn short_number_of(x: number) -> text
-  if not (abs(x) < 1000000.0)
+  if not abs(x) < 1000000.0
     return "0"
   let all = int(floor(abs(x) * 1000.0 + 0.5))
   let out = text(all // 1000)
@@ -1153,33 +1150,12 @@ fn add_paper_picture(window: Window, book: PdfBook, which: int, needed: int) -> 
     return add_paper_file(window, book, source.file, needed)
   # One that the program made: a canvas or a painting. Only the graphics card has it.
   let texture = real(window, which)
-  if platform() == "windows" and window.direct
+  if window.direct
     let there = read_direct_canvas(window, texture)
     if is_painted(window) or direct_how(window, texture) == multiplied
       take_alpha_out(there)
     return add_image(book, there, needed)
-  let w = bytes(4)
-  let h = bytes(4)
-  if texture == 0 or window.lost or not sdl_texture_size(texture, w, h)
-    return 0
-  let wide = int(get_number(w, 0) + 0.5)
-  let high = int(get_number(h, 0) + 0.5)
-  let to = plain_picture(window, wide, high, true)
-  if to == 0
-    return 0
-  let before = sdl_get_render_target(window.renderer)
-  worked(window, sdl_set_render_target(window.renderer, to))
-  worked(window, sdl_set_render_draw_color_float(window.renderer, 0.0, 0.0, 0.0, 0.0))
-  worked(window, sdl_render_clear(window.renderer))
-  let place = bytes(16)
-  put_number(place, 8, number(wide))
-  put_number(place, 12, number(high))
-  worked(window, sdl_render_texture(window.renderer, texture, 0, place))
-  let seen = image_of(sdl_render_read_pixels(window.renderer, 0))
-  worked(window, sdl_set_render_target(window.renderer, before))
-  sdl_destroy_texture(to)
-  take_alpha_out(seen)
-  return add_image(book, seen, needed)
+  return 0
 
 fn image_of_file(window: Window, file: text, w: int, h: int) -> Image
   return open_image(file, window.most_dots, w, h) else Image()

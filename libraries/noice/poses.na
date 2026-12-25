@@ -25,7 +25,7 @@ record Node
   world:[number]
 
 # The nodes that are bones of a mesh, and what brings a corner to each of them. `buffer` has them on the card.
-record Skin nodes:[int] before:[[number]] buffer=0 through=0
+record Skin nodes:[int] before:[[number]] buffer=0
 
 # Something that a model can do, which takes so many `seconds`.
 record ModelMove name="" seconds=0.0 tracks:[Track]
@@ -45,7 +45,6 @@ record Shaped
   what:bytes
   corner=44
   weights:[number]
-  through=0
 
 # The skin of the model for this one of the file. Those that several meshes share are there once.
 fn skin_in(window: Window, out: Model, json: Json, model: Gltf, which: int, places: [int]) -> int or mistake
@@ -72,9 +71,8 @@ fn skin_in(window: Window, out: Model, json: Json, model: Gltf, which: int, plac
   if length(skin.nodes) == 0
     fail "this file names bones that aren't there"
   let size = length(skin.nodes) * 48
-  skin.buffer = room_for(window, size, 8)
-  skin.through = handed_over(window, bytes(size))
-  worked(window, skin.buffer != 0 and skin.through != 0)
+  skin.buffer = room_for(window, size)
+  worked(window, skin.buffer != 0)
   push(out.skins, skin)
   push(out.skin_numbers, which)
   return length(out.skins) - 1
@@ -275,39 +273,25 @@ fn show_moment(window: Window, model: Model)
       each.mirror = is_mirror(each.matrix)
   if not is_there(window)
     return
-  new_on_card(window, model.places_through, model.places, places_of(model))
+  new_on_card(window, model.places, places_of(model))
   for skin in model.skins
     let what = bytes(length(skin.nodes) * 48)
     for i, bone in bones_now(model, skin)
       for row in 0..3
         for column in 0..4
           put_number(what, i * 48 + row * 16 + column * 4, bone[column * 4 + row])
-    new_on_card(window, skin.through, skin.buffer, what)
+    new_on_card(window, skin.buffer, what)
   for each in model.shaped
     let weights = model.nodes[each.node].now_weights
     if weights != each.weights
       take_shape(each, weights)
-      new_on_card(window, each.through, model.pieces[each.piece].corners, each.what)
+      new_on_card(window, model.pieces[each.piece].corners, each.what)
 
 # Puts other bytes into a buffer, as many as before. What the card draws already keeps the old ones.
-fn new_on_card(window: Window, through: int, buffer: int, what: bytes) -> bool
-  if through == 0 or buffer == 0
+fn new_on_card(window: Window, buffer: int, what: bytes) -> bool
+  if buffer == 0
     return false
-  if platform() == "windows" and has_scenes(window)
-    return worked(window, put_in_buffer(vulkan_of(window), buffer, what))
-  let place = sdl_map_gpu_transfer_buffer(window.device, through, true)
-  if not worked(window, place != 0)
-    return false
-  copy_in(place, what, length(what))
-  sdl_unmap_gpu_transfer_buffer(window.device, through)
-  # Together with the frame, unless its shaders began already.
-  if window.pass == 0
-    if of_frame(window) == 0
-      return false
-    put_into(window.commands, through, buffer, length(what), true)
-    return true
-  let commands = send(window, through, buffer, length(what), true)
-  return commands != 0 and handed_in(window, commands)
+  return worked(window, put_in_buffer(vulkan_of(window), buffer, what))
 
 fn take_shape(each: Shaped, weights: [number])
   let places = copy(each.places)
@@ -327,9 +311,6 @@ fn take_shape(each: Shaped, weights: [number])
 fn end_moves(window: Window, model: Model)
   for skin in model.skins
     drop_buffer(window, skin.buffer)
-    drop_through(window, skin.through)
-  for each in model.shaped
-    drop_through(window, each.through)
   model.skins = []
   model.skin_numbers = []
   model.shaped = []

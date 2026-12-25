@@ -11,6 +11,7 @@ use paper
 use png
 use preview
 use reset
+use rows
 use shapes
 use strips
 use shrink
@@ -20,47 +21,6 @@ use webp
 use window
 use windows
 use act
-
-# Before anything goes through SDL3's own drawing.
-fn to_renderer(window: Window)
-  if platform() == "windows" and window.direct
-    return
-  if window.skips
-    # There is more to draw than before, so what was left out is needed after all.
-    draw_again(window)
-  if window.on_trial and window.device == 0 and length(window.before) == 0
-    onto_trial(window)
-  draw_held(window)
-  draw_past(window)
-  if window.back >= 0 or not window.behind
-    fit_picture(window)
-  if window.card
-    window.card.begun = false
-    window.card.past = none
-  if window.back >= 0
-    worked(window, sdl_set_render_draw_color_float(window.renderer, shade(window.back, 65536), shade(window.back, 256), shade(window.back, 1), 1.0))
-    worked(window, sdl_render_clear(window.renderer))
-  window.back = -1
-  if window.glass
-    window.glass.good = false
-  window.behind = true
-  # Until `keep_drawn` says otherwise, nobody knows what is on the screen.
-  window.last = none
-
-# With OpenGL on Linux, a window that nobody sees keeps the size that it had first, and only this can show the new one.
-fn onto_trial(window: Window)
-  if window.trial != 0
-    if sdl_get_render_target(window.renderer) == window.trial
-      return
-    if window.trial_size != size_of(window)
-      sdl_destroy_texture(window.trial)
-      window.trial = 0
-  if window.trial == 0
-    window.trial_size = size_of(window)
-    window.trial = plain_picture(window, window.trial_size[0], window.trial_size[1], true)
-  if window.trial != 0
-    worked(window, sdl_set_render_target(window.renderer, window.trial))
-    set_size(window)
 
 # What a frame says besides its picture: when the next one has to come, what a script reads, and where the person types.
 fn before_drawing(window: Window, ui: Ui)
@@ -97,297 +57,24 @@ fn do_draw_boxes(window: Window, ui: Ui)
   if window.lost or window.handle == 0
     return
   # For the next frame.
-  ui.whole_rounds = window.pass != 0 or window.card or platform() == "windows" and window.direct and not window.by_processor
+  ui.whole_rounds = window.pass != 0 or window.direct and not window.by_processor
   if window.pass != 0
     boxes_over(window, ui)
     return
   # For a window beside the first one, when nothing else was drawn yet.
   let back = window.back
-  let begins = window.beside != 0 and window.device == 0 and back >= 0
+  let begins = window.beside != 0 and back >= 0
   # `behind` is true when something was drawn that never came onto the screen.
   if begins and not window.behind and shows_already(window, ui, back)
     window.back = -1
     window.skips = true
     return
-  if platform() == "windows" and window.direct
+  if window.direct
     direct_boxes(window, ui)
     window.behind = true
     window.last = none
-  else if is_own(window)
-    draw_own(window, ui)
-  else if not is_drawn_by_card(window, ui)
-    draw_all(window, ui)
-  note_shapes(window, ui)
   if begins
     keep_drawn(window, ui, back)
-
-# What `draw_boxes` left out in this frame.
-fn draw_again(window: Window)
-  window.skips = false
-  let ui = Ui()
-  let last = window.last
-  if last
-    ui.boxes = copy(last.boxes)
-    ui.colors = copy(last.colors)
-    ui.corners = copy(last.corners)
-    ui.strips = copy(last.strips)
-    ui.runs = copy(last.runs)
-    ui.inks = copy(last.inks)
-    ui.pictures = copy(last.pictures)
-    ui.packed = copy(last.packed)
-    ui.packed_end = length(last.packed)
-    ui.glyphs = copy(last.glyphs)
-    ui.glyphs_end = length(last.glyphs)
-    ui.pack_starts = copy(last.pack_starts)
-    window.back = last.back
-    ui.wholes = 1
-    if is_own(window)
-      draw_own(window, ui)
-    else
-      draw_all(window, ui)
-
-# A shape with more corners than this is drawn by itself, which takes 3 for each triangle and not 4.
-const few_corners = 600
-
-# Boxes and letters go to the card together, because each change between them would be another call for it. The first dot of
-# every picture of letters is white, and that's what a box shows of it.
-fn draw_all(window: Window, ui: Ui)
-  to_renderer(window)
-  unpack_records(ui)
-  cut_wholes(ui)
-  hand_letters(window, ui)
-  window.picks = []
-  if length(window.many) == 0
-    fill_known(window)
-  let scale = 0.0
-  if window.by_processor
-    scale = scale_of(window)
-  let at = 0
-  let held = 0
-  let next = 0
-  while next < length(ui.colors)
-    let i = next
-    next += 1
-    let color = ui.colors[i]
-    if color >= pictured
-      if at > 0
-        hand_held(window, held, at)
-        at = 0
-      next = draw_pictures(window, ui, i)
-      continue
-    if color == lettered
-      if window.by_processor or ui.boxes[i * 4 + 1] >= 200.0
-        # SDL3 draws plain boxes faster without a picture when the processor does it. And many letters of one color are faster by
-        # themselves everywhere.
-        if at > 0
-          hand_held(window, held, at)
-          at = 0
-        held = 0
-        next = draw_letters(window, ui, i)
-        continue
-      let there = picture_for(window, ui.pictures[int(ui.boxes[i * 4 + 2])])
-      if there == 0
-        continue
-      if held != 0 and held != there and at > 0
-        hand_held(window, held, at)
-        at = 0
-      held = there
-      let paint = ink(ui.inks[int(ui.boxes[i * 4 + 3])])
-      let from = int(ui.boxes[i * 4]) * 8
-      let end = from + int(ui.boxes[i * 4 + 1]) * 8
-      while from < end
-        if at == 6000
-          hand_held(window, held, at)
-          at = 0
-        letter_corners(window.corners, at, ui.runs, from, paint)
-        from += 8
-        at += 4
-      continue
-    if color == striped
-      let there = picture_for(window, ui.pictures[int(ui.boxes[i * 4 + 2])])
-      if there == 0
-        continue
-      if held != 0 and held != there and at > 0
-        hand_held(window, held, at)
-        at = 0
-      held = there
-      let which = int(ui.boxes[i * 4 + 3])
-      let paint = ink(ui.inks[which])
-      let row = row_of(ui.inks[which + 1])
-      let first = int(ui.boxes[i * 4])
-      for n in first..first + int(ui.boxes[i * 4 + 1])
-        if at == 6000
-          hand_held(window, held, at)
-          at = 0
-        for k in 0..4
-          letter_corner(window.corners, at + k, ui.strips[n * 8 + k * 2], ui.strips[n * 8 + k * 2 + 1], paint, row[k // 2], row[2])
-        at += 4
-      continue
-    if color >= 16777216 and not window.mixes
-      # Only when something needs it, because plain boxes are faster without.
-      window.mixes = true
-      sdl_set_render_draw_blend_mode(window.renderer, 1)
-    if color == drawn
-      let first = int(ui.boxes[i * 4])
-      let count = int(ui.boxes[i * 4 + 1])
-      if count <= few_corners and ui.boxes[i * 4 + 2] < 0.0 and not window.by_processor
-        # A few triangles, such as the head of an arrow, go along with the letters and boxes around them. Each is a box whose last
-        # two corners are the same.
-        if at + count // 3 * 4 > 6000
-          hand_held(window, held, at)
-          at = 0
-        for n in 0..count // 3
-          for k in 0..4
-            let c = (first + n * 3 + min(k, 2)) * 8
-            corner(window.corners, at, ui.corners[c], ui.corners[c + 1], ui.corners[c + 2], ui.corners[c + 3], ui.corners[c + 4], ui.corners[c + 5])
-            put_number(window.corners, at * 32 + 24, 0.0)
-            put_number(window.corners, at * 32 + 28, 0.0)
-            at += 1
-        continue
-      if at > 0
-        hand_held(window, held, at)
-        at = 0
-      draw_corners(window, ui, i)
-      continue
-    if at == 6000
-      hand_held(window, held, at)
-      at = 0
-    let left = ui.boxes[i * 4]
-    let top = ui.boxes[i * 4 + 1]
-    let right = left + ui.boxes[i * 4 + 2]
-    let bottom = top + ui.boxes[i * 4 + 3]
-    if scale > 0.0
-      left = on_dot(left, scale)
-      top = on_dot(top, scale)
-      right = on_dot(right, scale)
-      bottom = on_dot(bottom, scale)
-    let red = shade(color, 65536)
-    let green = shade(color, 256)
-    let blue = shade(color, 1)
-    let alpha = alpha_of(color)
-    corner(window.corners, at, left, top, red, green, blue, alpha)
-    corner(window.corners, at + 1, right, top, red, green, blue, alpha)
-    corner(window.corners, at + 2, left, bottom, red, green, blue, alpha)
-    corner(window.corners, at + 3, right, bottom, red, green, blue, alpha)
-    for k in 0..4
-      put_number(window.corners, (at + k) * 32 + 24, 0.0)
-      put_number(window.corners, (at + k) * 32 + 28, 0.0)
-    at += 4
-  if at > 0
-    hand_held(window, held, at)
-  if window.mixes
-    window.mixes = false
-    sdl_set_render_draw_blend_mode(window.renderer, 0)
-
-# Four corners for the letter that begins at `from` in the list, in the order that `hand_held` knows.
-fn letter_corners(to: bytes, at: int, runs: [number], from: int, paint: [number])
-  let left = runs[from]
-  let top = runs[from + 1]
-  let right = runs[from + 2]
-  let bottom = runs[from + 3]
-  let u = runs[from + 4]
-  let v = runs[from + 5]
-  let u_end = runs[from + 6]
-  let v_end = runs[from + 7]
-  letter_corner(to, at, left, top, paint, u, v)
-  letter_corner(to, at + 1, right, top, paint, u_end, v)
-  letter_corner(to, at + 2, left, bottom, paint, u, v_end)
-  letter_corner(to, at + 3, right, bottom, paint, u_end, v_end)
-
-fn letter_corner(to: bytes, n: int, x: number, y: number, paint: [number], u: number, v: number)
-  corner(to, n, x, y, paint[0], paint[1], paint[2], paint[3])
-  put_number(to, n * 32 + 24, u)
-  put_number(to, n * 32 + 28, v)
-
-# The first `count` corners in `window.corners`, four for each box or letter.
-fn hand_held(window: Window, picture: int, count: int)
-  worked(window, sdl_render_ordered(window.renderer, picture, window.corners, count, window.many_order, count // 4 * 6))
-
-# Where a card draws the edge of a box: a dot of the screen belongs to it when its middle does. SDL3 cuts off what is less than a
-# dot when the processor draws.
-fn on_dot(at: number, scale: number) -> number
-  return round_up(at * scale - 0.5) / scale
-
-# Entry `i` of the boxes and all after it with the same picture. Gives back the first one that isn't.
-fn draw_pictures(window: Window, ui: Ui, i: int) -> int
-  if length(window.many) == 0
-    fill_known(window)
-  let color = ui.colors[i]
-  let end = min(length(ui.colors), i + many_at_once)
-  let to = window.many
-  let n = i
-  let w = ui.boxes[i * 4 + 2]
-  let h = ui.boxes[i * 4 + 3]
-  while n < end and ui.colors[n] == color and ui.boxes[n * 4 + 2] == w and ui.boxes[n * 4 + 3] == h
-    let left = ui.boxes[n * 4]
-    let top = ui.boxes[n * 4 + 1]
-    put_corners(to, (n - i) * 32, left, top, left + w, top + h)
-    n += 1
-  hand_many(window, picked(window, ui, color - pictured, w, h), n - i)
-  return n
-
-# The triangles that entry `i` of the boxes stands for.
-fn draw_corners(window: Window, ui: Ui, i: int)
-  let picture = 0
-  if ui.boxes[i * 4 + 2] >= 0.0
-    picture = ui.pictures[int(ui.boxes[i * 4 + 2])]
-  let first = int(ui.boxes[i * 4])
-  let there = real(window, picture)
-  if picture != 0 and there == 0
-    return
-  # Their colors have their alpha in them already.
-  let canvas = picture != 0 and contains(window.canvases, picture)
-  if picture != 0 and contains(window.smaller, picture)
-    let size = size_by_corners(ui, first)
-    let scale = dots_here(window)
-    let whole = there
-    there = shrunk(window, picture, whole, size[0] * scale, size[1] * scale)
-    canvas = there != whole
-    # That can have changed how its dots are mixed.
-    window.picks = []
-  let end = first + int(ui.boxes[i * 4 + 1])
-  if window.by_processor and there != 0 and end - first == 6 and is_part_drawn(window, ui, first * 8, there, canvas)
-    return
-  while first < end
-    let count = min(6000, end - first)
-    for n in 0..count * 8
-      put_number(window.corners, n * 4, ui.corners[first * 8 + n])
-    if canvas
-      # The colors of a canvas have their alpha in them already, so what tints them needs that too.
-      for n in 0..count
-        for k in 2..5
-          put_number(window.corners, n * 32 + k * 4, ui.corners[(first + n) * 8 + k] * ui.corners[(first + n) * 8 + 5])
-    worked(window, sdl_render_geometry(window.renderer, there, window.corners, count, 0, 0))
-    first += count
-
-# Draws the six corners from `at` on as a part of a picture, when it isn't turned. SDL3 before 3.4.22 can draw see-through canvases
-# wrong with triangles when the processor does it.
-fn is_part_drawn(window: Window, ui: Ui, at: int, picture: int, canvas: bool) -> bool
-  let c = slice(ui.corners, at, at + 48)
-  let right = c[40]
-  let bottom = c[41]
-  if c[0] >= right or c[1] >= bottom or c[8] != right or c[9] != c[1] or c[16] != c[0] or c[17] != bottom or c[46] <= c[6] or c[47] <= c[7] or not has_one_color(ui, at // 8, 6)
-    return false
-  let size = size_of_texture(picture)
-  let from = bytes(16)
-  put_number(from, 0, c[6] * number(size[0]))
-  put_number(from, 4, c[7] * number(size[1]))
-  put_number(from, 8, (c[46] - c[6]) * number(size[0]))
-  put_number(from, 12, (c[47] - c[7]) * number(size[1]))
-  let to = bytes(16)
-  put_number(to, 0, c[0])
-  put_number(to, 4, c[1])
-  put_number(to, 8, right - c[0])
-  put_number(to, 12, bottom - c[1])
-  let alpha = 1.0
-  if canvas
-    alpha = c[5]
-  sdl_set_texture_color_mod(picture, c[2] * alpha, c[3] * alpha, c[4] * alpha)
-  sdl_set_texture_alpha_mod(picture, c[5])
-  worked(window, sdl_render_texture_part(window.renderer, picture, from, to))
-  sdl_set_texture_color_mod(picture, 1.0, 1.0, 1.0)
-  sdl_set_texture_alpha_mod(picture, 1.0)
-  return true
 
 fn do_load_picture(window: Window, file: text, w: int, h: int) -> int or mistake
   if w < 1 or h < 1
@@ -395,17 +82,9 @@ fn do_load_picture(window: Window, file: text, w: int, h: int) -> int or mistake
   let head = bytes_in_file(file, 0, 30)
   if is_gif(head) or is_webp(head) and webp_moves(head)
     return try gif_picture(window, file, w, h)
-  if window.device == 0
-    let picture = numbered(window, try picture_in_file(window, file, w, h), Source(file=file, w=w, h=h))
-    can_shrink(window, picture, is_jpeg(head), false)
-    return picture
-  let from = try image_of_size(window, file, w, h)
-  # SDL3's own way waits for its next `show`, which windows for shaders rarely use.
-  let out = shared_picture(window, from)
-  if out == 0
-    fail "can't put the picture " + file + " on the graphics card: " + sdl_get_error()
-  must(sdl_set_texture_scale_mode(out, 0))
-  return out
+  let picture = numbered(window, try picture_in_file(window, file, w, h), Source(file=file, w=w, h=h))
+  can_shrink(window, picture, is_jpeg(head), false)
+  return picture
 
 fn do_preview(window: Window, ui: Ui, file: text, left: number, top: number, w: number, h: number) -> bool
   let area = [0.0, 0.0, number(window.w), number(window.h)]
@@ -440,76 +119,13 @@ fn no_picture(ui: Ui, left: number, top: number, w: number, h: number)
     say_text(ui, "picture that can't be read", left, top, w, h)
 
 fn do_draw_picture(window: Window, which: int, left: number, top: number, w: number, h: number)
-  if window.lost
+  if window.lost or window.handle == 0
     return
-  let direct = false
-  if platform() == "windows" and window.direct
-    direct = true
-  if window.pass != 0 or direct
-    # With all others until something else is drawn, because each trip to the card takes time.
-    if not window.waiting
-      window.waiting = Ui()
-    if window.waiting
-      picture(window.waiting, which, left, top, w, h)
-    return
-  to_renderer(window)
-  let to = window.corners
-  put_number(to, 0, left)
-  put_number(to, 4, top)
-  put_number(to, 8, w)
-  put_number(to, 12, h)
-  let there = shrunk(window, which, real(window, which), w * dots_here(window), h * dots_here(window))
-  if there != 0
-    worked(window, sdl_render_texture(window.renderer, there, 0, to))
-
-# As many whole pictures as SDL3 gets in one call.
-const many_at_once = 5000
-
-fn put_corners(to: bytes, at: int, left: number, top: number, right: number, bottom: number)
-  put_number(to, at, left)
-  put_number(to, at + 4, top)
-  put_number(to, at + 8, right)
-  put_number(to, at + 12, top)
-  put_number(to, at + 16, left)
-  put_number(to, at + 20, bottom)
-  put_number(to, at + 24, right)
-  put_number(to, at + 28, bottom)
-
-# The first `count` pictures in `window.many`. Their corners are the only thing that changes. All have the same color, so
-# it's there once.
-fn hand_many(window: Window, picture: int, count: int)
-  if picture == 0
-    return
-  if window.by_processor
-    let place = bytes(16)
-    for i in 0..count
-      let left = get_number(window.many, i * 32)
-      let top = get_number(window.many, i * 32 + 4)
-      put_number(place, 0, left)
-      put_number(place, 4, top)
-      put_number(place, 8, get_number(window.many, i * 32 + 24) - left)
-      put_number(place, 12, get_number(window.many, i * 32 + 28) - top)
-      worked(window, sdl_render_texture(window.renderer, picture, 0, place))
-    return
-  worked(window, sdl_render_many(window.renderer, picture, window.many, 8, window.many_white, 0, window.many_parts, 8, count * 4, window.many_order, count * 6, 4))
-
-# What stays the same for all whole pictures: the color, the places on the picture for each corner, and which corners make the
-# triangles.
-fn fill_known(window: Window)
-  window.many = bytes(many_at_once * 32)
-  window.many_white = bytes(16)
-  for k in 0..4
-    put_number(window.many_white, k * 4, 1.0)
-  window.many_parts = bytes(many_at_once * 32)
-  window.many_order = bytes(many_at_once * 24)
-  window.text_parts = bytes(many_at_once * 32)
-  window.text_ink = bytes(16)
-  for i in 0..many_at_once
-    for k in 0..4
-      put_number(window.many_parts, i * 32 + k * 8, number(k % 2))
-      put_number(window.many_parts, i * 32 + k * 8 + 4, number(k // 2))
-    for k, corner in [0, 1, 2, 2, 1, 3]
-      put_int32(window.many_order, i * 24 + k * 4, i * 4 + corner)
+  # With all others until something else is drawn, because each trip to the card takes time.
+  if not window.waiting
+    window.waiting = Ui()
+  if window.waiting
+    picture(window.waiting, which, left, top, w, h)
 
 fn do_save_window(window: Window, file: text) or mistake
   try save_image(try seen_so_far(window), file)
@@ -522,35 +138,40 @@ fn seen_so_far(window: Window) -> Image or mistake
   do_look(window)
   if window.lost
     fail "the graphics card was reset"
-  to_renderer(window)
   let seen = Image()
-  if platform() == "windows" and window.direct
+  if window.direct
     seen = read_direct(window)
-  else
-    seen = image_of(read_window(window))
   if seen.w == 0
-    fail "can't read the window: " + sdl_get_error()
-  if window.trial != 0
-    sdl_set_render_target(window.renderer, 0)
+    fail "can't read the window"
+  if window.scale <= 0.0 and not has_scenes(window)
+    cut_edges(seen, int(number(window.w) * scale_of(window) + 0.5), int(number(window.h) * scale_of(window) + 0.5))
   return seen
+
+# Leaves only the middle, without the black that a window has around what the program draws.
+fn cut_edges(seen: Image, w: int, h: int)
+  let wide = min(w, seen.w)
+  let high = min(h, seen.h)
+  if wide == seen.w and high == seen.h
+    return
+  let left = (seen.w - wide) // 2
+  let top = (seen.h - high) // 2
+  let dots = bytes(wide * high * 4)
+  for y in 0..high
+    copy_row(dots, y * wide * 4, seen.dots, ((top + y) * seen.w + left) * 4, wide)
+  seen.w = wide
+  seen.h = high
+  seen.dots = dots
 
 fn do_new_canvas(window: Window, w: int, h: int) -> Canvas
   if w < 1 or h < 1 or w > 16384 or h > 16384
     stop(f"noice.new_canvas can't make {w} by {h} dots")
   let out = Canvas(w=w, h=h)
-  if platform() == "windows" and window.direct
+  if window.direct
     let made = direct_canvas(window, w, h)
     out.picture = numbered(window, made, Source(w=w, h=h, canvas=true))
     if has_scenes(window)
       # For `picture_of`.
       out.texture = made
-  else if window.device != 0
-    canvas_on_card(window, out)
-    if out.picture != 0
-      must(sdl_set_texture_blend_mode(out.picture, 16))
-      must(sdl_set_texture_scale_mode(out.picture, 0))
-  else
-    out.picture = numbered(window, plain_picture(window, w, h, true), Source(w=w, h=h, canvas=true))
   if out.picture != 0
     push(window.canvases, out.picture)
   return out
@@ -563,10 +184,7 @@ fn do_start_canvas(window: Window, canvas: Canvas, view: View, back: int)
   let color = back
   if back < 0 and not canvas.used
     color = faded(0, 0.0)
-  if window.device != 0
-    canvas_pass(window, canvas, view, color)
-    return
-  if platform() == "windows" and window.direct
+  if window.direct
     let mouse = [0.0, 0.0]
     if has_scenes(window)
       mouse = mouse_in_canvas(window, canvas, view)
@@ -582,21 +200,11 @@ fn do_start_canvas(window: Window, canvas: Canvas, view: View, back: int)
       put_number(window.known, 156, mouse[1])
       window.w = canvas.w
       window.h = canvas.h
-    return
-  to_renderer(window)
-  forget_look(window, real(window, canvas.picture))
-  window.before = [window.w, window.h]
-  worked(window, sdl_set_render_target(window.renderer, real(window, canvas.picture)))
-  if color >= 0
-    let much = alpha_of(color)
-    worked(window, sdl_set_render_draw_color_float(window.renderer, shade(color, 65536) * much, shade(color, 256) * much, shade(color, 1) * much, much))
-    worked(window, sdl_render_clear(window.renderer))
-  canvas.used = true
 
 fn do_finish_canvas(window: Window)
   if length(window.before) == 0
     return
-  if platform() == "windows" and window.direct
+  if window.direct
     finish_direct_canvas(window, window.direct)
     if has_scenes(window)
       window.pass = 0
@@ -605,17 +213,6 @@ fn do_finish_canvas(window: Window)
       window.h = window.before[1]
       window.picture_w = window.before[2]
       window.picture_h = window.before[3]
-  else if window.device == 0
-    worked(window, sdl_set_render_target(window.renderer, 0))
-  else
-    draw_waiting(window)
-    sdl_end_gpu_render_pass(window.pass)
-    window.pass = 0
-    window.parted = false
-    window.w = window.before[0]
-    window.h = window.before[1]
-    window.picture_w = window.before[2]
-    window.picture_h = window.before[3]
   window.before = []
 
 fn do_save_canvas(window: Window, canvas: Canvas, file: text) or mistake
@@ -625,27 +222,21 @@ fn do_save_canvas(window: Window, canvas: Canvas, file: text) or mistake
   if window.lost or canvas.picture == 0
     fail "the graphics card was reset"
   let seen = Image()
-  if platform() == "windows" and window.direct
+  if window.direct
     seen = read_direct_canvas(window, real(window, canvas.picture))
-  else
-    worked(window, sdl_set_render_target(window.renderer, real(window, canvas.picture)))
-    seen = image_of(sdl_render_read_pixels(window.renderer, 0))
-    worked(window, sdl_set_render_target(window.renderer, 0))
   if seen.w == 0
-    fail "can't read the canvas: " + sdl_get_error()
+    fail "can't read the canvas"
   take_alpha_out(seen)
   try save_image(seen, file)
 
 fn do_free_canvas(window: Window, canvas: Canvas)
   if canvas.picture == 0
     return
-  push(window.gone, Gone(picture=canvas.picture, canvas=true, textures=[canvas.texture, canvas.fine, canvas.depth]))
+  push(window.gone, Gone(picture=canvas.picture, canvas=true))
   if window.turn == 0
     free_gone(window)
   canvas.picture = 0
   canvas.texture = 0
-  canvas.fine = 0
-  canvas.depth = 0
 
 fn do_load_painting(window: Window, file: text) -> Painting or mistake
   return try painting_from(window, try open_image(file, window.most_dots, 0, 0), file)

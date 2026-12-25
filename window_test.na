@@ -1167,7 +1167,7 @@ fn pictures_between_programs(window: noice.Window, t: Test)
     noice.fill_painting(art, noice.rgb(10, 20, 30))
     noice.set_dot(art, 2, 1, noice.faded(noice.rgb(200, 0, 0), 0.5))
     if noice.copy_painting(window, art)
-      # SDL3 hears a moment later that another program has something there.
+      # Noice hears a moment later that another program has something there.
       let seen = ""
       for turn in 0..50
         if seen == ""
@@ -1227,9 +1227,7 @@ fn left_out(t: Test)
       push(seen, color_at(other, 10, 10))
     else
       noice.show(other)
-  # With SDL_RENDER_DRIVER=gpu, reading the dots in between counts as drawing.
-  if not other.card
-    same(t, "the frames that were drawn", join(drawn, " "), "5 7 8")
+  same(t, "the frames that were drawn", join(drawn, " "), "5 7 8")
   same(t, "a letter that was left out at first", text(written == [true, true]), "true")
   same(t, "the colors with more on top", join(seen, ", "), "255 0 0, 0 255 0, 0 0 255")
   noice.close_window(other)
@@ -1426,13 +1424,12 @@ fn cell_between_windows(t: Test)
   noice.close_window(other)
   noice.close_window(first)
 
-# SDL3 counts in 8 bits how often it was started.
+# Opening and closing speakers all the time does nothing to the window.
 fn many_speakers(t: Test)
   let first = noice.open_window("First", 200, 100, 0)
   let speaker = noice.open_speaker()
   for i in 0..260
     noice.close_speaker(noice.open_speaker())
-  # With an old speaker, SDL3 would crash here.
   let sound = noice.make_sound([0.0, 0.1])
   noice.play_sound(speaker, sound, 0.1)
   noice.clear(first, noice.rgb(1, 2, 3))

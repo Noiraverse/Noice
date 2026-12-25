@@ -1,4 +1,4 @@
-# Sound on Windows without SDL3, through XAudio2, which belongs to Windows and mixes on a thread of its own. Each sound that plays is a
+# Sound through XAudio2, which belongs to Windows and mixes on a thread of its own. Each sound that plays is a
 # line: a voice of XAudio2 with the pieces of its sound that wait there.
 # A step in the loudness or a jump would crack. So the old line ends there, a short one that fades out takes its place, and a new line
 # fades in from the same moment. XAudio2 does all of that between two of its turns, which last 10 milliseconds.
@@ -38,9 +38,6 @@ const line_long = 72
 
 # As many pieces as wait in a line at most. XAudio2 takes 64.
 const most_pieces = 60
-
-fn is_own_sound() -> bool
-  return is_direct_wished()
 
 # Calls function number `which` of an object of Windows. `numbers` says which values are numbers with a point, by their place.
 fn call_object(object: int, which: int, values: [int], numbers: {int: number}) -> int
@@ -361,21 +358,13 @@ fn push_tape(tape: int)
 # Notes for the whole program, because a window knows no speaker. A program that this one starts gets a copy of them, so the number of the
 # program is in the name.
 fn set_note(name: text, value: text)
-  if platform() == "windows" and is_own_sound()
-    set_note_of_process(f"{name}.{w_program_number()}", value)
-    return
-  sdl_set_string_property(sdl_get_global_properties(), name, value)
+  set_note_of_process(f"{name}.{w_program_number()}", value)
 
 fn text_of_note(name: text) -> text
-  if platform() == "windows" and is_own_sound()
-    let real = f"{name}.{w_program_number()}"
-    let size = note_of_process(real, bytes(1), 0)
-    if size <= 1
-      return ""
-    let out = bytes(size)
-    note_of_process(real, out, size)
-    return text_in_bytes(out, size - 1)
-  let note = sdl_get_string_property(sdl_get_global_properties(), name, 0)
-  if note == 0
+  let real = f"{name}.{w_program_number()}"
+  let size = note_of_process(real, bytes(1), 0)
+  if size <= 1
     return ""
-  return text_at(note)
+  let out = bytes(size)
+  note_of_process(real, out, size)
+  return text_in_bytes(out, size - 1)

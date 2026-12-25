@@ -17,18 +17,7 @@ use window
 use windows
 
 fn do_open_shader_window(title: text, w: int, h: int, flags: int) -> Window
-  if platform() == "windows" and is_direct_wished()
-    let window = open_scenes(title, w, h, flags)
-    if window
-      return with_first_size(window, w, h)
-  let out = Window(handle=new_window(title, w, h, flags), w=w, h=h, event=bytes(128), corners=bytes(192000))
-  use_card(out)
-  says_letters("C.UTF-8")
-  start_typing(out)
-  read_script(out)
-  return with_first_size(out, w, h)
-
-fn with_first_size(take out: Window, w: int, h: int) -> Window
+  let out = open_scenes(title, w, h, flags)
   out.first_w = w
   out.first_h = h
   out.input = Input(x=-1.0, y=-1.0)
@@ -38,7 +27,7 @@ fn do_load_shader(window: Window, source: text) -> Shader
   # A text for C ends at a 0.
   if contains(source, from_bytes([0]))
     return Shader(mistakes="This file isn't a text.")
-  if window.device == 0 and not has_scenes(window)
+  if not has_scenes(window)
     return Shader(mistakes="This window can't draw shaders. A window of `noice.open_shader_window` can.")
   if not is_there(window)
     return Shader(mistakes="The graphics card was reset.")
@@ -58,10 +47,8 @@ fn do_load_shader(window: Window, source: text) -> Shader
     return Shader(mistakes=readable(corners.mistakes))
   let out = Shader(solid=solid)
   out.pipeline = put_together(window, corners, dots, solid, false)
-  if out.pipeline == 0 and platform() == "windows" and has_scenes(window)
+  if out.pipeline == 0
     out.mistakes = scene_of(window).why
-  else if out.pipeline == 0
-    out.mistakes = "The graphics card can't use this shader: " + sdl_get_error()
   return out
 
 fn do_load_mesh(window: Window, corners: [number]) -> Mesh
@@ -72,21 +59,10 @@ fn do_load_mesh(window: Window, corners: [number]) -> Mesh
   let what = bytes(size)
   for i in 0..length(corners)
     put_number(what, i * 4, corners[i])
-  if platform() == "windows" and has_scenes(window)
-    let made = room_for(window, size, 1)
-    if worked(window, made != 0 and put_in_buffer(vulkan_of(window), made, what))
-      return Mesh(buffer=made, count=length(corners) // 8)
-    return Mesh()
-  let through = handed_over(window, what)
-  let buffer = room_for(window, size, 1)
-  if not worked(window, through != 0 and buffer != 0)
-    return Mesh()
-  let commands = send(window, through, buffer, size, false)
-  if commands == 0
-    return Mesh()
-  done(window, commands)
-  sdl_release_gpu_transfer_buffer(window.device, through)
-  return Mesh(buffer=buffer, count=length(corners) // 8)
+  let made = room_for(window, size)
+  if worked(window, made != 0 and put_in_buffer(vulkan_of(window), made, what))
+    return Mesh(buffer=made, count=length(corners) // 8)
+  return Mesh()
 
 fn do_move_copies(window: Window, copies: Copies, spots: [Spot])
   copies.count = 0
@@ -95,9 +71,8 @@ fn do_move_copies(window: Window, copies: Copies, spots: [Spot])
     return
   if length(spots) > copies.most
     free_copies(window, copies)
-    copies.buffer = room_for(window, size, 8)
-    copies.through = handed_over(window, bytes(size))
-    if not worked(window, copies.buffer != 0 and copies.through != 0)
+    copies.buffer = room_for(window, size)
+    if not worked(window, copies.buffer != 0)
       return
     copies.most = length(spots)
   let what = bytes(size)
@@ -109,12 +84,12 @@ fn do_move_copies(window: Window, copies: Copies, spots: [Spot])
     put_number(what, at + 12, spots[i].size)
     put_number(what, at + 16, spots[i].turn * one_degree)
     put_int32(what, at + 20, spots[i].color)
-  if new_on_card(window, copies.through, copies.buffer, what)
+  if new_on_card(window, copies.buffer, what)
     copies.count = length(spots)
 
 fn picture_on_shaders(window: Window, image: Image, file: text, form: int) -> Picture or mistake
   needs_card(window, "load_shader_picture")
-  # The largest that Direct3D 12 takes.
+  # The largest that every card takes.
   if image.w > 16384 or image.h > 16384
     fail "the picture " + file + " is larger than 16384 dots"
   return Picture(texture=image_on_card(window, image, form))
@@ -161,58 +136,12 @@ fn do_start_shaders(window: Window, view: View)
   needs_card(window, "start_shaders")
   if window.pass != 0
     return
-  if platform() == "windows" and has_scenes(window)
-    if is_there(window)
-      start_scene(window, view)
-    return
-  if window.behind
-    sdl_flush_renderer(window.renderer)
-  window.behind = false
-  window.back = -1
-  let picture = window.target
-  if picture == 0
-    picture = target_of(window)
-  if window.lost or picture == 0
-    return
-  window.target = picture
-  let behind = pick_int(window.paper >= 0, window.paper, night())
-  let color = bytes(64)
-  put_address(color, 0, picture)
-  # Empty it first. The color behind everything is `night`, or that of the theme with `next_frame`.
-  put_number(color, 16, shade(behind, 65536))
-  put_number(color, 20, shade(behind, 256))
-  put_number(color, 24, shade(behind, 1))
-  put_number(color, 28, 1.0)
-  put_int32(color, 32, 1)
-  if window.smooth
-    # Put the average of the samples into the picture, and forget them.
-    put_address(color, 0, window.fine)
-    put_int32(color, 36, 2)
-    put_address(color, 40, picture)
-  window.known = values(window, view)
-  see_from(window, view)
-  window.pipeline = 0
-  window.pass = sdl_begin_gpu_render_pass(window.commands, color, 1, empty_depth(window.depth))
-  worked(window, window.pass != 0)
+  if is_there(window)
+    start_scene(window, view)
 
 fn draw_with(window: Window, shader: Shader, mesh: Mesh, places: int, count: int, pictures: [Picture])
   draw_waiting(window)
-  if platform() == "windows" and has_scenes(window)
-    scene_draw(window, shader, mesh, pick_int(places == 0, scene_of(window).no_copies, places), count, pictures)
-    return
-  sdl_push_gpu_vertex_uniform_data(window.commands, 0, window.known, length(window.known))
-  sdl_push_gpu_fragment_uniform_data(window.commands, 0, window.known, length(window.known))
-  use_pipeline(window, shader.pipeline)
-  bind_pictures(window, pictures)
-  let from = bytes(16)
-  put_address(from, 0, places)
-  sdl_bind_gpu_vertex_storage_buffers(window.pass, 0, from, 1)
-  if not shader.solid
-    sdl_draw_gpu_primitives(window.pass, 3, 1, 0, 0)
-  else if mesh.count > 0
-    put_address(from, 0, mesh.buffer)
-    sdl_bind_gpu_vertex_buffers(window.pass, 0, from, 1)
-    sdl_draw_gpu_primitives(window.pass, mesh.count, count, 0, 0)
+  scene_draw(window, shader, mesh, pick_int(places == 0, scene_of(window).no_copies, places), count, pictures)
 
 fn do_start_part(window: Window, view: View, left: number, top: number, w: number, h: number)
   if window.pass == 0
@@ -238,47 +167,13 @@ fn do_finish_shaders(window: Window)
     window.parted = false
     only_in(window, [0.0, 0.0, number(window.picture_w), number(window.picture_h)])
   draw_waiting(window)
-  if platform() == "windows" and has_scenes(window)
-    # Boxes stay in the place of the program by themselves.
-    return
-  # From here on, only where the program draws, as in windows without shaders.
-  let area = area_of(window)
-  let x = int(area[0] + 0.5)
-  let y = int(area[1] + 0.5)
-  keep_inside(window.pass, [x, y, x + int(area[2] + 0.5), y + int(area[3] + 0.5)], window.picture_w, window.picture_h)
+  # Boxes stay in the place of the program by themselves.
 
 fn do_look(window: Window)
-  if platform() == "windows" and has_scenes(window)
+  if has_scenes(window)
     # What was drawn waits for `show`, and can be read any time.
     draw_waiting(window)
     window.pass = 0
-    return
-  if window.pass == 0
-    # Only canvases, which SDL3 reads.
-    if window.commands != 0
-      let canvases = window.commands
-      window.commands = 0
-      done(window, canvases)
-    return
-  draw_waiting(window)
-  sdl_end_gpu_render_pass(window.pass)
-  let commands = window.commands
-  window.pass = 0
-  window.commands = 0
-  window.target = 0
-  if not done_before(window, commands)
-    return
-  window.behind = true
-  # It covers all of the window, so `clear` has nothing left to do.
-  window.back = -1
-  let all = bytes(16)
-  put_number(all, 8, number(window.picture_w))
-  put_number(all, 12, number(window.picture_h))
-  # The picture has a dot for each dot of the window, so the size that the program draws in doesn't count here.
-  must(sdl_set_render_logical_presentation(window.renderer, 0, 0, 0))
-  must(sdl_set_render_scale(window.renderer, 1.0, 1.0))
-  worked(window, sdl_render_texture(window.renderer, window.picture, 0, all))
-  set_size(window)
 
 fn do_cube() -> [number]
   let out: [number] = []

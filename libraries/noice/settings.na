@@ -9,10 +9,6 @@ use gpu
 use window
 use windows
 
-library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
-  fn sdl_get_displays(count: bytes) -> int = "SDL_GetDisplays"
-  fn sdl_maximize_window(window: int) -> bool = "SDL_MaximizeWindow"
-
 # The value with the place of the window. No program can set it, because of the brackets.
 const of_window = "(window)"
 
@@ -157,26 +153,17 @@ fn end_settings(window: Window)
 
 # Left, top, width and height of a window that people can move, or nothing while it fills the screen or is hidden.
 fn window_place(window: Window) -> [int]
-  if platform() == "windows" and window.direct
+  if window.direct
     return direct_window_place(window, window.direct)
-  if window.scale <= 0.0 or bit_and(sdl_get_window_flags(window.handle), 193) != 0
-    return []
-  let x = bytes(4)
-  let y = bytes(4)
-  if not sdl_get_window_position(window.handle, x, y)
-    return []
-  # Its size counts in dots of the program, because it can come back on a screen with another scale.
-  return [get_int32(x, 0), get_int32(y, 0), window.w, window.h]
+  return []
 
 fn note_window(window: Window, settings: Settings)
   let p = settings.place
   if length(p) != 4
     return
   let full = false
-  if platform() == "windows" and window.direct
+  if window.direct
     full = is_direct_large(window)
-  else
-    full = bit_and(sdl_get_window_flags(window.handle), 128) != 0
   change_setting(settings, of_window, f"{p[0]} {p[1]} {p[2]} {p[3]} {full}")
 
 # Left, top, width and height of the last time, and 1 when the window filled the screen. Nothing when there was none.
@@ -196,57 +183,3 @@ fn kept_place(window: Window) -> [int]
     push(out, pick_int(parts[4] == "true", 1, 0))
     return out
   return []
-
-# Puts a new window where it was the last time. False when there was none, or when nobody could reach it there.
-fn put_back_window(window: Window) -> bool
-  if window.settings
-    let settings = window.settings
-    if not contains(settings.values, of_window)
-      return false
-    let parts = split(settings.values[of_window], " ")
-    if length(parts) != 5
-      return false
-    let place: [int] = []
-    for i in 0..4
-      let each = int(parts[i]) else -100000
-      push(place, each)
-    if place[2] < 1 or place[3] < 1 or place[2] > 20000 or place[3] > 20000
-      return false
-    let reached = can_be_reached(place)
-    if reached
-      sdl_set_window_position(window.handle, place[0], place[1])
-      sdl_sync_window(window.handle)
-    let scale = max(sdl_get_window_display_scale(window.handle), 0.1)
-    let dense = max(sdl_get_window_pixel_density(window.handle), 0.1)
-    let area = bytes(16)
-    let w = max(place[2], window.least_w)
-    let h = max(place[3], window.least_h)
-    if sdl_get_display_usable_bounds(sdl_get_display_for_window(window.handle), area)
-      w = min(w, int(number(get_int32(area, 8)) * dense / scale))
-      h = min(h, int(number(get_int32(area, 12)) * dense / scale))
-    sdl_set_window_size(window.handle, int(number(w) * scale / dense + 0.5), int(number(h) * scale / dense + 0.5))
-    if not reached
-      sdl_set_window_position(window.handle, 805240832, 805240832)
-    settings.place = copy(place)
-    if parts[4] == "true"
-      sdl_maximize_window(window.handle)
-    return true
-  return false
-
-# Whether enough of its top is on a screen to drag it. A screen can be gone since the last time.
-fn can_be_reached(place: [int]) -> bool
-  let count = bytes(4)
-  let list = sdl_get_displays(count)
-  if list == 0
-    return false
-  let out = false
-  for i in 0..get_int32(count, 0)
-    let which = bytes(4)
-    copy_out(which, list + i * 4, 4)
-    let area = bytes(16)
-    if sdl_get_display_usable_bounds(get_int32(which, 0), area)
-      let left = get_int32(area, 0)
-      let top = get_int32(area, 4)
-      out = out or place[0] + 100 > left and place[0] + 60 < left + get_int32(area, 8) and place[1] >= top and place[1] + 30 < top + get_int32(area, 12)
-  sdl_free(list)
-  return out

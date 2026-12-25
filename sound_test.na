@@ -1,4 +1,4 @@
-# Plays sounds and checks when they end. With SDL_AUDIO_DRIVER=dummy, it needs no speaker and nobody hears it.
+# Plays sounds and checks when they end.
 use noice
 
 fn main()
@@ -97,8 +97,8 @@ fn main()
   noice.close_speaker(speaker)
   print("the sound works")
 
-library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
-  fn copy_from(to: bytes, from: int, size: int) -> int = "SDL_memcpy"
+library "msvcrt.dll"
+  fn copy_from(to: bytes, from: int, size: int) -> int = "memcpy"
 
 # 4 seconds, unpacked while they play. This program has no window, so `is_playing` does that.
 fn music_works(speaker: noice.Speaker) or mistake

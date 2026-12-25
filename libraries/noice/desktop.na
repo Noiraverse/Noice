@@ -1,5 +1,4 @@
-# Pictures on the clipboard, and messages that the system shows. SDL3 has no call for either that Noira can use, so Windows is
-# asked itself, and on Linux the small programs that are made for this.
+# Pictures on the clipboard, and messages that the system shows.
 use draw
 use files
 use gpu
@@ -8,10 +7,6 @@ use system
 use tags
 use tools
 use window
-
-library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
-  fn sdl_get_clipboard_data(kind: text, size: bytes) -> int = "SDL_GetClipboardData"
-  fn sdl_has_clipboard_data(kind: text) -> bool = "SDL_HasClipboardData"
 
 library "user32.dll"
   fn open_clipboard(window: int) -> bool = "OpenClipboard"
@@ -35,18 +30,10 @@ library "kernel32.dll"
 library "shell32.dll"
   fn tell_shell(what: int32, about: bytes) -> bool = "Shell_NotifyIconW"
 
-# The kinds that SDL3 can read by itself, and that every program puts there.
-const picture_kinds = "image/png image/bmp"
-
 fn do_picture_copied(window: Window) -> bool
   if window.script and length(window.copied) > 0
     return true
-  if platform() == "windows"
-    return is_on_clipboard(clipboard_kind("PNG")) or is_on_clipboard(8)
-  for kind in split(picture_kinds, " ")
-    if sdl_has_clipboard_data(kind)
-      return true
-  return false
+  return is_on_clipboard(clipboard_kind("PNG")) or is_on_clipboard(8)
 
 fn do_copied_painting(window: Window) -> Painting or mistake
   if window.script and length(window.copied) > 0
@@ -54,20 +41,7 @@ fn do_copied_painting(window: Window) -> Painting or mistake
     out.dots = copy(window.copied[0].dots)
     update_painting(window, out)
     return out
-  if platform() == "windows"
-    return try copied_on_windows(window)
-  for kind in split(picture_kinds, " ")
-    let count = bytes(8)
-    let data = sdl_get_clipboard_data(kind, count)
-    let size = address_in(count, 0)
-    if data != 0
-      let out = painting_in(window, data, size) else problem
-        sdl_free(data)
-        fail problem.message
-      sdl_free(data)
-      if length(out) > 0
-        return pop(out)
-  fail no_copied_picture
+  return try copied_on_windows(window)
 
 const no_copied_picture = "there is no picture on the clipboard"
 
@@ -84,8 +58,7 @@ fn painting_in(window: Window, data: int, size: int) -> [Painting] or mistake
     return []
   return [try painting_from(window, image, "from the clipboard")]
 
-# SDL3 gives nothing for pictures that Windows turned into another kind, so Windows is asked itself. Browsers also put a PNG
-# file there.
+# Windows turns pictures from other programs into kinds that it knows. Browsers also put a PNG file there.
 fn copied_on_windows(window: Window) -> Painting or mistake
   let own = own_handle(window)
   if own == 0 or not wait_for_clipboard(own)
@@ -181,27 +154,7 @@ fn do_copy_painting(window: Window, painting: Painting) -> bool
   if window.script
     window.copied = [Painting(w=painting.w, h=painting.h, dots=copy(painting.dots))]
     return true
-  if platform() == "windows"
-    return copy_for_windows(window, painting)
-  let folder = environment("XDG_RUNTIME_DIR")
-  if folder == ""
-    folder = "/tmp"
-  let file = new_beside(folder + "/noice.png") else ""
-  if file == ""
-    # That one can't be written.
-    file = new_beside("/tmp/noice.png") else ""
-  if file == ""
-    return false
-  save_painting(painting, file) else problem
-    remove_path(file)
-    return false
-  # Asking for the text sends what SDL3 still has to say to the system. Otherwise a text copied right before would come after the
-  # picture and take its place.
-  clipboard()
-  # Both read all of it at once, and go on by themselves to hand it to other programs.
-  let done = run("sh", ["-c", "if [ -n \"$WAYLAND_DISPLAY\" ] && command -v wl-copy; then wl-copy -t image/png < \"$1\"; else xclip -selection clipboard -t image/png -i \"$1\"; fi > /dev/null 2>&1", "sh", file]) else 1
-  remove_path(file)
-  return done == 0
+  return copy_for_windows(window, painting)
 
 # As dots in the way that Windows programs read them, with how much can be seen of each one.
 fn copy_for_windows(window: Window, painting: Painting) -> bool
@@ -272,12 +225,7 @@ fn do_tell_person(window: Window, title: text, what: text) -> bool
   if trim(head) == ""
     # The system shows nothing without one.
     head = app
-  if platform() == "windows"
-    return tell_on_windows(window, head, letters_in(what))
-  # Some systems read tags such as <b> in the text.
-  let plain = replace(replace(replace(letters_in(what), "&", "&amp;"), "<", "&lt;"), ">", "&gt;")
-  let done = run("sh", ["-c", "command -v notify-send > /dev/null || exit 1; notify-send \"$@\" > /dev/null 2>&1 &", "sh", "-a", app, "--", head, plain]) else 1
-  return done == 0
+  return tell_on_windows(window, head, letters_in(what))
 
 # What isn't UTF-8 is read as an old program wrote it, with one byte for each letter. The system refuses it otherwise.
 fn letters_in(what: text) -> text
@@ -345,8 +293,7 @@ fn end_message(window: Window, longest: int)
   if window.told_at == 0 or clock() - window.told_at < longest
     return
   window.told_at = 0
-  if platform() == "windows"
-    end_message_icon(window)
+  end_message_icon(window)
 
 fn end_message_icon(window: Window)
   let own = own_handle(window)
@@ -355,6 +302,6 @@ fn end_message_icon(window: Window)
 
 # The window as Windows knows it.
 fn own_handle(window: Window) -> int
-  if platform() == "windows" and window.direct
+  if window.direct
     return window.handle
-  return sdl_get_pointer_property(sdl_get_window_properties(window.handle), "SDL.window.win32.hwnd", 0)
+  return 0

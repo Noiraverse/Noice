@@ -709,7 +709,7 @@ mod system {
 }
 
 /// The part that differs between the systems: Windows asks the window itself, with the message WM_GETOBJECT, so the
-/// helper reads the window's messages before SDL does. All of it happens on the thread that owns the window.
+/// helper reads the window's messages before Noice does. All of it happens on the thread that owns the window.
 #[cfg(windows)]
 mod system {
     use super::*;

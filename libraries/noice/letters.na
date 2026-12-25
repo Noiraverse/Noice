@@ -334,37 +334,3 @@ fn drop_sheets(ui: Ui)
       push(old, key)
   for key in old
     remove(ui.sheets, key)
-
-# Entry `i` of the boxes and all after it that look the same. Gives back the first one that doesn't.
-fn draw_letters(window: Window, ui: Ui, i: int) -> int
-  if length(window.many) == 0
-    fill_known(window)
-  let which = ui.boxes[i * 4 + 2]
-  let color = ui.inks[int(ui.boxes[i * 4 + 3])]
-  let picture = picture_for(window, ui.pictures[int(which)])
-  for k, much in ink(color)
-    put_number(window.text_ink, k * 4, much)
-  let places = window.many
-  let parts = window.text_parts
-  let count = 0
-  let n = i
-  while n < length(ui.colors) and ui.colors[n] == lettered and ui.boxes[n * 4 + 2] == which and ui.inks[int(ui.boxes[n * 4 + 3])] == color
-    let at = int(ui.boxes[n * 4]) * 8
-    let end = at + int(ui.boxes[n * 4 + 1]) * 8
-    while at < end
-      put_corners(places, count * 32, ui.runs[at], ui.runs[at + 1], ui.runs[at + 2], ui.runs[at + 3])
-      put_corners(parts, count * 32, ui.runs[at + 4], ui.runs[at + 5], ui.runs[at + 6], ui.runs[at + 7])
-      at += 8
-      count += 1
-      if count == many_at_once
-        hand_letter_corners(window, picture, count)
-        count = 0
-    n += 1
-  if count > 0
-    hand_letter_corners(window, picture, count)
-  return n
-
-fn hand_letter_corners(window: Window, picture: int, count: int)
-  if picture == 0
-    return
-  worked(window, sdl_render_many(window.renderer, picture, window.many, 8, window.text_ink, 0, window.text_parts, 8, count * 4, window.many_order, count * 6, 4))

@@ -1,5 +1,4 @@
-# The names and places of keys, for windows that Noice opens without SDL3. The places are those of the USB standard, which SDL3 has too, so
-# the rest of Noice sees no difference.
+# The names and places of keys, from what a keyboard sends to Windows. The places are those of the USB standard.
 
 # From the numbers that a keyboard sends to Windows. The first list is for the usual keys, by their number.
 fn usual_places() -> [int]

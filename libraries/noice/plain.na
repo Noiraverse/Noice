@@ -1,4 +1,4 @@
-# Windows without SDL3 and without a graphics card. dots.na makes the picture of the window, and Windows copies it onto the screen.
+# Windows without a graphics card. dots.na makes the picture of the window, and Windows copies it onto the screen.
 # The pictures of the program are in the memory of the program, in `looks` of the window's `Glass`, with their alpha in the colors.
 use direct
 use dots
@@ -208,7 +208,7 @@ fn start_plain_canvas(window: Window, d: Direct, picture: int, back: int)
   look.dots = bytes(4)
   if length(dots) != w * h * 4
     dots = bytes(w * h * 4)
-  let glass = Glass(w=w, h=h, right=w, bottom=h, row=bytes(w * 4), spans=bytes(h * 8), place=bytes(16), from=bytes(16), stamps=before.stamps)
+  let glass = Glass(w=w, h=h, right=w, bottom=h, row=bytes(w * 4), spans=bytes(h * 8), stamps=before.stamps)
   glass.dots = dots
   glass.address = vk_address(glass.dots, glass.dots, 0)
   glass.looks = take before.looks
@@ -252,7 +252,7 @@ fn finish_plain_canvas(window: Window, d: Direct)
     plain_changed(window, d.canvas)
   d.canvas = 0
 
-# Red, green, blue and alpha of a part of a picture as a surface of SDL3, with the alpha in the colors, or 0.
+# Red, green, blue and alpha of a part of a picture with the alpha in the colors, or 0.
 fn red_first(take image: Image, blue_first: bool, solid: bool) -> Image
   for i in 0..image.w * image.h
     let dot = get_int32(image.dots, i * 4)

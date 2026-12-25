@@ -290,13 +290,12 @@ fn gif_picture(window: Window, file: text, w: int, h: int) -> int or mistake
     image = image_sized(image, w, h)
   let out = picture_from(window, image)
   if out == 0
-    fail "can't put the picture " + file + " on the graphics card: " + sdl_get_error()
-  if window.device == 0
-    if moves
-      window.sources[out] = Source(file=file, w=g.wide, h=g.high)
-    else
-      window.sources[out] = Source(file=file, w=w, h=h)
-    can_shrink(window, out, false, moves and (w != g.wide or h != g.high))
+    fail "can't put the picture " + file + " on the graphics card"
+  if moves
+    window.sources[out] = Source(file=file, w=g.wide, h=g.high)
+  else
+    window.sources[out] = Source(file=file, w=w, h=h)
+  can_shrink(window, out, false, moves and (w != g.wide or h != g.high))
   if moves
     window.moving[out] = g
   return out

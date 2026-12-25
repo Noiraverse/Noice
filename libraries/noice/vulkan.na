@@ -1,4 +1,4 @@
-# Vulkan without SDL3, through its plain C functions: the card, the pictures on it, and the frames of a window. direct.na has
+# Vulkan through its plain C functions: the card, the pictures on it, and the frames of a window. direct.na has
 # the window itself, and records.na what is in a frame.
 #
 # A program has to start on a PC without Vulkan too, so nothing here is linked to it. Windows gives the address of each function,
@@ -154,6 +154,8 @@ record Leftover which=0 what=0 turn=0 pool=0
 # time, or that the card waited for one. `recorded` says that this frame has commands for the card, and `missed` that Windows
 # didn't take the last picture, because the window had another size by then.
 record Vulkan
+  # How many parts of shaders the compiler of Windows made. The others came with Noice.
+  by_compiler=0
   ready=false
   lost=false
   why=""

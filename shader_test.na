@@ -2,24 +2,10 @@
 # Direct3D 12 or Vulkan.
 use noice
 
-library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
-  fn sdl_set_window_size(window: int, w: int32, h: int32) -> bool = "SDL_SetWindowSize"
-  fn sdl_sync_window(window: int) -> bool = "SDL_SyncWindow"
-  fn sdl_render_read_pixels(renderer: int, part: int) -> int = "SDL_RenderReadPixels"
-  fn sdl_read_surface_pixel(surface: int, x: int32, y: int32, red: bytes, green: bytes, blue: bytes, alpha: bytes) -> bool = "SDL_ReadSurfacePixel"
-  fn sdl_destroy_surface(surface: int) = "SDL_DestroySurface"
-
-# For a reset of the graphics card that only this program notices.
-library "d3d12.dll"
-  fn d3d12_create_device(card: int, level: int32, which: bytes, device: bytes) -> int32 = "D3D12CreateDevice"
-
 library "user32.dll"
   fn get_style(window: int, which: int32) -> int = "GetWindowLongPtrW"
   fn adjust_sides(area: bytes, style: int, menu: int32, more: int32) -> int32 = "AdjustWindowRectEx"
   fn set_place(window: int, after: int, x: int32, y: int32, w: int32, h: int32, how: int32) -> int32 = "SetWindowPos"
-
-library "oleaut32.dll"
-  fn disp_call_func(object: int, place: int, how: int32, gives: int32, count: int32, kinds: int, values: int, result: bytes) -> int32 = "DispCallFunc"
 
 record Test failed=0
 
@@ -29,7 +15,6 @@ fn main()
   make_double(window)
   window.kept = true
   let t = Test()
-  try own_shaders(t, window)
   let none_yet = noice.Mesh()
   let spot = noice.Spot()
   let view = noice.View()
@@ -46,7 +31,10 @@ fn main()
   let drawing = noice.load_picture(window, "samples/cat.png", 32, 32) else 0
   noice.picture_part(ui, drawing, [0.0, 0.0, 1.0, 1.0], 200.0, 40.0, 32.0, 32.0, 0.0, noice.rgb(0, 0, 0))
   noice.finish(ui)
+  let before = by_compiler(window)
   noice.draw_boxes(window, ui)
+  # gpu.na says what to do when they don't fit any more.
+  same(t, "the shaders for shapes that need the compiler", text(by_compiler(window) - before), "0")
   same(t, "left", color_at(window, 20, 90), "255 0 0")
   same(t, "right", color_at(window, 300, 90), "0 255 0")
   same(t, "a box over it", color_at(window, 110, 90), "0 0 255")
@@ -58,8 +46,10 @@ fn main()
   noice.show(window)
 
   try canvases(window, t)
+  let parts = by_compiler(window)
   models(window, t)
   moving_models(t, window)
+  same(t, "the shaders for models that need the compiler", text(by_compiler(window) - parts), "0")
   freed_early(t, window)
   thousands(t, window)
   long_picture(t, window)
@@ -233,11 +223,7 @@ fn main()
   noice.show(window)
 
   # Saving a file often doesn't use up anything.
-  let often = 200
-  if platform() == "linux"
-    # glslc is a program that starts for each, which takes longer.
-    often = 20
-  for i in 0..often
+  for i in 0..200
     let again = noice.load_shader(window, "float4 ps(Dot p) : SV_Target\n{\n  return " + text(i) + ";\n}\n")
     same(t, "again", again.mistakes, "")
     noice.free_shader(window, again)
@@ -245,19 +231,15 @@ fn main()
   let letter = smooth_letter(t, window, halves, spot, view)
   same(t, "a smooth letter", letter, "0 0 0")
 
-  # The graphics card is gone, and comes back. Only Windows has a way to try that.
-  if platform() == "windows"
-    if window.direct and window.direct.vulkan
-      # Without SDL3, the test says it itself, because nothing takes Vulkan's card away.
-      window.direct.vulkan.lost = true
-    else
-      lose_card()
-    let tries = 0
-    while not window.lost and tries < 10
-      draw(window, halves, none_yet, spot, [], view)
-      noice.show(window)
-      tries += 1
-    same(t, "a lost graphics card is noticed", text(window.lost), "true")
+  # The graphics card is gone, and comes back. Nothing takes Vulkan's card away, so the test says it itself.
+  if window.direct and window.direct.vulkan
+    window.direct.vulkan.lost = true
+  let tries = 0
+  while not window.lost and tries < 10
+    draw(window, halves, none_yet, spot, [], view)
+    noice.show(window)
+    tries += 1
+  same(t, "a lost graphics card is noticed", text(window.lost), "true")
   # Nothing of this may stop the program.
   noice.load_mesh(window, noice.cube())
   noice.move_copies(window, copies, [noice.Spot()])
@@ -330,20 +312,6 @@ fn draw_all(window: noice.Window, shader: noice.Shader, mesh: noice.Mesh, copies
   noice.draw_copies(window, shader, mesh, copies, [])
   noice.finish_shaders(window)
 
-# Direct3D 12 gives a program the same device each time. Its function 58 is RemoveDevice, which does to this program what
-# a reset of the graphics card does to all.
-fn lose_card()
-  let which = bytes(16)
-  let id = [59, 23, 79, 139, 234, 47, 128, 75, 143, 88, 67, 7, 25, 26, 185, 93]
-  for i in 0..16
-    put_byte(which, i, id[i])
-  let place = bytes(8)
-  noice.must(d3d12_create_device(0, 45056, which, place) == 0)
-  let device = get_int32(place, 4) * 4294967296 + bit_and(get_int32(place, 0), 4294967295)
-  noice.must(disp_call_func(device, 58 * 8, 4, 21, 0, 0, 0, bytes(24)) == 0)
-  # Release. While anybody has the lost device, Direct3D 12 gives out no new one.
-  noice.must(disp_call_func(device, 2 * 8, 4, 21, 0, 0, 0, bytes(24)) == 0)
-
 fn works(t: Test, window: noice.Window, source: text) -> noice.Shader
   let out = noice.load_shader(window, source)
   same(t, "a shader without mistakes", out.mistakes, "")
@@ -396,11 +364,9 @@ fn canvases(window: noice.Window, t: Test) or mistake
   noice.draw_picture(window, solid.picture, 60.0, 60.0, 40.0, 30.0)
   noice.draw_picture(window, painting.picture, 140.0, 60.0, 20.0, 20.0)
   noice.free_painting(window, painting)
-  # Through SDL, a window with shaders shows the last one in both places.
-  if platform() == "windows" and window.direct
-    same(t, "a canvas before and after a change", color_at(window, 15, 65) + ", " + color_at(window, 65, 65), "0 0 255, 255 0 255")
-    same(t, "what both of them keep", color_at(window, 35, 65) + ", " + color_at(window, 85, 65), "255 255 0, 255 255 0")
-    same(t, "a painting before and after a change", color_at(window, 115, 65) + ", " + color_at(window, 145, 65), "0 0 255, 0 255 255")
+  same(t, "a canvas before and after a change", color_at(window, 15, 65) + ", " + color_at(window, 65, 65), "0 0 255, 255 0 255")
+  same(t, "what both of them keep", color_at(window, 35, 65) + ", " + color_at(window, 85, 65), "255 255 0, 255 255 0")
+  same(t, "a painting before and after a change", color_at(window, 115, 65) + ", " + color_at(window, 145, 65), "0 0 255, 0 255 255")
   noice.show(window)
   noice.free_canvas(window, solid)
   noice.free_canvas(window, light)
@@ -644,6 +610,12 @@ fn long_picture(t: Test, window: noice.Window)
     noice.free_picture(window, picture)
     noice.free_shader(window, small)
 
+# How many parts of shaders the compiler had to make.
+fn by_compiler(window: noice.Window) -> int
+  if window.direct and window.direct.vulkan
+    return window.direct.vulkan.by_compiler
+  return -1
+
 # The worm of samples/worm.glb hangs on three bones, stands from 0 to 3 and is 0.32 thick to each side. tools/worm.py says how it moves.
 fn moving_models(t: Test, window: noice.Window)
   let worm = noice.load_model(window, "samples/worm.glb") else problem
@@ -720,54 +692,6 @@ fn why(window: noice.Window, file: text, what: text) -> text
   noice.free_model(window, model)
   return "it loads"
 
-# The shaders of Noice itself come compiled for Linux. Those that don't are made here, and have to go into
-# libraries/noice as records-vs.spv, records-ps.spv, model-vs.spv, model-ps.spv and bones-vs.spv, with their new names in gpu.na
-# and without their last 4 bytes, which only say whether a kept file is whole.
-fn own_shaders(t: Test, window: noice.Window) or mistake
-  if platform() != "linux"
-    return
-  let folder = "build/own_shaders"
-  let old = list_folder(folder) else []
-  for name in old
-    try delete_file(folder + "/" + name)
-  noice.keep_shaders(window, folder)
-  let ui = noice.Ui()
-  noice.begin(ui, noice.Input())
-  noice.box(ui, 0.0, 0.0, 20.0, 20.0, 0)
-  noice.circle(ui, 60.0, 40.0, 10.0, 0)
-  noice.finish(ui)
-  let tree = noice.load_model(window, "samples/tree.obj") else problem
-    print(problem.message)
-    exit(1)
-  let worm = noice.load_model(window, "samples/worm.glb") else problem
-    print(problem.message)
-    exit(1)
-  noice.start_shaders(window, noice.View())
-  noice.draw_boxes(window, ui)
-  noice.draw_model(window, tree, noice.Spot())
-  noice.draw_model(window, worm, noice.Spot())
-  noice.finish_shaders(window)
-  noice.show(window)
-  let made = list_folder(folder) else []
-  same(t, "the compiled shaders of Noice", join(made, " "), "")
-  # The next one is kept, the one after it comes from the folder, and the last one finds damaged files there.
-  let source = "float4 ps(Dot p) : SV_Target\n{\n  return float4(0, 0, 1, 1);\n}\n"
-  for i in 0..3
-    if i == 2
-      let files = list_folder(folder) else []
-      for name in files
-        if not contains(made, name)
-          write_file(folder + "/" + name, "no shader at all") else problem
-            print(problem.message)
-    let blue = works(t, window, source)
-    draw(window, blue, noice.Mesh(), noice.Spot(), [], noice.View())
-    same(t, "a kept shader", color_at(window, 20, 90), "0 0 255")
-    noice.show(window)
-    noice.free_shader(window, blue)
-  let kept = list_folder(folder) else []
-  same(t, "how many are kept", text(length(kept) - length(made)), "3")
-  window.shaders = ""
-
 fn one_box(window: noice.Window, ui: noice.Ui, canvas: noice.Canvas, left: number, color: int, back: int)
   noice.begin(ui, noice.Input())
   noice.box(ui, left, 0.0, 10.0, 10.0, color)
@@ -791,17 +715,13 @@ fn square(out: [number], half: number, z: number, color: [number])
 # In the size that the program draws in. The window has two dots for each.
 # The tests count on 2 dots of the screen for each of the program's, also where the person set a larger scale.
 fn make_double(window: noice.Window)
-  if platform() == "windows" and window.direct
-    # What it shows has the size that is asked for, and its edges come on top. 22 leaves it where it is.
-    let sides = bytes(16)
-    noice.must(adjust_sides(sides, get_style(window.handle, -16), 0, 0) != 0)
-    noice.must(set_place(window.handle, 0, 0, 0, 640 + get_int32(sides, 8) - get_int32(sides, 0), 360 + get_int32(sides, 12) - get_int32(sides, 4), 22) != 0)
-    noice.show(window)
-    return
-  noice.must(sdl_set_window_size(window.handle, 640, 360))
-  sdl_sync_window(window.handle)
+  # What it shows has the size that is asked for, and its edges come on top. 22 leaves it where it is.
+  let sides = bytes(16)
+  noice.must(adjust_sides(sides, get_style(window.handle, -16), 0, 0) != 0)
+  noice.must(set_place(window.handle, 0, 0, 0, 640 + get_int32(sides, 8) - get_int32(sides, 0), 360 + get_int32(sides, 12) - get_int32(sides, 4), 22) != 0)
+  noice.show(window)
 
-# A window without SDL3 is read through a file.
+# A window is read through a file.
 fn dot_in_file(window: noice.Window, x: int, y: int) -> text or mistake
   # Wine can't put a new file in the place of an old one.
   if exists("build/shader_test.png")
@@ -814,14 +734,5 @@ fn dot_in_file(window: noice.Window, x: int, y: int) -> text or mistake
 
 fn color_at(window: noice.Window, x: int, y: int) -> text
   noice.look(window)
-  if platform() == "windows" and window.direct
-    return dot_in_file(window, x * 2, y * 2) else problem
-      return problem.message
-  let picture = sdl_render_read_pixels(window.renderer, 0)
-  noice.must(picture != 0)
-  let red = bytes(1)
-  let green = bytes(1)
-  let blue = bytes(1)
-  noice.must(sdl_read_surface_pixel(picture, x * 2, y * 2, red, green, blue, bytes(1)))
-  sdl_destroy_surface(picture)
-  return text(get_byte(red, 0)) + " " + text(get_byte(green, 0)) + " " + text(get_byte(blue, 0))
+  return dot_in_file(window, x * 2, y * 2) else problem
+    return problem.message

@@ -25,12 +25,9 @@ library "noice_access.dll", "libnoice_access.so", "libnoice_access.dylib"
   fn access_say(what: text) -> int32 = "noice_access_say"
   fn access_asked(into: bytes, size: int32) -> int32 = "noice_access_asked"
 
-library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
-  fn sdl_get_window_properties(window: int) -> int32 = "SDL_GetWindowProperties"
-  fn sdl_get_pointer_property(properties: int32, name: text, otherwise: int) -> int = "SDL_GetPointerProperty"
-  fn sdl_get_window_title(window: int) -> text = "SDL_GetWindowTitle"
-  fn sdl_get_window_position(window: int, x: bytes, y: bytes) -> bool = "SDL_GetWindowPosition"
-  fn sdl_get_window_flags(window: int) -> int = "SDL_GetWindowFlags"
+library "user32.dll"
+  fn place_on_screen(window: int, spot: bytes) -> bool = "ClientToScreen"
+  fn window_in_front() -> int = "GetForegroundWindow"
 
 # How often a program looks for what a screen reader asked while one listens, in milliseconds.
 const look_every = 50
@@ -38,12 +35,10 @@ const look_every = 50
 # Begins to answer screen readers, who call the window by its title. Call it once, after `open_app` and before the
 # first frame. Without a window, as in a test, nothing happens.
 fn turn_on(window: noice.Window, ui: noice.Ui)
-  if window.handle == 0
-    return
-  # Windows asks the window itself, so the helper needs its handle there.
-  let system_window = sdl_get_pointer_property(sdl_get_window_properties(window.handle), "SDL.window.win32.hwnd", 0)
-  if access_start(sdl_get_window_title(window.handle), system_window) != 0
-    ui.tells = true
+  if window.direct
+    # Windows asks the window itself, so the helper needs its handle.
+    if access_start(window.direct.title, window.handle) != 0
+      ui.tells = true
 
 # Whether a screen reader is listening right now.
 fn listens() -> bool
@@ -52,15 +47,15 @@ fn listens() -> bool
 # Tells the screen reader what this frame shows, and does what it asked for. Call it in every frame, after the last
 # widget. With a loop of your own, that is before or after `noice.finish`.
 fn update(window: noice.Window, ui: noice.Ui)
-  let x = bytes(4)
-  let y = bytes(4)
+  # Where the inside of the window begins on the screen.
+  let spot = bytes(8)
   let front = 1
-  if window.handle != 0
-    sdl_get_window_position(window.handle, x, y)
+  if platform() == "windows" and window.handle != 0
+    place_on_screen(window.handle, spot)
     # Whether the window has the keys of the system.
-    if bit_and(sdl_get_window_flags(window.handle), 512) == 0
+    if window_in_front() != window.handle
       front = 0
-  access_update(noice.read_out(ui), get_int32(x, 0), get_int32(y, 0), window.w, window.h, front)
+  access_update(noice.read_out(ui), get_int32(spot, 0), get_int32(spot, 4), window.w, window.h, front)
   if access_listens() == 0
     return
   # A message such as "Saved" isn't where the keys are, so it has to be announced.

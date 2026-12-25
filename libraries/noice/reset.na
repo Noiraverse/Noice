@@ -38,17 +38,6 @@ fn real(window: Window, number: int) -> int
     return number
   return get(window.renewed, number, number)
 
-# What was drawn fails between the reset and the event for it, which comes a frame later. Any other mistake that lasts for
-# five seconds ends the program, because nobody could see anything.
-fn failed(window: Window)
-  let why = sdl_get_error()
-  let now = clock() // 1000
-  if window.failing == 0
-    window.failing = now
-  window.fails = true
-  if contains(why, "is invalid") or now - window.failing > 5000
-    stop("SDL3: " + why)
-
 # Letters come back from here, so nobody has to draw them again.
 fn keep_letters(window: Window, take dots: Dots)
   if not contains(window.sources, dots.texture)
@@ -61,41 +50,16 @@ fn keep_letters(window: Window, take dots: Dots)
 fn put_letters(window: Window, picture: int, dots: Dots)
   if picture == 0
     return
-  if platform() == "windows" and window.direct
+  if window.direct
     if is_painted(window)
       put_plain_letters(window, picture, dots)
     else
       put_dots_in(vulkan_of(window), picture, dots.x, dots.y, dots.w, dots.h, vk_address(dots.dots, dots.dots, 0), dots.w * 4)
-    return
-  let area = bytes(16)
-  put_int32(area, 0, dots.x)
-  put_int32(area, 4, dots.y)
-  put_int32(area, 8, dots.w)
-  put_int32(area, 12, dots.h)
-  if not sdl_update_texture(picture, area, dots.dots, dots.w * 4)
-    failed(window)
-  sdl_drew(window)
-  letters_changed(window, picture, dots)
 
 fn plain_picture(window: Window, w: int, h: int, canvas: bool) -> int
-  if platform() == "windows" and window.direct
+  if window.direct
     return direct_picture(window, w, h, false)
-  let how = 0
-  if canvas
-    how = 2
-  # Red, green, blue and alpha with a byte each. Without a frame in between, nothing of it may be left over from before.
-  let out = sdl_create_texture(window.renderer, 376840196, how, w, h)
-  if out == 0
-    failed(window)
-    return 0
-  let mix = 1
-  if canvas
-    # Its colors have their alpha in them already.
-    mix = 16
-  must(sdl_set_texture_blend_mode(out, mix))
-  # Each dot of a letter is one dot of the screen.
-  must(sdl_set_texture_scale_mode(out, 0))
-  return out
+  return 0
 
 # A picture file with this size.
 fn image_of_size(window: Window, file: text, w: int, h: int) -> Image or mistake
@@ -104,41 +68,21 @@ fn image_of_size(window: Window, file: text, w: int, h: int) -> Image or mistake
 # The same as a picture for the program, or 0.
 fn picture_from(window: Window, image: Image) -> int
   let out = 0
-  if platform() == "windows" and window.direct
+  if window.direct
     out = direct_image(window, image)
     if out == 0
       return 0
     return numbered(window, out, Source())
-  if window.device == 0
-    out = texture_from(window, image)
-  else
-    out = shared_picture(window, image)
-  if out == 0
-    return 0
-  must(sdl_set_texture_scale_mode(out, 0))
-  if window.device == 0
-    return numbered(window, out, Source())
-  return out
-
-fn texture_from(window: Window, image: Image) -> int
-  let surface = surface_from(image)
-  let out = sdl_create_texture_from_surface(window.renderer, surface)
-  sdl_drew(window)
-  sdl_destroy_surface(surface)
-  return out
+  return 0
 
 fn picture_in_file(window: Window, file: text, w: int, h: int) -> int or mistake
   let image = try image_of_size(window, file, w, h)
-  if platform() == "windows" and window.direct
+  if window.direct
     let there = direct_image(window, image)
     if there == 0
       fail "can't put the picture " + file + " on the graphics card"
     return there
-  let out = texture_from(window, image)
-  if out == 0
-    fail "can't put the picture " + file + " on the graphics card: " + sdl_get_error()
-  must(sdl_set_texture_scale_mode(out, 0))
-  return out
+  fail "the window is closed"
 
 # The picture with the letters of a font, for drawing. One that wasn't used for some time comes back.
 fn letters_there(window: Window, number: int) -> int
@@ -179,50 +123,20 @@ fn made_again(window: Window, source: Source) -> int
     # It came from something that is gone.
     return 0
   let out = plain_picture(window, source.w, source.h, source.canvas)
-  if source.canvas and out != 0 and not window.direct
-    sdl_set_render_target(window.renderer, out)
-    sdl_set_render_draw_color_float(window.renderer, 0.0, 0.0, 0.0, 0.0)
-    sdl_render_clear(window.renderer)
-    sdl_drew(window)
-    sdl_set_render_target(window.renderer, 0)
   for dots in source.letters
     put_letters(window, out, dots)
   return out
 
-# With `no_card`, SDL3 couldn't get the card back, so it needs a new way to draw. That can be the processor.
+# With `no_card`, the card is gone and all pictures on it too, so there is nothing to free there.
 fn renew(window: Window, no_card: bool)
-  window.failing = 0
   window.last = none
   drop_glass(window)
   if window.direct
     window.glass = Glass()
-  if not no_card and window.trial != 0
-    end_texture(window, window.trial)
-  window.trial = 0
   # These load again by themselves.
   drop_previews(window)
   free_gone(window)
   drop_all_smaller(window, no_card)
-  if no_card and not window.direct
-    # The same way to draw as before comes first. When SDL3 tries one that this computer doesn't have, on a window that drew
-    # already, it counts its Vulkan wrong and takes that away from the other windows, which crashes when they close.
-    let way = copy(sdl_get_renderer_name(window.renderer))
-    # This frees all pictures too.
-    sdl_destroy_renderer(window.renderer)
-    window.renderer = 0
-    if window.card
-      # The usual one, whatever it is here.
-      way = ""
-      end_card(window.card)
-    window.card = none
-    if way != ""
-      window.renderer = sdl_create_renderer_named(window.handle, way)
-    if window.renderer == 0
-      window.renderer = sdl_create_renderer(window.handle, 0)
-    must(window.renderer != 0)
-    set_size(window)
-    window.by_processor = sdl_get_renderer_name(window.renderer) == "software"
-    set_pace(window, stays_in_step(window))
   # The next frame makes these again.
   for key, picture in window.sheets
     if not no_card
@@ -244,8 +158,7 @@ fn renew(window: Window, no_card: bool)
       end_texture(window, before)
     window.renewed[number] = picture
 
-# On a locked screen, SDL3 doesn't notice that the card is gone. So after a second of mistakes, the window gets a new way to
-# draw, once.
+# After the card was lost, the processor draws, and all pictures come again.
 fn try_again(window: Window) -> bool
   if window.direct
     if not window.direct.renews
@@ -255,13 +168,7 @@ fn try_again(window: Window) -> bool
     window.was_reset = true
     window.busy = true
     return true
-  if window.handle == 0 or window.failing == 0 or window.remade or clock() // 1000 - window.failing < 1000
-    return false
-  window.remade = true
-  renew(window, true)
-  window.was_reset = true
-  window.busy = true
-  return true
+  return false
 
 # Frees a picture of a window without shaders.
 fn end_picture(window: Window, number: int)
@@ -278,9 +185,8 @@ fn end_picture(window: Window, number: int)
   if contains(window.moving, number)
     remove(window.moving, number)
 
-# A picture that the program freed. The boxes of a frame are only drawn at its end, so it stays until then. A canvas has
-# more than one on the graphics card.
-record Gone picture=0 canvas=false textures:[int]
+# A picture that the program freed. The boxes of a frame are only drawn at its end, so it stays until then.
+record Gone picture=0 canvas=false
 
 fn free_gone(window: Window)
   if length(window.gone) == 0
@@ -290,18 +196,5 @@ fn free_gone(window: Window)
       let at = find(window.canvases, each.picture)
       if at >= 0
         remove(window.canvases, at)
-    if window.device == 0
-      end_picture(window, each.picture)
-    else
-      let texture = texture_of(each.picture)
-      if contains(window.moving, each.picture)
-        remove(window.moving, each.picture)
-      end_texture(window, each.picture)
-      let at = find(window.shared, texture)
-      if at >= 0
-        remove(window.shared, at)
-        sdl_release_gpu_texture(window.device, texture)
-    for texture in each.textures
-      if texture != 0 and window.device != 0
-        sdl_release_gpu_texture(window.device, texture)
+    end_picture(window, each.picture)
   window.gone = []

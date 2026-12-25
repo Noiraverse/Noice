@@ -40,7 +40,7 @@ fn are_strips_added(ui: Ui, font: Font, points: [number], ways: [number], closed
   end_strips(ui, from, font.texture, row, thin(ui, thick, color))
   return true
 
-# In a window on the GPU interface, the card finds out the `ways`.
+# In a window that the card draws, it finds out the `ways`.
 fn are_lines_packed(ui: Ui, points: [number], closed: bool, thick: number, color: int) -> bool
   if not ui.packs or ui.mirror > 0.0 or ui.by_corners or thick <= 0.0
     return false
@@ -174,10 +174,3 @@ fn strip_row(ui: Ui, font: Font, thick: number) -> int
     font.rounds[key] = Quarter(x=place.x, y=place.y)
   let row = font.rounds[key]
   return ((font.side * 4096 + row.x) * 4096 + row.y) * 1024 + eighths + across_strip
-
-# The left and right end of the row on its picture, and how far down it is, each from 0 to 1.
-fn row_of(packed: int) -> [number]
-  let side = number(packed // 1024 // 4096 // 4096)
-  let x = number(packed // 1024 // 4096 % 4096) + 0.5
-  let y = number(packed // 1024 % 4096) + 0.5
-  return [x / side, (x + number(packed % 1024)) / side, y / side]

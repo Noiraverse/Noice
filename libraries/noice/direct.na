@@ -2,7 +2,7 @@
 # the graphics card in vulkan.na when there is much to draw. For tests, the environment variable NOICE_DIRECT can be `processor`,
 # `vulkan` or `move`, which goes from one to the other after the second frame.
 #
-# What happens is put into the same bytes as an event of SDL3, so window.na, act.na and all widgets work as before. Noira can't
+# What happens becomes an event of 128 bytes, which window.na, act.na and all widgets read. Noira can't
 # give Windows a function to call. So the window has the usual one of Windows, and what a program has to know comes from the
 # messages, or is asked for in every frame, such as the size and who has the keys.
 use dots
@@ -62,6 +62,7 @@ library "user32.dll"
   fn w_wait(count: int32, what: int, longest: int32, kinds: int32, how: int32) -> int32 = "MsgWaitForMultipleObjectsEx"
   fn w_key(which: int32) -> int32 = "GetKeyState"
   fn w_letter(key: int32, how: int32) -> int32 = "MapVirtualKeyW"
+  fn w_message_box(window: int, what: bytes, title: bytes, kind: int32) -> int32 = "MessageBoxW"
   fn w_capture(window: int) -> int = "SetCapture"
   fn w_let_go() -> int32 = "ReleaseCapture"
   fn w_track(how: bytes) -> int32 = "TrackMouseEvent"
@@ -129,6 +130,8 @@ record Layer sets:[int] values=0 draws:[Draw] inside:[int] calls:[Call]
 # frame are put together.
 record Direct
   vulkan:Vulkan
+  # Why the window has no card.
+  why=""
   # Whether the window has shaders, and what scenes.na keeps for them. `canvas_back` is the color that a canvas begins with there.
   scenes=false
   scene:Scene
@@ -192,7 +195,6 @@ record Direct
   dots:Stream
   pads:Pads
   white=0
-  pace=true
   # The last frame didn't come onto the screen.
   skipped=false
   # The screen that the window is on, the number of its card for `wait_place`, and when the program waited for it last.
@@ -217,9 +219,6 @@ record Direct
   clock_there=false
   # For tests: the window moves to the card after its second frame.
   tries_move=false
-
-fn is_direct_wished() -> bool
-  return platform() == "windows"
 
 # With two bytes for each letter, as Windows takes texts.
 fn wide(what: text) -> bytes
@@ -322,7 +321,7 @@ fn open_direct(title: text, w: int, h: int, flags: int, plain: bool, scenes: boo
   d.number = number_from(handle)
   d.dpi = dpi_of(handle, d.dpi_place)
   d.stays_hidden = environment("NOICE_SCRIPT") != "" or flags != to_fit and bit_and(flags, 8) != 0
-  # shortcut: as with SDL3, a window of `open_app` in a loop without `next_frame` doesn't grow on a screen with another scale.
+  # shortcut: a window of `open_app` in a loop without `next_frame` doesn't grow on a screen with another scale.
   let size = 1.0
   if flags != to_fit
     size = first_direct_size(handle, w, h, number(d.dpi) / 96.0)
@@ -331,7 +330,7 @@ fn open_direct(title: text, w: int, h: int, flags: int, plain: bool, scenes: boo
   look_at_size(handle, d)
   # Or the first frame would wait until something happens.
   note(d, 518)
-  let out = Window(handle=handle, w=w, h=h, event=bytes(128), corners=bytes(192000))
+  let out = Window(handle=handle, w=w, h=h, event=bytes(128))
   d.tries_move = environment("NOICE_DIRECT") == "move"
   out.direct = d
   # `move_to_vulkan` is for the others.
@@ -343,7 +342,17 @@ fn open_direct(title: text, w: int, h: int, flags: int, plain: bool, scenes: boo
   read_script(out)
   return out
 
-# Calls a function that older versions of Windows don't have.
+# The same, but the program stops when Windows gives it no window.
+fn opened_direct(title: text, w: int, h: int, flags: int, plain: bool) -> Window
+  let window = open_direct(title, w, h, flags, plain, false)
+  if window
+    return window
+  return no_window()
+
+fn no_window() -> Window
+  stop("Windows gave this program no window. " + trouble())
+  return Window()
+
 fn say_who(d: Direct, who: text)
   if environment("NOICE_DIRECT_SAYS") == "1"
     print_error("Noice draws \"" + d.title + "\" with " + who)
@@ -352,6 +361,7 @@ fn say_who(d: Direct, who: text)
 fn start_card(d: Direct, handle: int) -> bool
   let v = start_vulkan(w_program(0), handle, environment("NOICE_DIRECT_PROCESSOR") == "1", d.scenes)
   if not v.ready
+    d.why = v.why
     say_who(d, "the processor, because " + v.why)
     end_vulkan(v)
     return false
@@ -455,6 +465,7 @@ fn move_to_vulkan(window: Window, d: Direct)
   window.last = none
   set_pace(window, window.in_step)
 
+# Calls a function that older versions of Windows don't have.
 fn call_place(place: int, values: [int]) -> int
   let block = bytes(320)
   let base = vk_address(block, block, 0)
@@ -475,7 +486,8 @@ fn dpi_of(handle: int, place: int) -> int
     return 96
   return out
 
-# As `first_size` does it for SDL3.
+# How many dots of the screen one dot of the program gets at first: 2, and more where the person set a larger scale. Fewer when
+# the window doesn't fit on the screen.
 fn first_direct_size(handle: int, w: int, h: int, scale: number) -> number
   let out = max(int(scale * 2.0 + 0.5), 2)
   let area = work_area(w_screen(handle, 2))
@@ -550,7 +562,7 @@ fn direct_place(window: Window, d: Direct) -> [number]
   let top = floor((number(d.h) - number(window.h) * scale) / 2.0)
   return [max(left, 0.0), max(top, 0.0), scale]
 
-# An event as SDL3 writes it, for later.
+# An event, for later.
 fn add_event(d: Direct, kind: int) -> bytes
   let out = bytes(128)
   put_int32(out, 0, kind)
@@ -1236,7 +1248,6 @@ fn set_direct_full(window: Window, d: Direct, full: bool) -> bool
     w_move(window.handle, 0, area[0], area[1], area[2], area[3], 36)
   return true
 
-# As `do_fit_window` does it for SDL3.
 fn fit_direct(window: Window, d: Direct, w: int, h: int)
   d.dpi = dpi_of(window.handle, d.dpi_place)
   let scale = number(d.dpi) / 96.0
@@ -1423,7 +1434,7 @@ fn is_in_layers(layers: [Layer], picture: int) -> bool
 
 # For a picture that the program is about to change.
 fn before_change(window: Window, picture: int)
-  if platform() == "windows" and window.direct
+  if window.direct
     direct_waiting(window)
     let own = real(window, picture)
     if not is_painted(window)
@@ -1575,7 +1586,6 @@ fn add_layer(window: Window, ui: Ui)
     bottom = min(int(place[1] + number(window.h) * place[2] + 0.99), d.h)
   push(d.layers, Layer(sets=sets, values=at + values, draws=take batch.draws, inside=[int(place[0]), int(place[1]), right, bottom]))
 
-# shortcut: after a reset of the card, the program ends with a message. With SDL3, it goes on.
 fn lose_direct(v: Vulkan)
   # A new driver, a card that was taken out, or no memory. `show_direct` goes on without it.
   v.lost = true

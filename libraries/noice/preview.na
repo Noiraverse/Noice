@@ -14,9 +14,6 @@ use shrink
 use tools
 use window
 
-library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
-  fn sdl_update_texture_from(picture: int, area: bytes, dots: int, row: int32) -> bool = "SDL_UpdateTexture"
-
 # `picture` is 0 until it is loaded, and -1 when the file can't be read. `turn` is the last frame that asked for it, and `since`
 # when it was asked for first. `full_w` by `full_h` is the size of the picture in the file. `whole` is for one of that size.
 record Preview picture=0 w=0 h=0 turn=0 since=0 file="" full_w=0 full_h=0 whole=false
@@ -158,7 +155,7 @@ fn load_more(window: Window, all: Previews, one: Preview, file: text, until: int
         fine = false
       if fine and jpeg.step != Work.ready
         return
-      if fine and fits_exactly(jpeg, all) and window.device == 0
+      if fine and fits_exactly(jpeg, all)
         if not hand_rows(window, all, jpeg, until)
           return
       else if fine
@@ -200,35 +197,14 @@ fn fits_exactly(jpeg: Jpeg, all: Previews) -> bool
 # when it is done.
 fn hand_rows(window: Window, all: Previews, jpeg: Jpeg, until: int) -> bool
   if all.picture == 0
-    if platform() == "windows" and window.direct
-      all.picture = direct_picture(window, all.w, all.h, true)
-    else
-      all.picture = plain_picture(window, all.w, all.h, false)
+    all.picture = direct_picture(window, all.w, all.h, true)
     all.row = 0
     if all.picture == 0
       return true
-  # SDL3 says where the dots are, because a card can't be given a part of `bytes`.
-  let borrowed = sdl_create_surface_from(all.w, all.h, 376840196, jpeg.out, all.w * 4)
-  if borrowed == 0
-    drop_begun(window, all)
-    return true
-  let about = bytes(32)
-  copy_out(about, borrowed, 32)
-  let dots = address_in(about, 24)
-  sdl_destroy_surface(borrowed)
   let step = max(262144 // all.w, 1)
   while all.row < all.h
     let rows = min(step, all.h - all.row)
-    let area = bytes(16)
-    put_int32(area, 4, all.row)
-    put_int32(area, 8, all.w)
-    put_int32(area, 12, rows)
-    let handed = false
-    if platform() == "windows" and window.direct
-      handed = put_direct_dots(window, all.picture, jpeg.out, all.w, [0, all.row, all.w, rows])
-    else
-      handed = sdl_update_texture_from(all.picture, area, dots + all.row * all.w * 4, all.w * 4)
-    if not handed
+    if not put_direct_dots(window, all.picture, jpeg.out, all.w, [0, all.row, all.w, rows])
       drop_begun(window, all)
       return true
     all.row += rows

@@ -1,6 +1,5 @@
-# Drawing with the processor, for a window without a graphics card. SDL3 draws letters and pictures as triangles there, which takes
-# many times as long as copying their rows. So Noice makes the picture of the whole window itself and hands it over once. What
-# this file doesn't know, SDL3 still draws, and then the picture comes back from it.
+# Drawing with the processor, for a window that isn't on the graphics card. Letters and pictures are copied row by row, which is
+# many times as fast as drawing them as triangles. The picture of the whole window is made here, and plain.na hands it over once.
 use direct
 use draw
 use font
@@ -19,41 +18,18 @@ use tools
 use window
 use windows
 
-library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
-  fn sdl_fill_surface(onto: int, place: bytes, color: int32) -> bool = "SDL_FillSurfaceRect"
-  fn sdl_blit_surface(from: int, part: bytes, onto: int, place: bytes) -> bool = "SDL_BlitSurface"
-  fn sdl_set_surface_blend_mode(surface: int, how: int32) -> bool = "SDL_SetSurfaceBlendMode"
-  fn sdl_set_surface_clip_rect(surface: int, area: bytes) -> bool = "SDL_SetSurfaceClipRect"
-  fn sdl_get_window_surface(window: int) -> int = "SDL_GetWindowSurface"
-
-# How SDL3 calls a dot of 4 bytes with blue first: without alpha, and with it.
-const plain_dots = 370546692
-const clear_dots = 372645892
-
-# The picture of a window: its dots, with 4 bytes for each as in a color of Noice, and the same as a surface for SDL3.
-# `good` is true while the window shows this picture and nothing else. `parts` has the pictures for the
-# letters, by their address, and `looks` all others as surfaces. `row` is for a row of a picture that gets
-# another size, `spans` for where a shape begins and ends in each row, and the two after it for SDL3.
-# Nothing is drawn outside of `left`, `top`, `right` and `bottom`. The rest is for tiles.na.
-record Glass w=0 h=0 dots:bytes address=0 surface=0 good=false parts:{int: Stamps} looks:{int: Copied} row:bytes spans:bytes place:bytes from:bytes left=0 top=0 right=0 bottom=0 known=false back=0 tiles:[int] last:[int] parts_to_draw:[int] calm=0 stamps=0
+# The picture of a window: its dots, with 4 bytes for each as in a color of Noice. `parts` has the pictures for the letters, by their
+# number, and `looks` all others. `row` is for a row of a picture that gets another size, and `spans` for where a shape begins and ends
+# in each row. Nothing is drawn outside of `left`, `top`, `right` and `bottom`. The rest is for tiles.na.
+record Glass w=0 h=0 dots:bytes address=0 parts:{int: Stamps} looks:{int: Copied} row:bytes spans:bytes left=0 top=0 right=0 bottom=0 known=false back=0 tiles:[int] last:[int] parts_to_draw:[int] calm=0 stamps=0
 
 # A picture of letters. `stamp` is another number each time that something in it changed. In each dot, the color has the alpha in it already.
 record Stamps w=0 h=0 dots:bytes stamp=0
 
-# A picture, and its dots once it was drawn with another size. A window without SDL3 has no `surface` and always has the dots. There,
+# A picture and its dots. `mode` is 1 when something can shine through it, and then the colors have the alpha in them already.
 # `fits` are copies with the size that they have on the screen, `halves` those at a half, a quarter and so on, and `smooth` says that
 # dots are mixed when it is turned. `premade` is for a whole picture that came at once, for example from a file.
-record Copied w=0 h=0 surface=0 mode=0 dots:bytes stamp=0 smooth=false premade=false fits:[int] halves:[int]
-
-# Whether this frame can be drawn here: not into a canvas, and only when what is in the window is known.
-fn is_own(window: Window) -> bool
-  if not window.by_processor or window.by_sdl or length(window.before) > 0 or window.on_trial or window.trial != 0 or window.lost
-    return false
-  if window.back >= 0
-    return true
-  if window.glass
-    return window.glass.good
-  return false
+record Copied w=0 h=0 mode=0 dots:bytes stamp=0 smooth=false premade=false fits:[int] halves:[int]
 
 fn ready_to_draw(window: Window, ui: Ui)
   unpack_records(ui)
@@ -75,16 +51,12 @@ fn draw_own(window: Window, ui: Ui)
     let glass = window.glass
     if glass.w != size[0] or glass.h != size[1]
       # What was drawn over in this frame went with the old size.
-      if platform() == "windows" and window.direct
-        made_glass(window, glass, size[0], size[1])
-      else if window.back < 0 or not made_glass(window, glass, size[0], size[1])
-        draw_all(window, ui)
-        return
+      made_glass(glass, size[0], size[1])
     let scale = scale_of(window)
     let left = 0
     let top = 0
     if window.scale <= 0.0
-      # SDL3 puts it into the middle, with black around it.
+      # It goes into the middle, with black around it.
       left = (glass.w - int(number(window.w) * scale + 0.5)) // 2
       top = (glass.h - int(number(window.h) * scale + 0.5)) // 2
     let whole = [0, 0, glass.w, glass.h]
@@ -98,14 +70,11 @@ fn draw_own(window: Window, ui: Ui)
       glass.parts_to_draw = whole
     window.back = -1
     window.behind = true
-    glass.good = false
     for k in 0..length(glass.parts_to_draw) // 4
       glass.left = glass.parts_to_draw[k * 4]
       glass.top = glass.parts_to_draw[k * 4 + 1]
       glass.right = glass.left + glass.parts_to_draw[k * 4 + 2]
       glass.bottom = glass.top + glass.parts_to_draw[k * 4 + 3]
-      if glass.surface != 0
-        sdl_set_surface_clip_rect(glass.surface, dots_area(glass.left, glass.top, glass.right - glass.left, glass.bottom - glass.top))
       if back >= 0
         paint_box(glass, 0, 0, glass.w, glass.h, back % 16777216)
       draw_every(window, glass, ui, scale, number(left), number(top))
@@ -114,12 +83,8 @@ fn draw_own(window: Window, ui: Ui)
         paint_box(glass, glass.w - left, 0, glass.w, glass.h, 0)
         paint_box(glass, 0, 0, glass.w, top, 0)
         paint_box(glass, 0, glass.h - top, glass.w, glass.h, 0)
-    if platform() == "windows" and window.direct
+    if window.direct
       note_parts(window.direct, glass)
-      return
-    show_glass(window, glass)
-
-const few_dots = 48
 
 fn paint_box(glass: Glass, left: int, top: int, right: int, bottom: int, color: int)
   let x = max(left, glass.left)
@@ -127,134 +92,40 @@ fn paint_box(glass: Glass, left: int, top: int, right: int, bottom: int, color: 
   if wide > 0
     fill_part(glass, x, max(top, glass.top), wide, min(bottom, glass.bottom), color)
 
-# One color for these dots, all of which are there. SDL3 fills several at once, which pays for the call when there are many. Its way for
-# a whole box is the quickest for narrow ones, but from 16 dots on, it writes past the cache, which takes ten times as long here.
+# One color for these dots, all of which are there.
 fn fill_part(glass: Glass, x: int, y: int, wide: int, y_end: int, color: int)
-  if glass.surface == 0 and wide < 32
+  if wide < 32
     paint_narrow(glass.dots, (y * glass.w + x) * 4, wide, y_end - y, glass.w * 4, color)
-  else if platform() == "windows" and glass.surface == 0 and y_end > y
+  else if y_end > y
     # The other rows are copies of the first.
     fill_dots(glass.dots, glass.address, y * glass.w + x, wide, color)
     let first = glass.address + (y * glass.w + x) * 4
     for i in 1..y_end - y
       vk_copy(first + i * glass.w * 4, first, wide * 4)
-  else if glass.surface == 0 or wide >= 16 or wide * (y_end - y) < few_dots
-    for row in y..y_end
-      paint_many(glass, row * glass.w + x, wide, color)
-  else
-    let place = glass.place
-    put_int32(place, 0, x)
-    put_int32(place, 4, y)
-    put_int32(place, 8, wide)
-    put_int32(place, 12, y_end - y)
-    sdl_fill_surface(glass.surface, place, color)
 
-# One color for a part of a row. SDL3 fills several dots at once, which pays for the call when there are many.
+# One color for a part of a row. Filling them all at once pays for the call when there are many.
 fn paint_many(glass: Glass, at: int, count: int, color: int)
   if count < 32
     paint_plain(glass.dots, at * 4, count, color)
   else
     fill_dots(glass.dots, glass.address, at, count, color)
 
-fn made_glass(window: Window, glass: Glass, w: int, h: int) -> bool
-  end_glass(glass)
+fn made_glass(glass: Glass, w: int, h: int)
   glass.dots = bytes(w * h * 4)
-  if platform() == "windows" and window.direct
-    glass.address = vk_address(glass.dots, glass.dots, 0)
-  else
-    glass.surface = sdl_create_surface_from(w, h, plain_dots, glass.dots, w * 4)
-    sdl_set_surface_blend_mode(glass.surface, 0)
-    # Where its dots are, which stands 24 bytes into what SDL3 knows about it.
-    let about = bytes(32)
-    copy_out(about, glass.surface, 32)
-    glass.address = address_in(about, 24)
+  glass.address = vk_address(glass.dots, glass.dots, 0)
   glass.row = bytes(w * 4)
   glass.spans = bytes(h * 8)
-  glass.place = bytes(16)
-  glass.from = bytes(16)
   glass.w = w
   glass.h = h
   glass.known = false
-  return glass.surface != 0
 
-fn end_glass(glass: Glass)
-  if glass.surface != 0
-    sdl_destroy_surface(glass.surface)
-  glass.surface = 0
-  glass.w = 0
-  glass.h = 0
-  glass.good = false
-
-# When the window closes, or when SDL3 gets a new way to draw.
+# When the window closes, or when its pictures are made again.
 fn drop_glass(window: Window)
-  if window.glass
-    let glass = window.glass
-    end_glass(glass)
-    for picture, look in glass.looks
-      if look.surface != 0
-        sdl_destroy_surface(look.surface)
-    glass.looks = {}
-    glass.parts = {}
   window.glass = none
 
-# This picture changed or ends, so its dots have to be read again.
-fn forget_look(window: Window, picture: int)
-  if platform() == "windows" and window.direct
-    # Its dots are nowhere else.
-    return
-  if window.glass
-    let glass = window.glass
-    if contains(glass.looks, picture)
-      sdl_destroy_surface(glass.looks[picture].surface)
-      remove(glass.looks, picture)
-    if contains(glass.parts, picture)
-      remove(glass.parts, picture)
-
 fn end_texture(window: Window, picture: int)
-  if platform() == "windows" and window.direct
+  if window.direct
     drop_direct(window, picture)
-    return
-  forget_look(window, picture)
-  keep_past(window)
-  sdl_destroy_texture(picture)
-
-# SDL3's own drawing with the processor goes into the same surface of the window, and so its `show` shows this one.
-fn show_glass(window: Window, glass: Glass)
-  sdl_flush_renderer(window.renderer)
-  let onto = sdl_get_window_surface(window.handle)
-  if not worked(window, onto != 0)
-    return
-  glass.good = true
-  for k in 0..length(glass.parts_to_draw) // 4
-    let part = slice(glass.parts_to_draw, k * 4, k * 4 + 4)
-    let area = dots_area(part[0], part[1], part[2], part[3])
-    glass.good = worked(window, sdl_blit_surface(glass.surface, area, onto, area)) and glass.good
-
-# Reads back what SDL3 drew.
-fn read_glass(window: Window, glass: Glass, left: int, top: int)
-  let seen = read_window(window)
-  if not worked(window, seen != 0)
-    return
-  sdl_set_surface_blend_mode(seen, 0)
-  # With black around the picture, SDL3 only gives what is inside of it.
-  sdl_blit_surface(seen, dots_area(0, 0, glass.w - left * 2, glass.h - top * 2), glass.surface, dots_area(max(left, 0), max(top, 0), glass.w, glass.h))
-  sdl_destroy_surface(seen)
-
-# The dots of the window as a surface, without the black around the picture, or 0. When the window is smaller than its picture, SDL3
-# would read the whole picture without this place, and end the program.
-fn read_window(window: Window) -> int
-  if window.trial != 0
-    return sdl_render_read_pixels(window.renderer, 0)
-  let size = size_of(window)
-  return sdl_render_read_part(window.renderer, dots_area(0, 0, size[0], size[1]))
-
-fn dots_area(x: int, y: int, w: int, h: int) -> bytes
-  let out = bytes(16)
-  put_int32(out, 0, x)
-  put_int32(out, 4, y)
-  put_int32(out, 8, w)
-  put_int32(out, 12, h)
-  return out
 
 # A dot of the screen belongs to something when its middle does.
 fn near_dot(at: number) -> int
@@ -308,18 +179,9 @@ fn draw_next(window: Window, glass: Glass, ui: Ui, i: int, scale: number, left: 
       if has_even_colors(ui, int(ui.boxes[i * 4]), int(ui.boxes[i * 4 + 1]))
         draw_turned(window, glass, ui, i, scale, left, top, true)
         return i + 1
-      if platform() == "windows" and window.direct
+      if window.direct
         draw_turned(window, glass, ui, i, scale, left, top, false)
         return i + 1
-      # All of these that follow go together, because reading the window takes time.
-      show_glass(window, glass)
-      let n = i
-      while n < length(ui.colors) and ui.colors[n] == drawn
-        draw_corners(window, ui, n)
-        n += 1
-      glass.good = false
-      read_glass(window, glass, int(left), int(top))
-      return n
     let first = int(ui.boxes[i * 4])
     for n in 0..int(ui.boxes[i * 4 + 1]) // 3
       draw_triangle(glass, ui.corners, (first + n * 3) * 8, scale, left, top)
@@ -347,32 +209,19 @@ fn draw_look(window: Window, glass: Glass, picture: int, x: int, y: int, w: int,
   if not contains(glass.looks, picture)
     keep_look(window, glass, picture)
   let look = glass.looks[picture]
-  if look.surface == 0
-    if length(look.dots) > 0 and look.w == w and look.h == h
-      let from = max(x, glass.left)
-      let count = min(x + w, glass.right) - from
-      for row in max(y, glass.top)..min(y + h, glass.bottom)
-        let at = (row * glass.w + from) * 4
-        let start = ((row - y) * w + from - x) * 4
-        if look.mode == 0
-          copy_row(glass.dots, at, look.dots, start, count)
-        else
-          mix_row(glass.dots, at, look.dots, start, count)
-      return
-    if length(look.dots) == 0
-      return
-  else if look.w == w and look.h == h
-    put_int32(glass.place, 0, x)
-    put_int32(glass.place, 4, y)
-    put_int32(glass.place, 8, w)
-    put_int32(glass.place, 12, h)
-    put_int32(glass.from, 8, w)
-    put_int32(glass.from, 12, h)
-    sdl_blit_surface(look.surface, glass.from, glass.surface, glass.place)
+  if length(look.dots) > 0 and look.w == w and look.h == h
+    let from = max(x, glass.left)
+    let count = min(x + w, glass.right) - from
+    for row in max(y, glass.top)..min(y + h, glass.bottom)
+      let at = (row * glass.w + from) * 4
+      let start = ((row - y) * w + from - x) * 4
+      if look.mode == 0
+        copy_row(glass.dots, at, look.dots, start, count)
+      else
+        mix_row(glass.dots, at, look.dots, start, count)
     return
-  # SDL3 gets the colors of see-through pictures wrong when they need another size.
   if length(look.dots) == 0
-    look.dots = multiplied_dots(look)
+    return
   let first = max(x, glass.left)
   let wide = min(x + w, glass.right) - first
   if wide <= 0
@@ -387,79 +236,13 @@ fn draw_look(window: Window, glass: Glass, picture: int, x: int, y: int, w: int,
     mix_row(glass.dots, (row * glass.w + first) * 4, glass.row, 0, wide)
 
 fn keep_look(window: Window, glass: Glass, picture: int)
-  let look = read_look(window, picture)
+  # Every picture that is there has its dots here, so this one is gone, and there is nothing to draw.
+  let look = Copied(w=1, h=1)
   glass.stamps += 1
   look.stamp = glass.stamps
   glass.looks[picture] = look
 
-# The dots of a picture of SDL3.
-fn read_look(window: Window, picture: int) -> Copied
-  if platform() == "windows" and window.direct
-    # This picture is gone, so there is nothing to draw.
-    return Copied(w=1, h=1)
-  let size = size_of_texture(picture)
-  let out = Copied(w=size[0], h=size[1])
-  let to = plain_picture(window, out.w, out.h, true)
-  if to == 0
-    return out
-  let before = sdl_get_render_target(window.renderer)
-  sdl_set_render_target(window.renderer, to)
-  sdl_set_render_draw_color_float(window.renderer, 0.0, 0.0, 0.0, 0.0)
-  sdl_render_clear(window.renderer)
-  let place = bytes(16)
-  put_number(place, 8, number(out.w))
-  put_number(place, 12, number(out.h))
-  let mode = bytes(4)
-  sdl_get_texture_blend_mode(picture, mode)
-  sdl_set_texture_blend_mode(picture, 0)
-  sdl_render_texture(window.renderer, picture, 0, place)
-  sdl_set_texture_blend_mode(picture, get_int32(mode, 0))
-  let seen = sdl_render_read_pixels(window.renderer, 0)
-  sdl_set_render_target(window.renderer, before)
-  sdl_destroy_texture(to)
-  if seen == 0
-    return out
-  out.surface = sdl_convert_surface(seen, clear_dots)
-  sdl_destroy_surface(seen)
-  if out.surface == 0
-    return out
-  out.mode = get_int32(mode, 0)
-  # One without see-through dots is only copied, which is faster.
-  if is_solid(surface_dots(out.surface, out.w, out.h))
-    out.mode = 0
-  # SDL3 mixes one whose colors don't have their alpha in them several times faster, so they stay as they are.
-  sdl_set_surface_blend_mode(out.surface, out.mode)
-  return out
-
-# The dots of a picture, with the alpha in the colors.
-fn multiplied_dots(look: Copied) -> bytes
-  if look.mode != 1
-    return surface_dots(look.surface, look.w, look.h)
-  let plain = sdl_convert_surface(look.surface, clear_dots)
-  if plain == 0
-    return bytes(look.w * look.h * 4)
-  sdl_premultiply_surface_alpha(plain, false)
-  let out = surface_dots(plain, look.w, look.h)
-  sdl_destroy_surface(plain)
-  return out
-
-# The dots of a surface, with no gaps between the rows.
-fn surface_dots(surface: int, w: int, h: int) -> bytes
-  let about = bytes(32)
-  copy_out(about, surface, 32)
-  let wide = get_int32(about, 16)
-  let from = address_in(about, 24)
-  let out = bytes(w * h * 4)
-  if wide == w * 4
-    copy_out(out, from, w * h * 4)
-    return out
-  let row = bytes(w * 4)
-  for y in 0..h
-    copy_out(row, from + y * wide, w * 4)
-    copy_row(out, y * w * 4, row, 0, w)
-  return out
-
-# The picture of the letters with this number, which SDL3 knows as `there`. Noice still has all letters that it put into it.
+# The picture of the letters with this number, which is `there` now. Noice still has all letters that it put into it.
 fn part_of(window: Window, glass: Glass, which: int, there: int) -> Stamps
   if contains(glass.parts, there)
     return glass.parts[there]
@@ -472,20 +255,16 @@ fn part_of(window: Window, glass: Glass, which: int, there: int) -> Stamps
     for dots in source.letters
       put_part(part, dots)
   else
-    let look = read_look(window, there)
-    part.w = look.w
-    part.h = look.h
-    if look.surface != 0
-      part.dots = multiplied_dots(look)
-      sdl_destroy_surface(look.surface)
-    else
-      part.dots = bytes(part.w * part.h * 4)
+    # This picture is gone, so there is nothing to draw.
+    part.w = 1
+    part.h = 1
+    part.dots = bytes(4)
   glass.stamps += 1
   part.stamp = glass.stamps
   glass.parts[there] = part
   return part
 
-# New letters in a picture that SDL3 knows as `picture`.
+# New letters in this picture.
 fn letters_changed(window: Window, picture: int, dots: Dots)
   if window.glass
     let glass = window.glass
@@ -496,8 +275,6 @@ fn letters_changed(window: Window, picture: int, dots: Dots)
         # The font began again, so there are other letters in the same places.
         glass.stamps += 1
         part.stamp = glass.stamps
-    if contains(glass.looks, picture)
-      forget_look(window, picture)
 
 fn put_part(part: Stamps, dots: Dots)
   for y in 0..min(dots.h, part.h - dots.y)
@@ -735,14 +512,6 @@ fn note_edge(glass: Glass, ax: number, ay: number, bx: number, by: number, y: in
     if x > get_int32(glass.spans, row * 8 + 4)
       put_int32(glass.spans, row * 8 + 4, x)
 
-# Whether `count` corners from number `first` on have the same color.
-fn has_one_color(ui: Ui, first: int, count: int) -> bool
-  for n in first + 1..first + count
-    for k in 2..6
-      if ui.corners[n * 8 + k] != ui.corners[first * 8 + k]
-        return false
-  return true
-
 # Whether each three of the `count` corners from number `first` on have one color, as those of pictures do.
 fn has_even_colors(ui: Ui, first: int, count: int) -> bool
   for n in first..first + count
@@ -770,15 +539,9 @@ fn draw_turned(window: Window, glass: Glass, ui: Ui, i: int, scale: number, left
   if not contains(glass.looks, there)
     keep_look(window, glass, there)
   let look = glass.looks[there]
-  if look.surface == 0 and length(look.dots) == 0
-    return
   if length(look.dots) == 0
-    look.dots = multiplied_dots(look)
+    return
   let smooth = look.smooth
-  if look.surface != 0
-    let how = bytes(4)
-    sdl_get_texture_scale_mode(there, how)
-    smooth = get_int32(how, 0) == 1
   let first = int(ui.boxes[i * 4])
   for n in 0..int(ui.boxes[i * 4 + 1]) // 3
     draw_turned_corners(glass, look, smooth, ui.corners, (first + n * 3) * 8, scale, left, top, even)

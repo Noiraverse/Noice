@@ -747,7 +747,7 @@ fn read_vorbis(data: text, about: [int]) -> bytes or mistake
   return out
 
 # What goes from one block to the next. `all` and `before` have one spectrum for each channel, `last` is the size of the block
-# before, or -1, and `place` is where SDL3 wants each channel.
+# before, or -1, and `place` is where Windows wants each channel.
 record Waves all:[[number]] before:[[number]] points:[[int]] re:[number] im:[number] place:[int] last=-1
 
 fn waves_for(v: Vorbis) -> Waves

@@ -1,4 +1,4 @@
-# What sound needs of SDL3. Each sound that plays is a stream of its own, and SDL3 mixes them.
+# Sounds: loading them, how loud each one gets, and those that play now. lines.na plays them through Windows.
 use lines
 use noice
 use system
@@ -8,36 +8,12 @@ use vorbis
 use wave
 use music
 
-# How SDL writes the numbers of a sound: with 16 bits, or as floats with 32.
+# How the numbers of a sound are written: with 16 bits, or as floats with 32.
 const short_waves = 32784
 const float_waves = 33056
 # And those of a .wav with 8 or 32 bits.
 const small_waves = 8
 const long_waves = 32800
-
-library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
-  fn sdl_open_audio_device(which: int32, how: int) -> int32 = "SDL_OpenAudioDevice"
-  fn sdl_close_audio_device(device: int32) = "SDL_CloseAudioDevice"
-  fn sdl_create_audio_stream(from: bytes, to: int) -> int = "SDL_CreateAudioStream"
-  fn sdl_destroy_audio_stream(stream: int) = "SDL_DestroyAudioStream"
-  fn sdl_bind_audio_stream(device: int32, stream: int) -> bool = "SDL_BindAudioStream"
-  fn sdl_put_audio_stream_data_no_copy(stream: int, what: int, size: int32, call: int, with: int) -> bool = "SDL_PutAudioStreamDataNoCopy"
-  fn sdl_flush_audio_stream(stream: int) -> bool = "SDL_FlushAudioStream"
-  fn sdl_get_audio_stream_available(stream: int) -> int32 = "SDL_GetAudioStreamAvailable"
-  fn sdl_get_audio_stream_queued(stream: int) -> int32 = "SDL_GetAudioStreamQueued"
-  fn sdl_get_audio_stream_format(stream: int, from: bytes, to: bytes) -> bool = "SDL_GetAudioStreamFormat"
-  fn sdl_set_audio_stream_format(stream: int, from: bytes, to: int) -> bool = "SDL_SetAudioStreamFormat"
-  fn sdl_get_audio_stream_data(stream: int, what: bytes, size: int32) -> int32 = "SDL_GetAudioStreamData"
-  fn sdl_put_audio_stream_data(stream: int, what: bytes, size: int32) -> bool = "SDL_PutAudioStreamData"
-  fn sdl_clear_audio_stream(stream: int) -> bool = "SDL_ClearAudioStream"
-  fn sdl_lock_audio_stream(stream: int) -> bool = "SDL_LockAudioStream"
-  fn sdl_unlock_audio_stream(stream: int) -> bool = "SDL_UnlockAudioStream"
-  fn sdl_convert_audio_samples(from: bytes, what: bytes, size: int32, to: bytes, out: bytes, out_size: bytes) -> bool = "SDL_ConvertAudioSamples"
-  fn sdl_get_global_properties() -> int32 = "SDL_GetGlobalProperties"
-  fn sdl_get_string_property(properties: int32, name: text, otherwise: int) -> int = "SDL_GetStringProperty"
-  fn sdl_set_string_property(properties: int32, name: text, value: text) -> bool = "SDL_SetStringProperty"
-  fn sdl_set_audio_stream_gain(stream: int, much: number) -> bool = "SDL_SetAudioStreamGain"
-  fn sdl_set_audio_stream_frequency_ratio(stream: int, much: number) -> bool = "SDL_SetAudioStreamFrequencyRatio"
 
 # How many numbers a second of sound can have for each channel. That is twice what the best recordings have.
 const most_rate = 384000
@@ -81,15 +57,10 @@ fn end_voice(speaker: Speaker, playing: int)
   free_voice(speaker, voice)
 
 fn end_stream(stream: int)
-  if platform() == "windows" and is_own_sound()
-    finish_line(stream)
-  else
-    sdl_destroy_audio_stream(stream)
+  finish_line(stream)
 
 fn is_stream_empty(stream: int) -> bool
-  if platform() == "windows" and is_own_sound()
-    return has_line_ended(stream)
-  return sdl_get_audio_stream_available(stream) <= 0
+  return has_line_ended(stream)
 
 fn free_voice(speaker: Speaker, voice: Voice)
   if voice.own != 0
@@ -119,216 +90,28 @@ fn start_voice(speaker: Speaker, sound: Sound, volume: number, loops: bool) -> i
   if speaker.device == 0 or sound.data == 0
     return 0
   let voice = Voice(whole=sound.size // bytes_in_frame(sound.how), data=sound.data, from=sound.data, size=sound.size, how=copy(sound.how), loops=loops, volume=max(volume, 0.0), begun=clock())
-  if platform() == "windows" and is_own_sound()
-    voice.less = room_for_sound(speaker, sound, voice.volume)
-    voice.loud = sound.loud * voice.volume * voice.less
-    voice.gain = voice.volume * voice.less * speaker.loudness
-    voice.stream = line_of_voice(speaker, voice, 0, false)
-    if voice.stream == 0
-      return 0
-    begin_line(voice.stream, 0)
-    speaker.last += 1
-    speaker.voices[speaker.last] = voice
-    return speaker.last
-  let stream = new_stream(speaker, voice)
-  if stream == 0
-    return 0
-  voice.stream = stream
-  if loops
-    lengthen(voice)
   voice.less = room_for_sound(speaker, sound, voice.volume)
   voice.loud = sound.loud * voice.volume * voice.less
   voice.gain = voice.volume * voice.less * speaker.loudness
-  sdl_set_audio_stream_gain(stream, voice.gain)
-  sdl_lock_audio_stream(stream)
-  fill_voice(voice, 0)
-  voice.first = sdl_get_audio_stream_available(stream) // bytes_in_frame(out_of(stream))
-  sdl_unlock_audio_stream(stream)
+  voice.stream = line_of_voice(speaker, voice, 0, false)
+  if voice.stream == 0
+    return 0
+  begin_line(voice.stream, 0)
   speaker.last += 1
   speaker.voices[speaker.last] = voice
-  if loops
-    note_loops(speaker)
   return speaker.last
-
-# A stream at the speaker for a voice, or 0.
-fn new_stream(speaker: Speaker, voice: Voice) -> int
-  let stream = sdl_create_audio_stream(voice.how, 0)
-  if stream == 0
-    return 0
-  # SDL3 needs to know how the sound comes out, and gets that from the device.
-  sdl_lock_audio_stream(stream)
-  let there = sdl_bind_audio_stream(speaker.device, stream)
-  sdl_unlock_audio_stream(stream)
-  if there
-    return stream
-  sdl_destroy_audio_stream(stream)
-  return 0
-
-# How a sound comes out of its stream.
-fn out_of(stream: int) -> bytes
-  let out = bytes(12)
-  sdl_get_audio_stream_format(stream, bytes(12), out)
-  return out
-
-# Hands the sound over from frame `from` on. One that repeats gets the next minutes, and `top_up` adds more.
-fn fill_voice(voice: Voice, from: int)
-  if voice.tape != 0
-    play_tape(voice.tape, from)
-    return
-  let at = min(from * bytes_in_frame(voice.how), voice.size)
-  if at < voice.size
-    sdl_put_audio_stream_data_no_copy(voice.stream, voice.data + at, voice.size - at, 0, 0)
-  if voice.loops
-    top_up(voice.stream, voice.data, voice.size, get_int32(voice.how, 8) * bytes_in_frame(voice.how))
-  else
-    sdl_flush_audio_stream(voice.stream)
-
-# `each` is how many bytes a second has.
-fn top_up(stream: int, data: int, size: int, each: int)
-  let there = sdl_get_audio_stream_queued(stream)
-  # As much as fits into the numbers of SDL3, or 10 minutes.
-  let wanted = min(each * 600, 268435456)
-  if there > wanted // 2
-    return
-  while there < wanted
-    if not sdl_put_audio_stream_data_no_copy(stream, data, size, 0, 0)
-      return
-    there += size
-
-# Makes one longer sound out of a short one that repeats, because a second would take hundreds of the short ones.
-fn lengthen(voice: Voice)
-  let wanted = min(get_int32(voice.how, 8) * bytes_in_frame(voice.how) * 5, 33554432)
-  if voice.size <= 0 or voice.size >= wanted
-    return
-  let times = wanted // voice.size + 1
-  let place = new_room(voice.size * times)
-  if place == 0
-    return
-  for i in 0..times
-    copy_across(place + i * voice.size, voice.data, voice.size)
-  voice.own = place
-  voice.data = place
-  voice.size = voice.size * times
-
-# The sounds that repeat, for `next_input`, which knows no speaker. SDL3 keeps the note for the whole program.
-fn note_loops(speaker: Speaker)
-  if is_own_sound()
-    return
-  let out: [text] = []
-  for playing, voice in speaker.voices
-    if voice.loops and not voice.held and voice.tape == 0
-      push(out, f"{voice.stream} {voice.data} {voice.size} {get_int32(voice.how, 8) * bytes_in_frame(voice.how)}")
-  sdl_set_string_property(sdl_get_global_properties(), "noice.loops", join(out, " "))
-
-fn top_up_loops()
-  if is_own_sound()
-    return
-  let note = sdl_get_string_property(sdl_get_global_properties(), "noice.loops", 0)
-  if note == 0
-    return
-  let words = split(text_at(note), " ")
-  for i in 0..length(words) // 4
-    let n: [int] = []
-    for k in 0..4
-      let each = int(words[i * 4 + k]) else 0
-      push(n, each)
-    top_up(n[0], n[1], n[2], n[3])
-
-# Where in its sound a voice is, in frames. The stream has to be locked.
-fn frame_of(voice: Voice, out: bytes) -> int
-  if voice.tape != 0
-    return heard_frame(voice.tape, voice.stream)
-  let gone = voice.first - sdl_get_audio_stream_available(voice.stream) // bytes_in_frame(out)
-  # `top_up` adds whole sounds, so it can be below 0.
-  let at = voice.start + gone * get_int32(voice.how, 8) * int(voice.pitch * 4096.0) // (max(get_int32(out, 8), 1) * 4096)
-  let whole = max(voice.size // bytes_in_frame(voice.how), 1)
-  if voice.loops
-    return at % whole
-  return clamp(at, 0, whole)
-
-# Goes from one loudness to another within 5 milliseconds, because a step in the wave cracks. `again` is for a voice that
-# paused, and with `ends` it plays nothing after that.
-fn fade_voice(voice: Voice, from: number, to: number, again: bool, ends: bool)
-  let stream = voice.stream
-  sdl_lock_audio_stream(stream)
-  let out = out_of(stream)
-  let each = bytes_in_frame(out)
-  if again
-    fill_voice(voice, voice.start)
-  else
-    voice.start = frame_of(voice, out)
-  let rate = max(get_int32(out, 8), 1)
-  let count = min(sdl_get_audio_stream_available(stream) // each, rate // 200)
-  let head = bytes(max(count, 1) * each)
-  sdl_set_audio_stream_gain(stream, 1.0)
-  count = max(sdl_get_audio_stream_data(stream, head, count * each), 0) // each
-  let channels = get_int32(out, 4)
-  let waves = as_waves(out, head, count * channels)
-  if not ends
-    voice.gain = to
-  # The stream has the new loudness from here on, so the first numbers make up for what it isn't yet.
-  let gain = max(from, max(to, 0.001))
-  if not ends
-    gain = max(to, 0.000001)
-  sdl_set_audio_stream_gain(stream, gain)
-  for i in 0..length(waves) // 4
-    let much = from + (to - from) * number(i // channels + 1) / number(count + 1)
-    put_number(waves, i * 4, get_number(waves, i * 4) * much / gain)
-  sdl_clear_audio_stream(stream)
-  let plain = copy(out)
-  put_int32(plain, 0, float_waves)
-  put_int32(plain, 8, max(int(number(rate) / voice.pitch + 0.5), 1))
-  if length(waves) > 0
-    sdl_set_audio_stream_format(stream, plain, 0)
-    sdl_put_audio_stream_data(stream, waves, length(waves))
-    sdl_set_audio_stream_format(stream, voice.how, 0)
-  let next = voice.start + count * get_int32(voice.how, 8) * int(voice.pitch * 4096.0) // (rate * 4096)
-  if voice.loops and voice.tape == 0
-    next = next % max(voice.size // bytes_in_frame(voice.how), 1)
-  if not ends
-    fill_voice(voice, next)
-  else
-    sdl_flush_audio_stream(stream)
-    voice.start = next
-  voice.first = sdl_get_audio_stream_available(stream) // each
-  sdl_unlock_audio_stream(stream)
-
-# Numbers from -1 to 1, whatever form the speaker wants.
-fn as_waves(how: bytes, what: bytes, count: int) -> bytes
-  let out = bytes(count * 4)
-  if count == 0
-    return out
-  let plain = copy(how)
-  put_int32(plain, 0, float_waves)
-  let place = bytes(8)
-  let size = bytes(4)
-  if sdl_convert_audio_samples(how, what, count * (get_int32(how, 0) % 256 // 8), plain, place, size)
-    copy_out(out, address_in(place, 0), min(get_int32(size, 0), count * 4))
-    sdl_free(address_in(place, 0))
-  return out
-
-# Whether nothing of it was heard yet, so that nothing can crack.
-fn is_fresh(voice: Voice) -> bool
-  if voice.tape != 0
-    return heard_frame(voice.tape, voice.stream) == 0
-  return voice.start == 0 and voice.first == sdl_get_audio_stream_available(voice.stream) // bytes_in_frame(out_of(voice.stream))
 
 fn set_gain(speaker: Speaker, voice: Voice, gain: number)
   if voice.held
     # Its last 5 milliseconds may still play.
     voice.gain = gain
-  else if platform() == "windows" and is_own_sound()
+  else
     if gain != voice.gain
       change_line(speaker, voice, -1, gain, true)
-  else if is_fresh(voice)
-    voice.gain = gain
-    sdl_set_audio_stream_gain(voice.stream, gain)
-  else if gain != voice.gain
-    fade_voice(voice, voice.gain, gain, false, false)
 
 # How much of its loudness a new sound gets, so that many loud ones together are rarely cut off where the speaker can't
 # go further. The first ones stay as they are. The same sound several times at once adds up fully, and different ones mostly not.
-# shortcut: this is a guess before they play. Looking at the sum itself would need a function that SDL3 calls.
+# shortcut: this is a guess before they play.
 fn room_for_sound(speaker: Speaker, sound: Sound, volume: number) -> number
   let loud = sound.loud * volume
   if loud <= 0.0
@@ -385,15 +168,11 @@ fn do_close_speaker(speaker: Speaker)
     push(all, playing)
   for playing in all
     end_voice(speaker, playing)
-  note_loops(speaker)
   for stream in speaker.fading
     end_stream(stream)
   speaker.fading = []
   if speaker.device != 0
-    if platform() == "windows" and is_own_sound()
-      close_own_device(speaker.device)
-    else
-      sdl_close_audio_device(speaker.device)
+    close_own_device(speaker.device)
   speaker.device = 0
 
 fn do_load_sound(file: text) -> Sound or mistake
@@ -452,43 +231,20 @@ fn do_stop_sound(speaker: Speaker, playing: int)
   if not contains(speaker.voices, playing)
     return
   let voice = remove(speaker.voices, playing)
-  if platform() == "windows" and is_own_sound()
-    change_line(speaker, voice, -1, 0.0, false)
-  else if voice.held
-    sdl_destroy_audio_stream(voice.stream)
-  else
-    # The last 5 milliseconds are in the stream itself, which plays on without its voice.
-    fade_voice(voice, voice.gain, 0.0, false, true)
-    push(speaker.fading, voice.stream)
+  change_line(speaker, voice, -1, 0.0, false)
   free_voice(speaker, voice)
-  if voice.loops
-    note_loops(speaker)
 
 fn do_pause_sound(speaker: Speaker, playing: int, paused: bool)
   if not contains(speaker.voices, playing) or speaker.voices[playing].held == paused
     return
   let voice = speaker.voices[playing]
   voice.held = paused
-  if platform() == "windows" and is_own_sound()
-    if voice.tape != 0
-      tape_set(voice.tape, tape_held, paused)
-    if paused
-      voice.start = change_line(speaker, voice, -1, voice.gain, false)
-    else
-      change_line(speaker, voice, voice.start, voice.gain, true)
-    return
   if voice.tape != 0
     tape_set(voice.tape, tape_held, paused)
-    if not paused
-      # What the tape hasn't any more is unpacked again before it is heard.
-      ready_tape(speaker, voice)
   if paused
-    fade_voice(voice, voice.gain, 0.0, false, true)
+    voice.start = change_line(speaker, voice, -1, voice.gain, false)
   else
-    sdl_set_audio_stream_frequency_ratio(voice.stream, voice.pitch)
-    fade_voice(voice, 0.0, voice.gain, true, false)
-  if voice.loops
-    note_loops(speaker)
+    change_line(speaker, voice, voice.start, voice.gain, true)
 
 fn do_set_pitch(speaker: Speaker, playing: int, pitch: number)
   if not contains(speaker.voices, playing)
@@ -499,18 +255,9 @@ fn do_set_pitch(speaker: Speaker, playing: int, pitch: number)
     # Its last 5 milliseconds may still play. `pause_sound` sets it when it goes on.
     voice.pitch = clamp(pitch, 0.01, 100.0)
     return
-  if platform() == "windows" and is_own_sound()
-    voice.pitch = clamp(pitch, 0.01, 100.0)
-    if not pitch_line(stream, voice.pitch)
-      change_line(speaker, voice, -1, voice.gain, true)
-    return
-  sdl_lock_audio_stream(stream)
-  let out = out_of(stream)
-  voice.start = frame_of(voice, out)
   voice.pitch = clamp(pitch, 0.01, 100.0)
-  sdl_set_audio_stream_frequency_ratio(stream, voice.pitch)
-  voice.first = sdl_get_audio_stream_available(stream) // bytes_in_frame(out)
-  sdl_unlock_audio_stream(stream)
+  if not pitch_line(stream, voice.pitch)
+    change_line(speaker, voice, -1, voice.gain, true)
 
 # How many frames a voice has, and how many of them are a second.
 fn frames_in(voice: Voice) -> int
@@ -523,13 +270,8 @@ fn do_sound_place(speaker: Speaker, playing: int) -> number
     return 0.0
   let voice = speaker.voices[playing]
   let at = voice.start
-  if platform() == "windows" and is_own_sound()
-    if not voice.held
-      at = frame_of_line(voice.stream)
-  else if not voice.held
-    sdl_lock_audio_stream(voice.stream)
-    at = frame_of(voice, out_of(voice.stream))
-    sdl_unlock_audio_stream(voice.stream)
+  if not voice.held
+    at = frame_of_line(voice.stream)
   if voice.loops
     at = at % frames_in(voice)
   return number(min(at, frames_in(voice))) / number(max(get_int32(voice.how, 8), 1))
@@ -556,31 +298,4 @@ fn do_set_sound_place(speaker: Speaker, playing: int, seconds: number)
   if voice.held
     voice.start = to
     return
-  if platform() == "windows" and is_own_sound()
-    change_line(speaker, voice, to, voice.gain, true)
-    return
-  # The old place fades out in a stream of its own, and the new one fades in, so that nothing cracks.
-  let stream = new_stream(speaker, voice)
-  if stream == 0
-    return
-  fade_voice(voice, voice.gain, 0.0, false, true)
-  push(speaker.fading, voice.stream)
-  voice.stream = stream
-  voice.start = to
-  sdl_set_audio_stream_frequency_ratio(stream, voice.pitch)
-  if voice.tape != 0
-    tape_put(voice.tape, tape_stream, stream)
-    ready_tape(speaker, voice)
-  fade_voice(voice, 0.0, voice.gain, true, false)
-  if voice.loops
-    note_loops(speaker)
-
-# Unpacks the first moment from `start` on, when the tape doesn't have it.
-fn ready_tape(speaker: Speaker, voice: Voice)
-  let tape = voice.tape
-  if voice.start >= tape_get(tape, tape_low) and voice.start < tape_get(tape, tape_end)
-    return
-  play_tape(tape, -1)
-  play_tape(tape, voice.start)
-  feed_tape(speaker.musics, tape, 0.3, 50000)
-  sdl_clear_audio_stream(voice.stream)
+  change_line(speaker, voice, to, voice.gain, true)

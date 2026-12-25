@@ -1,4 +1,4 @@
-# Gamepads without SDL3, on Windows: those of the Xbox and all others that Windows knows as one, through XInput.
+# Gamepads: those of the Xbox and all others that Windows knows as one, through XInput.
 #
 # XInput has no messages, so the program has to ask. It asks often while a gamepad is there and the window has the keys. Otherwise it
 # looks every few seconds for a new one, which takes next to nothing. `xinput1_4.dll` is loaded after the first picture, because most programs
@@ -85,7 +85,7 @@ fn load_pads(pads: Pads)
   for i in 0..4
     push(pads.all, Pad(axes=filled(6, 0)))
 
-# Both sticks and then the triggers, as SDL3 counts: from -32768 to 32767, down is above 0, and triggers begin at 0.
+# Both sticks and then the triggers, from -32768 to 32767, down is above 0, and triggers begin at 0.
 fn pad_axes(state: bytes) -> [int]
   let out: [int] = []
   for k in 0..4

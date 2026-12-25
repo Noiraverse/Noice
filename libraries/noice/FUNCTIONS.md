@@ -89,7 +89,7 @@ This builds it. Without `--window`, it has a console for what it prints:
 noira build tasks.na --window --out tasks.exe
 ```
 
-To give the app to someone, put SDL3 and `libraries/noice/NOTICES.txt` next to it. That file has the licenses of Noice and of what it contains.
+To give the app to someone, put `libraries/noice/NOTICES.txt` next to it. The app needs no other file. This one has the licenses of Noice and of what it contains.
 
 ## What to know
 
@@ -585,7 +585,6 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `start_shaders(window, view: View)`: before drawing in 3D
 - `start_part(window, view: View, left, top, w, h)`, `finish_shaders(window)`: draws into a part of the window
 - `load_shader(window, source: text) -> Shader`: HLSL as a text. What is wrong with it is in `mistakes`
-- `keep_shaders(window, folder: text)`: keeps compiled ones in a folder
 - `draw_shader(window, shader: Shader, mesh: Mesh, spot: Spot, pictures: [Picture])`: draws a mesh with it, or fills the window
 - `load_mesh(window, corners: [number]) -> Mesh`: from corners, 8 numbers each
 - `cube() -> [number]`: corners of a cube from -1 to 1

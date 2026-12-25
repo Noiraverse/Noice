@@ -203,7 +203,7 @@ fn days_from_to(from: text, to: text) -> int
 fn moment_from(date: text, time: text) -> int
   let day = day_of(date)
   let seconds = seconds_of(time)
-  # A moment of SDL3 has 64 bits for billionths of a second, which are enough for the years 1678 to 2261.
+  # A moment has 64 bits for billionths of a second, which are enough for the years 1678 to 2261.
   if day < 612512 or day > 825812 or seconds < 0
     return 0
   return moment_on(day, seconds)

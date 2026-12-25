@@ -1,4 +1,4 @@
-# Runs the tests on Windows and Linux, also in a real window, and builds the menu in main.na.
+# Runs the tests on Windows, also in a real window, and builds all examples. On Linux, it runs those that need no window.
 name: CI
 
 on:
@@ -14,100 +14,80 @@ env:
   # Otherwise a mistake waits for somebody to click it away.
   NOICE_QUIET: 1
   NOIRA: https://github.com/Noiraverse/Noira/releases/download/compiler-v0.3.0
-  SDL3: https://github.com/libsdl-org/SDL/releases/download/release-3.4.22
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
-  test:
-    name: test (${{ matrix.name }})
-    runs-on: ${{ matrix.os }}
+  windows:
+    name: test (windows)
+    runs-on: windows-latest
     timeout-minutes: 30
-    defaults:
-      run:
-        shell: bash
-    env:
-      SDL_VIDEO_DRIVER: ${{ matrix.video }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: windows, os: windows-latest, noira: noira.exe, sha: 7415b3b3fbc98e7d3ce251994153f5f8437fee42864f3115858a6ca04be58a47 }
-          # Without a screen or a graphics card, SDL draws into memory and the processor runs the shaders.
-          - { name: linux, os: ubuntu-26.04, noira: noira, sha: 661f2ded83817f32278c1fa5ae68df196a42a5d0818c662d4d80b8817f8d7069, video: offscreen }
-          # The others are off for now. The steps below still work for them, with a Noira for them. These are of 0.1.53.
-          # - { name: linux-arm, os: ubuntu-26.04-arm, noira: noira-linux-arm, sha: d29f5819891a42f5a794feb374a1340bf16229855beb1e8a52d7475331f9c279, video: offscreen }
-          # - { name: mac, os: macos-latest, noira: noira-mac, sha: 304f4af540b88e73594de16e2ff7a9f47981d90c18304d3a94834568acab4205 }
     steps:
       - uses: actions/checkout@v7
       - name: Get Noira 0.3.0
         run: |
           mkdir -p build
-          curl -fsSL -o build/noira.exe "$NOIRA/${{ matrix.noira }}"
-          # Windows has no shasum there, and older Macs have no sha256sum.
-          check="shasum -a 256"
-          command -v shasum || check=sha256sum
-          echo "${{ matrix.sha }}  build/noira.exe" | $check -c -
-          chmod +x build/noira.exe
-      - name: Get SDL 3.4.22 for Windows
-        if: runner.os == 'Windows'
+          curl -fsSL -o build/noira.exe "$NOIRA/noira.exe"
+          echo "7415b3b3fbc98e7d3ce251994153f5f8437fee42864f3115858a6ca04be58a47  build/noira.exe" | sha256sum -c -
+      # The computers of GitHub have no graphics card. Mesa has a Vulkan that draws with the processor, and the other file is what
+      # programs ask for it, which comes with the driver of a card otherwise. Only the tests with NOICE_DIRECT_PROCESSOR use it.
+      - name: Get a Vulkan for the processor
         run: |
-          curl -fsSL -o build/sdl.zip "$SDL3/SDL3-3.4.22-win32-x64.zip"
-          echo "274a51d063f1e66dc4a529af80e52e5f9de382be3f045b84f0560d76b277f417  build/sdl.zip" | sha256sum -c -
-          "$SYSTEMROOT/System32/tar.exe" -xf build/sdl.zip -C build SDL3.dll
-      # SDL has no ready file for Linux, so this is the one of Ubuntu.
-      - name: Get SDL3 and what shaders need for Linux
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libsdl3-0 glslc mesa-vulkan-drivers
-      - name: Get SDL 3.4.22 for Macs
-        if: runner.os == 'macOS'
-        run: |
-          curl -fsSL -o build/sdl.dmg "$SDL3/SDL3-3.4.22.dmg"
-          echo "9f5e89a9280b25ed82fc74f647d56fc75e5aac10da3e79851db43c9725365231  build/sdl.dmg" | shasum -a 256 -c -
-          hdiutil attach -quiet -nobrowse -mountpoint build/sdl build/sdl.dmg
-          cp build/sdl/SDL3.xcframework/macos-arm64_x86_64/SDL3.framework/Versions/A/SDL3 build/libSDL3.dylib
-          hdiutil detach -quiet build/sdl
+          curl -fsSL -o build/mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/25.3.1/mesa3d-25.3.1-release-msvc.7z
+          curl -fsSL -o build/loader.zip https://api.nuget.org/v3-flatcontainer/silk.net.vulkan.loader.native/2025.9.12/silk.net.vulkan.loader.native.2025.9.12.nupkg
+          echo "f9b13c94fc80e2ceeca8325441d0ea3859af4ad36182993e1fa96fe9740edf80  build/mesa.7z" | sha256sum -c -
+          echo "33811c05ab0bcba632ad38abba459b0d72d6e58859342e0782d011863dde07d1  build/loader.zip" | sha256sum -c -
+          7z e -y -obuild build/mesa.7z x64/vulkan_lvp.dll x64/lvp_icd.x86_64.json
+          7z e -y -obuild build/loader.zip runtimes/win-x64/native/vulkan-1.dll
+          reg.exe add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' //v "$(cygpath -w "$PWD/build/lvp_icd.x86_64.json")" //t REG_DWORD //d 0 //f
       - run: build/noira.exe build tests.na --out build/tests.exe
       - run: build/tests.exe
       - run: build/noira.exe test tests.na
-      # Only on Windows, because it opens windows and sends them messages of Windows.
       - run: build/noira.exe build window_test.na --out build/window.exe
-        if: runner.os == 'Windows'
       - run: build/window.exe clipboard
-        if: runner.os == 'Windows'
+      - name: Windows with Vulkan
+        run: |
+          build/window.exe part reset
+          build/window.exe part moves
+        env:
+          NOICE_DIRECT: vulkan
+          NOICE_DIRECT_PROCESSOR: 1
       - run: build/noira.exe build sound_test.na --out build/sound_test.exe
       # The computers of GitHub may have no speaker, and then it has to say so.
       - run: build/sound_test.exe
-        env:
-          SDL_AUDIO_DRIVER: dummy
       - run: build/noira.exe build shader_test.na --out build/shader_test.exe
       - run: build/shader_test.exe
+        env:
+          NOICE_DIRECT_PROCESSOR: 1
       - run: build/noira.exe test shaders.na
-      - run: build/noira.exe build shaders.na --window --out build/shaders.exe
-      - run: build/noira.exe build main.na --window --out build/menu.exe
-      - run: build/noira.exe build widgets.na --window --out build/widgets.exe
-      - run: build/noira.exe build files.na --window --out build/files.exe
-      - run: build/noira.exe build notes.na --window --out build/notes.exe
-      - run: build/noira.exe build drawing.na --window --out build/drawing.exe
-      - run: build/noira.exe build diagram.na --window --out build/diagram.exe
-      - run: build/noira.exe build photo.na --window --out build/photo.exe
+      - name: Build all examples
+        run: |
+          for app in shaders main widgets files notes drawing diagram photo editor writer invoices week runner asks viewer paint counter temperature flights timer names circles cells; do
+            build/noira.exe build $app.na --window --out build/$app.exe
+          done
       # Every example in the docs has to build.
       - run: build/noira.exe build docs_test.na --out build/docs_test.exe
       - run: build/docs_test.exe
-      - shell: bash
+      - name: Check the examples in the docs
         run: |
           for file in docs_[0-9]*.na; do build/noira.exe check "$file"; done
           for file in $(grep -l "^fn test_" docs_[0-9]*.na); do build/noira.exe test "$file"; done
-      - run: build/noira.exe build editor.na --window --out build/editor.exe
-      - run: build/noira.exe build writer.na --window --out build/writer.exe
-      - run: build/noira.exe build invoices.na --window --out build/invoices.exe
-      - run: build/noira.exe build week.na --window --out build/week.exe
-      - run: build/noira.exe build runner.na --window --out build/runner.exe
-      - run: build/noira.exe build asks.na --window --out build/asks.exe
-      - run: build/noira.exe build viewer.na --window --out build/viewer.exe
-      - run: build/noira.exe build paint.na --window --out build/paint.exe
-      - run: build/noira.exe build counter.na --window --out build/counter.exe
-      - run: build/noira.exe build temperature.na --window --out build/temperature.exe
-      - run: build/noira.exe build flights.na --window --out build/flights.exe
-      - run: build/noira.exe build timer.na --window --out build/timer.exe
-      - run: build/noira.exe build names.na --window --out build/names.exe
-      - run: build/noira.exe build circles.na --window --out build/circles.exe
-      - run: build/noira.exe build cells.na --window --out build/cells.exe
+
+  linux:
+    name: test (linux)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get Noira 0.3.0
+        run: |
+          mkdir -p build
+          curl -fsSL -o build/noira "$NOIRA/noira"
+          echo "661f2ded83817f32278c1fa5ae68df196a42a5d0818c662d4d80b8817f8d7069  build/noira" | sha256sum -c -
+          chmod +x build/noira
+      # Noice opens no windows on Linux for now, so the tests with one do nothing here.
+      - run: build/noira build tests.na --out build/tests
+      - run: build/tests
+      - run: build/noira test tests.na

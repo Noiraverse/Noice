@@ -92,10 +92,7 @@ fn model_in(window: Window, file: text, up: int) -> Model or mistake
   put_in_order(out)
   if length(out.placed) > 0
     let what = places_of(out)
-    if length(out.moves) > 0
-      out.places_through = handed_over(window, what)
-    out.places = kept_on_card(window, out, [what], 1)
-    hand_in(window, out)
+    out.places = kept_on_card(window, out, [what])
   return out
 
 # Where each piece is, as three rows of 4 numbers.
@@ -143,8 +140,6 @@ fn end_model(window: Window, model: Model)
     drop_buffer(window, buffer)
   model.buffers = []
   model.places = 0
-  drop_through(window, model.places_through)
-  model.places_through = 0
   for texture in model.pictures
     drop_on_card(window, texture)
   end_moves(window, model)
@@ -251,8 +246,8 @@ fn add_piece(window: Window, out: Model, what: bytes, order: [int], stuff: int, 
 fn empty_shelf(window: Window, model: Model, shelf: Shelf)
   if length(shelf.pieces) == 0
     return
-  let corners = kept_on_card(window, model, shelf.corners, 1)
-  let order = kept_on_card(window, model, shelf.orders, 2)
+  let corners = kept_on_card(window, model, shelf.corners)
+  let order = kept_on_card(window, model, shelf.orders)
   let first_corner = 0
   let first_order = 0
   for i, which in shelf.pieces
@@ -269,44 +264,19 @@ fn empty_shelf(window: Window, model: Model, shelf: Shelf)
   shelf.size = 0
 
 # A buffer on the graphics card with all of this in it, or 0 when the card was reset.
-fn kept_on_card(window: Window, model: Model, parts: [bytes], what_for: int) -> int
+fn kept_on_card(window: Window, model: Model, parts: [bytes]) -> int
   let size = 0
   for part in parts
     size += length(part)
-  if platform() == "windows" and has_scenes(window)
-    let made = room_for(window, size, what_for)
-    if worked(window, made != 0 and put_parts_in(vulkan_of(window), made, parts))
-      push(model.buffers, made)
-      return made
-    return 0
-  let through = all_handed_over(window, parts, size)
-  let out = room_for(window, size, what_for)
-  if out != 0
-    push(model.buffers, out)
-  if not worked(window, through != 0 and out != 0)
-    return 0
-  if model.commands == 0
-    model.commands = send(window, through, out, size, false)
-  else
-    put_into(model.commands, through, out, size, false)
-  # SDL3 keeps it until the card has read it.
-  sdl_release_gpu_transfer_buffer(window.device, through)
-  model.waiting += size
-  if model.waiting > 50000000
-    hand_in(window, model)
-  return out
-
-# Waits until the card has everything that `kept_on_card` gave it.
-fn hand_in(window: Window, model: Model)
-  if model.commands != 0
-    done(window, model.commands)
-  model.commands = 0
-  model.waiting = 0
+  let made = room_for(window, size)
+  if worked(window, made != 0 and put_parts_in(vulkan_of(window), made, parts))
+    push(model.buffers, made)
+    return made
+  return 0
 
 fn all_on_card(window: Window, model: Model)
   for shelf in model.shelves
     empty_shelf(window, model, shelf)
-  hand_in(window, model)
 
 # A node of the file that has a mesh, its place in `Model.nodes`, and its bones, or -1.
 record Standing node=0 place=0 mesh=0 skin=-1
@@ -529,7 +499,6 @@ fn add_part(window: Window, json: Json, model: Gltf, out: Model, part: int, weig
   if changes >= 0
     shaped.piece = length(out.pieces) - 1
     shaped.corner = corner
-    shaped.through = handed_over(window, what)
     shaped.what = what
     push(out.shaped, shaped)
   return true
@@ -782,7 +751,7 @@ fn shaders_for_models(window: Window) -> [int]
   let dots = compiled(window, replace(source, "VALUES)", "b0, space3)"), "ps", "ps_5_1")
   if corners.mistakes + dots.mistakes != ""
     stop(corners.mistakes + dots.mistakes)
-  let out = [on_card(window, corners, 0, 0, 0), on_card(window, dots, 1, model_pictures, 0)]
+  let out = [on_card(window, corners), on_card(window, dots)]
   let_go(corners)
   let_go(dots)
   return out
@@ -792,7 +761,7 @@ fn shader_for_bones(window: Window) -> int
   let corners = compiled(window, replace(embed("model.hlsl"), "VALUES)", "b0, space1)") + embed("bones.hlsl"), "vs_bones", "vs_5_1")
   if corners.mistakes != ""
     stop(corners.mistakes)
-  let out = on_card(window, corners, 0, 0, 1)
+  let out = on_card(window, corners)
   let_go(corners)
   return out
 
@@ -851,13 +820,7 @@ fn put_model(window: Window, model: Model, spot: Spot, view_eye: [number])
     put_number(values, 272 + i * 4, window.light[i])
   draw_waiting(window)
   # The places of all pieces are next to their corners.
-  if platform() == "windows" and has_scenes(window)
-    scene_model(window, model.places, values)
-  else
-    sdl_push_gpu_vertex_uniform_data(window.commands, 0, values, 224)
-    let from = bytes(16)
-    put_address(from, 0, model.places)
-    sdl_bind_gpu_vertex_buffers(window.pass, 1, from, 1)
+  scene_model(window, model.places, values)
   let later: [Later] = []
   let now = Now()
   let i = 0
@@ -922,31 +885,13 @@ fn put_piece(window: Window, model: Model, at: int, count: int, values: bytes, n
   let out = model_pipeline(window, which)
   if out == 0
     return
-  if window.device != 0
-    use_pipeline(window, out)
   if piece.stuff != now.stuff
     put_stuff(window, model, stuff, values)
     now.stuff = piece.stuff
-  if platform() == "windows" and has_scenes(window)
-    let bones = 0
-    if piece.hangs
-      bones = model.skins[placed.skin].buffer
-    scene_piece(window, out, piece, at, count, bones)
-    return
-  let from = bytes(16)
-  if piece.corners != now.corners
-    put_address(from, 0, piece.corners)
-    sdl_bind_gpu_vertex_buffers(window.pass, 0, from, 1)
-    now.corners = piece.corners
-  if piece.order != now.order
-    put_address(from, 0, piece.order)
-    sdl_bind_gpu_index_buffer(window.pass, from, 1)
-    now.order = piece.order
-  if piece.hangs and placed.skin != now.skin
-    put_address(from, 0, model.skins[placed.skin].buffer)
-    sdl_bind_gpu_vertex_storage_buffers(window.pass, 0, from, 1)
-    now.skin = placed.skin
-  sdl_draw_gpu_indexed_primitives(window.pass, piece.count, count, piece.first_order, piece.first_corner, at)
+  let bones = 0
+  if piece.hangs
+    bones = model.skins[placed.skin].buffer
+  scene_piece(window, out, piece, at, count, bones)
 
 fn put_stuff(window: Window, model: Model, stuff: Stuff, values: bytes)
   for i in 0..4
@@ -978,20 +923,9 @@ fn put_stuff(window: Window, model: Model, stuff: Stuff, values: bytes)
     put_number(values, 528 + i * 4, stuff.tint[i])
   for i in 0..4
     put_number(values, 544 + i * 4, stuff.back[i])
-  if platform() == "windows" and has_scenes(window)
-    let textures: [int] = []
-    for i in 0..model_pictures
-      push(textures, 0)
-      if stuff.pictures[i] >= 0
-        textures[i] = model.pictures[stuff.pictures[i]]
-    scene_stuff(window, textures, values)
-    return
-  sdl_push_gpu_fragment_uniform_data(window.commands, 0, values, model_values)
-  let seen = bytes(model_pictures * 16)
+  let textures: [int] = []
   for i in 0..model_pictures
-    let texture = window.white
-    if stuff.pictures[i] >= 0 and model.pictures[stuff.pictures[i]] != 0
-      texture = model.pictures[stuff.pictures[i]]
-    put_address(seen, i * 16, texture)
-    put_address(seen, i * 16 + 8, window.sampler)
-  sdl_bind_gpu_fragment_samplers(window.pass, 0, seen, model_pictures)
+    push(textures, 0)
+    if stuff.pictures[i] >= 0
+      textures[i] = model.pictures[stuff.pictures[i]]
+  scene_stuff(window, textures, values)

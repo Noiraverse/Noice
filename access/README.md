@@ -51,7 +51,7 @@ All come from crates.io. The file for Linux is made of 88 packages and the one f
 
 Noira can't be called back, so the app asks in every frame.
 
-**Linux** answers on a thread of its own, over D-Bus. **Windows** asks the window itself with the message WM_GETOBJECT, so the helper reads the window's messages before SDL does, and puts SDL's reader back when the window closes. AccessKit's own way to do that only works on a window that nobody has seen yet, and a Noice window is already open, so the helper has its own.
+**Linux** answers on a thread of its own, over D-Bus. **Windows** asks the window itself with the message WM_GETOBJECT, so the helper reads the window's messages before Noice does, and puts the reader from before back when the window closes. AccessKit's own way to do that only works on a window that nobody has seen yet, and a Noice window is already open, so the helper has its own.
 
 ## What the kinds of Noice become
 

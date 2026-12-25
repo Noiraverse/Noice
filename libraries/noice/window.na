@@ -1,4 +1,4 @@
-# What the window needs of SDL3.
+# What happens to a window, and what the program gets of it.
 use direct
 use act
 use noice
@@ -9,7 +9,7 @@ use fingers
 use tools
 use who
 
-# The kinds of SDL's events. From `first_of_windows` to `key_down`, they are about the window itself.
+# The kinds of events. From `first_of_windows` to `key_down`, they are about the window itself.
 const quit_event = 256
 const first_of_windows = 512
 const mouse_left = 525
@@ -36,17 +36,15 @@ const drop_moves = 4100
 const targets_reset = 8192
 const card_lost = 8194
 
-# An event of Noice's own, after the last one before typing went on or off.
-const typing_changed = 32768
+# An event of Noice's own, after the last one before the keys went to another box.
 const box_ends = 32769
 
-# What `window.typing` can be. The first is for systems that send no letters at all.
-const typing_fails = -1
+# What `window.typing` can be.
 const no_typing = 1
 const types_text = 2
 const types_secret = 3
 
-# SDL's bits for the keys that are held with another one. `any_command` is Ctrl, the left Alt and Cmd.
+# The bits for the keys that are held with another one. `any_command` is Ctrl, the left Alt and Cmd.
 const any_shift = 3
 const any_ctrl = 192
 const right_alt = 512
@@ -54,114 +52,19 @@ const any_alt = 768
 const num_lock = 4096
 const any_command = 3520
 
-# What Noice uses of SDL3, which has to be next to the program or where the system keeps its libraries. An `int` is an
-# address, and 0 is none.
-library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
-  fn sdl_init(what: int32) -> bool = "SDL_Init"
-  fn sdl_was_init(what: int32) -> int32 = "SDL_WasInit"
-  fn sdl_quit_part(what: int32) = "SDL_QuitSubSystem"
-  fn sdl_get_error() -> text = "SDL_GetError"
-  fn sdl_get_platform() -> text = "SDL_GetPlatform"
-  fn sdl_show_simple_message_box(kind: int32, title: text, what: text, window: int) -> bool = "SDL_ShowSimpleMessageBox"
-  fn sdl_free(what: int) = "SDL_free"
-  fn sdl_create_window(title: text, w: int32, h: int32, flags: int) -> int = "SDL_CreateWindow"
-  fn sdl_set_window_minimum_size(window: int, w: int32, h: int32) -> bool = "SDL_SetWindowMinimumSize"
-  fn sdl_pump_events() = "SDL_PumpEvents"
-  fn sdl_push_event(event: bytes) -> bool = "SDL_PushEvent"
-  fn sdl_stop_text_input(window: int) -> bool = "SDL_StopTextInput"
-  fn sdl_get_window_properties(window: int) -> int32 = "SDL_GetWindowProperties"
-  fn sdl_get_number_property(properties: int32, name: text, otherwise: int) -> int = "SDL_GetNumberProperty"
-  fn sdl_start_text_input_with_properties(window: int, how: int32) -> bool = "SDL_StartTextInputWithProperties"
-  fn sdl_start_text_input(window: int) -> bool = "SDL_StartTextInput"
-  fn sdl_get_key_from_scancode(key: int32, held: int32, as_event: bool) -> int32 = "SDL_GetKeyFromScancode"
-  fn sdl_get_key_name(key: int32) -> text = "SDL_GetKeyName"
-  fn sdl_get_clipboard_text() -> int = "SDL_GetClipboardText"
-  fn sdl_set_clipboard_text(what: text) -> bool = "SDL_SetClipboardText"
-  fn sdl_set_window_title(window: int, title: text) -> bool = "SDL_SetWindowTitle"
-  fn sdl_set_window_fullscreen(window: int, full: bool) -> bool = "SDL_SetWindowFullscreen"
-  fn sdl_create_system_cursor(which: int32) -> int = "SDL_CreateSystemCursor"
-  fn sdl_set_cursor(cursor: int) -> bool = "SDL_SetCursor"
-  fn sdl_variables() -> int = "SDL_GetEnvironment"
-  fn sdl_set_variable(all: int, name: text, value: text, over: bool) -> bool = "SDL_SetEnvironmentVariable"
-  fn sdl_wait_event_timeout(event: bytes, longest: int32) -> bool = "SDL_WaitEventTimeout"
-  fn sdl_poll_event(event: bytes) -> bool = "SDL_PollEvent"
-  fn sdl_convert_event_to_render_coordinates(renderer: int, event: bytes) -> bool = "SDL_ConvertEventToRenderCoordinates"
-  fn sdl_get_touch_device_type(touch: int) -> int32 = "SDL_GetTouchDeviceType"
-  fn sdl_open_gamepad(which: int32) -> int = "SDL_OpenGamepad"
-  fn sdl_create_renderer(window: int, name: int) -> int = "SDL_CreateRenderer"
-  fn sdl_create_renderer_named(window: int, name: text) -> int = "SDL_CreateRenderer"
-  fn sdl_get_renderer_name(renderer: int) -> text = "SDL_GetRendererName"
-  fn sdl_set_render_logical_presentation(renderer: int, w: int32, h: int32, how: int32) -> bool = "SDL_SetRenderLogicalPresentation"
-  fn sdl_set_render_target(renderer: int, picture: int) -> bool = "SDL_SetRenderTarget"
-  fn sdl_set_render_vsync(renderer: int, on_or_off: int32) -> bool = "SDL_SetRenderVSync"
-  fn sdl_set_render_draw_color_float(renderer: int, red: number, green: number, blue: number, alpha: number) -> bool = "SDL_SetRenderDrawColorFloat"
-  fn sdl_render_clear(renderer: int) -> bool = "SDL_RenderClear"
-  fn sdl_render_many(renderer: int, picture: int, places: bytes, step: int32, colors: bytes, color_step: int32, parts: bytes, part_step: int32, count: int32, order: bytes, order_count: int32, order_size: int32) -> bool = "SDL_RenderGeometryRaw"
-  fn sdl_render_ordered(renderer: int, picture: int, corners: bytes, count: int32, order: bytes, order_count: int32) -> bool = "SDL_RenderGeometry"
-  fn sdl_render_geometry(renderer: int, picture: int, corners: bytes, count: int32, order: int, order_count: int32) -> bool = "SDL_RenderGeometry"
-  fn sdl_render_texture(renderer: int, picture: int, from: int, to: bytes) -> bool = "SDL_RenderTexture"
-  fn sdl_set_texture_color_mod(picture: int, red: number, green: number, blue: number) -> bool = "SDL_SetTextureColorModFloat"
-  fn sdl_set_texture_alpha_mod(picture: int, alpha: number) -> bool = "SDL_SetTextureAlphaModFloat"
-  fn sdl_render_present(renderer: int) -> bool = "SDL_RenderPresent"
-  fn sdl_set_render_scale(renderer: int, x: number, y: number) -> bool = "SDL_SetRenderScale"
-  fn sdl_set_render_draw_blend_mode(renderer: int, how: int32) -> bool = "SDL_SetRenderDrawBlendMode"
-  fn sdl_update_texture(picture: int, area: bytes, dots: bytes, row: int32) -> bool = "SDL_UpdateTexture"
-  fn sdl_get_system_theme() -> int32 = "SDL_GetSystemTheme"
-  fn sdl_get_window_display_scale(window: int) -> number = "SDL_GetWindowDisplayScale"
-  fn sdl_set_hint(name: text, value: text) -> bool = "SDL_SetHint"
-  fn sdl_clear_composition(window: int) -> bool = "SDL_ClearComposition"
-  fn sdl_set_text_input_area(window: int, area: bytes, cursor: int32) -> bool = "SDL_SetTextInputArea"
-  fn sdl_get_primary_display() -> int32 = "SDL_GetPrimaryDisplay"
-  fn sdl_get_display_content_scale(display: int32) -> number = "SDL_GetDisplayContentScale"
-  fn sdl_get_window_flags(window: int) -> int = "SDL_GetWindowFlags"
-  fn sdl_get_display_usable_bounds(display: int32, area: bytes) -> bool = "SDL_GetDisplayUsableBounds"
-  fn sdl_set_window_size(window: int, w: int32, h: int32) -> bool = "SDL_SetWindowSize"
-  fn sdl_get_window_position(window: int, x: bytes, y: bytes) -> bool = "SDL_GetWindowPosition"
-  fn sdl_get_window_size(window: int, w: bytes, h: bytes) -> bool = "SDL_GetWindowSize"
-  fn sdl_get_window_borders_size(window: int, top: bytes, left: bytes, bottom: bytes, right: bytes) -> bool = "SDL_GetWindowBordersSize"
-  fn sdl_get_display_for_window(window: int) -> int32 = "SDL_GetDisplayForWindow"
-  fn sdl_get_window_id(window: int) -> int32 = "SDL_GetWindowID"
-  fn sdl_get_window_title(window: int) -> text = "SDL_GetWindowTitle"
-  fn sdl_get_windows(count: bytes) -> int = "SDL_GetWindows"
-  fn sdl_destroy_window(window: int) = "SDL_DestroyWindow"
-  fn sdl_get_default_cursor() -> int = "SDL_GetDefaultCursor"
-  fn sdl_get_mouse_focus() -> int = "SDL_GetMouseFocus"
-  fn sdl_set_window_position(window: int, x: int32, y: int32) -> bool = "SDL_SetWindowPosition"
-  fn sdl_sync_window(window: int) -> bool = "SDL_SyncWindow"
-  fn sdl_render_read_pixels(renderer: int, part: int) -> int = "SDL_RenderReadPixels"
-  fn sdl_render_read_part(renderer: int, area: bytes) -> int = "SDL_RenderReadPixels"
-  fn sdl_premultiply_surface_alpha(surface: int, linear: bool) -> bool = "SDL_PremultiplySurfaceAlpha"
-  fn sdl_destroy_surface(surface: int) = "SDL_DestroySurface"
-  fn sdl_create_texture_from_surface(renderer: int, from: int) -> int = "SDL_CreateTextureFromSurface"
-  fn sdl_get_texture_scale_mode(picture: int, how: bytes) -> bool = "SDL_GetTextureScaleMode"
-  fn sdl_set_texture_scale_mode(picture: int, how: int32) -> bool = "SDL_SetTextureScaleMode"
-
-library "libc.so.6"
-  fn set_locale(what: int32, name: text) -> text = "setlocale"
-
-# On Linux, the letters of an input method can come through a part of the system that waits forever at the first letter that
-# isn't in ASCII, unless the program says that its texts are in UTF-8. Titles with such letters need it too. False when the
-# system doesn't know it. 0 is for the letters only, so numbers stay the same.
-fn says_letters(how: text) -> bool
-  if platform() == "linux"
-    return set_locale(0, how) != ""
-  return true
-
 # The number of the window that an event is for. 0 is for those that aren't for one, such as from gamepads.
 fn window_of(e: bytes, kind: int) -> int
   if is_finger(kind)
     return get_int32(e, 52)
-  if kind >= first_of_windows and kind < key_down or kind >= key_down and kind <= letters_typed or kind >= mouse_moved and kind <= wheel_turned or kind >= file_dropped and kind <= drop_moves or kind >= targets_reset and kind <= card_lost or kind == typing_changed or kind == box_ends
+  if kind >= first_of_windows and kind < key_down or kind >= key_down and kind <= letters_typed or kind >= mouse_moved and kind <= wheel_turned or kind >= file_dropped and kind <= drop_moves or kind >= targets_reset and kind <= card_lost or kind == box_ends
     return get_int32(e, 16)
   return 0
 
 # The number that the events of a window have.
 fn event_number(window: Window) -> int
-  if platform() == "windows"
-    return number_from(window.handle)
-  return sdl_get_window_id(window.handle)
+  return number_from(window.handle)
 
-# The text in an event. SDL3 only keeps it until the next event.
+# The text in an event. It is only there until the next event.
 fn said_in(e: bytes, kind: int) -> text
   if kind == letters_composing or kind == letters_typed
     return get_text(e, 24)
@@ -227,10 +130,6 @@ fn look_at(window: Window, input: Input, said: text) -> Next
     window.handed = input.composing
     window.handed_at = clock()
     input.composing = ""
-    sdl_clear_composition(window.handle)
-    # The input method itself only forgets them when typing begins anew.
-    sdl_stop_text_input(window.handle)
-    sdl_start_text_input(window.handle)
     window.typing = types_text
     return Next.once_more
   if input.typed != "" and (ends_word(e) or ends or get_int32(e, 0) == key_down and contains([40, 43, 88], get_int32(e, 24)))
@@ -244,8 +143,6 @@ fn look_at(window: Window, input: Input, said: text) -> Next
     input.leaves = true
     return Next.once_more
   window.asked_out = false
-  if window.renderer != 0
-    sdl_convert_event_to_render_coordinates(window.renderer, e)
   let kind = get_int32(e, 0)
   if kind == box_ends
     # `ends_other_box` put it there.
@@ -265,61 +162,13 @@ fn look_at(window: Window, input: Input, said: text) -> Next
 # What to do after an event: look at the next one, draw a frame first, draw one and look at the same event again, or end.
 enum Next more frame once_more closed
 
-# Puts a window at this place, or further down to the right when another one begins there, so that both can be seen.
-fn put_free(window: Window, x: int, y: int)
-  let count = bytes(4)
-  let all = sdl_get_windows(count)
-  let left = bytes(4)
-  let top = bytes(4)
-  let which = bytes(8)
-  let off = 0
-  let i = 0
-  while all != 0 and i < get_int32(count, 0) and off < 300
-    copy_out(which, all + i * 8, 8)
-    i += 1
-    let other = get_int32(which, 0) + get_int32(which, 4) * 4294967296
-    if get_int32(which, 0) < 0
-      other += 4294967296
-    if other != window.handle and sdl_get_window_position(other, left, top) and abs(get_int32(left, 0) - x - off) < 20 and abs(get_int32(top, 0) - y - off) < 20
-      off += 30
-      i = 0
-  if all != 0
-    sdl_free(all)
-  sdl_set_window_position(window.handle, x + off, y + off)
-
-# Puts a new window beside the first one, on the right or else on the left.
-fn put_beside(window: Window, first: int)
-  let spot = [bytes(4), bytes(4), bytes(4), bytes(4), bytes(4), bytes(4)]
-  let edge = [bytes(4), bytes(4), bytes(4), bytes(4)]
-  let area = bytes(16)
-  if not sdl_get_window_position(first, spot[0], spot[1]) or not sdl_get_window_size(first, spot[2], spot[3]) or not sdl_get_window_size(window.handle, spot[4], spot[5]) or not sdl_get_display_usable_bounds(sdl_get_display_for_window(first), area)
-    return
-  # Without an answer, they stay 0.
-  sdl_get_window_borders_size(first, edge[0], edge[1], edge[2], edge[3])
-  let borders = get_int32(edge[1], 0) + get_int32(edge[3], 0)
-  let x = get_int32(spot[0], 0) + get_int32(spot[2], 0) + borders
-  let w = get_int32(spot[4], 0)
-  if x + w + borders > get_int32(area, 0) + get_int32(area, 8)
-    x = get_int32(spot[0], 0) - w - borders
-    if x < get_int32(area, 0)
-      # Or a little lower, so that both can be seen.
-      put_free(window, get_int32(spot[0], 0) + 40, get_int32(spot[1], 0) + 40)
-      return
-  put_free(window, x, get_int32(spot[1], 0))
-
 # True when the next event has to wait for the next frame.
 fn take(window: Window, input: Input, kind: int, said: text) -> bool
   let e = window.event
-  if kind == typing_changed
-    window.by_keys = get_int32(e, 20) == 1
-  else if kind == key_down
+  if kind == key_down
     let held = get_byte(e, 32) + get_byte(e, 33) * 256
     note_held(input, held)
     let which = get_int32(e, 24)
-    if (which == 224 or which == 228) and window.ended != "" and clock() - window.ended_at < 50000 and platform() == "linux"
-      # Fcitx ends a word for Ctrl, and SDL3 drops the letters that it sends then.
-      input.typed += window.ended
-    window.ended = ""
     if input.composing != "" and window.typed_in and not input.ctrl
       # The key is for the input method. Windows says it to both.
       return false
@@ -327,26 +176,19 @@ fn take(window: Window, input: Input, kind: int, said: text) -> bool
     input.again = get_byte(e, 37) == 1
     if input.key != ""
       input.keys[which] = input.key
-    if which >= 89 and which <= 99 and bit_and(held, num_lock) == 0 and platform() != "mac"
-      # Without Num Lock, the number block moves the cursor. SDL leaves that to the program.
+    if which >= 89 and which <= 99 and bit_and(held, num_lock) == 0
+      # Without Num Lock, the number block moves the cursor.
       which = [77, 81, 78, 80, 93, 79, 74, 82, 75, 73, 76][which - 89]
       input.key = key_name(window, which, held)
-    # Not with Ctrl, the left Alt or Cmd.
-    if window.by_keys and bit_and(held, any_command) == 0
-      input.typed += letter_of_key(get_int32(e, 24), held)
     return take_key(input, which, held)
   if kind == key_up
     note_held(input, get_byte(e, 32) + get_byte(e, 33) * 256)
     let_up(input, get_int32(e, 24))
   else if kind == letters_typed
-    window.ended = ""
     input.composing = ""
     if not is_late(window, said)
       input.typed += said
   else if kind == letters_composing
-    if said != "" or input.composing != ""
-      window.ended = pick_text(said == "", input.composing, "")
-      window.ended_at = clock()
     input.composing = said
     if said != ""
       # A new word, which can be the same one.
@@ -396,8 +238,6 @@ fn take(window: Window, input: Input, kind: int, said: text) -> bool
       let_up(input, 1000 + i)
     for axis in 0..6
       take_stick(input, axis, 0)
-  else if kind == pad_found
-    sdl_open_gamepad(get_int32(e, 16))
   else if kind == file_dropped or kind == drop_moves
     # The system sends no moves of the mouse meanwhile.
     input.outside = false
@@ -410,7 +250,7 @@ fn take(window: Window, input: Input, kind: int, said: text) -> bool
       return true
   else if kind == drop_begins or kind == drop_ends
     window.drops = kind == drop_begins
-  else if kind >= targets_reset and kind <= card_lost and window.device == 0
+  else if kind >= targets_reset and kind <= card_lost
     # The first only empties what the program drew into. After the last one, there is no card any more.
     renew(window, kind == card_lost)
     window.was_reset = true
@@ -426,25 +266,25 @@ fn take(window: Window, input: Input, kind: int, said: text) -> bool
   return false
 
 fn key_name(window: Window, which: int, held: int) -> text
-  if platform() == "windows" and window.direct
+  if window.direct
     return direct_key_name(which)
-  return sdl_get_key_name(sdl_get_key_from_scancode(which, held, true))
+  return ""
 
 # The next thing that happened. `wait_event` waits for it, for so many milliseconds at most, or without an end below 0.
 fn poll_event(window: Window, event: bytes) -> bool
-  if platform() == "windows" and window.direct
+  if window.direct
     return direct_event(window, window.direct, event)
-  return sdl_poll_event(event)
+  return false
 
 fn wait_event(window: Window, event: bytes, longest: int) -> bool
-  if platform() == "windows" and window.direct
+  if window.direct
     return direct_wait(window, window.direct, event, longest)
-  return sdl_wait_event_timeout(event, longest)
+  return false
 
 fn title_of(window: Window) -> text
-  if platform() == "windows" and window.direct
+  if window.direct
     return window.direct.title
-  return sdl_get_window_title(window.handle)
+  return ""
 
 # Whether this event ends the word that an input method works on: a click, or a key with Ctrl.
 fn ends_word(e: bytes) -> bool
@@ -504,8 +344,6 @@ fn leaves_box(window: Window, e: bytes) -> bool
     let click = bytes(128)
     for i in 0..32
       put_int32(click, i * 4, get_int32(e, i * 4))
-    if window.renderer != 0
-      sdl_convert_event_to_render_coordinates(window.renderer, click)
     return not in_box(window.editing, get_number(click, 28), get_number(click, 32))
   if kind != key_down
     return kind == quit_event or kind == close_event or kind == drop_begins
@@ -532,57 +370,16 @@ fn is_late(window: Window, said: text) -> bool
 fn tell_line(window: Window, ui: Ui)
   if length(ui.line) == 0
     return
-  if platform() == "windows" and window.direct
+  if window.direct
     tell_direct_line(window, window.direct, ui)
-    return
-  let from = [bytes(4), bytes(4)]
-  let to = [bytes(4), bytes(4)]
-  let at = bytes(4)
-  sdl_render_coordinates_to_window(window.renderer, ui.line[0], ui.line[1], from[0], from[1])
-  sdl_render_coordinates_to_window(window.renderer, ui.line[0] + ui.line[2], ui.line[1] + ui.line[3], to[0], to[1])
-  sdl_render_coordinates_to_window(window.renderer, ui.line[4], ui.line[1], at, bytes(4))
-  let left = int(get_number(from[0], 0))
-  let top = int(get_number(from[1], 0))
-  let line = [left, top, int(get_number(to[0], 0)) - left, int(get_number(to[1], 0)) - top, int(get_number(at, 0)) - left]
-  if line == window.lines
-    return
-  let area = bytes(16)
-  for i in 0..4
-    put_int32(area, i * 4, line[i])
-  sdl_set_text_input_area(window.handle, area, line[4])
-  window.lines = line
 
 # Whether an input method gets the keys, and whether for a password. It would keep Space from a button and letters from a game
 # or a list, so it only works while a text box has the keys. Otherwise the letters come from the keys alone.
 fn tell_typing(window: Window, now: int)
-  if now == window.typing or window.typing == typing_fails
+  if now == window.typing
     return
-  if platform() == "windows" and window.direct
+  if window.direct
     tell_direct_typing(window, now)
-    return
-  let before = window.typing
-  window.typing = now
-  # What the person did until here still counts in the old way.
-  sdl_pump_events()
-  if before != no_typing
-    sdl_stop_text_input(window.handle)
-  if now == types_text
-    sdl_start_text_input(window.handle)
-  else if now == types_secret
-    # Not every system asks SDL3 for that.
-    let how = sdl_create_properties()
-    sdl_set_number_property(how, "SDL.textinput.type", 4)
-    sdl_set_boolean_property(how, "SDL.textinput.autocorrect", false)
-    sdl_start_text_input_with_properties(window.handle, how)
-    sdl_destroy_properties(how)
-  if (before == no_typing) == (now == no_typing)
-    return
-  let mark = bytes(128)
-  put_int32(mark, 0, typing_changed)
-  put_int32(mark, 16, sdl_get_window_id(window.handle))
-  put_int32(mark, 20, pick_int(now == no_typing, 1, 0))
-  if not sdl_push_event(mark)
-    window.by_keys = now == no_typing
 
 # Whether a finger made this event of the mouse. The next frame says what is under one that only waits.
 fn note_finger(window: Window, input: Input, e: bytes)
@@ -650,48 +447,11 @@ fn take_stick(input: Input, axis: int, value: int)
     input.pull_right = way
 
 fn clipboard() -> text
-  if platform() == "windows" and is_direct_wished()
-    return direct_clipboard()
-  let copied = sdl_get_clipboard_text()
-  # Windows ends lines with two signs there.
-  let out = replace(text_at(copied), "\r\n", "\n")
-  sdl_free(copied)
-  return out
-
-# SDL3's number for it.
-fn pointer_number(pointer: Pointer) -> int
-  match pointer
-    Pointer.arrow
-      return 0
-    Pointer.text
-      return 1
-    Pointer.wait
-      return 2
-    Pointer.cross
-      return 3
-    Pointer.wide
-      return 7
-    Pointer.high
-      return 8
-    Pointer.move
-      return 9
-    Pointer.refused
-      return 10
-    Pointer.hand
-      return 11
-
-# What a key types without an input method. The number block has signs of its own.
-fn letter_of_key(key: int, held: int) -> text
-  if key >= 84 and key <= 87
-    return slice("/*-+", key - 84, key - 83)
-  if key >= 89 and key <= 99
-    if bit_and(held, num_lock) == 0 and platform() != "mac"
-      return ""
-    return slice("1234567890.", key - 89, key - 88)
-  return letter(sdl_get_key_from_scancode(key, held, false))
+  if platform() != "windows"
+    return ""
+  return direct_clipboard()
 
 # A letter from its number in Unicode, or "" for keys such as Enter and the arrows.
-# shortcut: no accents that take two keys, and no input methods such as Telex. SDL3 sends those itself where it can.
 fn letter(n: int) -> text
   if n < 32 or n == 127 or n >= 1114112
     return ""
@@ -714,7 +474,7 @@ fn take_key(input: Input, key: int, held: int) -> bool
     return input.ctrl or input.shift
   # The letter counts and not the place, because V is elsewhere on some keyboards. Outside of Macs, Cmd is the Windows key,
   # which does something else with V.
-  if input.key == "V" and (input.ctrl or bit_and(held, 3072) != 0 and sdl_get_platform() == "macOS")
+  if input.key == "V" and (input.ctrl)
     input.typed += clipboard()
     # A table pastes cells with this, so it has to see that Ctrl or Shift is still down.
     return true

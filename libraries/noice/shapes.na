@@ -1,5 +1,5 @@
 # Triangles for what isn't a box: lines, circles, round corners, pictures and smooth letters. They wait in `ui.corners`,
-# with 8 numbers for each corner: x, y, red, green, blue, alpha, and the place on a picture from 0 to 1. SDL3 wants them in
+# with 8 numbers for each corner: x, y, red, green, blue, alpha, and the place on a picture from 0 to 1. The card gets them in
 # this order. Between the boxes of a `Ui`, a color of `drawn` stands for some of them. The first of its four numbers is
 # where they start, the second how many corners there are, and the third which of `ui.pictures` is on them, or -1.
 use strips
@@ -45,7 +45,7 @@ fn add_corner(ui: Ui, x: number, y: number, ink: [number], much: number, u: numb
   push(ui.corners, u)
   push(ui.corners, v)
 
-# Notes what was added to `ui.corners` since it had `from` numbers. `picture` is SDL3's texture, or 0.
+# Notes what was added to `ui.corners` since it had `from` numbers. `picture` is the one on it, or 0.
 fn end_shape(ui: Ui, from: int, picture: int)
   if length(ui.clip) > 0
     cut_shape(ui, from)

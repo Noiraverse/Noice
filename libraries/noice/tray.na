@@ -1,6 +1,4 @@
-# An icon next to the clock, with a menu. SDL3 tells what was chosen there only by calling the program, which Noira can't take.
-# But an entry that can have a check mark changes it by itself, so Noice looks for those marks and takes them away again.
-# On Windows without SDL3, the system also only tells a function of the program about clicks on the icon. So the icon belongs to a
+# An icon next to the clock, with a menu. The system only tells a function of the program about clicks on the icon. So the icon belongs to a
 # list box that nobody sees, and the message that the system sends is the one to mark an entry. Each kind of click has a number, and
 # marks the entry with that number, where it stays until Noice looks.
 use act
@@ -15,28 +13,10 @@ use vulkan
 use window
 use windows
 
-library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
-  fn sdl_create_tray(icon: int, tip: text) -> int = "SDL_CreateTray"
-  fn sdl_destroy_tray(tray: int) = "SDL_DestroyTray"
-  fn sdl_set_tray_icon(tray: int, icon: int) = "SDL_SetTrayIcon"
-  fn sdl_set_tray_tip(tray: int, tip: text) = "SDL_SetTrayTooltip"
-  fn sdl_create_tray_menu(tray: int) -> int = "SDL_CreateTrayMenu"
-  fn sdl_add_tray_entry(menu: int, place: int32, label: text, flags: int32) -> int = "SDL_InsertTrayEntryAt"
-  fn sdl_add_tray_line(menu: int, place: int32, label: int, flags: int32) -> int = "SDL_InsertTrayEntryAt"
-  fn sdl_label_tray_entry(entry: int, label: text) = "SDL_SetTrayEntryLabel"
-  fn sdl_remove_tray_entry(entry: int) = "SDL_RemoveTrayEntry"
-  fn sdl_tray_entry_checked(entry: int) -> bool = "SDL_GetTrayEntryChecked"
-  fn sdl_check_tray_entry(entry: int, checked: bool) = "SDL_SetTrayEntryChecked"
-  fn sdl_hide_window(window: int) -> bool = "SDL_HideWindow"
-  fn sdl_show_window_again(window: int) -> bool = "SDL_ShowWindow"
-  fn sdl_minimize_window(window: int) -> bool = "SDL_MinimizeWindow"
-  fn sdl_restore_window(window: int) -> bool = "SDL_RestoreWindow"
-  fn sdl_raise_window(window: int) -> bool = "SDL_RaiseWindow"
-
 # `picked` is the entry that was chosen since the program asked the last time, or -1. `failed` is true where the system has no
 # place for such icons. `held` counts the frames for which a choice waits while somebody types into a cell or a number box, and
 # `asks` whether the next frame should come at once for it.
-record Tray handle=0 menu=0 icon=0 looked=0 entries:[int] items:[text] file="" tip="" picked=-1 failed=false held=0 asks=false
+record Tray handle=0 menu=0 icon=0 looked=0 items:[text] file="" tip="" picked=-1 failed=false held=0 asks=false
 
 const can_check = 2
 
@@ -53,50 +33,8 @@ fn do_tray_menu(window: Window, file: text, tip: text, items: [text]) -> int
     # The script chooses an entry by its name.
     tray.items = copy(items)
     tray.tip = copy(tip)
-  else if platform() == "windows" and window.direct
+  else if window.direct
     update_own_tray(window, window.direct, tray, file, tip, items)
-  else if not tray.failed
-    if tray.handle == 0 or tray.file != file
-      let icon = 0
-      if file != ""
-        let image = open_image(file, window.most_dots, 64, 64) else Image()
-        icon = surface_from(image)
-      if tray.handle == 0
-        tray.handle = sdl_create_tray(icon, tip)
-      else
-        sdl_set_tray_icon(tray.handle, icon)
-      if icon != 0
-        sdl_destroy_surface(icon)
-      if tray.handle == 0
-        tray.failed = true
-        return -1
-      if tray.menu == 0
-        tray.menu = sdl_create_tray_menu(tray.handle)
-      tray.file = copy(file)
-      tray.tip = copy(tip)
-    if tray.tip != tip
-      sdl_set_tray_tip(tray.handle, tip)
-      tray.tip = copy(tip)
-    # Before anything changes, because this can be a new text for what the person has just chosen.
-    look_at_tray(window, tray)
-    if tray.items != items and same_lines(tray.items, items)
-      # Taking entries away would close the menu, so they get their new texts where they are.
-      for i, item in items
-        if item != tray.items[i]
-          sdl_label_tray_entry(tray.entries[i], item)
-      tray.items = copy(items)
-    else if tray.items != items
-      if tray.picked >= 0
-        tray.picked = find(items, tray.items[tray.picked])
-      for entry in tray.entries
-        sdl_remove_tray_entry(entry)
-      tray.entries = []
-      for item in items
-        if item == "-"
-          push(tray.entries, sdl_add_tray_line(tray.menu, -1, 0, 1))
-        else
-          push(tray.entries, sdl_add_tray_entry(tray.menu, -1, item, can_check))
-      tray.items = copy(items)
   if tray.picked >= 0 and length(window.editing) > 0 and tray.held < 2
     # What is in the box goes to the program first, as before a click: one frame ends the box, and in the next one the program
     # has its text.
@@ -108,29 +46,16 @@ fn do_tray_menu(window: Window, file: text, tip: text, items: [text]) -> int
   tray.held = 0
   return out
 
-# Whether both menus have as many entries, with the lines between them at the same places.
-fn same_lines(before: [text], after: [text]) -> bool
-  if length(before) != length(after)
-    return false
-  for i, item in after
-    if (item == "-") != (before[i] == "-")
-      return false
-  return true
-
 # Whether something was chosen.
 fn look_at_tray(window: Window, tray: Tray) -> bool
-  if platform() == "windows" and window.direct
+  if window.direct
     return look_at_own_tray(tray)
-  for i, entry in tray.entries
-    if entry != 0 and tray.items[i] != "-" and sdl_tray_entry_checked(entry)
-      sdl_check_tray_entry(entry, false)
-      tray.picked = i
-  return tray.picked >= 0
+  return false
 
-# Waits for the next event, for an entry of the menu, which SDL3 has no event for, or for what another program says.
+# Waits for the next event, for an entry of the menu, or for what another program says.
 fn wait_and_look(window: Window, event: bytes, longest: int) -> bool
   let each = tray_wait
-  if platform() == "windows" and window.direct
+  if window.direct
     # A click ends the wait by itself there.
     each = 5000
   if has_jobs(window)
@@ -161,10 +86,8 @@ fn tray_goes_on(window: Window, input: Input) -> bool
 fn close_tray(window: Window)
   let tray = window.tray
   if tray and tray.handle != 0
-    if platform() == "windows" and window.direct
+    if window.direct
       end_own_tray(window.direct, tray)
-    else
-      sdl_destroy_tray(tray.handle)
   window.tray = none
 
 fn has_tray(window: Window) -> bool
@@ -177,14 +100,9 @@ fn do_hide_window(window: Window) -> bool
   if window.handle == 0 or not has_tray(window)
     return false
   window.closes = false
-  if platform() == "windows" and window.direct
+  if window.direct
     show_direct_window(window, false)
     window.hidden = true
-  else if platform() == "windows"
-    window.hidden = sdl_hide_window(window.handle)
-  else
-    # Not every desktop of Linux shows icons next to the clock, and nobody would find a hidden window there.
-    window.hidden = sdl_minimize_window(window.handle)
   if window.script
     window.hidden = true
   return window.hidden
@@ -193,12 +111,8 @@ fn do_show_window(window: Window)
   if window.handle == 0
     return
   window.hidden = false
-  if platform() == "windows" and window.direct
+  if window.direct
     show_direct_window(window, true)
-    return
-  sdl_show_window_again(window.handle)
-  sdl_restore_window(window.handle)
-  sdl_raise_window(window.handle)
 
 # For a script: `tray Open`.
 fn choose_in_tray(window: Window, script: Script, name: text)

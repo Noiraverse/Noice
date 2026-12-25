@@ -1,6 +1,6 @@
-# Fingers on a screen. SDL makes a mouse of the first finger by itself, and then nobody can scroll: whatever is under the finger is
+# Fingers on a screen. With a mouse made of the first finger, nobody could scroll: whatever is under the finger is
 # pressed. Here, a finger that comes down only waits. What it does next, and what the frame says about the widget under it, decide
-# between a click, scrolling, and a mouse whose button is down. The clicks go through SDL's events like those of a mouse, so text
+# between a click, scrolling, and a mouse whose button is down. The clicks go through events like those of a mouse, so text
 # boxes and cells end in the same way.
 use gpu
 use noice
@@ -120,17 +120,9 @@ fn tell_fingers(window: Window, ui: Ui)
     if ui.mirrored > 0.0
       turn_place(ui, f.box)
 
-# A place in the window, as in the events of SDL, in dots of `ui`.
+# A place in the window in dots of `ui`.
 fn in_dots(window: Window, x: number, y: number) -> [number]
-  if platform() == "windows"
-    return [x, y]
-  let e = bytes(128)
-  put_int32(e, 0, mouse_moved)
-  put_int32(e, 16, event_number(window))
-  put_number(e, 28, x)
-  put_number(e, 32, y)
-  sdl_convert_event_to_render_coordinates(window.renderer, e)
-  return [get_number(e, 28), get_number(e, 32)]
+  return [x, y]
 
 fn as_mouse(window: Window, kind: int, x: number, y: number, button: int, clicks: int)
   let e = bytes(128)
@@ -141,20 +133,14 @@ fn as_mouse(window: Window, kind: int, x: number, y: number, button: int, clicks
   put_int32(e, 24, button + pick_int(kind == mouse_down, 256, 0) + clicks * 65536)
   put_number(e, 28, x)
   put_number(e, 32, y)
-  if platform() == "windows"
-    send_event(window, e, "")
-  else
-    sdl_push_event(e)
+  send_event(window, e, "")
 
 # Without a finger, nothing is under the mouse.
 fn take_away(window: Window)
   let e = bytes(128)
   put_int32(e, 0, mouse_left)
   put_int32(e, 16, event_number(window))
-  if platform() == "windows"
-    send_event(window, e, "")
-  else
-    sdl_push_event(e)
+  send_event(window, e, "")
 
 fn hover(window: Window, f: Fingers, x: number, y: number)
   f.asked = 0
@@ -255,24 +241,12 @@ fn note_path(f: Fingers, one: Finger)
     remove(f.path, 0)
     remove(f.path, 0)
 
-fn is_no_finger(e: bytes) -> bool
-  return get_int32(e, 20) == -1 and get_int32(e, 16) >= -2 and get_int32(e, 16) < 0 or sdl_get_touch_device_type(address_in(e, 16)) > 0
-
 fn do_finger(window: Window, input: Input, kind: int)
   let e = window.event
-  # Touchpads aren't on a screen, and SDL can make fingers of a mouse and a pen too: their touch numbers are -1 and -2.
-  if platform() != "windows" and is_no_finger(e)
-    return
   let f = fingers_of(window)
   let id = address_in(e, 24)
-  let wide = bytes(4)
-  let high = bytes(4)
   let x = get_number(e, 32)
   let y = get_number(e, 36)
-  if platform() != "windows"
-    sdl_get_window_size(window.handle, wide, high)
-    x *= number(get_int32(wide, 0))
-    y *= number(get_int32(high, 0))
   if kind == finger_down
     for i, one in f.all
       if one.id == id

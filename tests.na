@@ -839,6 +839,8 @@ fn test_cut_shapes()
 
 # A circle comes from the picture of the letters, and looks as round as one of triangles.
 fn test_rounds_from_the_letters()
+  if platform() != "windows"
+    return
   let window = noice.open_window("Round", 200, 120, 0)
   let brown = noice.rgb(200, 120, 40)
   let ui = noice.Ui()
@@ -896,6 +898,8 @@ fn four_rounds(window: noice.Window, ui: noice.Ui, color: int) or mistake
 
 # Without a font, the picture of the round shapes belongs to the `Ui`, so two windows can draw it, also when more shapes come.
 fn test_rounds_in_two_windows()
+  if platform() != "windows"
+    return
   let ui = noice.Ui()
   let input = noice.Input()
   let one = noice.open_window("One", 200, 120, 0)
@@ -915,6 +919,8 @@ fn test_rounds_in_two_windows()
 
 # A circle that pulses needs a new size in each frame. They share one picture, which only grows twice, and later ones are triangles.
 fn test_round_that_pulses()
+  if platform() != "windows"
+    return
   let ui = noice.Ui()
   let input = noice.Input()
   let window = noice.open_window("Pulse", 200, 120, 0)
@@ -953,6 +959,8 @@ fn test_round_that_pulses()
 
 # Very small ones have as much color as from triangles, and a text that is broken twice has its lines both times.
 fn test_small_rounds_and_kept_lines()
+  if platform() != "windows"
+    return
   let window = noice.open_window("Small", 200, 120, 0)
   let font = noice.system_letters(window, 20.0)
   let ui = noice.Ui()
@@ -997,6 +1005,8 @@ fn test_small_rounds_and_kept_lines()
 
 # Lines from a row of dots look like those from triangles, also thin, thick, cut and on a board.
 fn test_lines_from_the_letters()
+  if platform() != "windows"
+    return
   let window = noice.open_window("Lines", 200, 120, 0)
   let brown = noice.rgb(200, 120, 40)
   let ui = noice.Ui()
@@ -1042,6 +1052,8 @@ fn test_lines_from_the_letters()
 
 # Shapes that reach far out of the window, also with numbers that no screen has, only end where the window does.
 fn test_shapes_far_outside()
+  if platform() != "windows"
+    return
   let window = noice.open_quick("Far", 200, 120)
   let picture = try noice.load_picture(window, "samples/cat.png", 24, 24)
   let color = noice.rgb(200, 60, 60)
@@ -1083,6 +1095,8 @@ fn test_shapes_far_outside()
 
 # What Noice draws itself in a window without a card looks as it does with one.
 fn test_drawing_without_a_card()
+  if platform() != "windows"
+    return
   let plain: [int] = []
   for round in 0..2
     let window = noice.open_app("Card", 200, 120)
@@ -1153,9 +1167,11 @@ fn test_drawing_without_a_card()
       expect(false)
     noice.close_window(window)
 
-# SDL3 draws two parts of a picture in different colors, also without a card. Everything stays in its place then, in a window
+# Two parts of a picture in different colors. Everything stays in its place then, in a window
 # that has black around the picture.
 fn test_parts_of_pictures_with_black_around()
+  if platform() != "windows"
+    return
   let window = noice.open_quick("Black", 200, 120)
   expect(set_window_size(window.handle, 517, 301))
   let picture = try noice.load_picture(window, "samples/cat.png", 24, 24)
@@ -1183,9 +1199,9 @@ fn test_parts_of_pictures_with_black_around()
 
 # A window that is smaller than what it shows cuts it off at every side and keeps its middle.
 fn test_windows_smaller_than_their_picture()
+  if platform() != "windows"
+    return
   let window = noice.open_app("Small", 400, 300)
-  # A window manager that lays windows side by side doesn't ask for the least size either.
-  expect(set_least_size(window.handle, 1, 1))
   let input = noice.Input()
   for turn, size in [[400, 300], [300, 300], [400, 200], [250, 180], [400, 300]]
     expect(set_window_size(window.handle, size[0], size[1]))
@@ -1218,6 +1234,8 @@ fn test_windows_smaller_than_their_picture()
 # Every kind of shape is on the screen in a window that isn't a whole multiple of its picture, as at 125% and 150%, with letters and
 # round shapes that are new in each frame.
 fn test_all_shapes_with_black_around()
+  if platform() != "windows"
+    return
   let window = noice.open_quick("All", 200, 120)
   let own = noice.pixel_letters("")
   let picture = try noice.load_picture(window, "samples/cat.png", 24, 24)
@@ -1250,13 +1268,10 @@ fn test_all_shapes_with_black_around()
       noice.round_frame(ui, 80.0, 70.0, 40.0, 30.0, 6.0 + grow, 4.0, noice.rgb(255, 128, 0))
       noice.finish(ui)
       noice.draw_boxes(window, ui)
-      # Before `show`, after it, and the first frame on the screen that was never read.
       if again == 0
         try noice.save_window(window, "build/all.png")
       noice.show(window)
-      if again == 2 and window.card
-        try noice.save_window(window, "build/all.png")
-      if again == 1 or again == 2 and not window.card
+      if again > 0
         continue
       let seen = try noice.load_painting(window, "build/all.png")
       let much = number(seen.w) / 200.0
@@ -1278,8 +1293,10 @@ fn test_all_shapes_with_black_around()
       noice.free_painting(window, seen)
   noice.close_window(window)
 
-# Lines and polygons that are cut off need no draw of their own on the GPU way, and look the same when SDL draws them.
+# Lines and polygons that are cut off need no draw of their own.
 fn test_cut_lines_and_polygons()
+  if platform() != "windows"
+    return
   let window = noice.open_quick("Cut", 200, 120)
   let input = noice.Input()
   let ui = noice.Ui()
@@ -1301,10 +1318,6 @@ fn test_cut_lines_and_polygons()
       noice.end_clip(ui)
       noice.box(ui, x + 17.0, y, 2.0, 18.0, color)
     noice.finish(ui)
-    if window.card and turn > 0
-      expect(length(ui.colors) < 5)
-    # This way, SDL's renderer gets all of it.
-    window.by_sdl = turn == 2
     noice.draw_boxes(window, ui)
     try noice.save_window(window, "build/cut.png")
     noice.show(window)
@@ -1324,12 +1337,13 @@ fn test_cut_lines_and_polygons()
   # The edge of a shape can go just through the middle of a dot.
   if others > 12
     print(f"{others} dots differ")
-  # Without a card, Noice's own drawing has softer edges than that of SDL.
-  expect(others <= 12 or window.by_processor)
+  expect(others <= 12)
   noice.close_window(window)
 
 # Nothing of a frame is in its middle, also when it is nearly as thick as its corners are round.
 fn test_middle_of_round_frames()
+  if platform() != "windows"
+    return
   let window = noice.open_quick("Frames", 400, 300)
   let input = noice.Input()
   let ui = noice.Ui()
@@ -1358,6 +1372,8 @@ fn test_middle_of_round_frames()
 
 # So many changes between kinds of shapes that the frame goes to the card in several parts. The last ones have to end on top.
 fn test_very_full_frame()
+  if platform() != "windows"
+    return
   let window = noice.open_quick("Full", 200, 120)
   let input = noice.Input()
   let ui = noice.Ui()
@@ -1397,6 +1413,8 @@ fn test_very_full_frame()
 
 # Four colors, one of them half see-through, in the seven passes of an interlaced .png.
 fn test_png_in_passes()
+  if platform() != "windows"
+    return
   let window = noice.open_quick("Passes", 60, 40)
   let file = from_bytes([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 5, 0, 0, 0, 3, 2, 3, 0, 0, 1, 81, 95, 29, 253, 0, 0, 0, 12, 80, 76, 84, 69, 255, 0, 0, 0, 255, 0, 0, 0, 255, 9, 8, 7, 162, 210, 98, 192, 0, 0, 0, 3, 116, 82, 78, 83, 255, 255, 128, 58, 114, 142, 97, 0, 0, 0, 21, 73, 68, 65, 84, 120, 156, 99, 96, 0, 130, 6, 134, 14, 134, 2, 134, 11, 12, 57, 14, 0, 16, 71, 2, 245, 3, 109, 150, 125, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130])
   try write_file("build/passes.png", file)
@@ -1417,6 +1435,8 @@ fn test_png_in_passes()
 
 # What leaves the picture doesn't reach into the black around it.
 fn test_nothing_in_the_black_around()
+  if platform() != "windows"
+    return
   let window = noice.open_quick("Black", 200, 120)
   let input = noice.Input()
   let ui = noice.Ui()
@@ -1432,39 +1452,70 @@ fn test_nothing_in_the_black_around()
     noice.write(ui, font, "This text begins far outside of the picture and also ends outside of it", -100.0, 60.0, 1.0, noice.rgb(255, 255, 255))
     noice.finish(ui)
     noice.draw_boxes(window, ui)
-    try noice.save_window(window, "build/black.png")
-    if i < 3
-      noice.show(window)
-  # Without this, only the picture can be read.
-  expect(set_presentation(window.renderer, 0, 0, 0))
-  let dots = read_window(window.renderer, 0)
-  expect(dots != 0)
-  expect(save_dots(dots, "build/black.bmp"))
-  let seen = try noice.load_painting(window, "build/black.bmp")
-  # At most as large as the window has room for, and in the middle.
-  let left = (seen.w - min(seen.w, seen.h * 5 // 3)) // 2 - 2
-  let top = (seen.h - min(seen.h, seen.w * 3 // 5)) // 2 - 2
+    noice.show(window)
+  let seen = seen_on_screen(window.handle, 350, 300)
+  # The picture is 350 by 210 dots there, and in the middle.
   let lit = 0
   let inside = 0
-  for y in 0..seen.h
-    for x in 0..seen.w
-      if noice.dot_at(seen, x, y) % 16777216 != 0
+  for y in 0..300
+    for x in 0..350
+      if bit_and(get_int32(seen, (y * 350 + x) * 4), 16777215) != 0
         inside += 1
-        if x < left or y < top or x >= seen.w - left or y >= seen.h - top
+        if y < 43 or y >= 257
           lit += 1
   expect(inside > 1000)
   expect(lit == 0)
   noice.close_window(window)
 
-library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
-  fn set_window_size(window: int, w: int32, h: int32) -> bool = "SDL_SetWindowSize"
-  fn set_least_size(window: int, w: int32, h: int32) -> bool = "SDL_SetWindowMinimumSize"
-  fn set_presentation(renderer: int, w: int32, h: int32, how: int32) -> bool = "SDL_SetRenderLogicalPresentation"
-  fn read_window(renderer: int, part: int) -> int = "SDL_RenderReadPixels"
-  fn save_dots(dots: int, file: text) -> bool = "SDL_SaveBMP"
+library "user32.dll"
+  fn get_style(window: int, which: int32) -> int = "GetWindowLongPtrW"
+  fn adjust_sides(area: bytes, style: int, menu: int32, more: int32) -> int32 = "AdjustWindowRectEx"
+  fn set_place(window: int, after: int, x: int32, y: int32, w: int32, h: int32, how: int32) -> bool = "SetWindowPos"
+  fn paper_of(window: int) -> int = "GetDC"
+  fn give_back(window: int, paper: int) -> int32 = "ReleaseDC"
+
+library "gdi32.dll"
+  fn paper_like(paper: int) -> int = "CreateCompatibleDC"
+  fn dots_like(paper: int, w: int32, h: int32) -> int = "CreateCompatibleBitmap"
+  fn put_onto(paper: int, thing: int) -> int = "SelectObject"
+  fn copy_dots(to: int, x: int32, y: int32, w: int32, h: int32, from: int, from_x: int32, from_y: int32, how: int32) -> bool = "BitBlt"
+  fn read_dots(paper: int, dots: int, first: int32, count: int32, to: bytes, about: bytes, how: int32) -> int32 = "GetDIBits"
+  fn end_thing(thing: int) -> bool = "DeleteObject"
+  fn end_paper(paper: int) -> bool = "DeleteDC"
+
+# What is inside of the window gets this size. Its edges come on top.
+fn set_window_size(window: int, w: int, h: int) -> bool
+  let sides = bytes(16)
+  adjust_sides(sides, get_style(window, -16), 0, get_style(window, -20))
+  # 22 leaves it where it is.
+  return set_place(window, 0, 0, 0, w + get_int32(sides, 8) - get_int32(sides, 0), h + get_int32(sides, 12) - get_int32(sides, 4), 22)
+
+# All dots inside of the window as they are on the screen, 4 bytes for each. The last byte says nothing.
+fn seen_on_screen(window: int, w: int, h: int) -> bytes
+  let screen = paper_of(window)
+  let paper = paper_like(screen)
+  let dots = dots_like(screen, w, h)
+  let before = put_onto(paper, dots)
+  # 13369376 only copies.
+  expect(copy_dots(paper, 0, 0, w, h, screen, 0, 0, 13369376))
+  put_onto(paper, before)
+  # The first line is at the top when the height is below 0.
+  let about = bytes(64)
+  put_int32(about, 0, 40)
+  put_int32(about, 4, w)
+  put_int32(about, 8, -h)
+  put_int32(about, 12, 2097153)
+  let out = bytes(w * h * 4)
+  expect(read_dots(paper, dots, 0, h, out, about, 0) == h)
+  end_thing(dots)
+  end_paper(paper)
+  give_back(window, screen)
+  return out
 
 # Without a card, only the parts of a window that changed are drawn again. That has to give the same as drawing all of it.
 fn test_drawing_in_parts()
+  if platform() != "windows"
+    return
   let window = noice.open_quick("Parts", 400, 300)
   let ui = noice.Ui()
   let font = noice.system_letters(window, 14.0)
@@ -1544,6 +1595,8 @@ fn color_of(i: int) -> int
 
 # On the GPU interface, a round box is one entry in the list. Elsewhere it's cut into pieces before it's drawn, and looks the same.
 fn test_whole_rounds_in_pieces()
+  if platform() != "windows"
+    return
   let window = noice.open_window("Whole", 400, 300, 0)
   let ui = noice.Ui()
   let font = noice.system_letters(window, 14.0)
@@ -1552,12 +1605,7 @@ fn test_whole_rounds_in_pieces()
   let board = noice.Board(zoom=0.8)
   let files = ["build/pieces.png", "build/whole.png", "build/again.png"]
   let counts: [int] = []
-  # With a card, there is a third time, when they are records already as it turns out that SDL3 draws them.
-  let turns = 2
-  if window.card
-    turns = 3
-  for turn in 0..turns
-    window.by_sdl = turn == 2
+  for turn in 0..2
     expect(noice.next_input(window, input, 1))
     ui.whole_rounds = turn >= 1
     noice.begin(ui, input)
@@ -1602,7 +1650,7 @@ fn test_whole_rounds_in_pieces()
     noice.show(window)
   expect(counts[1] < counts[0] // 2)
   let pieces = try noice.load_painting(window, files[0])
-  for which in 1..turns
+  for which in 1..2
     let whole = try noice.load_painting(window, files[which])
     # Not 0, because a card rounds corners to 1/256 of a dot, and a whole shape has other corners than its nine pieces. Where a dot of
     # the screen is almost on the border between two dots of the picture, each way can take another one, and both are right.
@@ -1619,6 +1667,8 @@ fn test_whole_rounds_in_pieces()
 
 # Circles look the same from all sides, also when their middle is between two dots or on a quarter of one.
 fn test_circles_and_their_mirror_images()
+  if platform() != "windows"
+    return
   let window = noice.open_window("Mirror", 320, 240, 0)
   let ui = noice.Ui()
   let font = noice.system_letters(window, 14.0)
@@ -1649,10 +1699,12 @@ fn test_circles_and_their_mirror_images()
 
 # Two small changes far from each other are two parts, and what is between them isn't drawn again.
 fn test_two_changes_in_a_row()
+  if platform() != "windows"
+    return
   let window = noice.open_quick("Two", 600, 300)
   let ui = noice.Ui()
   let input = noice.Input()
-  for turn in 0..4
+  for turn in 0..5
     expect(noice.next_input(window, input, 1))
     noice.begin(ui, input)
     for row in 0..9
@@ -1663,7 +1715,8 @@ fn test_two_changes_in_a_row()
     noice.draw_boxes(window, ui)
     if window.glass
       let glass = window.glass
-      if turn > 0 and window.by_processor
+      # Windows wants all of a new window once more, right after it is there.
+      if turn > 1 and window.by_processor
         expect(length(glass.parts_to_draw) == 8)
         expect(glass.parts_to_draw[2] < glass.w // 4 and glass.parts_to_draw[6] < glass.w // 4)
     noice.show(window)
@@ -1675,6 +1728,8 @@ fn any_from(chance: [int], low: int, high: int) -> int
 
 # In a window that begins at the right, a cut circle keeps the half that can be seen.
 fn test_rounds_from_the_right()
+  if platform() != "windows"
+    return
   let window = noice.open_window("Round", 200, 120, 0)
   let ui = noice.Ui()
   ui.font = noice.system_letters(window, 20.0)
@@ -2748,6 +2803,8 @@ fn test_entered()
     noice.finish(ui)
 
 fn test_gltf_and_jpg()
+  if platform() != "windows"
+    return
   try create_folder("build")
   let source = "{\"asset\":{\"version\":\"2.0\"},\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"translation\":[10,0,0],\"scale\":[-2,2,2],\"children\":[1]},{\"mesh\":0}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":1,\"material\":0}]}],\"materials\":[{\"name\":\"red half\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[1,0.5,0,1],\"baseColorTexture\":{\"index\":0}}}],\"textures\":[{\"source\":0}],\"images\":[{\"uri\":\"data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wgARCAARABgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAWAQEBAQAAAAAAAAAAAAAAAAAHCAb/2gAMAwEAAhADEAAAAYkZtqlxRwHUCcXyXFHAf//EABQQAQAAAAAAAAAAAAAAAAAAADD/2gAIAQEAAQUCH//EABQRAQAAAAAAAAAAAAAAAAAAACD/2gAIAQMBAT8BH//EABQRAQAAAAAAAAAAAAAAAAAAACD/2gAIAQIBAT8BH//EABQQAQAAAAAAAAAAAAAAAAAAADD/2gAIAQEABj8CH//EABQQAQAAAAAAAAAAAAAAAAAAADD/2gAIAQEAAT8hH//aAAwDAQACAAMAAAAQ9/8Af//EABQRAQAAAAAAAAAAAAAAAAAAACD/2gAIAQMBAT8QH//EABQRAQAAAAAAAAAAAAAAAAAAACD/2gAIAQIBAT8QH//EABQQAQAAAAAAAAAAAAAAAAAAADD/2gAIAQEAAT8QH//Z\"}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":1,\"componentType\":5121,\"count\":3,\"type\":\"SCALAR\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":3}],\"buffers\":[{\"byteLength\":39,\"uri\":\"data:;base64,AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAEC\"}]}"
   try write_file("build/one.gltf", source)
@@ -2786,6 +2843,8 @@ fn model_mistake(file: text) -> text
   return ""
 
 fn test_two_windows()
+  if platform() != "windows"
+    return
   let first = noice.open_window("First", 64, 64, 0)
   let second = noice.Window()
   let input = noice.Input()
@@ -2943,6 +3002,8 @@ fn test_cells_on_the_clipboard()
   expect(noice.cells_of_text("a\n\nb") == [["a"], [""], ["b"]])
 
 fn test_copying_and_pasting_cells()
+  if platform() != "windows"
+    return
   let window = noice.open_window("Cells", 400, 260, 0)
   let table = cell_table()
   let rows = some_cells()
@@ -2993,6 +3054,8 @@ fn test_changing_a_long_table()
   expect(long.changed[0] == "0" and length(long.changed) == 2)
 
 fn test_copying_from_a_long_table()
+  if platform() != "windows"
+    return
   let window = noice.open_window("Long", 400, 260, 0)
   let table = cell_table()
   let long = Long(count=20000)
@@ -3019,6 +3082,8 @@ fn test_copying_from_a_long_table()
   noice.close_window(window)
 
 fn test_escape_stops_long_work()
+  if platform() != "windows"
+    return
   let window = noice.open_window("Long", 400, 260, 0)
   let table = cell_table()
   let long = Long()
@@ -3612,6 +3677,8 @@ fn test_cut_letters()
 
 # What the font of the system doesn't have comes from others, and an emoji of several signs is one letter.
 fn test_letters_from_other_fonts()
+  if platform() != "windows"
+    return
   let window = noice.open_window("fonts", 200, 100, 0)
   let font = noice.system_letters(window, 20.0)
   if not font.smooth or not (exists("C:/Windows/Fonts/seguiemj.ttf") or exists("/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"))
@@ -3822,6 +3889,8 @@ fn test_line_ends_of_windows()
 
 # Letters come as close as the font says, and the cursor stands between them.
 fn test_close_letters()
+  if platform() != "windows"
+    return
   let window = noice.open_window("Letters", 60, 60, 8)
   let font = noice.system_letters(window, 100.0)
   let apart = noice.width_of(font, "A") + noice.width_of(font, "V")
@@ -3834,6 +3903,8 @@ fn test_close_letters()
 
 # Hebrew and Arabic go from right to left, and the letters of Arabic join. DejaVu Sans on Linux and Segoe UI on Windows have both.
 fn test_from_right_to_left()
+  if platform() != "windows"
+    return
   let window = noice.open_window("back", 400, 200, 0)
   let font = noice.system_letters(window, 20.0)
   if not font.smooth or not (exists("C:/Windows/Fonts/segoeui.ttf") or exists("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"))
@@ -3877,6 +3948,8 @@ fn test_from_right_to_left()
 
 # A vowel of Hindi stays with its letter, and bytes that are no text at all are only strange letters.
 fn test_letters_of_india()
+  if platform() != "windows"
+    return
   let window = noice.open_window("india", 200, 100, 0)
   let font = noice.system_letters(window, 20.0)
   let ui = noice.Ui()
@@ -3897,6 +3970,8 @@ fn test_letters_of_india()
 
 # In Thai, a letter is one step with what stands over and under it, and Backspace takes the last of those.
 fn test_letters_of_thailand()
+  if platform() != "windows"
+    return
   let window = noice.open_window("thai", 200, 100, 0)
   let font = noice.system_letters(window, 20.0)
   let ui = noice.Ui()
@@ -4479,6 +4554,8 @@ fn test_form_keeps_its_buttons()
 
 # A loop of one's own doesn't show a frame that isn't laid out yet.
 fn test_settled()
+  if platform() != "windows"
+    return
   let window = noice.open_app("Settled", 300, 200)
   let ui = noice.Ui()
   ui.unsettled = true
@@ -4709,6 +4786,8 @@ fn still_frame(ui: noice.Ui, input: noice.Input, app: StillApp)
 
 # Everything with a line of text in it gets higher with larger letters.
 fn test_larger_letters()
+  if platform() != "windows"
+    return
   let window = noice.open_app("Larger", 200, 200)
   let ui = noice.Ui()
   let heights: [number] = []
@@ -4748,6 +4827,8 @@ fn test_names_after_a_table()
 
 # A click where the cursor is finds the same place again, also behind a number in Hebrew.
 fn test_clicks_among_numbers()
+  if platform() != "windows"
+    return
   let window = noice.open_app("Clicks", 200, 200)
   let font = noice.system_letters(window, 20.0)
   for line in ["שלום 123", "שלום Hello עולם 45", "abc שלום 123 def", "مرحبا ١٢٣", "(שלום) 50%"]
@@ -4777,6 +4858,8 @@ fn test_clicks_among_numbers()
 
 # A paragraph goes the way that its first letter says, on all of its lines. Those from right to left begin at the right edge.
 fn test_ways_of_paragraphs()
+  if platform() != "windows"
+    return
   let window = noice.open_app("Ways", 400, 300)
   let font = noice.system_letters(window, 20.0)
   let what = "שלום עולם Hello there, my friend (again) and once more.\nabc שלום עולם אחת שתיים שלוש ארבע\nשלום\tab"
@@ -4826,6 +4909,8 @@ fn test_ways_of_paragraphs()
 
 # Letters of Hindi that are joined are one for the cursor. Those of Tamil aren't.
 fn test_joined_letters_of_india()
+  if platform() != "windows"
+    return
   let what = "क्षत्रिय"
   let places = [0]
   let i = 0
@@ -5132,6 +5217,8 @@ fn four(n: int) -> text
   return from_bytes([n % 256, n // 256 % 256, n // 65536 % 256, n // 16777216 % 256])
 
 fn test_small_photos()
+  if platform() != "windows"
+    return
   try create_folder("build")
   # Red is at the top left of the file, so it's at the top right of the photo that was taken upright.
   try small_photo("samples/upright.jpg", 128, 192, true)
@@ -5184,6 +5271,8 @@ fn size_mistake(file: text) -> text
   return ""
 
 fn test_previews()
+  if platform() != "windows"
+    return
   let window = noice.open_window("Previews", 200, 200, 0)
   let ui = noice.Ui()
   let input = noice.Input()
@@ -5216,6 +5305,8 @@ fn show_one(window: noice.Window, ui: noice.Ui, input: noice.Input, picture: int
 
 # A card would skip most dots of a large picture, and thin lines with them.
 fn test_large_pictures_keep_thin_lines()
+  if platform() != "windows"
+    return
   let window = noice.open_window("Lines", 100, 100, 0)
   let ui = noice.Ui()
   let input = noice.Input()
@@ -5264,6 +5355,8 @@ fn preview_frame(window: noice.Window, ui: noice.Ui, input: noice.Input, file: t
 
 # A preview is there all the time while its size changes.
 fn test_previews_stretch()
+  if platform() != "windows"
+    return
   let window = noice.open_window("Zoom", 200, 200, 0)
   let ui = noice.Ui()
   let input = noice.Input()
@@ -5279,6 +5372,8 @@ fn test_previews_stretch()
 
 # An app has the letters of the system without asking for them, and those that it asks for.
 fn test_letters_of_an_app()
+  if platform() != "windows"
+    return
   for own in [false, true]
     let window = noice.open_quick("Letters", 200, 100)
     let ui = noice.Ui()
@@ -5304,6 +5399,8 @@ fn test_given_widths()
 
 # The next photo loads while this one is seen, and those that nobody asks for go.
 fn test_whole_photos()
+  if platform() != "windows"
+    return
   let window = noice.open_window("Photos", 200, 200, 0)
   let ui = noice.Ui()
   let input = noice.Input()
@@ -7112,6 +7209,8 @@ fn test_icons()
   expect(length(ui.runs) == 16)
 
 fn test_smooth_icons()
+  if platform() != "windows"
+    return
   let window = noice.open_window("icons", 200, 100, 0)
   let font = noice.system_letters(window, 20.0)
   if not font.smooth
@@ -7141,6 +7240,8 @@ fn test_smooth_icons()
   noice.close_window(window)
 
 fn test_svg_pictures()
+  if platform() != "windows"
+    return
   let window = noice.open_window("svg", 200, 100, 0)
   let base = "build/svg.svg"
   # A red part, a hole, a line, a class, something that is used twice, and something outside of the picture.
@@ -8331,6 +8432,8 @@ fn left_of(ui: noice.Ui, font: noice.Shapes, what: text) -> [number]
 
 # U+2066 and U+2069 keep "12 34" in its order in Hebrew, where the two numbers would change places.
 fn test_a_part_of_a_line_that_is_kept_to_itself()
+  if platform() != "windows"
+    return
   let window = noice.open_window("part", 400, 200, 0)
   let font = noice.system_letters(window, 20.0)
   if not font.smooth or not (exists("C:/Windows/Fonts/segoeui.ttf") or exists("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"))

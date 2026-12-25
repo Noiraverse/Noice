@@ -1,4 +1,4 @@
-# Drawing through SDL3's GPU interface: the lists of a `Ui` go to the card as they are, with one record of 16 bytes for each box,
+# Drawing with the graphics card: the lists of a `Ui` go to the card as they are, with one record of 16 bytes for each box,
 # letter, triangle, piece of a line or picture. The shader in records.hlsl finds the rest in the lists.
 use direct
 use gpu
@@ -20,18 +20,8 @@ const line_kind = 805306368
 const plain_triangle = 1073741824
 const whole_picture = 1342177280
 
-# What stays on the card between frames. `size` is that of both buffers.
-record Stream
-  pipeline=0
-  # The same for the colors of the window, in the order that the screen wants.
-  straight=0
-  buffer=0
-  through=0
-  size=0
-  dots:bytes
-  # How pictures are read: each dot as it is, or mixed with those beside it.
-  hard=0
-  soft=0
+# Where the lists of a frame are put together. It stays, because a new one for each frame would take longer.
+record Stream dots:bytes
 
 # Some records in a row with the same picture.
 # `packed` says that they are in `ui.packed`.
@@ -45,113 +35,6 @@ const soft_dots = 4
 # The records of one `Ui` while they are put together. `at` is where the next one goes, in `stream.dots`.
 # `packed` is where `ui.packed` goes, in places of 16 bytes, and `glyphs` where `ui.glyphs` goes.
 record Batch at=0 count=0 packed=0 glyphs=0 letters=0 texture=0 last=0 last_texture=0 last_how=0 draws:[Draw]
-
-# Everything in the lists, into the pass that is open.
-fn draw_records(window: Window, ui: Ui, area: [number])
-  if not is_stream_there(window)
-    return
-  let batch = Batch()
-  let start = 0
-  if window.stream
-    start = fill_stream(window, ui, window.stream, batch, window.white)
-  if length(batch.draws) > 0 and send_stream(window, batch.at, ui)
-    draw_batch(window, batch, start, area, pipeline_of(window, false))
-
-fn draw_batch(window: Window, batch: Batch, start: int, area: [number], pipeline: int)
-  if not window.stream
-    return
-  let stream = window.stream
-  let known = bytes(32)
-  for i in 0..4
-    put_number(known, i * 4, area[i])
-  use_pipeline(window, pipeline)
-  let lists = bytes(8)
-  put_address(lists, 0, stream.buffer)
-  sdl_bind_gpu_vertex_storage_buffers(window.pass, 0, lists, 1)
-  let seen = bytes(16)
-  let texture = 0
-  let how = 0
-  for draw in batch.draws
-    if draw.texture != texture or bit_and(draw.how, soft_dots) != bit_and(how, soft_dots)
-      texture = draw.texture
-      put_address(seen, 0, texture)
-      put_address(seen, 8, pick_int(bit_and(draw.how, soft_dots) != 0, stream.soft, stream.hard))
-      sdl_bind_gpu_fragment_samplers(window.pass, 0, seen, 1)
-    how = draw.how
-    put_int32(known, 16, draw.first)
-    put_int32(known, 24, bit_and(how, 3))
-    put_int32(known, 20, start)
-    put_int32(known, 28, 0)
-    if draw.packed
-      put_int32(known, 20, batch.packed)
-      put_int32(known, 28, batch.glyphs)
-    sdl_push_gpu_vertex_uniform_data(window.commands, 0, known, 32)
-    sdl_draw_gpu_primitives(window.pass, draw.corners, draw.count, 0, 0)
-
-# Whether the pipeline and the rest that stays are there.
-fn is_stream_there(window: Window) -> bool
-  if not window.stream
-    window.stream = Stream()
-  if window.stream
-    return has_pipeline(window, window.stream)
-  return false
-
-# Compiling takes most of the time that a window on the GPU interface needs to open on Windows, so all windows of a program share
-# what the first one made. It stays until the program ends.
-fn shared_part(window: Window, source: text, start: text, form: text) -> Part
-  if platform() != "windows" or window.spirv
-    return compiled(window, source, start, form)
-  let name = f"noice.{form}"
-  let known = sdl_get_pointer_property(sdl_get_global_properties(), name, 0)
-  if known != 0
-    # One more that uses it, for `let_go`.
-    ask_object(known, 1)
-    return Part(code=known, start=start)
-  let out = compiled(window, source, start, form)
-  if out.code != 0 and out.mistakes == ""
-    if sdl_set_pointer_property(sdl_get_global_properties(), name, out.code)
-      ask_object(out.code, 1)
-  return out
-
-# For the form of colors that `window` has at the moment.
-fn stream_pipeline(window: Window) -> int
-  let out = 0
-  let source = embed("records.hlsl")
-  let corners = shared_part(window, replace(source, "VALUES)", "b0, space1)"), "vs", "vs_5_1")
-  let dots = shared_part(window, replace(source, "VALUES)", "b0, space3)"), "ps", "ps_5_1")
-  if corners.mistakes + dots.mistakes != ""
-    if window.flat
-      # `to_card` has another way.
-      if corners.mistakes == ""
-        let_go(corners)
-      if dots.mistakes == ""
-        let_go(dots)
-      return 0
-    stop(corners.mistakes + dots.mistakes)
-  let first = on_card(window, corners, 0, 0, 1)
-  let second = on_card(window, dots, 1, 1, 0)
-  if first != 0 and second != 0
-    out = pipeline(window, first, second, false, true)
-  if first != 0
-    sdl_release_gpu_shader(window.device, first)
-  if second != 0
-    sdl_release_gpu_shader(window.device, second)
-  let_go(corners)
-  let_go(dots)
-  return out
-
-fn has_pipeline(window: Window, stream: Stream) -> bool
-  if stream.pipeline == 0
-    stream.pipeline = stream_pipeline(window)
-    # Every dot as it is, and only up to the edge of the picture.
-    let how = bytes(52)
-    for i in 3..6
-      put_int32(how, i * 4, 2)
-    stream.hard = sdl_create_gpu_sampler(window.device, how)
-    put_int32(how, 0, 1)
-    put_int32(how, 4, 1)
-    stream.soft = sdl_create_gpu_sampler(window.device, how)
-  return worked(window, stream.pipeline != 0 and stream.hard != 0 and stream.soft != 0)
 
 # Puts the lists and then the records into `stream.dots`. Gives back where the records begin, in places of 16 bytes.
 fn fill_stream(window: Window, ui: Ui, stream: Stream, batch: Batch, white: int) -> int
@@ -255,10 +138,6 @@ fn fill_stream(window: Window, ui: Ui, stream: Stream, batch: Batch, white: int)
 # The whole picture that is entry `i`.
 fn whole_on_card(window: Window, ui: Ui, batch: Batch, i: int)
   let at = ui.colors[i] - pictured
-  let picture = ui.pictures[at]
-  if window.device != 0
-    picture_on(window, batch, picture)
-    return
   let there = picked(window, ui, at, ui.boxes[i * 4 + 2], ui.boxes[i * 4 + 3])
   if there != batch.last or batch.count == 0
     batch.last = there
@@ -266,19 +145,9 @@ fn whole_on_card(window: Window, ui: Ui, batch: Batch, i: int)
     batch.last_how = how_read(window, there)
   change_picture(batch, batch.last_texture, batch.last_how)
 
-fn picture_on(window: Window, batch: Batch, picture: int)
-  if picture != batch.last
-    batch.last = picture
-    batch.last_texture = texture_of(picture)
-    batch.last_how = pick_int(contains(window.canvases, picture), multiplied, 0)
-  change_picture(batch, batch.last_texture, batch.last_how)
-
 # The same for triangles.
 fn picture_by_corners(window: Window, ui: Ui, batch: Batch, i: int)
   let picture = ui.pictures[int(ui.boxes[i * 4 + 2])]
-  if window.device != 0
-    picture_on(window, batch, picture)
-    return
   let there = real(window, picture)
   if there != 0 and contains(window.smaller, picture)
     let size = size_by_corners(ui, int(ui.boxes[i * 4]))
@@ -288,30 +157,16 @@ fn picture_by_corners(window: Window, ui: Ui, batch: Batch, i: int)
   batch.last = 0
   change_picture(batch, texture_in(window, there), how_read(window, there))
 
-# What the card knows a picture by. A window without SDL3 has numbers of its own.
+# What the card knows a picture by.
 fn texture_in(window: Window, picture: int) -> int
-  if platform() == "windows" and window.direct
+  if window.direct
     return picture
-  return texture_of(picture)
+  return 0
 
 fn how_read(window: Window, picture: int) -> int
-  if platform() == "windows" and window.direct
+  if window.direct
     return direct_how(window, picture)
-  return read_as(picture)
-
-# How SDL3 would read this picture.
-fn read_as(picture: int) -> int
-  let out = 0
-  let what = bytes(4)
-  sdl_get_texture_blend_mode(picture, what)
-  if get_int32(what, 0) == 16
-    out += multiplied
-  else if get_int32(what, 0) == 0 or not has_alpha(size_of_texture(picture)[2])
-    out += solid_dots
-  sdl_get_texture_scale_mode(picture, what)
-  if get_int32(what, 0) == 1
-    out += soft_dots
-  return out
+  return 0
 
 # The picture with the letters of entry `i`, as the card knows it. Most entries have the same as the one before.
 fn letters_on_card(window: Window, ui: Ui, batch: Batch, i: int) -> int
@@ -350,64 +205,3 @@ fn change_picture(batch: Batch, texture: int, how: int)
     push(batch.draws, Draw(first=batch.count, texture=texture, how=how))
     return
   push(batch.draws, Draw(texture=texture, how=how))
-
-# Hands over the first `size` bytes, and then the records of `ui`. What the card still draws keeps what was there before.
-fn send_stream(window: Window, size: int, ui: Ui) -> bool
-  let commands = sdl_acquire_gpu_command_buffer(window.device)
-  return worked(window, commands != 0) and is_stream_in(window, size, ui, commands) and worked(window, sdl_submit_gpu_command_buffer(commands))
-
-# Only puts it into the commands.
-fn is_stream_in(window: Window, size: int, ui: Ui, commands: int) -> bool
-  if window.stream
-    return is_put_in(window, window.stream, size, ui, commands)
-  return false
-
-fn is_put_in(window: Window, stream: Stream, lists: int, ui: Ui, commands: int) -> bool
-  let size = lists + ui.packed_end
-  let glyphs = 0
-  if ui.packed_end > 0
-    glyphs = ui.glyphs_end
-    size += 32 + glyphs
-  if stream.size < size
-    drop_buffers(window, stream)
-    stream.size = size + size // 2
-    stream.buffer = room_for(window, stream.size, 8)
-    let about = bytes(12)
-    put_int32(about, 4, stream.size)
-    stream.through = sdl_create_gpu_transfer_buffer(window.device, about)
-    if not worked(window, stream.buffer != 0 and stream.through != 0)
-      drop_buffers(window, stream)
-      return false
-  let place = sdl_map_gpu_transfer_buffer(window.device, stream.through, true)
-  if not worked(window, place != 0)
-    return false
-  copy_in(place, stream.dots, lists)
-  if ui.packed_end > 0
-    copy_in(place + lists, ui.packed, ui.packed_end)
-    if glyphs > 0
-      copy_in(place + lists + ui.packed_end + 32, ui.glyphs, glyphs)
-  sdl_unmap_gpu_transfer_buffer(window.device, stream.through)
-  put_into(commands, stream.through, stream.buffer, size, true)
-  return true
-
-fn drop_buffers(window: Window, stream: Stream)
-  if stream.buffer != 0
-    sdl_release_gpu_buffer(window.device, stream.buffer)
-  if stream.through != 0
-    sdl_release_gpu_transfer_buffer(window.device, stream.through)
-  stream.buffer = 0
-  stream.through = 0
-  stream.size = 0
-
-fn drop_stream(window: Window)
-  if window.stream
-    let stream = window.stream
-    drop_buffers(window, stream)
-    if stream.pipeline != 0
-      sdl_release_gpu_graphics_pipeline(window.device, stream.pipeline)
-    if stream.straight != 0
-      sdl_release_gpu_graphics_pipeline(window.device, stream.straight)
-    for each in [stream.hard, stream.soft]
-      if each != 0
-        sdl_release_gpu_sampler(window.device, each)
-  window.stream = none

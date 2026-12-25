@@ -63,7 +63,6 @@ use onto
 use records
 use reset
 use areas
-use cards
 use dots
 use draw
 use frame
@@ -346,7 +345,7 @@ record Ui
   boxed_group=false
   boxed_colors=0
   boxed_runs=0
-  # Whether a round box is one entry in `runs`, which only works in windows on the GPU interface, and how many of these there are.
+  # Whether a round box is one entry in `runs`, which only works in windows that the card draws, and how many of these there are.
   whole_rounds=false
   wholes=0
   # The records for the card, how many bytes of it this frame has, where each entry begins, and the length of `colors` while the last
@@ -1069,9 +1068,7 @@ fn light_theme() -> Theme
 
 # Whether the person chose a light look for apps in the settings of the system. It needs an open window.
 fn system_is_light() -> bool
-  if platform() == "windows" and is_direct_wished()
-    return is_windows_light()
-  return sdl_get_system_theme() == 1
+  return is_windows_light()
 
 fn set_theme(ui: Ui, theme: Theme)
   do_set_theme(ui, theme)
@@ -2110,7 +2107,7 @@ fn pixel_suggest(ui: Ui, font: Shapes, value: text, items: [text], left: number,
   return do_suggest(ui, font, value, items, left, top, w)
 
 # A text box for a password, which shows a dot for each letter. The text can't be copied out of it, Ctrl+Z doesn't keep it, and
-# `describe` and scripts only say "hidden". The system hears that it is a password where SDL tells it, so that an input method
+# `describe` and scripts only say "hidden". The system hears that it is a password, so that an input method
 # doesn't learn it. What happens to the text after that is up to the program, so don't print it or save it.
 fn password(ui: Ui, value: text, hint: text) -> text
   let font = font_of(ui)
@@ -2417,19 +2414,18 @@ fn pixel_ask(ui: Ui, font: Shapes, title: text, what: text, buttons: [text]) -> 
 fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -> [number]
   return do_start_dialog(ui, font, title, wide, high)
 
-# A window that draws what a `Ui` wants, and tells it what the mouse, the keys and gamepads did. It draws through SDL3's own
-# 2D drawing. The widgets know nothing of it, so another way to draw can take its place.
+# A window that draws what a `Ui` wants, and tells it what the mouse, the keys and gamepads did. The widgets know
+# nothing of it.
 
 # `w` and `h` are the size that a program draws in.
 #   dropped   a file or folder that was dropped on the window, or "". The mouse is where it was dropped then
 #   drops     whether the person holds something from another program over the window
 #   busy      whether anything happened in the last call
 #   woke      whether the window got the keyboard back since the last call
-#   by_keys          whether Noice works out the typed letters from the keys, because the system doesn't send any
 #   lost             whether the graphics card was reset. `restart_card` helps then. Only windows for shaders have it
 #   was_reset        true for one frame after the card was reset, in a window without shaders. Letters and the pictures of
 #                    `load_picture` are back by then. Canvases are empty, and `update_painting` brings back a painting
-#   kept             keeps each frame, so that `look` can put it where SDL3 can read it. That is slower
+#   kept             keeps each frame, so that `look` can read it
 #   scale            how many dots of the screen one of the program's is, after `fit_window`. 0 stands for the whole number
 #                    that fits
 #   again            whether the next call doesn't wait
@@ -2443,9 +2439,6 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
 #                    `closes` is true for one frame, so that the program can ask first
 record Window
   handle=0
-  renderer=0
-  # For programs that draw or read with SDL3 by themselves: every frame goes through `renderer` then.
-  by_sdl=false
   w=0
   h=0
   dropped=""
@@ -2454,7 +2447,6 @@ record Window
   last_job=0
   busy=false
   woke=false
-  by_keys=false
   lost=false
   was_reset=false
   kept=false
@@ -2475,13 +2467,8 @@ record Window
   copied:[Painting]
   # The songs that this window unpacks while they play.
   musics:[Music]
-  # The rest is for Noice itself. What SDL says about an event, and the corners of what goes to the card.
+  # The rest is for Noice itself. What an event says.
   event:bytes
-  corners:bytes
-  many:bytes
-  many_white:bytes
-  many_parts:bytes
-  many_order:bytes
   # The size at the start, the smallest one, and the window that this one opened next to.
   first_w=0
   first_h=0
@@ -2501,9 +2488,6 @@ record Window
   # The word that the first window ended when the keys went to another one, and when.
   moved=""
   moved_at=0
-  # The letters that it took back last, and when.
-  ended=""
-  ended_at=0
   # What the system knows of it, which is `types_text` of window.na at first, and what this frame wants.
   typing=2
   asked=0
@@ -2514,14 +2498,11 @@ record Window
   editing_in=0
   # How often it held back an event for letters that another window hasn't taken yet.
   held_back=0
-  lines:[int]
   put_back=false
   later:[bytes]
   later_said:[text]
   # The mouse pointer, and whether the mouse is over this window.
   pointer=Pointer.arrow
-  pointers:{int: int}
-  pointed=false
   # The loop: whether a frame began, after how many milliseconds the next one has to come, how many there were, when the last
   # one came and how many seconds it took, whether the next one is the same again and how many like that nobody saw, what
   # `every` counts, and the steps of a script.
@@ -2537,11 +2518,6 @@ record Window
   script:Script
   # What fingers on the screen do.
   fingers:Fingers
-  # A picture that a script draws on instead of the window, once it changed the size. 0 is for none, and `on_trial` says that
-  # one is needed.
-  on_trial=false
-  trial=0
-  trial_size:[int]
   settings:Settings
   # Drawing without shaders: what is behind everything, whether colors mix with it, the pictures of all canvases, and what
   # `finish_canvas` puts back. Empty while nothing draws into one.
@@ -2549,38 +2525,23 @@ record Window
   behind=false
   # True after `draw_boxes` left everything out, because the window shows it already.
   skips=false
-  mixes=false
   canvases:[int]
   before:[int]
   # Letters: the pictures of pixel letters, and the corners of smooth ones.
   sheets:{int: int}
   # How many of the parts of each one are in the window's picture.
   sheet_parts:{int: int}
-  text_parts:bytes
-  text_ink:bytes
   # Pictures: where each came from and what stands for it now, because the card can be reset. When the card began to fail, those
   # to free after the frame, and the photos of `preview`.
   sources:{int: Source}
   renewed:{int: int}
   last_number=0
-  failing=0
-  fails=false
-  remade=false
   gone:[Gone]
   previews:Previews
   # The graphics card, for windows with shaders: how its dots look, what draws the boxes and shapes, what everything is drawn
   # into, and the frame that is on its way.
-  device=0
-  form=0
   smooth=true
-  shaders=""
-  stream: Stream
-  # A usual window on SDL3's GPU interface has this, and `flat` is for one without a place for how far away each dot is.
-  card: Card
-  flat=false
-  # Whether its card takes shaders as SPIR-V, as Vulkan does.
-  spirv=false
-  # Whether it stays on the usual renderer, how many of its last frames had many shapes, and since when they count. `first_drawn`
+  # Whether it stays with who draws it now, how many of its last frames had many shapes, and since when they count. `first_drawn`
   # is when it drew for the first time, and `quiet` says that nothing happened for a moment.
   stays=false
   very_full=false
@@ -2592,21 +2553,11 @@ record Window
   hurries=false
   # The pictures of `draw_picture` over shaders that wait for the next thing.
   waiting: Ui
-  pipeline=0
-  white=0
-  no_copies=0
-  sampler=0
-  shared:[int]
   picture=0
   picture_w=0
   picture_h=0
-  fine=0
-  depth=0
-  commands=0
   pass=0
   parted=false
-  fence=0
-  ahead=0
   known:bytes
   # The pipelines and the shaders of model.hlsl, and the light for models: its direction, and how strong it is.
   models:{int: int}
@@ -2614,7 +2565,6 @@ record Window
   light:[number]
   eye:[number]
   # What shaders draw into in this frame, for a frame of `next_frame` that comes again, and the color behind them, or -1.
-  target=0
   paper=-1
   # Whether the processor draws the window, what the last frame of `next_frame` drew, and when it was shown.
   by_processor=false
@@ -2628,7 +2578,7 @@ record Window
   next_frame_at=0
   last:Drawn
   shown_at=0
-  # A window without SDL3, from direct.na.
+  # The window itself, from direct.na.
   direct:Direct
   # The smaller copies of pictures, by their numbers.
   smaller:{int: Smaller}
@@ -2643,12 +2593,7 @@ record Window
 const resizable = 32
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
-  if platform() == "windows" and is_direct_wished()
-    let window = open_direct(title, w, h, flags, false, false)
-    if window
-      return window
-  let handle = new_window(title, w, h, flags)
-  return window_with(handle, new_renderer(handle), w, h)
+  return opened_direct(title, w, h, flags, false)
 
 fn scale_of(window: Window) -> number
   if window.scale > 0.0
@@ -2658,7 +2603,7 @@ fn scale_of(window: Window) -> number
 
 fn must(worked: bool)
   if not worked
-    stop("SDL3: " + sdl_get_error())
+    stop("The system refused something that this program needs. " + trouble())
 
 # What the last frame of `ui` shows, one line for each widget and each text: its kind, its name, what is in it and where it
 # is. It needs `noice.Ui(tells=true)`.
@@ -2745,7 +2690,7 @@ fn open_app(title: text, w: int, h: int) -> Window
 
 # The same for a small program, such as a list of tasks or a form. The processor draws it, and the graphics card, which takes most
 # of the time and memory at the start, isn't used. Everything looks the same, but a window as large as the screen in which much moves
-# takes more of the processor. macOS and Wayland can't do it, so it is the same as `open_app` there.
+# takes more of the processor.
 fn open_quick(title: text, w: int, h: int) -> Window
   return do_open_quick(title, w, h)
 
@@ -3131,7 +3076,7 @@ record Job
   # On Windows, the program for the system, and what holds it and all that it starts, so that they can end together.
   handle=0
   group=0
-  # Whether Windows itself started it, and not SDL3.
+  # Whether Windows itself started it.
   direct=false
   input=0
   output=0
@@ -3258,8 +3203,6 @@ fn format_size(count: int) -> text
 fn clear(window: Window, back: int)
   if window.handle == 0
     return
-  if window.device != 0 and not is_there(window)
-    return
   if window.pass != 0 and has_scenes(window)
     # What shaders draw covers all of it.
     return
@@ -3267,10 +3210,6 @@ fn clear(window: Window, back: int)
   window.back = back
   window.skips = false
   window.editing = []
-  # Shaders cover all of it, so a window for them waits until something else is drawn. One beside the first waits too, because
-  # `draw_boxes` may find that nothing changed.
-  if window.device == 0 and window.beside == 0 and not window.by_processor and not window.card
-    to_renderer(window)
 
 fn draw_boxes(window: Window, ui: Ui)
   do_draw_boxes(window, ui)
@@ -3308,17 +3247,13 @@ fn draw_picture(window: Window, picture: int, left: number, top: number, w: numb
 fn hurry(window: Window)
   window.hurries = true
   set_pace(window, false)
-  if window.device != 0
-    # A third picture in turn, so that the card never waits for the screen to let go of one. With the screen's own pace,
-    # that would only make the mouse lag.
-    must(sdl_set_gpu_allowed_frames_in_flight(window.device, 3))
 
 # Puts a text on the clipboard. False when that didn't work, for example without a window.
 fn copy_text(what: text) -> bool
+  if platform() != "windows"
+    return false
   # A text for C ends at a 0.
-  if platform() == "windows" and is_direct_wished()
-    return put_on_clipboard(replace(what, from_bytes([0]), ""))
-  return sdl_set_clipboard_text(replace(what, from_bytes([0]), ""))
+  return put_on_clipboard(replace(what, from_bytes([0]), ""))
 
 # The text on the clipboard. Text boxes paste by themselves.
 fn copied_text() -> text
@@ -3342,10 +3277,8 @@ fn tell_person(window: Window, title: text, what: text) -> bool
   return do_tell_person(window, title, what)
 
 fn set_title(window: Window, title: text)
-  if platform() == "windows" and window.direct
+  if window.direct
     set_direct_title(window, window.direct, title)
-    return
-  sdl_set_window_title(window.handle, title)
 
 # The picture for the window in its corner and in the bar of the system, from a PNG file. 64 by 64 dots are enough.
 fn set_icon(window: Window, file: text) or mistake
@@ -3353,7 +3286,7 @@ fn set_icon(window: Window, file: text) or mistake
 
 # An icon next to the clock, with a menu, for an app that goes on without its window. Call it in every frame. Gives back which of
 # `items` was chosen, counted from 0, or -1. "-" is a line between them. `file` is a picture or a .svg, and `tip` is what shows
-# when the mouse is over it. On Linux, not every desktop shows such icons.
+# when the mouse is over it.
 #
 #   window.asks = true
 #   let chosen = noice.tray_menu(window, "icon.png", "My app", ["Open", "-", "Quit"])
@@ -3364,7 +3297,7 @@ fn set_icon(window: Window, file: text) or mistake
 fn tray_menu(window: Window, file: text, tip: text, items: [text]) -> int
   return do_tray_menu(window, file, tip, items)
 
-# Hides the window while its icon next to the clock stays. On Linux it is minimized, because the icon can be missing there. False
+# Hides the window while its icon next to the clock stays. False
 # without an icon, and the window stays then.
 fn hide_window(window: Window) -> bool
   return do_hide_window(window)
@@ -3375,9 +3308,9 @@ fn show_window(window: Window)
 
 # Lets the window cover the whole screen, or makes it a window again. False when the system refuses.
 fn set_full(window: Window, full: bool) -> bool
-  if platform() == "windows" and window.direct
+  if window.direct
     return set_direct_full(window, window.direct, full)
-  return sdl_set_window_fullscreen(window.handle, full)
+  return false
 
 # Call it after `finish` with `ui.pointer`, which the widgets set, or with one of your own.
 fn set_pointer(window: Window, pointer: Pointer)
@@ -3411,7 +3344,7 @@ fn save_window(window: Window, file: text) or mistake
 
 # A picture that a program draws itself, for effects, for a painting that stays, or for something that takes long to draw
 # and rarely changes. `picture` is for `picture` and `draw_picture`, and `picture_of` gives it to shaders.
-record Canvas w=0 h=0 picture=0 texture=0 fine=0 depth=0 used=false
+record Canvas w=0 h=0 picture=0 texture=0 used=false
 
 # `w` and `h` are its size in dots. It works in both kinds of windows.
 fn new_canvas(window: Window, w: int, h: int) -> Canvas
@@ -3513,16 +3446,14 @@ fn close_window(window: Window)
 # Sound. A `Speaker` is where it comes out. Without one in the computer, everything here still works and nothing is heard.
 record Speaker device=0 last=0 loudness=1.0 voices:{int: Voice} fading:[int] musics:[Music]
 
-# A sound in memory: where it is, how many bytes it has, and how SDL3 has to read it. `seconds` is how long it
+# A sound in memory: where it is, how many bytes it has, and how to read it. `seconds` is how long it
 # takes, and `loud` its highest number, where 1 is as loud as a speaker goes.
 record Sound data=0 size=0 how:bytes seconds=0.0 loud=0.0
 
 fn open_speaker() -> Speaker
   let out = Speaker()
-  if platform() == "windows" and is_own_sound()
+  if platform() == "windows"
     out.device = open_own_device()
-  else if has_sdl(for_sound)
-    out.device = sdl_open_audio_device(-1, 0)
   return out
 
 fn close_speaker(speaker: Speaker)
@@ -3598,7 +3529,6 @@ fn stop_sound(speaker: Speaker, playing: int)
 # False after its end, and while it pauses it is still true.
 fn is_playing(speaker: Speaker, playing: int) -> bool
   forget_ended(speaker)
-  top_up_loops()
   feed_alone(speaker)
   return contains(speaker.voices, playing)
 
@@ -3633,7 +3563,7 @@ record Shader pipeline=0 solid=false mistakes=""
 record Mesh buffer=0 count=0
 
 # Many places for one mesh, on the graphics card. `most` is how many fit in it.
-record Copies buffer=0 through=0 count=0 most=0
+record Copies buffer=0 count=0 most=0
 
 # A picture on the graphics card, for shaders.
 record Picture texture=0
@@ -3660,7 +3590,6 @@ record Spot x=0.0 y=0.0 z=0.0 size=1.0 turn=0.0 which=0 color=16777215
 
 # A window like that of `open_window`, which can draw shaders too. The edges of meshes are smooth. Shaders that fill the
 # window gain nothing from that, so a program without meshes can set `window.smooth` to false before it loads a shader.
-# On Linux, it needs the program glslc, which compiles the shaders, or those of `keep_shaders`. Macs can't draw shaders yet.
 fn open_shader_window(title: text, w: int, h: int, flags: int) -> Window
   return do_open_shader_window(title, w, h, flags)
 
@@ -3672,16 +3601,6 @@ fn restart_card(window: Window)
   leave_card(window)
   use_card(window)
 
-# Keeps compiled shaders in this folder, and takes them from there the next time. On Linux, where a compiler has to be
-# installed, a program that comes with this folder runs without one. Call it before the first `load_shader`, start the
-# program once so that all its shaders are loaded, and hand on the folder with it. Windows has its compiler and needs none.
-fn keep_shaders(window: Window, folder: text)
-  if platform() != "linux"
-    return
-  window.shaders = copy(folder)
-  if not exists(folder)
-    make_path(folder)
-
 # `source` is HLSL with a function `ps`, which gives the color of a dot. With a function `vs` too, it draws a mesh, and
 # without one the whole window. shader.hlsl has what both can use.
 fn load_shader(window: Window, source: text) -> Shader
@@ -3689,8 +3608,6 @@ fn load_shader(window: Window, source: text) -> Shader
 
 fn free_shader(window: Window, shader: Shader)
   drop_pipeline(window, shader.pipeline)
-  if window.pipeline == shader.pipeline
-    window.pipeline = 0
   shader.pipeline = 0
 
 # Eight numbers for each corner: its place, the direction that its side looks in, and its place on a picture, which goes
@@ -3717,9 +3634,7 @@ fn move_copies(window: Window, copies: Copies, spots: [Spot])
 
 fn free_copies(window: Window, copies: Copies)
   drop_buffer(window, copies.buffer)
-  drop_through(window, copies.through)
   copies.buffer = 0
-  copies.through = 0
   copies.count = 0
   copies.most = 0
 
@@ -3747,14 +3662,11 @@ fn fill_window(window: Window, w: int, h: int)
   window.scale = 0.0
   window.w = max(w, all[0] // size)
   window.h = max(h, all[1] // size)
-  set_size(window)
 
 # How small the person can make a window that `fit_window` fits. Call it once, before the loop.
 fn set_smallest(window: Window, w: int, h: int)
   window.least_w = max(w, 1)
   window.least_h = max(h, 1)
-  if window.scale > 0.0
-    keep_smallest(window)
 
 # The same for apps with smooth letters: everything has the size that the person chose in the settings of the system, and
 # is sharp there too. More room in the window means more room for the app, and nothing gets larger. `w` and `h` are the size
@@ -3782,7 +3694,7 @@ fn draw_shader(window: Window, shader: Shader, mesh: Mesh, spot: Spot, pictures:
   if window.pass == 0 or shader.pipeline == 0
     return
   put_spot(window.known, spot)
-  draw_with(window, shader, mesh, window.no_copies, 1, pictures)
+  draw_with(window, shader, mesh, 0, 1, pictures)
 
 # The same with a solid shader, for each of the `copies` of the mesh.
 fn draw_copies(window: Window, shader: Shader, mesh: Mesh, copies: Copies, pictures: [Picture])
@@ -3864,10 +3776,7 @@ record Model
   placed:[Placed]
   stuffs:[Stuff]
   pictures:[int]
-  commands=0
-  waiting=0
   places=0
-  places_through=0
   buffers:[int]
   shelves:[Shelf]
   moves:[ModelMove]
