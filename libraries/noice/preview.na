@@ -2,6 +2,7 @@
 use direct
 use dots
 use fingers
+use png
 use svg
 use files
 use gpu
@@ -147,7 +148,7 @@ fn begin_preview(window: Window, all: Previews, one: Preview, key: text, file: t
   all.loads = copy(key)
 
 fn load_more(window: Window, all: Previews, one: Preview, file: text, until: int)
-  let surface = 0
+  let image = Image()
   if is_jpeg(all.data)
     let jpeg = all.jpeg
     if jpeg
@@ -160,18 +161,19 @@ fn load_more(window: Window, all: Previews, one: Preview, file: text, until: int
         if not hand_rows(window, all, jpeg, until)
           return
       else if fine
-        surface = surface_of_jpeg(jpeg) else 0
-        surface = sized(surface, all.w, all.h)
+        let whole = take all.jpeg
+        if whole
+          image = image_sized(image_of_jpeg(whole), all.w, all.h)
   else
-    # SDL3 reads the others, and only as a whole.
-    surface = surface_of_size(window, file, all.w, all.h) else 0
+    # The others are only read as a whole.
+    image = image_of_size(window, file, all.w, all.h) else Image()
   one.picture = -1
   if not one.whole and not contains(all.latest, file)
     # Other sizes of it can't be read either.
     all.latest[file] = copy(all.loads)
   let picture = 0
-  if surface != 0
-    picture = picture_from(window, surface)
+  if image.w != 0
+    picture = picture_from(window, image)
   else if all.picture != 0
     picture = numbered(window, all.picture, Source())
     all.picture = 0

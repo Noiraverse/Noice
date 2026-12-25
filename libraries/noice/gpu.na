@@ -2,6 +2,7 @@
 # of Windows and the program glslc on Linux.
 use direct
 use dots
+use png
 use svg
 use noice
 use shrink
@@ -26,7 +27,6 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_memcpy_from(to: bytes, from: int, size: int) -> int = "SDL_memcpy"
   fn sdl_memcpy_over(to: int, from: int, size: int) -> int = "SDL_memcpy"
   fn sdl_memset4(to: bytes, what: int32, count: int) -> int = "SDL_memset4"
-  fn sdl_create_surface(w: int32, h: int32, form: int32) -> int = "SDL_CreateSurface"
   fn sdl_create_surface_from(w: int32, h: int32, form: int32, dots: bytes, row: int32) -> int = "SDL_CreateSurfaceFrom"
   fn sdl_set_window_icon(window: int, surface: int) -> bool = "SDL_SetWindowIcon"
   fn sdl_convert_surface(surface: int, form: int32) -> int = "SDL_ConvertSurface"
@@ -81,7 +81,6 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_get_render_output_size(renderer: int, w: bytes, h: bytes) -> bool = "SDL_GetRenderOutputSize"
   fn sdl_render_coordinates_to_window(renderer: int, x: number, y: number, window_x: bytes, window_y: bytes) -> bool = "SDL_RenderCoordinatesToWindow"
   fn sdl_get_window_pixel_density(window: int) -> number = "SDL_GetWindowPixelDensity"
-  fn sdl_load_surface(file: text) -> int = "SDL_LoadSurface"
   fn sdl_create_texture(renderer: int, form: int32, access: int32, w: int32, h: int32) -> int = "SDL_CreateTexture"
   fn sdl_create_texture_with_properties(renderer: int, how: int32) -> int = "SDL_CreateTextureWithProperties"
   fn sdl_destroy_texture(texture: int) = "SDL_DestroyTexture"
@@ -658,37 +657,21 @@ fn picture_on_card(window: Window, dots: bytes, w: int, h: int, in_row: int, for
   sdl_release_gpu_transfer_buffer(window.device, through)
   return out
 
-# A texture with the dots of this surface, which ends here. 0 when the graphics card was reset, and -1 when SDL3 can't read
-# the surface.
-fn surface_on_card(window: Window, surface: int, form: int) -> int
-  # Red, green, blue and alpha with a byte each.
-  let plain = sdl_convert_surface(surface, 376840196)
-  sdl_destroy_surface(surface)
-  if plain == 0
-    return -1
-  # The start of an SDL_Surface: its width, its height, the bytes in a row, and where the dots are.
-  let about = bytes(32)
-  sdl_memcpy_from(about, plain, 32)
-  let h = get_int32(about, 12)
-  let row = get_int32(about, 16)
-  let dots = bytes(row * h)
-  sdl_memcpy_from(dots, address_in(about, 24), row * h)
-  sdl_destroy_surface(plain)
-  return picture_on_card(window, dots, get_int32(about, 8), h, row // 4, form)
+# A texture with the dots of this picture, or 0 when the graphics card was reset.
+fn image_on_card(window: Window, image: Image, form: int) -> int
+  return picture_on_card(window, image.dots, image.w, image.h, image.w, form)
 
 # A picture for SDL3's own drawing that shaders can read too, or 0.
-fn shared_picture(window: Window, surface: int) -> int
-  let about = bytes(16)
-  sdl_memcpy_from(about, surface, 16)
-  let texture = surface_on_card(window, surface, plain_form)
+fn shared_picture(window: Window, image: Image) -> int
+  let texture = image_on_card(window, image, plain_form)
   if texture <= 0
     return 0
   push(window.shared, texture)
   let how = sdl_create_properties()
   must(sdl_set_pointer_property(how, "SDL.texture.create.gpu.texture", texture))
   must(sdl_set_number_property(how, "SDL.texture.create.format", 376840196))
-  must(sdl_set_number_property(how, "SDL.texture.create.width", get_int32(about, 8)))
-  must(sdl_set_number_property(how, "SDL.texture.create.height", get_int32(about, 12)))
+  must(sdl_set_number_property(how, "SDL.texture.create.width", image.w))
+  must(sdl_set_number_property(how, "SDL.texture.create.height", image.h))
   let out = sdl_create_texture_with_properties(window.renderer, how)
   sdl_destroy_properties(how)
   if out != 0
@@ -759,24 +742,14 @@ fn canvas_pass(window: Window, canvas: Canvas, view: View, back: int)
   worked(window, window.pass != 0)
   canvas.used = true
 
-# A copy of the surface for a file, where the colors don't have their alpha in them. The surface ends here.
-fn without_alpha_in_colors(surface: int) -> int
-  let plain = sdl_convert_surface(surface, 376840196)
-  sdl_destroy_surface(surface)
-  if plain == 0
-    return 0
-  let about = bytes(32)
-  sdl_memcpy_from(about, plain, 32)
-  let size = get_int32(about, 12) * get_int32(about, 16)
-  let dots = bytes(size)
-  sdl_memcpy_from(dots, address_in(about, 24), size)
-  for i in 0..size // 4
+# For a file, where the colors don't have their alpha in them.
+fn take_alpha_out(image: Image)
+  let dots = image.dots
+  for i in 0..image.w * image.h
     let much = get_byte(dots, i * 4 + 3)
     if much > 0 and much < 255
       for k in 0..3
         put_byte(dots, i * 4 + k, min(255, (get_byte(dots, i * 4 + k) * 255 + much // 2) // much))
-  sdl_memcpy(address_in(about, 24), dots, size)
-  return plain
 
 fn empty_depth(texture: int) -> bytes
   let out = bytes(32)
@@ -1009,9 +982,7 @@ fn lists_over(window: Window, ui: Ui)
 fn empty_picture(window: Window, w: int, h: int) -> int
   if window.device == 0
     return numbered(window, plain_picture(window, w, h, false), Source(w=w, h=h))
-  let surface = sdl_create_surface(w, h, 376840196)
-  must(surface != 0)
-  let out = shared_picture(window, surface)
+  let out = shared_picture(window, Image(w=w, h=h, dots=bytes(w * h * 4)))
   if not worked(window, out != 0)
     return 0
   # Each dot of a letter is one dot of the screen.
@@ -1086,141 +1057,58 @@ fn room_through(window: Window, first: int, wide: int, rows: int, row: int) -> i
   sdl_unmap_gpu_transfer_buffer(window.device, out)
   return out
 
-# A picture file as a surface of SDL3, which the caller ends. A .jpg can come out smaller than it is when only `least_w` by
+# A picture file. A .jpg can come out smaller than it is when only `least_w` by
 # `least_h` dots are needed, because that is much faster. 0 is for all of it.
-fn open_surface(file: text, most: int, least_w: int, least_h: int) -> int or mistake
+fn open_image(file: text, most: int, least_w: int, least_h: int) -> Image or mistake
   let data = try read_file(file)
-  if is_jpeg(data)
-    let jpeg = jpeg_surface(data, most, least_w, least_h) else problem
-      fail "can't read the picture " + file + ": " + problem.message
-    return jpeg
-  if is_gif(data)
-    let still = gif_surface(data, most) else problem
-      fail "can't read the picture " + file + ": " + problem.message
-    return still
-  if is_webp(data)
-    let one = webp_surface(data, most) else problem
-      fail "can't read the picture " + file + ": " + problem.message
-    return one
-  if is_svg(data)
-    let drawn_one = svg_surface(data, most, least_w, least_h) else problem
-      fail "can't read the picture " + file + ": " + problem.message
-    return drawn_one
-  check_picture(data, most) else problem
+  return image_in(data, most, least_w, least_h) else problem
     fail "can't read the picture " + file + ": " + problem.message
-  let out = sdl_load_surface(file)
-  if out == 0
-    fail "can't read the picture " + file + ": " + sdl_get_error()
-  return out
 
 # The same for a picture that is in the memory already.
-fn surface_in(data: text, most: int) -> int or mistake
+fn image_in(data: text, most: int, least_w: int, least_h: int) -> Image or mistake
+  if is_png(data)
+    return try read_png(data, most)
   if is_jpeg(data)
-    return try jpeg_surface(data, most, 0, 0)
-  if is_gif(data)
-    return try gif_surface(data, most)
-  if is_webp(data)
-    return try webp_surface(data, most)
-  try check_picture(data, most)
-  # Bytes, because a text with zeros in it can't go to a library.
-  let all = bytes(length(data))
-  for i in 0..length(data)
-    put_byte(all, i, data[i])
-  let out = sdl_load_surface_io(sdl_io_from_const_mem(all, length(data)), true)
-  if out == 0
-    fail sdl_get_error()
-  return out
-
-fn svg_surface(data: text, most: int, least_w: int, least_h: int) -> int or mistake
-  let drawing = try read_svg(data)
-  let size = svg_size(drawing, least_w, least_h)
-  try check_size(size[0], size[1], most)
-  let borrowed = sdl_create_surface_from(size[0], size[1], 376840196, dots_of_drawing(drawing, size[0], size[1]), size[0] * 4)
-  let out = sdl_convert_surface(borrowed, 376840196)
-  sdl_destroy_surface(borrowed)
-  if out == 0
-    fail sdl_get_error()
-  return out
+    return image_of_jpeg(try read_jpeg(data, most, least_w, least_h))
+  if is_gif(data) or is_webp(data)
+    return try gif_image(data, most)
+  if is_svg(data)
+    let drawing = try read_svg(data)
+    let size = svg_size(drawing, least_w, least_h)
+    try check_size(size[0], size[1], most)
+    return Image(w=size[0], h=size[1], dots=dots_of_drawing(drawing, size[0], size[1]))
+  return try read_bmp(data, most)
 
 fn is_jpeg(data: text) -> bool
   return length(data) > 2 and data[0] == 255 and data[1] == 216
 
-fn jpeg_surface(data: text, most: int, least_w: int, least_h: int) -> int or mistake
-  return try surface_of_jpeg(try read_jpeg(data, most, least_w, least_h))
-
-fn surface_of_jpeg(jpeg: Jpeg) -> int or mistake
-  let w = jpeg.w
-  let h = jpeg.h
+fn image_of_jpeg(take jpeg: Jpeg) -> Image
   if jpeg.way > 4
-    w = jpeg.h
-    h = jpeg.w
-  # A surface of its own, because the first one only borrows the dots.
-  let borrowed = sdl_create_surface_from(w, h, 376840196, jpeg.out, w * 4)
-  let out = sdl_convert_surface(borrowed, 376840196)
-  sdl_destroy_surface(borrowed)
-  if out == 0
-    fail sdl_get_error()
-  return out
+    return Image(w=jpeg.h, h=jpeg.w, dots=take jpeg.out)
+  return Image(w=jpeg.w, h=jpeg.h, dots=take jpeg.out)
 
-# Another size of a surface, which ends here, or 0.
-fn scaled_to(surface: int, wide: int, high: int, w: int, h: int) -> int
-  # Red, green, blue and alpha. The colors are multiplied by alpha while they are mixed, or dots that can't be seen would
-  # leave a dark line around everything.
-  let from = sdl_convert_surface(surface, 376840196)
-  sdl_destroy_surface(surface)
-  if from == 0 or not sdl_premultiply_surface_alpha(from, false)
-    return 0
-  let now_w = wide
-  let now_h = high
-  while now_w != w or now_h != h
-    # By half at most, because one large step would skip most dots. 1 mixes the dots.
-    let next_w = max(w, (now_w + 1) // 2)
-    let next_h = max(h, (now_h + 1) // 2)
-    if now_w <= w
-      next_w = w
-    if now_h <= h
-      next_h = h
-    let next = sdl_scale_surface(from, next_w, next_h, 1)
-    sdl_destroy_surface(from)
-    if next == 0
-      return 0
-    from = next
-    now_w = next_w
-    now_h = next_h
-  let dots = dots_of(from)
-  if length(dots) == 0
-    return 0
-  for i in 0..w * h
-    let alpha = get_byte(dots, i * 4 + 3)
-    if alpha > 0 and alpha < 255
-      for k in 0..3
-        put_byte(dots, i * 4 + k, min((get_byte(dots, i * 4 + k) * 255 + alpha // 2) // alpha, 255))
-  let borrowed = sdl_create_surface_from(w, h, 376840196, dots, w * 4)
-  let out = sdl_convert_surface(borrowed, 376840196)
-  sdl_destroy_surface(borrowed)
-  return out
-
-# The dots of a surface, which ends here, or none of them when SDL3 can't read it. 8 more bytes at the end are its size.
-fn dots_of(surface: int) -> bytes
+# The picture in a surface of SDL3, which ends here. It has no dots when SDL3 can't read it.
+fn image_of(surface: int) -> Image
   let plain = sdl_convert_surface(surface, 376840196)
   sdl_destroy_surface(surface)
   if plain == 0
-    return bytes(0)
+    return Image()
   let about = bytes(32)
   sdl_memcpy_from(about, plain, 32)
   let w = get_int32(about, 8)
   let h = get_int32(about, 12)
-  let row = get_int32(about, 16)
-  let from = address_in(about, 24)
-  let out = bytes(w * h * 4 + 8)
-  let line = bytes(row * h)
-  sdl_memcpy_from(line, from, row * h)
-  for y in 0..h
-    for x in 0..w
-      put_int32(out, (y * w + x) * 4, get_int32(line, y * row + x * 4))
-  put_int32(out, w * h * 4, w)
-  put_int32(out, w * h * 4 + 4, h)
+  let out = Image(w=w, h=h, dots=surface_dots(plain, w, h))
   sdl_destroy_surface(plain)
+  return out
+
+# The same dots as a surface, which the caller ends, or 0.
+fn surface_from(image: Image) -> int
+  # The first one only borrows the dots.
+  if image.w == 0
+    return 0
+  let borrowed = sdl_create_surface_from(image.w, image.h, 376840196, image.dots, image.w * 4)
+  let out = sdl_convert_surface(borrowed, 376840196)
+  sdl_destroy_surface(borrowed)
   return out
 
 

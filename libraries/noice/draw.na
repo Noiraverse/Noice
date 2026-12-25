@@ -8,6 +8,7 @@ use letters
 use noice
 use onto
 use paper
+use png
 use preview
 use reset
 use shapes
@@ -398,7 +399,7 @@ fn do_load_picture(window: Window, file: text, w: int, h: int) -> int or mistake
     let picture = numbered(window, try picture_in_file(window, file, w, h), Source(file=file, w=w, h=h))
     can_shrink(window, picture, is_jpeg(head), false)
     return picture
-  let from = try surface_of_size(window, file, w, h)
+  let from = try image_of_size(window, file, w, h)
   # SDL3's own way waits for its next `show`, which windows for shaders rarely use.
   let out = shared_picture(window, from)
   if out == 0
@@ -518,17 +519,14 @@ fn do_save_window(window: Window, file: text) or mistake
   if window.lost
     fail "the graphics card was reset"
   to_renderer(window)
-  let dots = 0
+  let seen = Image()
   if platform() == "windows" and window.direct
-    dots = read_direct(window)
+    seen = read_direct(window)
   else
-    dots = read_window(window)
-  if dots == 0
+    seen = image_of(read_window(window))
+  if seen.w == 0
     fail "can't read the window: " + sdl_get_error()
-  save_surface(dots, file) else problem
-    sdl_destroy_surface(dots)
-    fail problem.message
-  sdl_destroy_surface(dots)
+  try save_image(seen, file)
   if window.trial != 0
     sdl_set_render_target(window.renderer, 0)
 
@@ -599,22 +597,17 @@ fn do_save_canvas(window: Window, canvas: Canvas, file: text) or mistake
   look(window)
   if window.lost or canvas.picture == 0
     fail "the graphics card was reset"
-  let dots = 0
+  let seen = Image()
   if platform() == "windows" and window.direct
-    dots = read_direct_canvas(window, real(window, canvas.picture))
+    seen = read_direct_canvas(window, real(window, canvas.picture))
   else
     worked(window, sdl_set_render_target(window.renderer, real(window, canvas.picture)))
-    dots = sdl_render_read_pixels(window.renderer, 0)
+    seen = image_of(sdl_render_read_pixels(window.renderer, 0))
     worked(window, sdl_set_render_target(window.renderer, 0))
-  if dots == 0
+  if seen.w == 0
     fail "can't read the canvas: " + sdl_get_error()
-  let plain = without_alpha_in_colors(dots)
-  if plain == 0
-    fail "can't read the canvas: " + sdl_get_error()
-  save_surface(plain, file) else problem
-    sdl_destroy_surface(plain)
-    fail problem.message
-  sdl_destroy_surface(plain)
+  take_alpha_out(seen)
+  try save_image(seen, file)
 
 fn do_free_canvas(window: Window, canvas: Canvas)
   if canvas.picture == 0
@@ -628,19 +621,15 @@ fn do_free_canvas(window: Window, canvas: Canvas)
   canvas.depth = 0
 
 fn do_load_painting(window: Window, file: text) -> Painting or mistake
-  return try painting_from(window, try open_surface(file, window.most_dots, 0, 0), file)
+  return try painting_from(window, try open_image(file, window.most_dots, 0, 0), file)
 
-# The surface ends here. `file` is for messages.
-fn painting_from(window: Window, from: int, file: text) -> Painting or mistake
-  let dots = dots_of(from)
-  let end = length(dots) - 8
-  if end <= 0
-    fail "can't read the picture " + file + ": " + sdl_get_error()
-  if get_int32(dots, end) > 16384 or get_int32(dots, end + 4) > 16384
+# `file` is for messages.
+fn painting_from(window: Window, from: Image, file: text) -> Painting or mistake
+  if from.w > 16384 or from.h > 16384
     fail "the picture " + file + " is larger than 16384 dots"
-  let out = new_painting(window, get_int32(dots, end), get_int32(dots, end + 4))
+  let out = new_painting(window, from.w, from.h)
   for i in 0..out.w * out.h
-    put_int32(out.dots, i * 4, get_int32(dots, i * 4))
+    put_int32(out.dots, i * 4, get_int32(from.dots, i * 4))
   update_painting(window, out)
   return out
 

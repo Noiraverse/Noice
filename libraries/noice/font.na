@@ -1,5 +1,6 @@
 # Smooth letters from .ttf and .otf files. It reads the outline of a letter, and works out how much of each dot is inside of it.
 # The letters go into one large picture, each only once for each size.
+use png
 use reset
 use rounds
 use noice
@@ -711,25 +712,15 @@ fn draw_font_pictures(ui: Ui, font: Font, from: Font, sign: Sign, size: number)
   push(ui.fresh, Dots(texture=font.texture, x=sign.x, y=sign.y, w=w, h=h, dots=dots))
 
 fn small_picture(picture: text, scale: number) -> Dots
-  let surface = surface_in(picture, 4194304) else 0
-  if surface == 0
+  let image = image_in(picture, 4194304, 0, 0) else Image()
+  if image.w == 0
     return Dots()
-  let about = bytes(32)
-  sdl_memcpy_from(about, surface, 32)
-  let wide = get_int32(about, 8)
-  let high = get_int32(about, 12)
-  let w = max(int(number(wide) * scale + 0.5), 1)
-  let h = max(int(number(high) * scale + 0.5), 1)
+  let w = max(int(number(image.w) * scale + 0.5), 1)
+  let h = max(int(number(image.h) * scale + 0.5), 1)
   if w > sheet or h > sheet
-    sdl_destroy_surface(surface)
     return Dots()
-  let small = scaled_to(surface, wide, high, w, h)
-  if small == 0
-    return Dots()
-  let dots = dots_of(small)
-  if length(dots) == 0
-    return Dots()
-  return Dots(w=w, h=h, dots=dots)
+  let small = image_sized(image, w, h)
+  return Dots(w=w, h=h, dots=take small.dots)
 
 # Finds a place in the picture of the font. False when there is none, or when the sign is too large for it.
 fn has_room(ui: Ui, font: Font, sign: Sign, w: int, h: int) -> bool

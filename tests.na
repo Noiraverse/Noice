@@ -1395,6 +1395,26 @@ fn test_very_full_frame()
     noice.free_painting(window, seen)
   noice.close_window(window)
 
+# Four colors, one of them half see-through, in the seven passes of an interlaced .png.
+fn test_png_in_passes()
+  let window = noice.open_quick("Passes", 60, 40)
+  let file = from_bytes([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 5, 0, 0, 0, 3, 2, 3, 0, 0, 1, 81, 95, 29, 253, 0, 0, 0, 12, 80, 76, 84, 69, 255, 0, 0, 0, 255, 0, 0, 0, 255, 9, 8, 7, 162, 210, 98, 192, 0, 0, 0, 3, 116, 82, 78, 83, 255, 255, 128, 58, 114, 142, 97, 0, 0, 0, 21, 73, 68, 65, 84, 120, 156, 99, 96, 0, 130, 6, 134, 14, 134, 2, 134, 11, 12, 57, 14, 0, 16, 71, 2, 245, 3, 109, 150, 125, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130])
+  try write_file("build/passes.png", file)
+  let colors = [noice.rgb(255, 0, 0), noice.rgb(0, 255, 0), noice.faded(noice.rgb(0, 0, 255), 0.5), noice.rgb(9, 8, 7)]
+  let seen = try noice.load_painting(window, "build/passes.png")
+  # What Noice writes can be read again, and has the same dots.
+  try noice.save_painting(seen, "build/passes_again.png")
+  let again = try noice.load_painting(window, "build/passes_again.png")
+  for one in [seen, again]
+    expect(one.w == 5 and one.h == 3)
+    for y in 0..3
+      for x in 0..5
+        expect(noice.dot_at(one, x, y) % 16777216 == colors[(x + y) % 4] % 16777216)
+    expect(noice.dot_at(one, 2, 0) != noice.rgb(0, 0, 255))
+  try write_file("build/cut.png", slice(file, 0, 90))
+  let cut = noice.load_painting(window, "build/cut.png") else noice.Painting()
+  expect(cut.w == 0)
+
 # What leaves the picture doesn't reach into the black around it.
 fn test_nothing_in_the_black_around()
   let window = noice.open_quick("Black", 200, 120)

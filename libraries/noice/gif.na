@@ -3,6 +3,7 @@
 use noice
 use files
 use gpu
+use png
 use reset
 use shrink
 use webp
@@ -263,23 +264,18 @@ fn unpack_gif(data: text, from: int, out: bytes) -> int
       limit *= 2
   return n
 
-# The first frame as a surface of SDL3, which the caller ends.
-fn gif_surface(data: text, most: int) -> int or mistake
+# The first frame.
+fn gif_image(data: text, most: int) -> Image or mistake
+  if is_webp(data) and not webp_moves(data)
+    let size = try webp_size(data)
+    return Image(w=size[0], h=size[1], dots=try webp_dots(data, 12, length(data), size[0], size[1], most))
   let g = try begin_gif(data, most)
   try first_gif_frame(g)
-  return try surface_of_gif(g)
+  return Image(w=g.wide, h=g.high, dots=take g.dots)
 
 fn first_gif_frame(g: Gif) or mistake
   if not try next_gif_frame(g)
     fail "there is no picture in it"
-
-fn surface_of_gif(g: Gif) -> int or mistake
-  let borrowed = sdl_create_surface_from(g.wide, g.high, 376840196, g.dots, g.wide * 4)
-  let out = sdl_convert_surface(borrowed, 376840196)
-  sdl_destroy_surface(borrowed)
-  if out == 0
-    fail sdl_get_error()
-  return out
 
 # A picture that moves when the file has several frames. Those have the size of the file, whatever `w` and `h` are.
 fn gif_picture(window: Window, file: text, w: int, h: int) -> int or mistake
@@ -289,12 +285,10 @@ fn gif_picture(window: Window, file: text, w: int, h: int) -> int or mistake
   first_gif_frame(g) else problem
     fail "can't read the picture " + file + ": " + problem.message
   let moves = g.wide * g.high <= most_moving and gif_moves(g)
-  let surface = try surface_of_gif(g)
+  let image = Image(w=g.wide, h=g.high, dots=copy(g.dots))
   if not moves
-    surface = sized(surface, w, h)
-  let out = 0
-  if surface != 0
-    out = picture_from(window, surface)
+    image = image_sized(image, w, h)
+  let out = picture_from(window, image)
   if out == 0
     fail "can't put the picture " + file + " on the graphics card: " + sdl_get_error()
   if window.device == 0

@@ -3,6 +3,7 @@
 use direct
 use dots
 use noice
+use png
 use records
 use reset
 use rows
@@ -252,30 +253,32 @@ fn finish_plain_canvas(window: Window, d: Direct)
   d.canvas = 0
 
 # Red, green, blue and alpha of a part of a picture as a surface of SDL3, with the alpha in the colors, or 0.
-fn plain_surface(dots: bytes, w: int, h: int, form: int) -> int
-  let borrowed = sdl_create_surface_from(w, h, form, dots, w * 4)
-  if borrowed == 0
-    return 0
-  let out = sdl_convert_surface(borrowed, 376840196)
-  sdl_destroy_surface(borrowed)
-  return out
+fn red_first(take image: Image, blue_first: bool, solid: bool) -> Image
+  for i in 0..image.w * image.h
+    let dot = get_int32(image.dots, i * 4)
+    if blue_first
+      dot = bit_or(bit_and(dot, 4278255360), bit_or(shift_left(bit_and(dot, 255), 16), bit_and(shift_right(dot, 16), 255)))
+    if solid
+      dot = bit_or(dot, 4278190080)
+    put_int32(image.dots, i * 4, dot)
+  return image
 
-fn read_plain(window: Window) -> int
+fn read_plain(window: Window) -> Image
   if window.back >= 0
     draw_own(window, Ui())
   let glass = glass_of(window)
   if glass.w == 0
-    return 0
-  return plain_surface(glass.dots, glass.w, glass.h, plain_dots)
+    return Image()
+  return red_first(Image(w=glass.w, h=glass.h, dots=copy(glass.dots)), true, true)
 
-fn read_plain_canvas(window: Window, picture: int) -> int
+fn read_plain_canvas(window: Window, picture: int) -> Image
   let glass = glass_of(window)
   if not contains(glass.looks, picture)
-    return 0
+    return Image()
   let look = glass.looks[picture]
   if length(look.dots) != look.w * look.h * 4
-    return 0
-  return plain_surface(look.dots, look.w, look.h, clear_dots)
+    return Image()
+  return red_first(Image(w=look.w, h=look.h, dots=copy(look.dots)), true, false)
 
 # What changed in this frame, for `show`. Several lists can be drawn one over the other before that.
 fn note_parts(d: Direct, glass: Glass)

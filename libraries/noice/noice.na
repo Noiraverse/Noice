@@ -9,6 +9,7 @@ use direct
 use gif
 use glide
 use icons
+use png
 use rich
 use rounds
 use strips
@@ -3480,13 +3481,7 @@ fn load_painting(window: Window, file: text) -> Painting or mistake
 
 # Saves it as a PNG.
 fn save_painting(painting: Painting, file: text) or mistake
-  let surface = sdl_create_surface_from(painting.w, painting.h, 376840196, painting.dots, painting.w * 4)
-  if surface == 0
-    fail "can't save the picture: " + sdl_get_error()
-  save_surface(surface, file) else problem
-    sdl_destroy_surface(surface)
-    fail problem.message
-  sdl_destroy_surface(surface)
+  try save_image(Image(w=painting.w, h=painting.h, dots=copy(painting.dots)), file)
 
 # Frees a picture of `load_picture`. A program that shows one file after another needs this. When this frame draws the picture
 # already, that still works, because it is only freed after the frame.
@@ -3720,12 +3715,12 @@ fn free_copies(window: Window, copies: Copies)
 
 # A PNG, JPEG or BMP file for shaders.
 fn load_shader_picture(window: Window, file: text) -> Picture or mistake
-  return try picture_on_shaders(window, try open_surface(file, window.most_dots, 0, 0), file, plain_form)
+  return try picture_on_shaders(window, try open_image(file, window.most_dots, 0, 0), file, plain_form)
 
 # The picture of a part of a model, or a white one when it has none.
 fn load_part_picture(window: Window, part: ModelPart) -> Picture or mistake
   if part.data != ""
-    return try picture_on_shaders(window, try surface_in(part.data, window.most_dots), "in the model", plain_form)
+    return try picture_on_shaders(window, try image_in(part.data, window.most_dots, 0, 0), "in the model", plain_form)
   if part.picture != ""
     return try load_shader_picture(window, part.picture)
   return Picture()

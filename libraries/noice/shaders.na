@@ -4,6 +4,7 @@ use gltf
 use gpu
 use noice
 use obj
+use png
 use poses
 use shapes
 use tools
@@ -94,18 +95,12 @@ fn do_move_copies(window: Window, copies: Copies, spots: [Spot])
   if new_on_card(window, copies.through, copies.buffer, what)
     copies.count = length(spots)
 
-fn picture_on_shaders(window: Window, surface: int, file: text, form: int) -> Picture or mistake
+fn picture_on_shaders(window: Window, image: Image, file: text, form: int) -> Picture or mistake
   needs_card(window, "load_shader_picture")
-  let about = bytes(32)
-  sdl_memcpy_from(about, surface, 32)
   # The largest that Direct3D 12 takes.
-  if get_int32(about, 8) > 16384 or get_int32(about, 12) > 16384
-    sdl_destroy_surface(surface)
+  if image.w > 16384 or image.h > 16384
     fail "the picture " + file + " is larger than 16384 dots"
-  let out = surface_on_card(window, surface, form)
-  if out < 0
-    fail "can't read the picture " + file + ": " + sdl_get_error()
-  return Picture(texture=out)
+  return Picture(texture=image_on_card(window, image, form))
 
 fn do_turn_view(ui: Ui, view: View, x_there: number, top: number, w: number, h: number)
   let me = place(ui, x_there, top, w, h)

@@ -11,8 +11,6 @@ use window
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_get_clipboard_data(kind: text, size: bytes) -> int = "SDL_GetClipboardData"
   fn sdl_has_clipboard_data(kind: text) -> bool = "SDL_HasClipboardData"
-  fn sdl_io_from_memory(data: int, size: int) -> int = "SDL_IOFromConstMem"
-  fn sdl_load_surface_from(io: int, close: bool) -> int = "SDL_LoadSurface_IO"
   fn sdl_free_at(which: int) = "SDL_free"
   fn sdl_copy_out(to: bytes, from: int, size: int) -> int = "SDL_memcpy"
   fn sdl_copy_in(to: int, from: bytes, size: int) -> int = "SDL_memcpy"
@@ -80,17 +78,14 @@ const no_copied_picture = "there is no picture on the clipboard"
 fn painting_in(window: Window, data: int, size: int) -> [Painting] or mistake
   if size < 30 or size > 2147483647
     return []
-  let start = bytes(30)
-  sdl_copy_out(start, data, 30)
-  let head: [int] = []
-  for i in 0..30
-    push(head, get_byte(start, i))
-  check_picture(from_bytes(head), window.most_dots) else problem
+  let all = bytes(size)
+  sdl_copy_out(all, data, size)
+  let file = text_in_bytes(all, size)
+  check_picture(file, window.most_dots) else problem
     fail "can't take the picture from the clipboard: " + problem.message
-  let surface = sdl_load_surface_from(sdl_io_from_memory(data, size), true)
-  if surface == 0
+  let image = image_in(file, window.most_dots, 0, 0) else problem
     return []
-  return [try painting_from(window, surface, "from the clipboard")]
+  return [try painting_from(window, image, "from the clipboard")]
 
 # SDL3 gives nothing for pictures that Windows turned into another kind, so Windows is asked itself. Browsers also put a PNG
 # file there.

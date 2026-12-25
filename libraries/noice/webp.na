@@ -42,14 +42,6 @@ fn webp_size(data: text) -> [int] or mistake
 fn webp_moves(data: text) -> bool
   return length(data) >= 30 and slice(data, 12, 16) == "VP8X" and data[20] // 2 % 2 == 1
 
-fn webp_surface(data: text, most: int) -> int or mistake
-  if webp_moves(data)
-    return try gif_surface(data, most)
-  let size = try webp_size(data)
-  let g = Gif(wide=size[0], high=size[1])
-  g.dots = try webp_dots(data, 12, length(data), size[0], size[1], most)
-  return try surface_of_gif(g)
-
 # The next part of the file: its name, where it begins and ends, and where the one after it is. Each one fills an even number.
 fn webp_part_end(data: text, at: int, end: int) -> int
   return min(at + 8 + low_first(data, at + 4, 4), end)

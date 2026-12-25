@@ -246,7 +246,7 @@ fn old_picture(window: Window, through: Window) -> Old
   let seen = sdl_render_read_pixels(window.renderer, 0)
   if seen == 0
     return out
-  out.texture = max(surface_on_card(through, seen, plain_form), 0)
+  out.texture = image_on_card(through, image_of(seen), plain_form)
   out.w = size[0]
   out.h = size[1]
   # The first copy takes longer, so that one goes into a dot that nobody sees, with the usual form of windows.

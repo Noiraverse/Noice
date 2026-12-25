@@ -511,11 +511,11 @@ fn do_set_icon(window: Window, file: text) or mistake
     # The small one is for the title, and the other for the list of windows.
     for large in [false, true]
       let side = direct_icon_side(large)
-      let dots = dots_of(try surface_of_size(window, file, side, side))
-      if length(dots) != side * side * 4 + 8 or not is_direct_icon_set(window, dots, side, large)
+      let image = try image_of_size(window, file, side, side)
+      if not is_direct_icon_set(window, image.dots, side, large)
         fail "the system didn't take the icon"
     return
-  let icon = try open_surface(file, window.most_dots, 0, 0)
+  let icon = surface_from(try open_image(file, window.most_dots, 0, 0))
   let worked_out = sdl_set_window_icon(window.handle, icon)
   sdl_destroy_surface(icon)
   # A window that a script works can be one that nothing shows.

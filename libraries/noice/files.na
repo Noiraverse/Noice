@@ -1,5 +1,6 @@
 # Files that others made. A model may only name files in its own folder, and nothing is read or decoded before its size is known.
 use noice
+use png
 use window
 use gltf
 use gpu
@@ -478,16 +479,15 @@ fn moment_on(day: int, seconds: int) -> int
     return after
   return before
 
-# Saves a surface of SDL3 as a PNG. It goes into a new file first, so that the old one stays whole when something goes wrong in between.
+# Saves a picture as a PNG. It goes into a new file first, so that the old one stays whole when something goes wrong in between.
 # A link in the file system stays one, and the file that it leads to is the new one.
-fn save_surface(surface: int, name: text) or mistake
+fn save_image(image: Image, name: text) or mistake
   let file = behind_link(name)
   let new = new_beside(file) else problem
     fail "can't write " + name + ": " + problem.message
-  if not sdl_save_png(surface, new)
-    let why = sdl_get_error()
+  write_file(new, png_of(image)) else problem
     end_new(new, file)
-    fail "can't write " + name + ": " + why
+    fail "can't write " + name + ": " + problem.message
   take_place(new, file) else problem
     fail "can't write " + name + ": " + problem.message
 

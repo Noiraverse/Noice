@@ -11,6 +11,7 @@ use noice
 use onto
 use pads
 use plain
+use png
 use records
 use rows
 use tools
@@ -1158,29 +1159,23 @@ fn put_direct_dots(window: Window, picture: int, dots: bytes, all_w: int, part: 
     return put_plain_dots(window, picture, dots, (part[1] * all_w + part[0]) * 4, all_w, part)
   return put_dots_in(vulkan_of(window), picture, part[0], part[1], part[2], part[3], vk_address(dots, dots, 0) + (part[1] * all_w + part[0]) * 4, all_w * 4)
 
-# The picture of a surface of SDL3, which ends here, or 0. SDL3 still reads the files.
-fn direct_surface(window: Window, surface: int) -> int
-  let dots = dots_of(surface)
-  let end = length(dots) - 8
-  if end <= 0
+# A picture for the program, or 0. The colors in `image` can have their alpha in them afterwards.
+fn direct_image(window: Window, image: Image) -> int
+  let w = image.w
+  let h = image.h
+  if w == 0 or h == 0
     return 0
-  let w = get_int32(dots, end)
-  let h = get_int32(dots, end + 4)
   if is_painted(window)
     let look = plain_look(window, w, h)
-    put_plain_dots(window, look, dots, 0, w, [0, 0, w, h])
+    put_plain_dots(window, look, image.dots, 0, w, [0, 0, w, h])
     glass_of(window).looks[look].premade = true
     return look
   let v = vulkan_of(window)
   let out = made_texture(v, w, h, true)
   if out == 0
     return 0
-  let clear = false
-  for i in 0..w * h
-    if get_byte(dots, i * 4 + 3) != 255
-      clear = true
-      break
-  if clear
+  let dots = image.dots
+  if not is_opaque(image)
     # Before dots are mixed for the smaller copies, their colors need their alpha in them, or what nobody can see would leave an edge.
     for i in 0..w * h
       let much = get_byte(dots, i * 4 + 3)
@@ -1578,11 +1573,11 @@ fn set_direct_pace(d: Direct, on: bool)
     d.vulkan.paced = on
     d.vulkan.stale = true
 
-# What this frame has so far, as a surface of SDL3, or 0.
-fn read_direct(window: Window) -> int
+# What this frame has so far, or an image without dots.
+fn read_direct(window: Window) -> Image
   let d = window.direct
   if not d
-    return 0
+    return Image()
   direct_waiting(window)
   if is_painted(window)
     return read_plain(window)
@@ -1604,11 +1599,11 @@ fn read_direct(window: Window) -> int
   let frame = made_frame(v, v.read_pass, view, w, h)
   let room = Memory()
   if frame == 0 or not made_room(v, room, w * h * 4, 2, [14, 6])
-    return 0
+    return Image()
   start_drawing(v, commands, v.read_pass, frame, w, h, back_bits(d.back))
   draw_layers(d, v, commands, w, h)
   vk(v, cmd_end_pass, [commands])
-  let out = read_image(v, commands, image, room, w, h, pick_int(v.form == plain_colors, 374740996, plain_dots))
+  let out = read_image(v, commands, image, room, w, h, v.form != plain_colors, true)
   drop_room(v, room)
   let_go_later(v, destroy_frame, frame)
   let_go_later(v, destroy_view, view)
@@ -1616,28 +1611,27 @@ fn read_direct(window: Window) -> int
   let_go_later(v, free_memory, memory)
   return out
 
-# What a canvas has, as a surface of SDL3, or 0. The colors have their alpha in them.
-fn read_direct_canvas(window: Window, picture: int) -> int
+# What a canvas has, or one without dots. The colors have their alpha in them.
+fn read_direct_canvas(window: Window, picture: int) -> Image
   if is_painted(window)
     return read_plain_canvas(window, picture)
   let v = vulkan_of(window)
   if not contains(v.textures, picture)
-    return 0
+    return Image()
   let commands = commands_of(v)
   let one = v.textures[picture]
   let image = one.image
   let room = Memory()
   if not made_room(v, room, one.w * one.h * 4, 2, [14, 6])
-    return 0
+    return Image()
   turn_image(v, commands, image, for_shaders, for_copies, 0, 1)
-  let out = read_image(v, commands, image, room, one.w, one.h, pick_int(one.form == plain_colors, 376840196, clear_dots))
+  let out = read_image(v, commands, image, room, one.w, one.h, one.form != plain_colors, false)
   turn_image(v, commands_of(v), image, for_copies, for_shaders, 0, 1)
   drop_room(v, room)
   return out
 
-# Copies a picture into memory that the program can read, waits for it, and makes a surface of it. `order` is how SDL3 calls the order
-# of its colors, with an alpha or without.
-fn read_image(v: Vulkan, commands: int, image: int, room: Memory, w: int, h: int, order: int) -> int
+# Copies a picture into memory that the program can read, and waits for it. `solid` is for one whose alpha means nothing.
+fn read_image(v: Vulkan, commands: int, image: int, room: Memory, w: int, h: int, blue_first: bool, solid: bool) -> Image
   vk(v, cmd_copy_out, [commands, image, for_copies, room.buffer, 1, block_of(v, 56, [16, 1, 28, 1, 44, w, 48, h, 52, 1])])
   submit(v, -1)
   let slot = v.slots[v.slot]
@@ -1647,7 +1641,4 @@ fn read_image(v: Vulkan, commands: int, image: int, room: Memory, w: int, h: int
   v.open = true
   let dots = bytes(w * h * 4)
   vk_copy_out(dots, room.place, w * h * 4)
-  let borrowed = sdl_create_surface_from(w, h, order, dots, w * 4)
-  let out = sdl_convert_surface(borrowed, 376840196)
-  sdl_destroy_surface(borrowed)
-  return out
+  return red_first(Image(w=w, h=h, dots=dots), blue_first, solid)

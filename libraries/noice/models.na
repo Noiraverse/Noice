@@ -4,6 +4,7 @@ use noice
 use json
 use gltf
 use obj
+use png
 use tools
 use files
 use gpu
@@ -195,7 +196,7 @@ fn add_obj(window: Window, out: Model, file: text, up: int) or mistake
     stuff.both_sides = true
     if part.picture != ""
       stuff.pictures[0] = length(out.pictures)
-      push(out.pictures, try model_picture(window, try open_surface(part.picture, window.most_dots, 0, 0), part.picture, true))
+      push(out.pictures, try model_picture(window, try open_image(part.picture, window.most_dots, 0, 0), part.picture, true))
     push(out.stuffs, stuff)
     let count = length(part.corners) // 8
     let what = bytes(count * 44)
@@ -692,20 +693,20 @@ fn picture_of_model(window: Window, json: Json, model: Gltf, image: int, folder:
   let where = text_of(json, inside_of(json, image, "uri"))
   if where != "" and not starts_with(where, "data:")
     let file = try file_in(folder, plain_address(where), up)
-    return try model_picture(window, try open_surface(file, window.most_dots, 0, 0), file, light)
+    return try model_picture(window, try open_image(file, window.most_dots, 0, 0), file, light)
   let data = ""
   if where != ""
     data = try data_at(folder, up, where)
   else
     let from = try view_of(json, model, int_of(json, inside_of(json, image, "bufferView"), -1))
     data = slice(model.buffers[from[0]], from[1], from[1] + from[2])
-  return try model_picture(window, try surface_in(data, window.most_dots), "in the model", light)
+  return try model_picture(window, try image_in(data, window.most_dots, 0, 0), "in the model", light)
 
-fn model_picture(window: Window, surface: int, file: text, light: bool) -> int or mistake
+fn model_picture(window: Window, image: Image, file: text, light: bool) -> int or mistake
   let form = plain_form
   if light
     form = light_form
-  let picture = try picture_on_shaders(window, surface, file, form)
+  let picture = try picture_on_shaders(window, image, file, form)
   return picture.texture
 
 # What is left of the light after the glass, for something as thick as the file says.

@@ -4,6 +4,7 @@ use act
 use direct
 use jobs
 use noice
+use png
 use svg
 use tools
 use window
@@ -51,7 +52,8 @@ fn do_tray_menu(window: Window, file: text, tip: text, items: [text]) -> int
     if tray.handle == 0 or tray.file != file
       let icon = 0
       if file != ""
-        icon = open_surface(file, window.most_dots, 64, 64) else 0
+        let image = open_image(file, window.most_dots, 64, 64) else Image()
+        icon = surface_from(image)
       if tray.handle == 0
         tray.handle = sdl_create_tray(icon, tip)
       else
