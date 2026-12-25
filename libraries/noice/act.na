@@ -3,6 +3,7 @@
 use direct
 use tray
 use icons
+use keyboard
 use cells
 use noice
 use system
@@ -13,10 +14,6 @@ use signs
 use turned
 use who
 use window
-
-library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
-  fn sdl_get_scancode_from_name(name: text) -> int32 = "SDL_GetScancodeFromName"
-  fn sdl_get_scancode_name(which: int32) -> text = "SDL_GetScancodeName"
 
 # A widget, or a text with -1 as its `kind`. `widget` is its number, and for a text how many widgets came before it. `inner`
 # is for a text in a widget, such as an item of a choice, and `front` for what is in a dialog.
@@ -434,14 +431,14 @@ fn give_up(what: text, said: [Said])
   print_error(what + "\nWhat is there:\n" + shown)
   exit(1)
 
-# The number of a key of SDL3, by the name that `Input.key` has.
+# The place of a key, by the name that `Input.key` has.
 fn key_number(name: text, said: [Said]) -> int
   let known = copy(name)
   if lower(name) == "enter"
     known = "Return"
   else if lower(name) == "esc"
     known = "Escape"
-  let out = sdl_get_scancode_from_name(known)
+  let out = place_of_name(known)
   if out == 0
     give_up(f"there is no key \"{name}\". Some names are Enter, Escape, Tab, Space, Left, Backspace, F1 and Ctrl+S.", said)
   return out
@@ -528,7 +525,7 @@ fn act_on(said: [Said], input: Input, step: text)
         give_up(f"\"{rest}\" isn't a key. Ctrl, Shift and Alt go before a \"+\".", said)
     let which = key_number(name, said)
     note_held(input, held)
-    input.key = sdl_get_scancode_name(which)
+    input.key = name_of_place(which)
     input.keys[which] = input.key
     if what == "key"
       input.tapped = which

@@ -78,6 +78,11 @@ jobs:
       - run: build/sound_test.exe
         env:
           SDL_AUDIO_DRIVER: dummy
+      # Through XAudio2 on Windows. The computers of GitHub may have no speaker, and then it has to say so.
+      - run: build/sound_test.exe
+        env:
+          SDL_AUDIO_DRIVER: dummy
+          NOICE_DIRECT: 1
       - run: build/noira.exe build shader_test.na --out build/shader_test.exe
       - run: build/shader_test.exe
       # Windows opens these without SDL3 when it has Vulkan, and with it when not.

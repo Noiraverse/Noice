@@ -31,3 +31,18 @@ fn place_name(place: int) -> text
   if place == 101
     return "Application"
   return ""
+
+# The same with the letters and signs of an American keyboard, for scripts. They work without a keyboard, and so on all computers alike.
+fn name_of_place(place: int) -> text
+  if place >= 4 and place <= 56 and (place < 40 or place > 44)
+    # The ones in the middle have names of their own.
+    return slice("ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890     -=[]\\#;'`,./", place - 4, place - 3)
+  return place_name(place)
+
+# 0 when no key has this name.
+fn place_of_name(name: text) -> int
+  let wanted = lower(name)
+  for place in 4..232
+    if wanted != "" and lower(name_of_place(place)) == wanted
+      return place
+  return 0
