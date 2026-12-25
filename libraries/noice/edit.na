@@ -147,13 +147,13 @@ fn mix_of(value: text) -> int
   let out = count
   let ends = min(count, 256)
   for i in 0..ends
-    out = (out * 31 + value[i]) % 2147483647
-    out = (out * 31 + value[count - 1 - i]) % 2147483647
+    out = bit_and(out * 31 + value[i], 281474976710655)
+    out = bit_and(out * 31 + value[count - 1 - i], 281474976710655)
   if count > 512
     let each = max((count - 512) // 1024, 1)
     let i = 256
     while i < count - 256
-      out = (out * 31 + value[i]) % 2147483647
+      out = bit_and(out * 31 + value[i], 281474976710655)
       i += each
   return out
 

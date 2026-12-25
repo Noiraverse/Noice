@@ -834,6 +834,8 @@ fn write_font(ui: Ui, font: Font, what: text, left: number, y: number, size: num
   let quarters = clamp(int(size * scale * 4.0 + 0.5), 1, 65535)
   if ui.packs and is_line_packed(ui, font, what, left, y, size, color, quarters)
     return
+  if not ui.packs and is_line_ready(ui, font, what, left, y, size, color, quarters)
+    return
   if is_laid(font, what)
     write_laid(ui, font, what, left, y, size, color, quarters)
     return
@@ -881,8 +883,7 @@ fn write_font(ui: Ui, font: Font, what: text, left: number, y: number, size: num
     if length(font.lacks) > 0
       give_lacking(ui, font)
   end_letters(ui, first, font.texture, paint)
-  if ui.packs
-    note_ready(ui, font, what, quarters)
+  note_ready(ui, font, what, quarters)
 
 # Makes a larger picture for each font whose letters didn't fit. The next frame takes it, and the smaller one goes a frame
 # later, because another Ui may still draw with it.

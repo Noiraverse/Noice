@@ -169,8 +169,16 @@ fn note_letters(ui: Ui, from: int, picture: int, color: int)
 fn cut_letters(ui: Ui, from: int)
   let at = length(ui.clip) - 4
   let to = from
+  let left = ui.clip[at]
+  let top = ui.clip[at + 1]
+  let right = ui.clip[at + 2]
+  let bottom = ui.clip[at + 3]
   for i in from // 8..length(ui.runs) // 8
     let n = i * 8
+    if to == n and ui.runs[n] >= left and ui.runs[n + 1] >= top and ui.runs[n + 2] <= right and ui.runs[n + 3] <= bottom and ui.runs[n] < right and ui.runs[n + 1] < bottom and ui.runs[n + 2] > left and ui.runs[n + 3] > top
+      # All of it is inside.
+      to += 8
+      continue
     let gone = false
     for k in 0..2
       let low = ui.clip[at + k]

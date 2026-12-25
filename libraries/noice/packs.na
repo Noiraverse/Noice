@@ -524,3 +524,68 @@ fn is_line_packed(ui: Ui, font: Font, what: text, left: number, y: number, size:
     # This entry has records with more than two triangles.
     ui.boxes[ui.packing * 4 - 3] = 1.0
   return true
+
+# The same for a window that takes no records: a line of letters that are all ready goes to `ui.runs`. False when one of them isn't.
+fn is_line_ready(ui: Ui, font: Font, what: text, left: number, y: number, size: number, color: int, quarters: int) -> bool
+  if font.slants or font.way == 1 or ui.glyph_scale != ui.scale
+    return false
+  let start = glyphs_of(ui, font, quarters)
+  if start < 0
+    return false
+  let count = length(what)
+  if not (abs(left) + abs(y) + size * number(count) * 4.0 < 500000.0)
+    return false
+  let ready = ui.glyphs
+  let first = length(ui.runs)
+  let close = font.close
+  let kerns = font.kerns >= 0
+  let dot = one_dot(ui)
+  let scale = 1.0 / dot
+  let base = round(y * scale)
+  let part = 1.0 / 65536.0
+  let x = left
+  let before = 0
+  for i in 0..count
+    let c = what[i]
+    let from = start + c * 32
+    let kind = 0
+    if c >= 32 and c < 128
+      kind = get_int32(ready, from)
+    if kind == 0
+      while length(ui.runs) > first
+        pop(ui.runs)
+      return false
+    if kerns and i > 0
+      let near = close[before * 128 + c]
+      if near >= 1000.0
+        near = closer(font, before, c)
+      x += near * size
+    before = c
+    if kind == 1
+      let near = x * scale
+      if near >= 0.0
+        near = number(int(near + 0.5))
+      else
+        near = round(near)
+      let a = near * dot + get_number(ready, from + 4)
+      let b = base * dot + get_number(ready, from + 8)
+      let begins = get_int32(ready, from + 20)
+      let ends = get_int32(ready, from + 24)
+      push(ui.runs, a)
+      push(ui.runs, b)
+      push(ui.runs, a + get_number(ready, from + 12))
+      push(ui.runs, b + get_number(ready, from + 16))
+      push(ui.runs, number(bit_and(begins, 65535)) * part)
+      push(ui.runs, number(bit_and(shift_right(begins, 16), 65535)) * part)
+      push(ui.runs, number(bit_and(ends, 65535)) * part)
+      push(ui.runs, number(bit_and(shift_right(ends, 16), 65535)) * part)
+    x += get_number(ready, from + 28) * size
+  let cut = length(ui.clip) - 4
+  if cut >= 0
+    # No letter reaches out by twice the size of its font.
+    let far = size * 2.0
+    let high = base * dot
+    if left - far < ui.clip[cut] or x + far > ui.clip[cut + 2] or high - far < ui.clip[cut + 1] or high + far > ui.clip[cut + 3]
+      cut_letters(ui, first)
+  note_letters(ui, first, font.texture, color)
+  return true
