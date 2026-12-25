@@ -1,4 +1,5 @@
 # Photos as small pictures and whole ones, which load a little in each frame, so that the program goes on meanwhile.
+use direct
 use dots
 use fingers
 use svg
@@ -196,7 +197,10 @@ fn fits_exactly(jpeg: Jpeg, all: Previews) -> bool
 # when it is done.
 fn hand_rows(window: Window, all: Previews, jpeg: Jpeg, until: int) -> bool
   if all.picture == 0
-    all.picture = plain_picture(window, all.w, all.h, false)
+    if platform() == "windows" and window.direct
+      all.picture = direct_picture(window, all.w, all.h, true)
+    else
+      all.picture = plain_picture(window, all.w, all.h, false)
     all.row = 0
     if all.picture == 0
       return true
@@ -216,7 +220,12 @@ fn hand_rows(window: Window, all: Previews, jpeg: Jpeg, until: int) -> bool
     put_int32(area, 4, all.row)
     put_int32(area, 8, all.w)
     put_int32(area, 12, rows)
-    if not sdl_update_texture_from(all.picture, area, dots + all.row * all.w * 4, all.w * 4)
+    let handed = false
+    if platform() == "windows" and window.direct
+      handed = put_direct_dots(window, all.picture, jpeg.out, all.w, [0, all.row, all.w, rows])
+    else
+      handed = sdl_update_texture_from(all.picture, area, dots + all.row * all.w * 4, all.w * 4)
+    if not handed
       drop_begun(window, all)
       return true
     all.row += rows

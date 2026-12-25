@@ -1,4 +1,5 @@
 # What the window needs of SDL3.
+use direct
 use act
 use noice
 use gpu
@@ -245,7 +246,8 @@ fn look_at(window: Window, input: Input, said: text) -> Next
     input.leaves = true
     return Next.once_more
   window.asked_out = false
-  sdl_convert_event_to_render_coordinates(window.renderer, e)
+  if window.renderer != 0
+    sdl_convert_event_to_render_coordinates(window.renderer, e)
   let kind = get_int32(e, 0)
   if kind == box_ends
     # `ends_other_box` put it there.
@@ -323,14 +325,14 @@ fn take(window: Window, input: Input, kind: int, said: text) -> bool
     if input.composing != "" and window.typed_in and not input.ctrl
       # The key is for the input method. Windows says it to both.
       return false
-    input.key = sdl_get_key_name(sdl_get_key_from_scancode(which, held, true))
+    input.key = key_name(window, which, held)
     input.again = get_byte(e, 37) == 1
     if input.key != ""
       input.keys[which] = input.key
     if which >= 89 and which <= 99 and bit_and(held, num_lock) == 0 and platform() != "mac"
       # Without Num Lock, the number block moves the cursor. SDL leaves that to the program.
       which = [77, 81, 78, 80, 93, 79, 74, 82, 75, 73, 76][which - 89]
-      input.key = sdl_get_key_name(sdl_get_key_from_scancode(which, held, true))
+      input.key = key_name(window, which, held)
     # Not with Ctrl, the left Alt or Cmd.
     if window.by_keys and bit_and(held, any_command) == 0
       input.typed += letter_of_key(get_int32(e, 24), held)
@@ -425,6 +427,27 @@ fn take(window: Window, input: Input, kind: int, said: text) -> bool
     note_held(input, 0)
   return false
 
+fn key_name(window: Window, which: int, held: int) -> text
+  if platform() == "windows" and window.direct
+    return direct_key_name(window.direct, which)
+  return sdl_get_key_name(sdl_get_key_from_scancode(which, held, true))
+
+# The next thing that happened. `wait_event` waits for it, for so many milliseconds at most, or without an end below 0.
+fn poll_event(window: Window, event: bytes) -> bool
+  if platform() == "windows" and window.direct
+    return direct_event(window, window.direct, event)
+  return sdl_poll_event(event)
+
+fn wait_event(window: Window, event: bytes, longest: int) -> bool
+  if platform() == "windows" and window.direct
+    return direct_wait(window, window.direct, event, longest)
+  return sdl_wait_event_timeout(event, longest)
+
+fn title_of(window: Window) -> text
+  if platform() == "windows" and window.direct
+    return window.direct.title
+  return sdl_get_window_title(window.handle)
+
 # Whether this event ends the word that an input method works on: a click, or a key with Ctrl.
 fn ends_word(e: bytes) -> bool
   let kind = get_int32(e, 0)
@@ -483,12 +506,13 @@ fn leaves_box(window: Window, e: bytes) -> bool
     let click = bytes(128)
     for i in 0..32
       put_int32(click, i * 4, get_int32(e, i * 4))
-    sdl_convert_event_to_render_coordinates(window.renderer, click)
+    if window.renderer != 0
+      sdl_convert_event_to_render_coordinates(window.renderer, click)
     return not in_box(window.editing, get_number(click, 28), get_number(click, 32))
   if kind != key_down
     return kind == quit_event or kind == close_event or kind == drop_begins
   let which = get_int32(e, 24)
-  return is_for_program(sdl_get_key_name(sdl_get_key_from_scancode(which, 0, true)), ends_word(e))
+  return is_for_program(key_name(window, which, 0), ends_word(e))
 
 fn in_box(box: [number], x: number, y: number) -> bool
   return length(box) > 0 and x >= box[0] and x < box[0] + box[2] and y >= box[1] and y < box[1] + box[3]
@@ -509,6 +533,9 @@ fn is_late(window: Window, said: text) -> bool
 # Where the system puts the window of an input method: below the line with the cursor.
 fn tell_line(window: Window, ui: Ui)
   if length(ui.line) == 0
+    return
+  if platform() == "windows" and window.direct
+    tell_direct_line(window, window.direct, ui)
     return
   let from = [bytes(4), bytes(4)]
   let to = [bytes(4), bytes(4)]
@@ -531,6 +558,9 @@ fn tell_line(window: Window, ui: Ui)
 # or a list, so it only works while a text box has the keys. Otherwise the letters come from the keys alone.
 fn tell_typing(window: Window, now: int)
   if now == window.typing or window.typing == typing_fails
+    return
+  if platform() == "windows" and window.direct
+    tell_direct_typing(window, now)
     return
   let before = window.typing
   window.typing = now
@@ -622,6 +652,8 @@ fn take_stick(input: Input, axis: int, value: int)
     input.pull_right = way
 
 fn clipboard() -> text
+  if platform() == "windows" and is_direct_wished()
+    return direct_clipboard()
   let copied = sdl_get_clipboard_text()
   # Windows ends lines with two signs there.
   let out = replace(text_at(copied), "\r\n", "\n")

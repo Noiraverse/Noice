@@ -5,6 +5,7 @@
 #
 # A program calls the widgets between `begin` and `finish` in every frame, in the same order. They say what happened, and
 # add what to draw to `ui.boxes` and `ui.colors`. They behave and look like NoirEngine's.
+use direct
 use gif
 use glide
 use icons
@@ -1058,6 +1059,8 @@ fn light_theme() -> Theme
 
 # Whether the person chose a light look for apps in the settings of the system. It needs an open window.
 fn system_is_light() -> bool
+  if platform() == "windows" and is_direct_wished()
+    return is_windows_light()
   return sdl_get_system_theme() == 1
 
 fn set_theme(ui: Ui, theme: Theme)
@@ -2532,6 +2535,8 @@ record Window
   next_frame_at=0
   last:Drawn
   shown_at=0
+  # A window without SDL3, from direct.na.
+  direct:Direct
   # The smaller copies of pictures, by their numbers.
   smaller:{int: Smaller}
   # The pictures that move, from .gif and .webp files.
@@ -2545,6 +2550,10 @@ record Window
 const resizable = 32
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
+  if platform() == "windows" and is_direct_wished()
+    let window = open_direct(title, w, h, flags)
+    if window
+      return window
   let handle = new_window(title, w, h, flags)
   return window_with(handle, new_renderer(handle), w, h)
 
@@ -3209,6 +3218,8 @@ fn hurry(window: Window)
 # Puts a text on the clipboard. False when that didn't work, for example without a window.
 fn copy_text(what: text) -> bool
   # A text for C ends at a 0.
+  if platform() == "windows" and is_direct_wished()
+    return put_on_clipboard(replace(what, from_bytes([0]), ""))
   return sdl_set_clipboard_text(replace(what, from_bytes([0]), ""))
 
 # The text on the clipboard. Text boxes paste by themselves.
@@ -3233,6 +3244,9 @@ fn tell_person(window: Window, title: text, what: text) -> bool
   return do_tell_person(window, title, what)
 
 fn set_title(window: Window, title: text)
+  if platform() == "windows" and window.direct
+    set_direct_title(window, window.direct, title)
+    return
   sdl_set_window_title(window.handle, title)
 
 # The picture for the window in its corner and in the bar of the system, from a PNG file. 64 by 64 dots are enough.
@@ -3263,6 +3277,8 @@ fn show_window(window: Window)
 
 # Lets the window cover the whole screen, or makes it a window again. False when the system refuses.
 fn set_full(window: Window, full: bool) -> bool
+  if platform() == "windows" and window.direct
+    return set_direct_full(window, window.direct, full)
   return sdl_set_window_fullscreen(window.handle, full)
 
 # Call it after `finish` with `ui.pointer`, which the widgets set, or with one of your own.

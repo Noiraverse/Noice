@@ -1,6 +1,6 @@
 # What is left to do
 
-This is the state after v0.0.256. The first two parts come before anything new.
+This is the state after v0.0.257. The first two parts come before anything new.
 
 ## Not tried yet
 
@@ -8,6 +8,20 @@ This is the state after v0.0.256. The first two parts come before anything new.
 - A real touch screen and a real pen.
 - A window that begins at the right, with an input method or a real screen reader. Nobody who reads Arabic or Hebrew has looked at one yet.
 - The helper for screen readers with a shortcut box. Its kind has the number 24, and `role_of` in `access/src/lib.rs` doesn't know it, so it is read as a group. It should be a button.
+
+## Without SDL
+
+The plan is that Noice talks to each system itself, and that SDL goes once nothing needs it. Windows comes first, then Linux and Mac.
+
+On Windows, `NOICE_DIRECT=1` opens the window through Win32 and draws with Vulkan, called through its C interface from `direct.na` and `vulkan.na`. Without that variable nothing changes. When Vulkan can't start, the window opens with SDL as before, and `NOICE_DIRECT_SAYS=1` prints why. `NOICE_DIRECT_PROCESSOR=1` also takes a Vulkan that runs on the processor, which is for tests.
+
+So far it was tried in Wine, with a Vulkan on the processor. It hasn't run on a real graphics card yet. Missing there:
+
+- Canvases stop the program with a message, and windows with a shader still open with SDL.
+- Pictures in PDFs, `save_window` after `show`, `set_icon`, hiding in the tray, and gamepads.
+- Drawing without a card. Sound, reading picture files and starting jobs also still go through SDL.
+- When the graphics driver restarts, the program ends with a message.
+- Noira can't give Windows a function to call. So a window stands still while its title bar is held, and "Close" in the menu of the title bar closes it without asking the program.
 
 ## To decide
 

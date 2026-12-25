@@ -1,6 +1,7 @@
 # Large pictures that are drawn small. Without this, a card takes one dot of the picture for each dot of the screen and skips the
 # others, so thin lines vanish. A picture gets copies at a half, a quarter and so on when it is first drawn that small. All of
 # them together need a third of its memory. Windows for shaders don't have this.
+use direct
 use dots
 use gpu
 use draw
@@ -47,6 +48,9 @@ fn drop_smaller(window: Window, number: int)
 # Brings the copies up to date after this part of the picture changed: a left, top, width and height. `there` is the picture.
 fn renew_smaller(window: Window, number: int, there: int, part: [int])
   if not contains(window.smaller, number)
+    return
+  if platform() == "windows" and window.direct
+    # Its copies are made again by themselves.
     return
   let one = window.smaller[number]
   let size = size_of_texture(there)
@@ -171,6 +175,8 @@ fn has_alpha(form: int) -> bool
 fn shrunk(window: Window, number: int, there: int, wide: number, high: number) -> int
   if there == 0 or not contains(window.smaller, number)
     return there
+  if platform() == "windows" and window.direct
+    return direct_shrunk(window, there, wide, high, window.smaller[number].soft)
   let size = size_of_texture(there)
   let share = max(abs(wide) / number(size[0]), abs(high) / number(size[1]))
   let one = window.smaller[number]

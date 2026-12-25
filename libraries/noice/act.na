@@ -1,5 +1,6 @@
 # What is on the screen as text, and an `Input` made from a line such as "click Add". So a program can be tried without
 # anyone who sees it or works its mouse.
+use direct
 use tray
 use icons
 use cells
@@ -616,7 +617,7 @@ fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
   input.tells = true
   input.skipped = script.skipped
   # Nothing that really happens counts, but SDL3 has to keep going.
-  while sdl_poll_event(window.event)
+  while poll_event(window, window.event)
     window.busy = true
   window.busy = true
   if script.rest > 0
@@ -709,9 +710,12 @@ fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
       if length(size) != 2
         give_up("\"size\" needs two numbers, such as \"size 800 600\".", script.said)
       let times = scale_of(window)
-      sdl_set_window_size(window.handle, int(size[0] * times + 0.5), int(size[1] * times + 0.5))
+      if platform() == "windows" and window.direct
+        resize_client(window.handle, int(size[0] * times + 0.5), int(size[1] * times + 0.5))
+      else
+        sdl_set_window_size(window.handle, int(size[0] * times + 0.5), int(size[1] * times + 0.5))
       # What the processor draws has the new size right away.
-      window.on_trial = not window.by_processor
+      window.on_trial = not window.by_processor and window.renderer != 0
       script.rest = 3
     else if what == "close"
       script.rest = 2
@@ -733,13 +737,13 @@ fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
       return true
   act_on([], input, "")
   script.said = []
-  sdl_wait_event_timeout(window.event, 10)
+  wait_event(window, window.event, 10)
   rest_for(window, script, longest)
   return true
 
 # The first window has nothing to do while the steps are for another one.
 fn step_of_first(window: Window, script: Script, input: Input, longest: int) -> bool
-  if script.target == "" or script.target == sdl_get_window_title(window.handle)
+  if script.target == "" or script.target == title_of(window)
     script.target = ""
     return next_step(window, script, input, longest)
   input.tells = true
@@ -761,7 +765,7 @@ fn step_beside(window: Window, first: Window, script: Script, input: Input) -> b
   input.tells = true
   input.skipped = script.skipped
   own.skipped = script.skipped
-  if script.target == "" or script.target != sdl_get_window_title(window.handle)
+  if script.target == "" or script.target != title_of(window)
     act_on([], input, "")
     own.said = []
     return true

@@ -1,4 +1,6 @@
 # What a program keeps for the next time: values that it sets, and where its window was. They are in a file with one line for each.
+use direct
+use tools
 use noice
 use files
 use folders
@@ -159,6 +161,8 @@ fn end_settings(window: Window)
 
 # Left, top, width and height of a window that people can move, or nothing while it fills the screen or is hidden.
 fn window_place(window: Window) -> [int]
+  if platform() == "windows" and window.direct
+    return direct_window_place(window, window.direct)
   if window.scale <= 0.0 or bit_and(sdl_get_window_flags(window.handle), 193) != 0
     return []
   let x = bytes(4)
@@ -173,7 +177,27 @@ fn note_window(window: Window, settings: Settings)
   if length(p) != 4
     return
   let full = bit_and(sdl_get_window_flags(window.handle), 128) != 0
+  if platform() == "windows" and window.direct
+    full = is_direct_large(window)
   change_setting(settings, of_window, f"{p[0]} {p[1]} {p[2]} {p[3]} {full}")
+
+# Left, top, width and height of the last time, and 1 when the window filled the screen. Nothing when there was none.
+fn kept_place(window: Window) -> [int]
+  if window.settings
+    let settings = window.settings
+    let parts = split(get(settings.values, of_window, ""), " ")
+    if length(parts) != 5
+      return []
+    let out: [int] = []
+    for i in 0..4
+      let each = int(parts[i]) else -100000
+      push(out, each)
+    if out[2] < 1 or out[3] < 1 or out[2] > 20000 or out[3] > 20000
+      return []
+    settings.place = copy(out)
+    push(out, pick_int(parts[4] == "true", 1, 0))
+    return out
+  return []
 
 # Puts a new window where it was the last time. False when there was none, or when nobody could reach it there.
 fn put_back_window(window: Window) -> bool

@@ -1,5 +1,6 @@
 # What shaders need of the graphics card: SDL3's GPU functions, and the shader compiler, which is a part
 # of Windows and the program glslc on Linux.
+use direct
 use dots
 use svg
 use noice
@@ -1025,6 +1026,9 @@ fn as_dot(color: int) -> int
 
 # Puts this part of a painting into its picture: a left, top, width and height.
 fn hand_painting(window: Window, painting: Painting, part: [int])
+  if platform() == "windows" and window.direct
+    put_direct_dots(window, real(window, painting.picture), painting.dots, painting.w, part)
+    return
   # A surface of SDL3 that borrows the dots knows where they are in the memory.
   let borrowed = sdl_create_surface_from(painting.w, painting.h, 376840196, painting.dots, painting.w * 4)
   if not worked(window, borrowed != 0)

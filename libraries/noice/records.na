@@ -1,5 +1,6 @@
 # Drawing through SDL3's GPU interface: the lists of a `Ui` go to the card as they are, with one record of 16 bytes for each box,
 # letter, triangle, piece of a line or picture. The shader in records.hlsl finds the rest in the lists.
+use direct
 use gpu
 use packs
 use letters
@@ -260,8 +261,8 @@ fn whole_on_card(window: Window, ui: Ui, batch: Batch, i: int)
   let there = picked(window, ui, at, ui.boxes[i * 4 + 2], ui.boxes[i * 4 + 3])
   if there != batch.last or batch.count == 0
     batch.last = there
-    batch.last_texture = texture_of(there)
-    batch.last_how = read_as(there)
+    batch.last_texture = texture_in(window, there)
+    batch.last_how = how_read(window, there)
   change_picture(batch, batch.last_texture, batch.last_how)
 
 fn picture_on(window: Window, batch: Batch, picture: int)
@@ -284,7 +285,18 @@ fn picture_by_corners(window: Window, ui: Ui, batch: Batch, i: int)
     there = shrunk(window, picture, there, size[0] * scale, size[1] * scale)
     window.picks = []
   batch.last = 0
-  change_picture(batch, texture_of(there), read_as(there))
+  change_picture(batch, texture_in(window, there), how_read(window, there))
+
+# What the card knows a picture by. A window without SDL3 has numbers of its own.
+fn texture_in(window: Window, picture: int) -> int
+  if platform() == "windows" and window.direct
+    return picture
+  return texture_of(picture)
+
+fn how_read(window: Window, picture: int) -> int
+  if platform() == "windows" and window.direct
+    return direct_how(window, picture)
+  return read_as(picture)
 
 # How SDL3 would read this picture.
 fn read_as(picture: int) -> int
@@ -305,7 +317,7 @@ fn letters_on_card(window: Window, ui: Ui, batch: Batch, i: int) -> int
   let which = ui.pictures[int(ui.boxes[i * 4 + 2])]
   if which != batch.letters
     batch.letters = which
-    batch.texture = texture_of(picture_for(window, which))
+    batch.texture = texture_in(window, picture_for(window, which))
   return batch.texture
 
 # What comes next has no picture.

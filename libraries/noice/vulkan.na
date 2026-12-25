@@ -1,0 +1,879 @@
+# Vulkan without SDL3, through its plain C functions: the card, the pictures on it, and the frames of a window. direct.na has
+# the window itself, and records.na what is in a frame.
+#
+# A program has to start on a PC without Vulkan too, so nothing here is linked to it. Windows gives the address of each function,
+# and `DispCallFunc`, a part of Windows, calls it.
+
+library "kernel32.dll"
+  fn vk_load_library(name: text) -> int = "LoadLibraryA"
+  fn vk_function_in(library: int, name: text) -> int = "GetProcAddress"
+
+library "oleaut32.dll"
+  fn vk_call(object: int, place: int, how: int32, gives: int32, count: int32, kinds: int, values: int, result: bytes) -> int32 = "DispCallFunc"
+
+library "ntdll.dll"
+  fn vk_copy(to: int, from: int, size: int) -> int = "memmove"
+  fn vk_copy_in(to: int, from: bytes, size: int) -> int = "memmove"
+  fn vk_copy_out(to: bytes, from: int, size: int) -> int = "memmove"
+  fn vk_address(to: bytes, from: bytes, size: int) -> int = "memmove"
+
+# The functions, by their place in the list of `vulkan_names`.
+const create_instance = 0
+const destroy_instance = 1
+const list_cards = 2
+const about_card = 3
+const about_queues = 4
+const about_memory = 5
+const create_device = 6
+const get_queue = 7
+const create_surface = 8
+const destroy_surface = 9
+const surface_works = 10
+const about_surface = 11
+const surface_forms = 12
+const surface_paces = 13
+const destroy_device = 14
+const device_idle = 15
+const create_swapchain = 16
+const destroy_swapchain = 17
+const swapchain_images = 18
+const next_image = 19
+const queue_present = 20
+const queue_submit = 21
+const create_image = 22
+const destroy_image = 23
+const image_needs = 24
+const create_view = 25
+const destroy_view = 26
+const create_buffer = 27
+const destroy_buffer = 28
+const buffer_needs = 29
+const allocate_memory = 30
+const free_memory = 31
+const map_memory = 32
+const bind_image = 33
+const bind_buffer = 34
+const create_pass = 35
+const destroy_pass = 36
+const create_frame = 37
+const destroy_frame = 38
+const create_shader = 39
+const destroy_shader = 40
+const create_set_layout = 41
+const destroy_set_layout = 42
+const create_layout = 43
+const destroy_layout = 44
+const create_pipeline = 45
+const destroy_pipeline = 46
+const create_sampler = 47
+const destroy_sampler = 48
+const create_set_pool = 49
+const destroy_set_pool = 50
+const reset_set_pool = 51
+const allocate_sets = 52
+const free_sets = 53
+const update_sets = 54
+const create_command_pool = 55
+const destroy_command_pool = 56
+const allocate_commands = 57
+const begin_commands = 58
+const end_commands = 59
+const create_semaphore = 60
+const destroy_semaphore = 61
+const create_fence = 62
+const destroy_fence = 63
+const wait_fences = 64
+const reset_fences = 65
+const cmd_barrier = 66
+const cmd_copy_in = 67
+const cmd_copy_out = 68
+const cmd_blit = 69
+const cmd_clear = 70
+const cmd_begin_pass = 71
+const cmd_end_pass = 72
+const cmd_pipeline = 73
+const cmd_sets = 74
+const cmd_viewport = 75
+const cmd_scissor = 76
+const cmd_draw = 77
+
+fn vulkan_names() -> [text]
+  return split("vkCreateInstance vkDestroyInstance vkEnumeratePhysicalDevices vkGetPhysicalDeviceProperties vkGetPhysicalDeviceQueueFamilyProperties vkGetPhysicalDeviceMemoryProperties vkCreateDevice vkGetDeviceQueue vkCreateWin32SurfaceKHR vkDestroySurfaceKHR vkGetPhysicalDeviceSurfaceSupportKHR vkGetPhysicalDeviceSurfaceCapabilitiesKHR vkGetPhysicalDeviceSurfaceFormatsKHR vkGetPhysicalDeviceSurfacePresentModesKHR vkDestroyDevice vkDeviceWaitIdle vkCreateSwapchainKHR vkDestroySwapchainKHR vkGetSwapchainImagesKHR vkAcquireNextImageKHR vkQueuePresentKHR vkQueueSubmit vkCreateImage vkDestroyImage vkGetImageMemoryRequirements vkCreateImageView vkDestroyImageView vkCreateBuffer vkDestroyBuffer vkGetBufferMemoryRequirements vkAllocateMemory vkFreeMemory vkMapMemory vkBindImageMemory vkBindBufferMemory vkCreateRenderPass vkDestroyRenderPass vkCreateFramebuffer vkDestroyFramebuffer vkCreateShaderModule vkDestroyShaderModule vkCreateDescriptorSetLayout vkDestroyDescriptorSetLayout vkCreatePipelineLayout vkDestroyPipelineLayout vkCreateGraphicsPipelines vkDestroyPipeline vkCreateSampler vkDestroySampler vkCreateDescriptorPool vkDestroyDescriptorPool vkResetDescriptorPool vkAllocateDescriptorSets vkFreeDescriptorSets vkUpdateDescriptorSets vkCreateCommandPool vkDestroyCommandPool vkAllocateCommandBuffers vkBeginCommandBuffer vkEndCommandBuffer vkCreateSemaphore vkDestroySemaphore vkCreateFence vkDestroyFence vkWaitForFences vkResetFences vkCmdPipelineBarrier vkCmdCopyBufferToImage vkCmdCopyImageToBuffer vkCmdBlitImage vkCmdClearColorImage vkCmdBeginRenderPass vkCmdEndRenderPass vkCmdBindPipeline vkCmdBindDescriptorSets vkCmdSetViewport vkCmdSetScissor vkCmdDraw")
+
+# How Vulkan calls the order of colors that pictures have, and the one that windows have.
+const plain_colors = 37
+const window_colors = 44
+
+# What a picture is for at the moment.
+const for_anything = 0
+const for_shaders = 5
+const for_copies = 6
+const for_changes = 7
+
+const no_family = 4294967295
+const one_as_bits = 1065353216
+const thousand_as_bits = 1148846080
+
+# Memory on the card that this program can write to. `used` is how much of it this frame has taken.
+record Memory buffer=0 memory=0 place=0 size=0 used=0
+
+# What this program works on while the card draws the frame before. `turn` is the number of its last frame. In `rooms` is the memory
+# for the lists of a frame, and then the one for new dots of pictures.
+record Slot commands=0 fence=0 ready=0 sets=0 waits=false turn=0 rooms:[Memory]
+
+# A picture on the card. `how` is as in records.na. `steps` are the numbers of the same picture at a half, a quarter and so on,
+# and `of` is the number of the large one for those.
+record Texture image=0 memory=0 view=0 w=0 h=0 how=0 levels=1 hard=0 soft=0 pool=0 steps:[int] of=0 stale=false
+
+# Something that the card may still use: what frees it, its number, and the turn in which it was given back. `pool` is only for
+# sets of a pool.
+record Leftover which=0 what=0 turn=0 pool=0
+
+# `scratch` holds what Vulkan's functions read and write, and `base` is its address. `calls` is the same for the calls themselves.
+# `lost` says that the card was reset or taken out. `hidden` says that Windows gave no picture to draw into the last time.
+record Vulkan
+  ready=false
+  lost=false
+  why=""
+  functions:[int]
+  scratch:bytes
+  base=0
+  at=0
+  calls:bytes
+  calls_base=0
+  result:bytes
+  instance=0
+  surface=0
+  card=0
+  card_name=""
+  family=0
+  device=0
+  queue=0
+  memory_kinds:[int]
+  form=0
+  form_space=0
+  pass=0
+  read_pass=0
+  list_layout=0
+  value_layout=0
+  picture_layout=0
+  layout=0
+  pipeline=0
+  hard=0
+  soft=0
+  pool=0
+  slots:[Slot]
+  slot=0
+  turn=1
+  open=false
+  swapchain=0
+  images:[int]
+  views:[int]
+  frames:[int]
+  done:[int]
+  w=0
+  h=0
+  paced=true
+  stale=true
+  hidden=false
+  textures:{int: Texture}
+  last_texture=0
+  picture_pools:[int]
+  old:[Leftover]
+
+# Calls one of Vulkan's functions. Each value takes 8 bytes, which is right for whole numbers of 32 bits too, and none of the
+# functions here takes any other. What comes back is the result of Vulkan: 0 is for success, and mistakes are below 0.
+fn vk(v: Vulkan, which: int, values: [int]) -> int
+  for i, value in values
+    let at = 160 + i * 24 + 8
+    put_int32(v.calls, at, bit_and(value, 4294967295))
+    put_int32(v.calls, at + 4, bit_and(shift_right(value, 32), 4294967295))
+  if vk_call(0, v.functions[which], 4, 20, length(values), v.calls_base, v.calls_base + 32, v.result) != 0
+    return -13
+  let out = bit_and(get_int32(v.result, 8), 4294967295)
+  if out >= 2147483648
+    out -= 4294967296
+  if out == -4
+    v.lost = true
+  return out
+
+# For addresses that come back.
+fn ask_place(v: Vulkan, function: int, values: [int]) -> int
+  push(v.functions, function)
+  vk(v, length(v.functions) - 1, values)
+  pop(v.functions)
+  return read_place(v.result, 8)
+
+fn read_place(from: bytes, at: int) -> int
+  return bit_or(bit_and(get_int32(from, at), 4294967295), shift_left(get_int32(from, at + 4), 32))
+
+# So many empty bytes for a call. Gives back their address.
+fn space(v: Vulkan, size: int) -> int
+  let out = v.at
+  v.at += (size + 15) // 8 * 8
+  if v.at > length(v.scratch)
+    v.at = 0
+    return space(v, size)
+  fill_zeros(v.scratch, out, (size + 15) // 8 * 8)
+  return v.base + out
+
+fn fill_zeros(to: bytes, from: int, size: int)
+  for i in 0..size // 4
+    put_int32(to, from + i * 4, 0)
+
+# A block of values for Vulkan. `fields` has pairs of a place and a value, with the places from the lowest to the highest. Each value
+# is written with 8 bytes, and the next one goes over the upper half when it stands 4 bytes further on.
+fn block_of(v: Vulkan, size: int, fields: [int]) -> int
+  let out = space(v, size)
+  let i = 0
+  while i < length(fields)
+    let at = out - v.base + fields[i]
+    put_int32(v.scratch, at, bit_and(fields[i + 1], 4294967295))
+    put_int32(v.scratch, at + 4, bit_and(shift_right(fields[i + 1], 32), 4294967295))
+    i += 2
+  return out
+
+fn number_at(v: Vulkan, address: int) -> int
+  return bit_and(get_int32(v.scratch, address - v.base), 4294967295)
+
+fn place_at(v: Vulkan, address: int) -> int
+  return read_place(v.scratch, address - v.base)
+
+fn letters_at(v: Vulkan, what: text) -> int
+  let out = space(v, length(what) + 1)
+  for i in 0..length(what)
+    put_byte(v.scratch, out - v.base + i, what[i])
+  return out
+
+# Makes something that has a block of values, and gives back its number, or 0. `v.why` says what was refused.
+fn make(v: Vulkan, which: int, about: int) -> int
+  let out = space(v, 8)
+  let result = vk(v, which, [v.device, about, 0, out])
+  if result < 0
+    v.why = f"{vulkan_names()[which]} gave {result}"
+    return 0
+  return place_at(v, out)
+
+# Starts Vulkan for this window. When `ready` is false afterwards, this computer can't do it, and `why` says what was missing.
+# `processor` allows a Vulkan that draws with the processor, which is for tests.
+fn start_vulkan(program: int, window: int, processor: bool) -> Vulkan
+  let v = Vulkan(scratch=bytes(65536), calls=bytes(640), result=bytes(24))
+  v.base = vk_address(v.scratch, v.scratch, 0)
+  v.calls_base = vk_address(v.calls, v.calls, 0)
+  for i in 0..16
+    # 20 is the kind of a whole number with 64 bits. Each value begins with it, and stands 24 bytes after the one before.
+    put_byte(v.calls, i * 2, 20)
+    put_byte(v.calls, 160 + i * 24, 20)
+    put_int32(v.calls, 32 + i * 8, bit_and(v.calls_base + 160 + i * 24, 4294967295))
+    put_int32(v.calls, 36 + i * 8, shift_right(v.calls_base + 160 + i * 24, 32))
+  let library_place = vk_load_library("vulkan-1.dll")
+  if library_place == 0
+    v.why = "there is no vulkan-1.dll"
+    return v
+  let find_function = vk_function_in(library_place, "vkGetInstanceProcAddr")
+  if find_function == 0
+    v.why = "vulkan-1.dll has no vkGetInstanceProcAddr"
+    return v
+  push(v.functions, ask_place(v, find_function, [0, letters_at(v, "vkCreateInstance")]))
+  if not is_instance_made(v)
+    return v
+  for i, name in vulkan_names()
+    if i > 0
+      let place = ask_place(v, find_function, [v.instance, letters_at(v, name)])
+      if place == 0
+        v.why = "Vulkan has no " + name
+        return v
+      push(v.functions, place)
+  let about = block_of(v, 40, [0, 1000009000, 24, program, 32, window])
+  let out = space(v, 8)
+  if vk(v, create_surface, [v.instance, about, 0, out]) != 0
+    v.why = "Vulkan can't draw into this window"
+    return v
+  v.surface = place_at(v, out)
+  if not is_card_found(v, processor) or not is_device_made(v)
+    return v
+  v.ready = are_parts_made(v)
+  return v
+
+fn is_instance_made(v: Vulkan) -> bool
+  let app = block_of(v, 48, [0, 0, 16, letters_at(v, "Noice"), 32, letters_at(v, "Noice"), 44, 4194304])
+  let names = block_of(v, 16, [0, letters_at(v, "VK_KHR_surface"), 8, letters_at(v, "VK_KHR_win32_surface")])
+  let out = space(v, 8)
+  let result = vk(v, create_instance, [block_of(v, 64, [0, 1, 24, app, 48, 2, 56, names]), 0, out])
+  if result != 0
+    v.why = f"Vulkan didn't start and gave {result}"
+    return false
+  v.instance = place_at(v, out)
+  return true
+
+# Takes a card of its own before one that is a part of the processor, and only cards that can show something in this window.
+fn is_card_found(v: Vulkan, processor: bool) -> bool
+  let count = block_of(v, 4, [0, 16])
+  let cards = space(v, 128)
+  vk(v, list_cards, [v.instance, count, cards])
+  let best = 0
+  for i in 0..number_at(v, count)
+    let card = place_at(v, cards + i * 8)
+    let about = space(v, 1024)
+    vk(v, about_card, [card, about])
+    # 1 is a part of the processor, 2 is a card of its own, 3 belongs to a virtual computer, and 4 is the processor itself.
+    let kind = number_at(v, about + 16)
+    let rank = 1
+    if kind == 2
+      rank = 4
+    else if kind == 1
+      rank = 3
+    else if kind == 3
+      rank = 2
+    if kind == 4 and not processor or rank <= best
+      continue
+    let queue_count = block_of(v, 4, [0, 16])
+    let queues = space(v, 16 * 24)
+    vk(v, about_queues, [card, queue_count, queues])
+    for k in 0..number_at(v, queue_count)
+      let works = space(v, 4)
+      vk(v, surface_works, [card, k, v.surface, works])
+      if bit_and(number_at(v, queues + k * 24), 1) == 1 and number_at(v, works) == 1
+        best = rank
+        v.card = card
+        v.family = k
+        let letters: [int] = []
+        let at = about - v.base + 20
+        while get_byte(v.scratch, at) != 0 and length(letters) < 255
+          push(letters, get_byte(v.scratch, at))
+          at += 1
+        v.card_name = from_bytes(letters)
+        break
+  if best == 0
+    v.why = "Vulkan knows no graphics card that can show a window"
+  return best > 0
+
+fn is_device_made(v: Vulkan) -> bool
+  let queue = block_of(v, 40, [0, 2, 20, v.family, 24, 1, 32, block_of(v, 4, [0, one_as_bits])])
+  let names = block_of(v, 8, [0, letters_at(v, "VK_KHR_swapchain")])
+  let out = space(v, 8)
+  let result = vk(v, create_device, [v.card, block_of(v, 72, [0, 3, 20, 1, 24, queue, 48, 1, 56, names]), 0, out])
+  if result != 0
+    v.why = f"the graphics card didn't start and gave {result}"
+    return false
+  v.device = place_at(v, out)
+  let place = space(v, 8)
+  vk(v, get_queue, [v.device, v.family, 0, place])
+  v.queue = place_at(v, place)
+  let about = space(v, 520)
+  vk(v, about_memory, [v.card, about])
+  for i in 0..number_at(v, about)
+    push(v.memory_kinds, number_at(v, about + 4 + i * 8))
+  # Blue, green, red and alpha with a byte each, as they are. Every card on Windows has it, or else the other order.
+  let count = block_of(v, 4, [0, 64])
+  let forms = space(v, 512)
+  vk(v, surface_forms, [v.card, v.surface, count, forms])
+  for i in 0..number_at(v, count)
+    let form = number_at(v, forms + i * 8)
+    if form == window_colors or form == plain_colors and v.form == 0
+      v.form = form
+      v.form_space = number_at(v, forms + i * 8 + 4)
+  if v.form == 0
+    v.why = "the window takes no usual colors"
+  return v.form != 0
+
+# The passes, the pipeline and what else stays until the end.
+fn are_parts_made(v: Vulkan) -> bool
+  v.pass = made_pass(v, 1000001002)
+  v.read_pass = made_pass(v, for_copies)
+  # What records.hlsl reads: its lists, its values and a picture, in a set each.
+  v.list_layout = set_layout(v, 7, 1)
+  v.value_layout = set_layout(v, 8, 1)
+  v.picture_layout = set_layout(v, 1, 16)
+  let layouts = block_of(v, 24, [0, v.list_layout, 8, v.value_layout, 16, v.picture_layout])
+  v.layout = make(v, create_layout, block_of(v, 48, [0, 30, 20, 3, 24, layouts]))
+  # Every dot as it is, or mixed with those beside it, and only up to the edge of the picture.
+  v.hard = make(v, create_sampler, block_of(v, 80, [0, 31, 32, 2, 36, 2, 40, 2]))
+  v.soft = make(v, create_sampler, block_of(v, 80, [0, 31, 20, 1, 24, 1, 32, 2, 36, 2, 40, 2]))
+  v.pool = make(v, create_command_pool, block_of(v, 24, [0, 39, 16, 2, 20, v.family]))
+  if v.pass == 0 or v.read_pass == 0 or v.layout == 0 or v.hard == 0 or v.soft == 0 or v.pool == 0 or not is_pipeline_made(v)
+    return false
+  for i in 0..2
+    let slot = Slot(rooms=[Memory(), Memory()])
+    let out = space(v, 8)
+    if vk(v, allocate_commands, [v.device, block_of(v, 32, [0, 40, 16, v.pool, 28, 1]), out]) != 0
+      return false
+    slot.commands = place_at(v, out)
+    slot.fence = make(v, create_fence, block_of(v, 24, [0, 8]))
+    slot.ready = make(v, create_semaphore, block_of(v, 24, [0, 9]))
+    let kinds = block_of(v, 16, [0, 7, 4, 64, 8, 8, 12, 64])
+    slot.sets = make(v, create_set_pool, block_of(v, 40, [0, 33, 20, 128, 24, 2, 32, kinds]))
+    if slot.fence == 0 or slot.ready == 0 or slot.sets == 0
+      return false
+    push(v.slots, slot)
+  return true
+
+fn set_layout(v: Vulkan, kind: int, stage: int) -> int
+  let one = block_of(v, 24, [4, kind, 8, 1, 12, stage])
+  return make(v, create_set_layout, block_of(v, 32, [0, 32, 20, 1, 24, one]))
+
+# A pass that begins with an empty picture and leaves it ready for `then`.
+fn made_pass(v: Vulkan, then: int) -> int
+  let color = block_of(v, 36, [4, v.form, 8, 1, 12, 1, 16, 0, 20, 2, 24, 1, 28, 0, 32, then])
+  let spot = block_of(v, 8, [0, 0, 4, 2])
+  let part = block_of(v, 72, [24, 1, 32, spot])
+  # The picture of the window may only be drawn into once Windows is done with it, and a file may only be made once all is drawn.
+  let waits = space(v, 56)
+  let first = [0, no_family, 4, 0, 8, 1024, 12, 1024, 16, 0, 20, 256]
+  let second = [0, 0, 4, no_family, 8, 1024, 12, 4096, 16, 256, 20, 2048]
+  for i in 0..6
+    put_int32(v.scratch, waits - v.base + first[i * 2], first[i * 2 + 1])
+    put_int32(v.scratch, waits - v.base + 28 + second[i * 2], second[i * 2 + 1])
+  return make(v, create_pass, block_of(v, 64, [0, 38, 20, 1, 24, color, 32, 1, 40, part, 48, 2, 56, waits]))
+
+fn made_shader(v: Vulkan, code: text) -> int
+  let all = bytes(length(code))
+  for i in 0..length(code)
+    put_byte(all, i, code[i])
+  return make(v, create_shader, block_of(v, 40, [0, 16, 24, length(code), 32, vk_address(all, all, 0)]))
+
+fn is_pipeline_made(v: Vulkan) -> bool
+  let corners = made_shader(v, embed("records-vs.spv"))
+  let dots = made_shader(v, embed("records-ps.spv"))
+  if corners == 0 or dots == 0
+    return false
+  let stages = space(v, 96)
+  let parts = [0, 18, 20, 1, 24, corners, 32, letters_at(v, "vs"), 48, 18, 68, 16, 72, dots, 80, letters_at(v, "ps")]
+  let i = 0
+  while i < length(parts)
+    put_int32(v.scratch, stages - v.base + parts[i], bit_and(parts[i + 1], 4294967295))
+    put_int32(v.scratch, stages - v.base + parts[i] + 4, bit_and(shift_right(parts[i + 1], 32), 4294967295))
+    i += 2
+  # No corners come from a list, each three are a triangle, and both sides of it are drawn.
+  let input = block_of(v, 48, [0, 19])
+  let shape = block_of(v, 32, [0, 20, 20, 3])
+  let area = block_of(v, 48, [0, 22, 20, 1, 32, 1])
+  let sides = block_of(v, 64, [0, 23, 56, one_as_bits])
+  let samples_used = block_of(v, 48, [0, 24, 20, 1])
+  # The color as much as its alpha says, and the rest from behind.
+  let mix = block_of(v, 32, [0, 1, 4, 6, 8, 7, 12, 0, 16, 1, 20, 7, 24, 0, 28, 15])
+  let mixes = block_of(v, 56, [0, 26, 28, 1, 32, mix])
+  let changing = block_of(v, 32, [0, 27, 20, 2, 24, block_of(v, 8, [0, 0, 4, 1])])
+  let what = block_of(v, 144, [0, 28, 20, 2, 24, stages, 32, input, 40, shape, 56, area, 64, sides, 72, samples_used, 88, mixes, 96, changing, 104, v.layout, 112, v.pass])
+  let out = space(v, 8)
+  let result = vk(v, create_pipeline, [v.device, 0, 1, what, 0, out])
+  if result == 0
+    v.pipeline = place_at(v, out)
+  else
+    v.why = f"the graphics card didn't take the shader and gave {result}"
+  vk(v, destroy_shader, [v.device, corners, 0])
+  vk(v, destroy_shader, [v.device, dots, 0])
+  return result == 0
+
+# Memory of a kind that `allowed` has, for so many bytes. The first of `wishes` that the card has is taken. Or 0.
+fn memory_for(v: Vulkan, size: int, allowed: int, wishes: [int]) -> int
+  for wish in wishes
+    for i, kind in v.memory_kinds
+      if bit_and(kind, wish) == wish and bit_and(shift_right(allowed, i), 1) == 1
+        let out = make(v, allocate_memory, block_of(v, 32, [0, 5, 16, size, 24, i]))
+        if out != 0
+          return out
+  return 0
+
+# 1 is on the card, 2 can be written by the program, 4 needs nothing after writing, and 8 is quick to read.
+fn made_room(v: Vulkan, room: Memory, size: int, what_for: int, wishes: [int]) -> bool
+  room.buffer = make(v, create_buffer, block_of(v, 56, [0, 12, 24, size, 32, what_for]))
+  if room.buffer == 0
+    return false
+  let needs = space(v, 24)
+  vk(v, buffer_needs, [v.device, room.buffer, needs])
+  room.memory = memory_for(v, place_at(v, needs), number_at(v, needs + 16), wishes)
+  let place = space(v, 8)
+  if room.memory == 0 or vk(v, bind_buffer, [v.device, room.buffer, room.memory, 0]) != 0 or vk(v, map_memory, [v.device, room.memory, 0, -1, 0, place]) != 0
+    drop_room(v, room)
+    return false
+  room.place = place_at(v, place)
+  room.size = size
+  room.used = 0
+  return true
+
+# The card may still read from it, so it goes when that frame is over.
+fn drop_room(v: Vulkan, room: Memory)
+  let_go_later(v, destroy_buffer, room.buffer)
+  let_go_later(v, free_memory, room.memory)
+  room.buffer = 0
+  room.memory = 0
+  room.place = 0
+  room.size = 0
+  room.used = 0
+
+fn let_go_later(v: Vulkan, which: int, what: int)
+  if what != 0
+    push(v.old, Leftover(which=which, what=what, turn=v.turn))
+
+# Frees what no frame uses any more. The frame before the last one is over whenever a new one begins.
+fn free_old(v: Vulkan, before: int)
+  if length(v.old) == 0
+    return
+  let kept: [Leftover] = []
+  let all = take v.old
+  while length(all) > 0
+    let each = pop(all)
+    if each.turn >= before
+      push(kept, each)
+    else if each.which == free_sets
+      vk(v, free_sets, [v.device, each.pool, 1, block_of(v, 8, [0, each.what])])
+    else
+      vk(v, each.which, [v.device, each.what, 0])
+  # The sets of a picture have to go before the picture, and so the order stays.
+  reverse(kept)
+  v.old = kept
+
+# So many bytes in the memory of this frame, beginning at a multiple of 256. Gives back where they begin in `room.buffer`, or -1.
+fn take_room(v: Vulkan, room: Memory, size: int, what_for: int, wishes: [int]) -> int
+  let at = (room.used + 255) // 256 * 256
+  if room.buffer == 0 or at + size > room.size
+    let larger = max(size + size // 2, max(room.size, 65536))
+    drop_room(v, room)
+    if not made_room(v, room, larger, what_for, wishes)
+      return -1
+    at = 0
+  room.used = at + size
+  return at
+
+# The commands of this frame. The first call waits until the card is done with the frame before the last one.
+fn commands_of(v: Vulkan) -> int
+  let slot = v.slots[v.slot]
+  if v.open
+    return slot.commands
+  wait_for_slot(v, slot)
+  free_old(v, v.turn - 1)
+  slot.rooms[0].used = 0
+  slot.rooms[1].used = 0
+  vk(v, reset_set_pool, [v.device, slot.sets, 0])
+  vk(v, begin_commands, [slot.commands, block_of(v, 32, [0, 42, 16, 1])])
+  v.open = true
+  return slot.commands
+
+fn wait_for_slot(v: Vulkan, slot: Slot)
+  if not slot.waits
+    return
+  let fence = block_of(v, 8, [0, slot.fence])
+  vk(v, wait_fences, [v.device, 1, fence, 1, -1])
+  vk(v, reset_fences, [v.device, 1, fence])
+  slot.waits = false
+
+# Hands the commands to the card. With `image`, it waits for that picture of the window, and marks it as drawn afterwards.
+fn submit(v: Vulkan, image: int) -> bool
+  let slot = v.slots[v.slot]
+  vk(v, end_commands, [slot.commands])
+  let commands = block_of(v, 8, [0, slot.commands])
+  let what = 0
+  if image < 0
+    what = block_of(v, 72, [0, 4, 40, 1, 48, commands])
+  else
+    what = block_of(v, 72, [0, 4, 16, 1, 24, block_of(v, 8, [0, slot.ready]), 32, block_of(v, 4, [0, 1024]), 40, 1, 48, commands, 56, 1, 64, block_of(v, 8, [0, v.done[image]])])
+  let good = vk(v, queue_submit, [v.queue, 1, what, slot.fence]) == 0
+  slot.waits = good
+  slot.turn = v.turn
+  v.open = false
+  return good
+
+fn next_slot(v: Vulkan)
+  v.slot = 1 - v.slot
+  v.turn += 1
+
+# From one use of a picture to the next. It is for all of its levels, or for `count` of them from `first` on.
+fn turn_image(v: Vulkan, commands: int, image: int, before: int, after: int, first: int, count: int)
+  let from = [1, 0]
+  if before == for_shaders
+    from = [128, 32]
+  else if before == for_copies
+    from = [4096, 2048]
+  else if before == for_changes
+    from = [4096, 4096]
+  let to = [128, 32]
+  if after == for_copies
+    to = [4096, 2048]
+  else if after == for_changes
+    to = [4096, 4096]
+  let what = block_of(v, 72, [0, 45, 16, from[1], 20, to[1], 24, before, 28, after, 32, no_family, 36, no_family, 40, image, 48, 1, 52, first, 56, count, 60, 0, 64, 1])
+  vk(v, cmd_barrier, [commands, from[0], to[0], 0, 0, 0, 0, 0, 1, what])
+
+# A new picture, empty and see-through, or 0. With `shrinks`, it has copies at a half, a quarter and so on.
+fn made_texture(v: Vulkan, w: int, h: int, shrinks: bool) -> int
+  let levels = 1
+  let size = max(w, h)
+  while shrinks and size > 1
+    size = size // 2
+    levels += 1
+  let out = Texture(w=w, h=h, levels=levels)
+  out.image = make(v, create_image, block_of(v, 88, [0, 14, 20, 1, 24, plain_colors, 28, w, 32, h, 36, 1, 40, levels, 44, 1, 48, 1, 52, 0, 56, 7]))
+  if out.image == 0
+    return 0
+  let needs = space(v, 24)
+  vk(v, image_needs, [v.device, out.image, needs])
+  out.memory = memory_for(v, place_at(v, needs), number_at(v, needs + 16), [1, 0])
+  if out.memory == 0 or vk(v, bind_image, [v.device, out.image, out.memory, 0]) != 0
+    let_go_later(v, destroy_image, out.image)
+    let_go_later(v, free_memory, out.memory)
+    return 0
+  let commands = commands_of(v)
+  turn_image(v, commands, out.image, for_anything, for_changes, 0, levels)
+  let all = block_of(v, 20, [0, 1, 4, 0, 8, levels, 12, 0, 16, 1])
+  vk(v, cmd_clear, [commands, out.image, for_changes, space(v, 16), 1, all])
+  turn_image(v, commands, out.image, for_changes, for_shaders, 0, levels)
+  return numbered_texture(v, out, 0)
+
+fn two_times(n: int) -> int
+  return shift_left(1, n)
+
+# Gives a picture, or one level of it, its view and its two sets.
+fn numbered_texture(v: Vulkan, take one: Texture, level: int) -> int
+  one.view = make(v, create_view, block_of(v, 80, [0, 15, 24, one.image, 32, 1, 36, plain_colors, 56, 1, 60, level, 64, 1, 68, 0, 72, 1]))
+  if one.view == 0
+    return 0
+  let layouts = block_of(v, 16, [0, v.picture_layout, 8, v.picture_layout])
+  let sets = space(v, 16)
+  let there = false
+  if length(v.picture_pools) > 0
+    one.pool = v.picture_pools[length(v.picture_pools) - 1]
+    there = vk(v, allocate_sets, [v.device, block_of(v, 40, [0, 34, 16, one.pool, 24, 2, 32, layouts]), sets]) == 0
+  if not there
+    # That one is full.
+    one.pool = make(v, create_set_pool, block_of(v, 40, [0, 33, 16, 1, 20, 512, 24, 1, 32, block_of(v, 8, [0, 1, 4, 512])]))
+    push(v.picture_pools, one.pool)
+    if vk(v, allocate_sets, [v.device, block_of(v, 40, [0, 34, 16, one.pool, 24, 2, 32, layouts]), sets]) != 0
+      return 0
+  one.hard = place_at(v, sets)
+  one.soft = place_at(v, sets + 8)
+  for which in [one.hard, one.soft]
+    let reader = v.hard
+    if which == one.soft
+      reader = v.soft
+    let seen = block_of(v, 24, [0, reader, 8, one.view, 16, for_shaders])
+    vk(v, update_sets, [v.device, 1, block_of(v, 64, [0, 35, 16, which, 32, 1, 36, 1, 40, seen]), 0, 0])
+  v.last_texture += 1
+  v.textures[v.last_texture] = one
+  return v.last_texture
+
+# Puts dots into a part of a picture. `from` is the address of the first one, and a new row comes every `row` bytes there.
+fn put_dots_in(v: Vulkan, which: int, x: int, y: int, w: int, h: int, from: int, row: int) -> bool
+  if not contains(v.textures, which) or w < 1 or h < 1
+    return false
+  let commands = commands_of(v)
+  let news = v.slots[v.slot].rooms[1]
+  let at = take_room(v, news, w * h * 4, 1, [6])
+  if at < 0
+    return false
+  if row == w * 4
+    vk_copy(news.place + at, from, w * h * 4)
+  else
+    for line in 0..h
+      vk_copy(news.place + at + line * w * 4, from + line * row, w * 4)
+  let texture = v.textures[which]
+  turn_image(v, commands, texture.image, for_shaders, for_changes, 0, 1)
+  let how = block_of(v, 56, [0, at, 8, 0, 12, 0, 16, 1, 20, 0, 24, 0, 28, 1, 32, x, 36, y, 40, 0, 44, w, 48, h, 52, 1])
+  vk(v, cmd_copy_in, [commands, news.buffer, texture.image, for_changes, 1, how])
+  turn_image(v, commands, texture.image, for_changes, for_shaders, 0, 1)
+  texture.stale = texture.levels > 1
+  return true
+
+# The number of this picture at a half, a quarter and so on. `level` is 1 for the half. They are made again after a change.
+fn smaller_texture(v: Vulkan, which: int, level: int) -> int
+  let texture = v.textures[which]
+  let wanted = min(level, texture.levels - 1)
+  if wanted < 1
+    return which
+  if texture.stale
+    texture.stale = false
+    let commands = commands_of(v)
+    let w = texture.w
+    let h = texture.h
+    for i in 1..texture.levels
+      let next_w = max(w // 2, 1)
+      let next_h = max(h // 2, 1)
+      turn_image(v, commands, texture.image, for_shaders, for_copies, i - 1, 1)
+      turn_image(v, commands, texture.image, for_shaders, for_changes, i, 1)
+      let how = block_of(v, 80, [0, 1, 4, i - 1, 8, 0, 12, 1, 28, w, 32, h, 36, 1, 40, 1, 44, i, 48, 0, 52, 1, 68, next_w, 72, next_h, 76, 1])
+      vk(v, cmd_blit, [commands, texture.image, for_copies, texture.image, for_changes, 1, how, 1])
+      turn_image(v, commands, texture.image, for_copies, for_shaders, i - 1, 1)
+      turn_image(v, commands, texture.image, for_changes, for_shaders, i, 1)
+      w = next_w
+      h = next_h
+  while length(v.textures[which].steps) < wanted
+    let whole = v.textures[which]
+    let k = length(whole.steps) + 1
+    let one = Texture(image=whole.image, w=max(whole.w // two_times(k), 1), h=max(whole.h // two_times(k), 1), how=whole.how, of=which)
+    let number = numbered_texture(v, one, k)
+    if number == 0
+      return which
+    push(v.textures[which].steps, number)
+  return v.textures[which].steps[wanted - 1]
+
+fn drop_texture(v: Vulkan, which: int)
+  if not contains(v.textures, which)
+    return
+  for step in copy(v.textures[which].steps)
+    drop_texture(v, step)
+  let texture = v.textures[which]
+  for each in [texture.hard, texture.soft]
+    if each != 0
+      push(v.old, Leftover(which=free_sets, what=each, turn=v.turn, pool=texture.pool))
+  let_go_later(v, destroy_view, texture.view)
+  if texture.of == 0
+    let_go_later(v, destroy_image, texture.image)
+    let_go_later(v, free_memory, texture.memory)
+  remove(v.textures, which)
+
+# Pictures for a window of this size. False while it has none, as when it is hidden in the taskbar.
+fn has_images(v: Vulkan) -> bool
+  if not v.stale and v.swapchain != 0
+    return true
+  let about = space(v, 52)
+  if vk(v, about_surface, [v.card, v.surface, about]) != 0
+    return false
+  let w = number_at(v, about + 8)
+  let h = number_at(v, about + 12)
+  if w == 0 or h == 0 or w == 4294967295
+    return false
+  vk(v, device_idle, [v.device])
+  drop_images(v)
+  let count = number_at(v, about) + 1
+  let most = number_at(v, about + 4)
+  if most > 0
+    count = min(count, most)
+  # Showing each picture when the screen is ready for it is what every card can do. For `hurry`, it doesn't wait.
+  let pace = 2
+  if not v.paced
+    let pace_count = block_of(v, 4, [0, 16])
+    let paces = space(v, 64)
+    vk(v, surface_paces, [v.card, v.surface, pace_count, paces])
+    for i in 0..number_at(v, pace_count)
+      let one = number_at(v, paces + i * 4)
+      if one < pace
+        pace = one
+  let before = v.swapchain
+  let what = block_of(v, 104, [0, 1000001000, 24, v.surface, 32, count, 36, v.form, 40, v.form_space, 44, w, 48, h, 52, 1, 56, 16, 60, 0, 80, number_at(v, about + 40), 84, 1, 88, pace, 92, 1, 96, before])
+  v.swapchain = make(v, create_swapchain, what)
+  if before != 0
+    vk(v, destroy_swapchain, [v.device, before, 0])
+  if v.swapchain == 0
+    return false
+  let there = block_of(v, 4, [0, 32])
+  let images = space(v, 256)
+  vk(v, swapchain_images, [v.device, v.swapchain, there, images])
+  for i in 0..number_at(v, there)
+    push(v.images, place_at(v, images + i * 8))
+  for image in v.images
+    push(v.views, make(v, create_view, block_of(v, 80, [0, 15, 24, image, 32, 1, 36, v.form, 56, 1, 60, 0, 64, 1, 68, 0, 72, 1])))
+    push(v.frames, made_frame(v, v.pass, v.views[length(v.views) - 1], w, h))
+    push(v.done, make(v, create_semaphore, block_of(v, 24, [0, 9])))
+  v.w = w
+  v.h = h
+  v.stale = false
+  return true
+
+fn made_frame(v: Vulkan, pass: int, view: int, w: int, h: int) -> int
+  return make(v, create_frame, block_of(v, 64, [0, 37, 24, pass, 32, 1, 40, block_of(v, 8, [0, view]), 48, w, 52, h, 56, 1]))
+
+fn drop_images(v: Vulkan)
+  for each in v.frames
+    vk(v, destroy_frame, [v.device, each, 0])
+  for each in v.views
+    vk(v, destroy_view, [v.device, each, 0])
+  for each in v.done
+    vk(v, destroy_semaphore, [v.device, each, 0])
+  v.frames = []
+  v.views = []
+  v.done = []
+  v.images = []
+
+# Asks Windows for the next picture of the window, or gives back -1. It never waits long: while nobody can see the window, Windows
+# gives none, and the program has to go on.
+fn next_picture(v: Vulkan) -> int
+  for i in 0..2
+    if not has_images(v)
+      return -1
+    let which = space(v, 4)
+    let longest = 100000000
+    if v.hidden
+      longest = 0
+    let result = vk(v, next_image, [v.device, v.swapchain, longest, v.slots[v.slot].ready, 0, which])
+    if result == 0 or result == 1000001003
+      v.hidden = false
+      return number_at(v, which)
+    if result != -1000001004
+      # Nothing came in time.
+      v.hidden = true
+      return -1
+    # The window has another size.
+    v.stale = true
+  return -1
+
+fn start_drawing(v: Vulkan, commands: int, pass: int, frame: int, w: int, h: int, back: [int])
+  let color = block_of(v, 16, [0, back[0], 4, back[1], 8, back[2], 12, one_as_bits])
+  vk(v, cmd_begin_pass, [commands, block_of(v, 64, [0, 43, 16, pass, 24, frame, 32, 0, 40, w, 44, h, 48, 1, 56, color]), 0])
+  let area = space(v, 24)
+  put_number(v.scratch, area - v.base + 8, number(w))
+  put_number(v.scratch, area - v.base + 12, number(h))
+  put_number(v.scratch, area - v.base + 20, 1.0)
+  vk(v, cmd_viewport, [commands, 0, 1, area])
+  vk(v, cmd_pipeline, [commands, 0, v.pipeline])
+
+# Shows what was drawn into this picture of the window.
+fn present(v: Vulkan, image: int)
+  let what = block_of(v, 64, [0, 1000001001, 16, 1, 24, block_of(v, 8, [0, v.done[image]]), 32, 1, 40, block_of(v, 8, [0, v.swapchain]), 48, block_of(v, 4, [0, image])])
+  let result = vk(v, queue_present, [v.queue, what])
+  if result == -1000001004 or result == 1000001003
+    v.stale = true
+
+# A set for the lists of one `Ui` and one for its values, both in the memory of this frame.
+fn sets_for(v: Vulkan, at: int, size: int, values: int) -> [int]
+  let slot = v.slots[v.slot]
+  let sets = space(v, 16)
+  let layouts = block_of(v, 16, [0, v.list_layout, 8, v.value_layout])
+  if vk(v, allocate_sets, [v.device, block_of(v, 40, [0, 34, 16, slot.sets, 24, 2, 32, layouts]), sets]) != 0
+    return []
+  let lists = block_of(v, 24, [0, slot.rooms[0].buffer, 8, at, 16, size])
+  vk(v, update_sets, [v.device, 1, block_of(v, 64, [0, 35, 16, place_at(v, sets), 32, 1, 36, 7, 48, lists]), 0, 0])
+  let numbers = block_of(v, 24, [0, slot.rooms[0].buffer, 8, values, 16, 32])
+  vk(v, update_sets, [v.device, 1, block_of(v, 64, [0, 35, 16, place_at(v, sets + 8), 32, 1, 36, 8, 48, numbers]), 0, 0])
+  return [place_at(v, sets), place_at(v, sets + 8)]
+
+# After the window is gone or before it goes.
+fn end_vulkan(v: Vulkan)
+  if v.device != 0
+    vk(v, device_idle, [v.device])
+    for slot in v.slots
+      drop_room(v, slot.rooms[0])
+      drop_room(v, slot.rooms[1])
+    let all: [int] = []
+    for number, texture in v.textures
+      if texture.of == 0
+        push(all, number)
+    for number in all
+      drop_texture(v, number)
+    free_old(v, v.turn + 1)
+    drop_images(v)
+    if v.swapchain != 0
+      vk(v, destroy_swapchain, [v.device, v.swapchain, 0])
+    for slot in v.slots
+      vk(v, destroy_fence, [v.device, slot.fence, 0])
+      vk(v, destroy_semaphore, [v.device, slot.ready, 0])
+      vk(v, destroy_set_pool, [v.device, slot.sets, 0])
+    for pool in v.picture_pools
+      vk(v, destroy_set_pool, [v.device, pool, 0])
+    vk(v, destroy_command_pool, [v.device, v.pool, 0])
+    vk(v, destroy_pipeline, [v.device, v.pipeline, 0])
+    vk(v, destroy_sampler, [v.device, v.hard, 0])
+    vk(v, destroy_sampler, [v.device, v.soft, 0])
+    vk(v, destroy_layout, [v.device, v.layout, 0])
+    for each in [v.list_layout, v.value_layout, v.picture_layout]
+      vk(v, destroy_set_layout, [v.device, each, 0])
+    vk(v, destroy_pass, [v.device, v.pass, 0])
+    vk(v, destroy_pass, [v.device, v.read_pass, 0])
+    vk(v, destroy_device, [v.device, 0])
+  if v.surface != 0
+    vk(v, destroy_surface, [v.instance, v.surface, 0])
+  if v.instance != 0 and length(v.functions) > 1
+    vk(v, destroy_instance, [v.instance, 0])
+  v.device = 0
+  v.surface = 0
+  v.instance = 0
+  v.ready = false

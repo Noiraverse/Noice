@@ -1,6 +1,7 @@
 # Which parts of a window without a graphics card have to be drawn again. The window is cut into tiles, and each has a number made
 # of everything that is drawn on it, in its order. Where the number is the one of the last frame, the tile looks the same. After
 # a frame in which nearly everything changed, the next ones don't count, because that takes time too.
+use direct
 use dots
 use gpu
 use letters
@@ -250,6 +251,9 @@ fn is_shown_in_parts(window: Window) -> bool
 # processor draws.
 fn set_pace(window: Window, on: bool)
   window.in_step = on
+  if platform() == "windows" and window.direct
+    set_direct_pace(window.direct, on)
+    return
   window.paces = on and window.by_processor
   sdl_set_render_vsync(window.renderer, pick_int(on and not window.by_processor, 1, 0))
   window.frame_time = 16666667

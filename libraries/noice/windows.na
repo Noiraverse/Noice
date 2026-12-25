@@ -1,4 +1,5 @@
 # Windows: opening one, waiting for what a person does, showing a frame, and their size, icon and pointer.
+use direct
 use cards
 use dots
 use strips
@@ -105,6 +106,8 @@ fn ready(window: Window)
 
 # Tells SDL3 the size that the program draws in.
 fn set_size(window: Window)
+  if window.renderer == 0
+    return
   if window.scale > 0.0
     must(sdl_set_render_logical_presentation(window.renderer, 0, 0, 0))
     must(sdl_set_render_scale(window.renderer, window.scale, window.scale))
@@ -115,6 +118,8 @@ fn set_size(window: Window)
 
 # The size of the window in dots of the screen.
 fn size_of(window: Window) -> [int]
+  if platform() == "windows" and window.direct
+    return [max(window.direct.w, 1), max(window.direct.h, 1)]
   let wide = bytes(4)
   let high = bytes(4)
   must(sdl_get_render_output_size(window.renderer, wide, high))
@@ -218,29 +223,29 @@ fn wait_for_input(window: Window, input: Input, longest: int) -> bool
     if has_jobs(window) or tray and tray.handle != 0
       more = wait_and_look(window, e, wait)
     else if wait > 400 and wants_quiet(window)
-      more = sdl_wait_event_timeout(e, 400)
+      more = wait_event(window, e, 400)
       # The next frame comes now, and the window moves before it.
       window.quiet = not more
     else
-      more = sdl_wait_event_timeout(e, wait)
+      more = wait_event(window, e, wait)
   window.put_back = false
   if window.again and not more
     # The first look can end where SDL3 marked the end of the last one, with newer events after that.
-    more = sdl_poll_event(e)
+    more = poll_event(window, e)
   window.busy = more or window.again
   window.again = more
   while more
     let kind = get_int32(e, 0)
     let whose = window_of(e, kind)
     if whose != 0 and is_word_of_before(window, input, kind, whose, own)
-      more = sdl_poll_event(e)
+      more = poll_event(window, e)
       continue
     if ends_other_box(window, input, whose, own)
       window.put_back = true
       return true
     if whose != 0 and whose != own
       keep_event(window, kind)
-      more = sdl_poll_event(e)
+      more = poll_event(window, e)
       continue
     let next = look_at(window, input, said_in(e, kind))
     if next == Next.closed
@@ -248,7 +253,7 @@ fn wait_for_input(window: Window, input: Input, longest: int) -> bool
     window.put_back = next == Next.once_more
     if next != Next.more
       return true
-    more = sdl_poll_event(e)
+    more = poll_event(window, e)
   return true
 
 fn do_other_input(first: Window, window: Window, input: Input) -> bool
@@ -326,10 +331,16 @@ fn as_app(take window: Window, w: int, h: int) -> Window
   return window
 
 fn do_open_app(title: text, w: int, h: int) -> Window
+  if platform() == "windows" and is_direct_wished()
+    let window = open_direct(title, w, h, to_fit)
+    if window
+      return as_app(window, w, h)
   let handle = new_window(title, w, h, to_fit)
   return as_app(window_with(handle, new_renderer(handle), w, h), w, h)
 
 fn do_open_quick(title: text, w: int, h: int) -> Window
+  if platform() == "windows" and is_direct_wished()
+    return do_open_app(title, w, h)
   let handle = new_window(title, w, h, to_fit)
   if sdl_variable("SDL_RENDER_DRIVER") != ""
     return as_app(window_with(handle, new_renderer(handle), w, h), w, h)
@@ -501,6 +512,9 @@ fn do_set_icon(window: Window, file: text) or mistake
     fail "the system didn't take the icon: " + sdl_get_error()
 
 fn do_set_pointer(window: Window, pointer: Pointer)
+  if platform() == "windows" and window.direct
+    set_direct_pointer(window.direct, pointer)
+    return
   let under = sdl_get_mouse_focus()
   if under != 0 and under != window.handle
     # The mouse is over another window of the program, which has its own.
@@ -558,7 +572,7 @@ fn put_on_screen(window: Window)
         exit(1)
       script.saves = ""
     script.frames += 1
-    if window.device == 0 and script.frames % 20 == 0
+    if window.device == 0 and window.renderer != 0 and script.frames % 20 == 0
       # Reading a dot waits for the driver, or the frames of a long script pile up in the memory.
       draw_held(window)
       is_handed_over(window)
@@ -567,6 +581,10 @@ fn put_on_screen(window: Window)
   if window.skips
     # It is on the screen already.
     window.skips = false
+    return
+  if platform() == "windows" and window.direct
+    show_direct(window)
+    window.behind = false
     return
   if window.commands != 0
     if window.pass != 0
@@ -605,6 +623,16 @@ fn do_close_window(window: Window)
   end_jobs(window)
   close_tray(window)
   end_message(window, 0)
+  if platform() == "windows" and window.direct
+    close_direct(window, window.direct)
+    window.handle = 0
+    window.direct = none
+    window.gone = []
+    window.sources = {}
+    window.renewed = {}
+    window.sheets = {}
+    window.smaller = {}
+    return
   if window.device != 0
     leave_card(window)
   else
@@ -640,6 +668,9 @@ fn keep_smallest(window: Window)
   sdl_set_window_minimum_size(window.handle, int(number(window.least_w) * more + 0.5), int(number(window.least_h) * more + 0.5))
 
 fn do_fit_window(window: Window, w: int, h: int)
+  if platform() == "windows" and window.direct
+    fit_direct(window, window.direct, w, h)
+    return
   let scale = sdl_get_window_display_scale(window.handle)
   if scale <= 0.0
     scale = 1.0

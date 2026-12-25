@@ -1,6 +1,7 @@
 # Drawing with the processor, for a window without a graphics card. SDL3 draws letters and pictures as triangles there, which takes
 # many times as long as copying their rows. So Noice makes the picture of the whole window itself and hands it over once. What
 # this file doesn't know, SDL3 still draws, and then the picture comes back from it.
+use direct
 use draw
 use font
 use gpu
@@ -180,6 +181,9 @@ fn forget_look(window: Window, picture: int)
       remove(glass.parts, picture)
 
 fn end_texture(window: Window, picture: int)
+  if platform() == "windows" and window.direct
+    drop_direct(window, picture)
+    return
   forget_look(window, picture)
   keep_past(window)
   sdl_destroy_texture(picture)

@@ -125,7 +125,7 @@ fn wait_and_look(window: Window, event: bytes, longest: int) -> bool
     let left = each
     if longest >= 0
       left = max((until - clock()) // 1000, 0)
-    if sdl_wait_event_timeout(event, min(left, each))
+    if wait_event(window, event, min(left, each))
       return true
     let tray = window.tray
     if hear_jobs(window) or tray and look_at_tray(tray) or left <= each and longest >= 0

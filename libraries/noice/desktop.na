@@ -95,7 +95,7 @@ fn painting_in(window: Window, data: int, size: int) -> [Painting] or mistake
 # SDL3 gives nothing for pictures that Windows turned into another kind, so Windows is asked itself. Browsers also put a PNG
 # file there.
 fn copied_on_windows(window: Window) -> Painting or mistake
-  let own = sdl_get_pointer_property(sdl_get_window_properties(window.handle), "SDL.window.win32.hwnd", 0)
+  let own = own_handle(window)
   if own == 0 or not wait_for_clipboard(own)
     fail "another program has the clipboard open"
   let found: [int] = []
@@ -213,7 +213,7 @@ fn do_copy_painting(window: Window, painting: Painting) -> bool
 
 # As dots in the way that Windows programs read them, with how much can be seen of each one.
 fn copy_for_windows(window: Window, painting: Painting) -> bool
-  let own = sdl_get_pointer_property(sdl_get_window_properties(window.handle), "SDL.window.win32.hwnd", 0)
+  let own = own_handle(window)
   if own == 0
     return false
   let line = painting.w * 4
@@ -275,7 +275,7 @@ fn shared_memory(all: bytes, size: int) -> int
 fn do_tell_person(window: Window, title: text, what: text) -> bool
   if window.handle == 0 or window.script
     return window.script != none
-  let app = sdl_get_window_title(window.handle)
+  let app = title_of(window)
   let head = letters_in(title)
   if trim(head) == ""
     # The system shows nothing without one.
@@ -304,7 +304,7 @@ fn letters_in(what: text) -> text
 
 # Windows takes messages from icons next to the clock, so there is one for as long as the message can be seen.
 fn tell_on_windows(window: Window, title: text, what: text) -> bool
-  let own = sdl_get_pointer_property(sdl_get_window_properties(window.handle), "SDL.window.win32.hwnd", 0)
+  let own = own_handle(window)
   if own == 0
     return false
   let about = about_message(own)
@@ -357,6 +357,12 @@ fn end_message(window: Window, longest: int)
     end_message_icon(window)
 
 fn end_message_icon(window: Window)
-  let own = sdl_get_pointer_property(sdl_get_window_properties(window.handle), "SDL.window.win32.hwnd", 0)
+  let own = own_handle(window)
   if own != 0
     tell_shell(2, about_message(own))
+
+# The window as Windows knows it.
+fn own_handle(window: Window) -> int
+  if platform() == "windows" and window.direct
+    return window.handle
+  return sdl_get_pointer_property(sdl_get_window_properties(window.handle), "SDL.window.win32.hwnd", 0)
