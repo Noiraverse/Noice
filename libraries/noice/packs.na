@@ -383,7 +383,7 @@ fn unpack_one(ui: Ui, from: bytes, at: int, picture: int)
 # Where the letters of ASCII in this font and size are in `ui.glyphs`, or -1. Of each letter, there are 32 bytes: 1 for one that can be
 # seen and 2 for a space, how far it begins from the place of the text and how large it is, both ends on the picture, and the width.
 fn glyphs_of(ui: Ui, font: Font, quarters: int) -> int
-  let key = (font.texture * 65536 + quarters) * 65536 + font.renewed % 65536
+  let key = glyph_key(font, quarters)
   if key == ui.glyph_key
     return ui.glyph_at
   if not contains(ui.glyph_places, key)
@@ -391,6 +391,10 @@ fn glyphs_of(ui: Ui, font: Font, quarters: int) -> int
   ui.glyph_key = key
   ui.glyph_at = ui.glyph_places[key]
   return ui.glyph_at
+
+# The number of a picture can be an address, which is too large to be multiplied like this. The end of it is different for each picture.
+fn glyph_key(font: Font, quarters: int) -> int
+  return (bit_and(font.texture, 2147483647) * 65536 + quarters) * 65536 + font.renewed % 65536
 
 # Notes the letters that were just drawn, so that they are ready for the next text.
 fn note_ready(ui: Ui, font: Font, what: text, quarters: int)
@@ -408,7 +412,7 @@ fn note_ready(ui: Ui, font: Font, what: text, quarters: int)
     for i in 0..128
       put_int32(ui.glyphs, start + i * 32, 0)
     ui.glyphs_end = start + 4096
-    ui.glyph_places[(font.texture * 65536 + quarters) * 65536 + font.renewed % 65536] = start
+    ui.glyph_places[glyph_key(font, quarters)] = start
   let to = ui.glyphs
   let part = 1.0 / number(font.side)
   let dot = one_dot(ui)
