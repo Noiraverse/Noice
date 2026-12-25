@@ -175,6 +175,8 @@ record Vulkan
   open=false
   rooms_made=0
   recorded=false
+  # Whether all of it is being given back.
+  ends=false
   missed=false
   swapchain=0
   images:[int]
@@ -197,6 +199,9 @@ record Vulkan
 # Calls one of Vulkan's functions. Each value takes 8 bytes, which is right for whole numbers of 32 bits too, and none of the
 # functions here takes any other. What comes back is the result of Vulkan: 0 is for success, and mistakes are below 0.
 fn vk(v: Vulkan, which: int, values: [int]) -> int
+  if v.lost and not v.ends
+    # Drivers don't check much, and could end the program over what couldn't be made any more.
+    return -4
   for i, value in values
     let at = 160 + i * 24 + 8
     put_int32(v.calls, at, bit_and(value, 4294967295))
@@ -965,6 +970,7 @@ fn new_set(v: Vulkan, slot: Slot, layout: int) -> int
 
 # After the window is gone or before it goes.
 fn end_vulkan(v: Vulkan)
+  v.ends = true
   if v.device != 0
     vk(v, device_idle, [v.device])
     for slot in v.slots

@@ -187,8 +187,11 @@ fn made_again(window: Window, source: Source) -> int
   if source.file != ""
     # The file may be gone by now.
     return picture_in_file(window, source.file, source.w, source.h) else plain_picture(window, source.w, source.h, false)
+  if source.w == 0
+    # It came from something that is gone.
+    return 0
   let out = plain_picture(window, source.w, source.h, source.canvas)
-  if source.canvas and out != 0
+  if source.canvas and out != 0 and not window.direct
     sdl_set_render_target(window.renderer, out)
     sdl_set_render_draw_color_float(window.renderer, 0.0, 0.0, 0.0, 0.0)
     sdl_render_clear(window.renderer)
@@ -203,6 +206,8 @@ fn renew(window: Window, no_card: bool)
   window.failing = 0
   window.last = none
   drop_glass(window)
+  if window.direct
+    window.glass = Glass()
   if not no_card and window.trial != 0
     end_texture(window, window.trial)
   window.trial = 0
@@ -210,7 +215,7 @@ fn renew(window: Window, no_card: bool)
   drop_previews(window)
   free_gone(window)
   drop_all_smaller(window, no_card)
-  if no_card
+  if no_card and not window.direct
     # The same way to draw as before comes first. When SDL3 tries one that this computer doesn't have, on a window that drew
     # already, it counts its Vulkan wrong and takes that away from the other windows, which crashes when they close.
     let way = copy(sdl_get_renderer_name(window.renderer))
@@ -254,6 +259,14 @@ fn renew(window: Window, no_card: bool)
 # On a locked screen, SDL3 doesn't notice that the card is gone. So after a second of mistakes, the window gets a new way to
 # draw, once.
 fn try_again(window: Window) -> bool
+  if window.direct
+    if not window.direct.renews
+      return false
+    window.direct.renews = false
+    renew(window, true)
+    window.was_reset = true
+    window.busy = true
+    return true
   if window.handle == 0 or window.failing == 0 or window.remade or sdl_get_ticks() - window.failing < 1000
     return false
   window.remade = true

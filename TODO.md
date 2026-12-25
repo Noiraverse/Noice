@@ -1,6 +1,6 @@
 # What is left to do
 
-This is the state after v0.0.271. The first two parts come before anything new.
+This is the state after v0.0.273. The first two parts come before anything new.
 
 ## Not tried yet
 
@@ -21,8 +21,9 @@ It ran on an NVIDIA GeForce RTX 4070 Ti SUPER, where 18 of 20 examples look the 
 - When a frame shows a canvas, changes it and shows it again, both show the new one.
 - Gamepads that Windows doesn't know as one of the Xbox, such as those of a PlayStation. The others work, but were only tried with a made-up one.
 - Sound, reading picture files, starting jobs and the icon next to the clock still go through SDL.
-- When the graphics driver restarts, the program ends with a message.
-- Noira can't give Windows a function to call. So a window stands still while its title bar is held, and "Close" in the menu of the title bar closes it without asking the program.
+- When the graphics driver restarts, the processor draws from then on, and pictures from files and all letters come back. That was only tried with a made-up loss of the card in Wine.
+- Noira can't give Windows a function to call. So a window stands still while its title bar is held or the menu of the title bar is open.
+- With Vulkan, the new part of a window that jumps to a larger size was black for up to 0.05 s in 3 of 12 tries. It didn't happen again in the next 12.
 
 ## To decide
 
