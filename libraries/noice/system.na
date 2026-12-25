@@ -45,8 +45,6 @@ library "libc.so.6"
 library "ntdll.dll"
   fn n_copy_over(to: bytes, from: bytes, size: int) -> int = "memmove"
   fn n_compare(a: bytes, b: bytes, size: int) -> int32 = "memcmp"
-  fn n_fill_dots(to: int, size: int, color: int32) = "RtlFillMemoryUlong"
-  fn n_fill_own(to: bytes, size: int, color: int32) = "RtlFillMemoryUlong"
 
 library "kernel32.dll"
   fn w_heap() -> int = "GetProcessHeap"
@@ -100,18 +98,12 @@ fn is_equal(a: bytes, b: bytes, size: int) -> bool
     return n_compare(a, b, size) == 0
   return sdl_compare(a, b, size) == 0
 
-# So many dots in one color.
+# So many dots in one color. Windows has nothing for that: its ntdll.dll only fills with single bytes, other than Wine's.
 fn fill_dots(to: int, color: int, count: int)
-  if platform() == "windows"
-    n_fill_dots(to, count * 4, color)
-  else
-    sdl_fill_dots(to, color, count)
+  sdl_fill_dots(to, color, count)
 
 fn fill_own(to: bytes, color: int, count: int)
-  if platform() == "windows"
-    n_fill_own(to, count * 4, color)
-  else
-    sdl_fill_own(to, color, count)
+  sdl_fill_own(to, color, count)
 
 # Memory that stays where it is until `end_room`. What SDL3 gives needs `sdl_free` instead. It is 0 when there is none left.
 fn new_room(size: int) -> int
