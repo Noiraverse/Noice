@@ -804,6 +804,9 @@ fn reset(t: Test)
   make_double(window)
   let ui = noice.Ui()
   let input = noice.Input(scale=2.0)
+  # At 150%, the window opens larger than it is after `make_double`, and Noice hears of the new size in the second one.
+  for i in 0..2
+    noice.next_input(window, input, 1)
   let small = noice.pixel_letters("")
   let large = noice.smooth_letters(window, "samples/shapes.otf", 30.0, "") else problem
     same(t, "smooth letters", problem.message, "")
