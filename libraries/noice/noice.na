@@ -3129,6 +3129,8 @@ record Job
   # On Windows, the program for the system, and what holds it and all that it starts, so that they can end together.
   handle=0
   group=0
+  # Whether Windows itself started it, and not SDL3.
+  direct=false
   input=0
   output=0
   said=""

@@ -26,6 +26,20 @@ record Test failed=0 clicks=0 value=""
 
 fn main()
   let t = Test()
+  if length(args()) > 0 and args()[0] == "programs"
+    try other_programs(t)
+    if platform() == "windows"
+      try lines_for_windows(t)
+    if t.failed > 0
+      exit(1)
+    print("other programs work")
+    return
+  if length(args()) > 0 and args()[0] == "say"
+    print(join(slice(args(), 1, length(args())), "|"))
+    return
+  if length(args()) > 0 and args()[0] == "repeat"
+    write(read_input())
+    return
   # Before the other window opens, because only the first one waits for the screen.
   pace_of_two(t)
   let window = noice.open_window("Noice", 320, 180, 0)
@@ -1422,6 +1436,11 @@ fn said_by(window: noice.Window, words: [text], stops: int, folder: text) -> tex
   push(words_said, text(noice.program_code(window, job)))
   return join(words_said, " ")
 
+fn flat(first: [text], more: [text]) -> [text]
+  let out = copy(first)
+  push_all(out, more)
+  return out
+
 fn split_words(what: text) -> [text]
   let out: [text] = []
   for word in split(replace(replace(what, "\r", " "), "\n", " "), " ")
@@ -1437,6 +1456,24 @@ fn lines_for_windows(t: Test) or mistake
   same(t, "a program with a space", said_by(window, ["cmd", "/c", "\"C:\\Windows\\System32\\findstr.exe\" /c:\"no such line\" \"noi.txt\""], 0, ""), "1")
   let file = "build/late.txt"
   let line = "cmd /c \"ping -n 3 127.0.0.1 >nul& echo late>build\\late.txt\""
+  if exists("build/window.exe")
+    if environment("NOICE_DIRECT") != ""
+      # SDL3 loses a word that is only a quote.
+      let odd = ["a \\\"b\\", "", "\\", "c:\\d e\\\\", "\"", "đỏ", "%PATH%"]
+      same(t, "odd words", said_by(window, flat(["build\\window.exe", "say"], odd), 0, ""), join(split_words(join(odd, "|")), " ") + " 0")
+    let much = ""
+    for i in 0..20000
+      much += f"line {i} ữ\n"
+    let talk = try noice.start_talk(window, ["build\\window.exe", "repeat"], "")
+    noice.tell_program(window, talk, much)
+    noice.end_telling(window, talk)
+    let back = ""
+    let begun = clock()
+    while noice.is_running(window, talk) and clock() - begun < 20000000
+      noice.must(noice.next_input(window, noice.Input(), 100))
+      back += noice.program_text(window, talk)
+    back = replace(back + noice.program_text(window, talk), "\r", "")
+    same(t, "a long text there and back on Windows", f"{back == much} {length(back)}", f"true {length(much)}")
   same(t, "a line that is stopped", said_by(window, ["cmd", "/c", line], 500000, ""), "1")
   let start = clock()
   while clock() - start < 3000000

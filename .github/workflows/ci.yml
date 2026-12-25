@@ -70,6 +70,10 @@ jobs:
       - run: build/noira.exe test tests.na
       - run: build/noira.exe build window_test.na --out build/window.exe
       - run: build/window.exe clipboard
+      # Other programs, which Windows starts itself without SDL3.
+      - run: build/window.exe programs
+        env:
+          NOICE_DIRECT: 1
       - run: build/noira.exe build sound_test.na --out build/sound_test.exe
       - run: build/sound_test.exe
         env:

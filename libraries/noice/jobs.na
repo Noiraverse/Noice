@@ -1,10 +1,12 @@
 # Other programs that run while the app goes on. The window holds them, reads what they say, and gives the app a frame for it.
 use noice
 use gpu
+use direct
 use files
 use desktop
 use sound
 use tags
+use vulkan
 use web
 use window
 
@@ -25,6 +27,15 @@ library "kernel32.dll"
   fn terminate_job(job: int, code: int32) -> bool = "TerminateJobObject"
   fn code_of_process(process: int, code: bytes) -> bool = "GetExitCodeProcess"
   fn open_process(how: int32, inherits: int32, id: int32) -> int = "OpenProcess"
+  fn new_pipe(from: bytes, to: bytes, safety: int, size: int32) -> bool = "CreatePipe"
+  fn pipe_way(pipe: int, how: bytes, most: int, longest: int) -> bool = "SetNamedPipeHandleState"
+  fn pipe_has(pipe: int, to: int, size: int32, got: int, count: bytes, rest: int) -> bool = "PeekNamedPipe"
+  fn write_pipe(pipe: int, what: text, count: int32, done: bytes, how: int) -> bool = "WriteFile"
+  fn hand_down(which: int, what: int32, yes: int32) -> bool = "SetHandleInformation"
+  fn create_process(name: int, line: bytes, one: int, two: int, inherits: int32, how: int32, place: int, folder: int, start: bytes, out: bytes) -> bool = "CreateProcessW"
+  fn go_on_with(thread: int) -> int32 = "ResumeThread"
+  fn end_process(process: int, code: int32) -> bool = "TerminateProcess"
+  fn wait_for_one(which: int, time: int32) -> int32 = "WaitForSingleObject"
 
 # How often it looks for something new, in milliseconds, how much it reads in one go and in one frame, and how much may wait for the app. After that,
 # the other program has to wait.
@@ -44,6 +55,16 @@ fn do_start_program(window: Window, words: [text], folder: text, talks: bool) ->
     if program == ""
       fail f"can't start {words[0]}: there is no program with this name in the PATH"
     try check_words(program, words)
+  if platform() == "windows" and window.direct
+    let line = quoted_line(program, words)
+    if is_cmd(program) and length(words) > 1
+      line = cmd_line(words[2])
+    let own = Job(id=window.last_job + 1, direct=true)
+    start_directly(own, line, folder, talks) else problem
+      fail f"can't start {words[0]}: {problem.message}"
+    window.last_job += 1
+    push(window.jobs, own)
+    return window.last_job
   let list = bytes(8 * length(words) + 8)
   let kept: [int] = []
   for i, word in words
@@ -137,6 +158,133 @@ fn check_words(program: text, words: [text]) or mistake
       if contains(words[i], sign)
         fail f"{words[0]} can't take a text with one of these signs: \" % & | < > ^ ! or a new line"
 
+# The words as one line, in the way in which most programs take it apart again.
+fn quoted_line(program: text, words: [text]) -> text
+  let out: [text] = []
+  for i, word in words
+    if i == 0
+      # Windows reads the name of the program in a simpler way, where a \ means nothing.
+      push(out, "\"" + program + "\"")
+      continue
+    let quoted = ""
+    let slashes = 0
+    for k in 0..length(word)
+      if word[k] == 92
+        slashes += 1
+        continue
+      if word[k] == 34
+        slashes = slashes * 2 + 1
+      for each in 0..slashes
+        quoted += "\\"
+      slashes = 0
+      quoted += from_bytes([word[k]])
+    for each in 0..slashes * 2
+      quoted += "\\"
+    push(out, "\"" + quoted + "\"")
+  return join(out, " ")
+
+# Starts a program with Windows itself. What it says comes through one pipe, and what it reads goes through another.
+fn start_directly(job: Job, line: text, folder: text, talks: bool) or mistake
+  if length(line) > 32000
+    fail "its words are too long for Windows"
+  # What it says, and what it reads. Without `talks`, it reads from a file that is always empty.
+  let said = two_ends(1) else [0, 0]
+  let reads = [0, 0]
+  if talks
+    reads = two_ends(0) else [0, 0]
+    pipe_way(reads[1], block_with(1), 0, 0)
+  else
+    reads[0] = create_file(wide("NUL"), 2147483648, 3, 0, 3, 0, 0)
+    hand_down(reads[0], 1, 1)
+  let start = bytes(104)
+  put_int32(start, 0, 104)
+  # The three ends are in there.
+  put_int32(start, 60, 256)
+  put_address(start, 80, reads[0])
+  put_address(start, 88, said[1])
+  put_address(start, 96, said[1])
+  let place = 0
+  let where = wide(replace(folder, "/", "\\"))
+  if folder != ""
+    place = vk_address(where, where, 0)
+  let out = bytes(24)
+  # Without a console window, and it waits until it belongs to its group, so that nothing it starts can get away.
+  let runs = said[0] != 0 and create_process(0, wide(line), 0, 0, 1, 134217728 + 4, 0, place, start, out)
+  let why = ""
+  if not runs
+    why = windows_problem(last_error())
+  for each in [reads[0], said[1]]
+    close_if_there(each)
+  if not runs
+    close_if_there(said[0])
+    close_if_there(reads[1])
+    fail why
+  job.process = address_in(out, 0)
+  job.handle = job.process
+  job.output = said[0]
+  job.input = reads[1]
+  job.group = job_group(job.handle)
+  go_on_with(address_in(out, 8))
+  close_handle(address_in(out, 8))
+
+fn block_with(n: int) -> bytes
+  let out = bytes(4)
+  put_int32(out, 0, n)
+  return out
+
+fn close_if_there(which: int)
+  if which != 0 and which != -1
+    close_handle(which)
+
+# A pipe: where it is read, and where it is written. The other program only gets the end `down`.
+fn two_ends(down: int) -> [int] or mistake
+  let from = bytes(8)
+  let to = bytes(8)
+  if not new_pipe(from, to, 0, job_part)
+    fail windows_problem(last_error())
+  let out = [address_in(from, 0), address_in(to, 0)]
+  hand_down(out[down], 1, 1)
+  return out
+
+fn windows_problem(code: int) -> text
+  if code == 2 or code == 3
+    return "there is no such program"
+  if code == 5
+    return "Windows doesn't allow it"
+  if code == 193 or code == 216
+    return "it is no program for this Windows"
+  if code == 740
+    return "it needs the rights of an administrator"
+  return f"Windows gave the number {code}"
+
+# The next bytes that a program said, at most as many as `to` has. 0 means that there is nothing now, or nothing any more.
+fn read_job(job: Job, to: bytes) -> int
+  if platform() == "windows" and job.direct
+    let count = bytes(4)
+    # Reading would wait when there is nothing.
+    if not pipe_has(job.output, 0, 0, 0, count, 0) or get_int32(count, 0) == 0
+      return 0
+    let size = min(get_int32(count, 0), job_part)
+    if not read_handle(job.output, to, size, count, 0)
+      return 0
+    return get_int32(count, 0)
+  return sdl_read_io(job.output, to, job_part)
+
+# How many bytes the program took, 0 when it isn't ready, or -1 when it reads nothing any more.
+fn write_job(job: Job, what: text) -> int
+  if platform() == "windows" and job.direct
+    let count = bytes(4)
+    let size = min(length(what), 4096)
+    if not write_pipe(job.input, slice(what, 0, size), size, count, 0)
+      return -1
+    return get_int32(count, 0)
+  let done = sdl_write_io(job.input, what, length(what))
+  if done > 0
+    return done
+  if sdl_get_io_status(job.input) == 3
+    return 0
+  return -1
+
 fn job_handle(process: int) -> int
   # SYNCHRONIZE, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA and PROCESS_TERMINATE.
   return open_process(1048576 + 4096 + 256 + 1, 0, sdl_get_number_property(sdl_process_properties(process), "SDL.process.pid", 0))
@@ -154,6 +302,9 @@ fn job_group(handle: int) -> int
 fn kill_job(job: Job, now: bool)
   if platform() == "windows"
     if job.group != 0 and terminate_job(job.group, 1)
+      return
+    if job.direct
+      end_process(job.process, 1)
       return
   if platform() == "linux"
     stop_children(job.process, now)
@@ -183,17 +334,21 @@ fn hear_job(job: Job) -> bool
   let new = false
   # Asked before the last look at the output, because what comes after that belongs to a program that still ran.
   let code = bytes(4)
-  let ended = sdl_wait_process(job.process, false, code)
+  let ended = false
+  if platform() == "windows" and job.direct
+    ended = wait_for_one(job.process, 0) == 0
+  else
+    ended = sdl_wait_process(job.process, false, code)
   if not ended and not job.large and too_much_saved(job)
     job.large = true
-    sdl_kill_process(job.process, true)
+    kill_job(job, true)
   let parts: [text] = []
   let room = min(most_waiting - length(job.said), job_most)
   let count = 1
   if room > 0
     let part = bytes(job_part)
     while count > 0 and room > 0
-      count = sdl_read_io(job.output, part, job_part)
+      count = read_job(job, part)
       if count > 0
         push(parts, text_in_bytes(part, count))
         room -= count
@@ -224,20 +379,26 @@ fn clean_letters(what: text) -> text
 fn send_job(job: Job)
   while job.input != 0 and length(job.sends) > 0
     let count = min(length(job.sends), job_part)
-    let done = sdl_write_io(job.input, slice(job.sends, 0, count), count)
+    let done = write_job(job, slice(job.sends, 0, count))
+    if done == 0
+      return
     if done > 0
       job.sends = slice(job.sends, done, length(job.sends))
-    else if sdl_get_io_status(job.input) == 3
-      # It isn't ready.
-      return
     else
       job.sends = ""
   if job.closes and job.input != 0
-    sdl_close_io(job.input)
+    if platform() == "windows" and job.direct
+      close_handle(job.input)
+    else
+      sdl_close_io(job.input)
     job.input = 0
 
 fn end_job(job: Job)
-  sdl_destroy_process(job.process)
+  if platform() == "windows" and job.direct
+    close_if_there(job.output)
+    close_if_there(job.input)
+  else
+    sdl_destroy_process(job.process)
   if platform() == "windows"
     if job.group != 0
       close_handle(job.group)

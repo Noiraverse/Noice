@@ -57,6 +57,10 @@ library "user32.dll"
   fn w_track(how: bytes) -> int32 = "TrackMouseEvent"
   fn w_menu(window: int, back: int32) -> int = "GetSystemMenu"
   fn w_allow(menu: int, which: int32, how: int32) -> int32 = "EnableMenuItem"
+  fn w_new_menu() -> int = "CreatePopupMenu"
+  fn w_end_menu(menu: int) -> int32 = "DestroyMenu"
+  fn w_add_entry(menu: int, how: int32, which: int, name: bytes) -> int32 = "AppendMenuW"
+  fn w_let_in(window: int, what: int32, how: int32, more: int) -> int32 = "ChangeWindowMessageFilterEx"
   fn w_choose(menu: int, how: int32, x: int32, y: int32, zero: int32, window: int, area: int) -> int32 = "TrackPopupMenu"
   fn w_double() -> int32 = "GetDoubleClickTime"
   fn w_mouse(spot: bytes) -> int32 = "GetCursorPos"
@@ -149,6 +153,8 @@ record Direct
   layers:[Layer]
   # When the menu of the title bar was closed. A click on the icon closes it too, and that must not open it again.
   menu_time=0
+  # The list box that gets the clicks on the icon next to the clock, in tray.na.
+  tray=0
   # How often the card was lost, and whether the pictures have to be made again after that.
   losses=0
   renews=false
@@ -557,6 +563,8 @@ fn direct_event(window: Window, d: Direct, event: bytes) -> bool
 fn direct_wait(window: Window, d: Direct, event: bytes, longest: int) -> bool
   let until = clock() + longest * 1000
   while not direct_event(window, d, event)
+    if d.tray != 0 and is_tray_clicked(d.tray)
+      return false
     let left = -1
     if longest >= 0
       left = (until - clock() + 999) // 1000
@@ -990,10 +998,7 @@ fn direct_icon_side(large: bool) -> int
 
 # `dots` are red, green, blue and alpha. Windows takes them as in an .ico file: blue first, from the bottom up, and then a mask of
 # one bit for each dot, which only counts without an alpha.
-fn is_direct_icon_set(window: Window, dots: bytes, side: int, large: bool) -> bool
-  let d = window.direct
-  if not d
-    return false
+fn made_icon(dots: bytes, side: int) -> int
   let mask = (side + 31) // 32 * 4 * side
   let out = bytes(40 + side * side * 4 + mask)
   put_int32(out, 0, 40)
@@ -1008,7 +1013,13 @@ fn is_direct_icon_set(window: Window, dots: bytes, side: int, large: bool) -> bo
       put_byte(out, to + 1, get_byte(dots, from + 1))
       put_byte(out, to + 2, get_byte(dots, from))
       put_byte(out, to + 3, get_byte(dots, from + 3))
-  let icon = w_make_icon(out, length(out), 1, 196608, side, side, 0)
+  return w_make_icon(out, length(out), 1, 196608, side, side, 0)
+
+fn is_direct_icon_set(window: Window, dots: bytes, side: int, large: bool) -> bool
+  let d = window.direct
+  if not d
+    return false
+  let icon = made_icon(dots, side)
   if icon == 0
     return false
   let which = pick_int(large, 1, 0)
