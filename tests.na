@@ -4588,6 +4588,104 @@ fn places_frame(ui: noice.Ui, from: int, quick: bool)
     noice.end_place(ui)
   noice.finish(ui)
 
+# Parts that stay as they are, against building all of them in each frame, while somebody works with the window.
+fn test_parts_that_stay()
+  let quick = noice.Ui()
+  let usual = noice.Ui()
+  let one = new_still_app()
+  let two = new_still_app()
+  quick.font = noice.pixel_letters("")
+  usual.font = noice.pixel_letters("")
+  let seed = 5
+  let x = 0
+  let y = 0
+  let down = false
+  for turn in 0..3000
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    let dice = seed // 1024
+    if dice % 4 == 0
+      x = dice // 4 % 400
+      y = dice // 1600 % 260
+    let was = down
+    if turn // 40 % 2 == 0
+      down = dice % 5 == 0
+    let input = noice.Input(x=number(x), y=number(y), w=400, h=260 + turn // 900 * 20, scale=1.0, down=down, click=down and not was)
+    if dice % 97 == 0
+      input.next = 1
+    if dice % 89 == 0
+      input.ok = true
+    if dice % 83 == 0
+      input.wheel = -1.0
+    let row = dice // 7 % 6
+    if dice % 11 == 0
+      one.values[row] += 1
+      two.values[row] += 1
+    if dice % 400 == 0
+      noice.set_theme(quick, noice.light_theme())
+      noice.set_theme(usual, noice.light_theme())
+    # The window can go on without the graphics card, and back.
+    quick.whole_rounds = turn // 700 % 3 != 1
+    usual.whole_rounds = quick.whole_rounds
+    for part in two.parts
+      part.good = false
+    still_frame(quick, copy(input), one)
+    still_frame(usual, input, two)
+    expect(quick.last == usual.last and quick.last_spots == usual.last_spots and quick.last_ids == usual.last_ids)
+    expect(quick.last_keys == usual.last_keys and quick.focus == usual.focus and quick.over == usual.over and quick.y == usual.y)
+    expect(quick.boxes == usual.boxes and quick.colors == usual.colors and quick.packed_end == usual.packed_end)
+    expect(quick.texts == usual.texts and quick.soon == usual.soon and quick.tip == usual.tip)
+    expect(one.values == two.values and one.level == two.level and one.name == two.name and one.shows == two.shows)
+    for i in 0..quick.packed_end // 4
+      # A box has nothing in its last two numbers.
+      if i % 8 < 6 or get_int32(quick.packed, i // 8 * 32) != 0
+        expect(get_int32(quick.packed, i * 4) == get_int32(usual.packed, i * 4))
+  expect(two.built == 21000 and one.built < 14000)
+
+record StillApp values:[int] level=0.5 name="Name" shows=false built=0 parts:[noice.Still]
+
+fn new_still_app() -> StillApp
+  let out = StillApp()
+  for i in 0..7
+    push(out.values, i)
+    push(out.parts, noice.Still())
+  return out
+
+fn still_frame(ui: noice.Ui, input: noice.Input, app: StillApp)
+  noice.begin(ui, input)
+  noice.start_layout(ui, noice.page(ui, 8.0), [0.0, 24.0])
+  noice.start_list(ui)
+  for i in 0..6
+    if noice.start_still(ui, app.parts[i], f"{app.values[i]} {app.level} {app.shows}")
+      app.built += 1
+      noice.start_row(ui, [])
+      noice.label(ui, f"Row {i}", 1.0)
+      if noice.button(ui, "More")
+        app.values[i] += 1
+      if i == 2
+        app.level = noice.slider(ui, "Level", app.level, 0.0, 1.0)
+      if i == 3
+        app.shows = noice.check(ui, "Shows", app.shows)
+      if i == 4
+        app.name = noice.edit(ui, app.name, "")
+      noice.end_row(ui)
+      if app.shows
+        noice.words(ui, f"The number is {app.values[i]}.", ui.quiet)
+    noice.end_still(ui, app.parts[i])
+  noice.end_list(ui)
+  noice.start_row(ui, [])
+  noice.label(ui, app.name, 1.0)
+  noice.end_row(ui)
+  noice.end_layout(ui)
+  # And one at a place of its own.
+  noice.start_place(ui, 300.0, 10.0, 90.0, 24.0, [0.0])
+  if noice.start_still(ui, app.parts[6], f"{app.values[0]}")
+    app.built += 1
+    if noice.button(ui, f"Less {app.values[0]}")
+      app.values[0] -= 1
+  noice.end_still(ui, app.parts[6])
+  noice.end_place(ui)
+  noice.finish(ui)
+
 # Everything with a line of text in it gets higher with larger letters.
 fn test_larger_letters()
   let window = noice.open_app("Larger", 200, 200)

@@ -86,6 +86,7 @@ fn do_begin(ui: Ui, input: Input)
   ui.round_r = -1.0
   if ui.glyph_scale != ui.scale or length(ui.glyph_places) >= most_glyph_places // 2
     ui.glyph_places = {}
+    ui.glyph_turns += 1
     ui.glyphs_end = 0
     ui.glyph_scale = ui.scale
   ui.glyph_key = -1

@@ -257,6 +257,41 @@ Longer texts, undo and "Find" are in [TEXT.md](TEXT.md).
 
 A `hint` comes when the mouse stays for `ui.patience` seconds, which is half a second.
 
+## Parts that stay as they are
+
+In a window with hundreds of widgets, most frames change only a few of them. `start_still` skips the parts that didn't change and shows them as they were. Make a `noice.Still()` for each part once, before the loop:
+
+```
+use noice
+
+fn main()
+  let window = noice.open_app("Songs", 500, 400)
+  let ui = noice.Ui()
+  let songs = ["Morning", "Rain", "Night train"]
+  let chosen = 0
+  let changes = 0
+  let list = noice.Still()
+  while noice.next_frame(window, ui, [0.0])
+    noice.start_list(ui)
+    if noice.start_still(ui, list, f"{changes} {chosen}")
+      for i, song in songs
+        if noice.item(ui, song, i == chosen)
+          chosen = i
+    noice.end_still(ui, list)
+    if noice.button(ui, "Add a song")
+      push(songs, f"Song {length(songs) + 1}")
+      changes += 1
+    noice.end_list(ui)
+```
+
+The text after the `Still` has to change whenever the part would look different. Here it has the chosen song, and a number that goes up when the list changes. **What you leave out of it can stay old on the screen**, until the person clicks, presses a key or moves the mouse onto something in the part.
+
+- `end_still` comes in every frame, outside the `if`.
+- In a layout, the part is a column, as from `start_column`.
+- Noice builds the part anyway when the person clicks or presses a key, when the theme, the font or the size changes, and when it isn't sure for another reason.
+- Parts with text boxes, tabs, tables, lists that scroll, menus or pictures in them work, but Noice builds them in every frame. The same goes for `smooth`, and for windows that draw without the graphics card. A list that scrolls goes around the parts, as above.
+- A long list can have a `Still` for each row, or for each hundred rows. Then a change in one row only builds that part again.
+
 ## Dates and times
 
 A box for a date gives the program a text such as "2026-12-24", or "" for no date, whatever the person sees. A `noice.Dates` says how they see it: the order of day, month and year, the sign between them, whether weeks begin on Sunday, and the first and last date that can be chosen. A box for a time gives "14:30":

@@ -42,6 +42,7 @@ use font
 use json
 use letters
 use tree
+use kept
 use keys
 use layout
 use chart
@@ -361,6 +362,10 @@ record Ui
   glyph_scale=0.0
   glyph_key=-1
   glyph_at=0
+  # How often `glyph_places` began again. And a number that goes up when something in this frame will look different in the next one
+  # by itself, such as a value of `smooth`. See kept.na.
+  glyph_turns=0
+  lively=0
   # What all lines of one thickness have in common, so that only the first one of a frame has to find it. See `is_row_known`.
   line_thick=-1.0
   line_scale=0.0
@@ -1806,6 +1811,74 @@ fn start_column(ui: Ui, parts: [number])
 
 fn end_column(ui: Ui)
   close_level(ui, false, "end_column")
+
+# A part of the window that stays as it is until something in it changes. Make one for each part, once, and keep it, in a list for
+# rows that come and go. All of its fields are for Noice:
+#   what             what the program said the last time
+#   good             whether the part can come again as it was, and `frame` is when it came last
+#   whole_facts, facts, seats, before    what its widgets went by, see kept.na
+#   steady           whether `what` was the same in the last frame
+#   records, places and the others       what they left in the `Ui`
+record Still
+  what=""
+  good=false
+  steady=false
+  building=false
+  noting=false
+  laid=false
+  frame=0
+  first=0
+  count=0
+  whole_facts:[int]
+  facts:[number]
+  seats:[int]
+  before:[int]
+  sleeps=-1
+  soon=0
+  from=0
+  colors=0
+  room=0
+  rooms=0
+  first_text=0
+  records:bytes
+  picture=0
+  letters=false
+  places:[number]
+  spots:[number]
+  keys:[int]
+  softs:[int]
+  kinds:[int]
+  ids:[int]
+  texts:[int]
+  soft_texts:[int]
+  y=0.0
+  placed:[number]
+  boxed:[number]
+  boxed_first=0
+  boxed_group=false
+  at=0.0
+  cross=0.0
+  flat=0.0
+  wide=false
+  widgets=0
+
+# Builds a part of the window only when it changed, which makes windows with many widgets much quicker. `what` has everything
+# from the program that the part shows or goes by, as a text. While it is the same, and nobody clicks or presses a key, this
+# gives `false` and shows the part as it was:
+#   if noice.start_still(ui, app.names_part, f"{app.changes} {app.chosen}")
+#     for i, name in app.names
+#       if noice.item(ui, name, i == app.chosen)
+#         app.chosen = i
+#   noice.end_still(ui, app.names_part)
+# What `what` leaves out can stay old on the screen. A number that the program raises with each change to its data is enough for
+# the data. In a layout, the part is a column, as from `start_column`. Parts with text boxes, lists that scroll, tables, menus,
+# pictures or something that moves are right too, but they are built in every frame.
+fn start_still(ui: Ui, part: Still, what: text) -> bool
+  return do_start_still(ui, part, what)
+
+# Comes in every frame, also when `start_still` gave `false`.
+fn end_still(ui: Ui, part: Still)
+  do_end_still(ui, part)
 
 # The next `start_list` begins at its end and stays there when more comes, as in a chat. Whoever scrolled up stays where they are.
 # Call it in each frame, right before `start_list`.

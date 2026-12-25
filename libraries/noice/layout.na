@@ -99,6 +99,8 @@ record Level
   around:[number]
   # Whether it's a place for one widget, from `start_place` with `[0.0]`.
   single=false
+  # Whether its widgets came from the last frame, see kept.na.
+  still=false
 
 # What a level needs: `fixed` is the height of all that has one, with the gaps, and `mins` the least for each of the others.
 # In a row, `mins` has a number for each line, below 0 when nothing in it takes the height that is left, and `across` and
@@ -208,6 +210,7 @@ fn new_level(ui: Ui, row: bool, left: number, top: number, w: number, h: number)
   out.drawn_runs = length(ui.runs) // 8
   empty(out.around)
   out.single = false
+  out.still = false
   return out
 
 # A place that is all for one widget, as `start_place` gives it with `[0.0]`. Programs put hundreds of widgets at places of their own
@@ -643,7 +646,8 @@ fn box_was(ui: Ui, inner: Level, take place: [number])
 
 # Tells the level around it what it took, with `more` for a box around it. Gives back how high it is.
 fn closed(ui: Ui, inner: Level, more: number) -> number
-  measure(ui, inner)
+  if not inner.still
+    measure(ui, inner)
   let outer = ui.levels[length(ui.levels) - 1]
   let room = ui.rooms[inner.room]
   let high = inner.at - inner.gap

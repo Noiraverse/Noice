@@ -452,6 +452,8 @@ fn note_ready(ui: Ui, font: Font, what: text, quarters: int)
     let sign = font.signs[sign_of(font, c)]
     if sign.quarters != quarters or sign.colored
       continue
+    # The next time, this text takes fewer records.
+    ui.lively += 1
     let at = start + c * 32
     put_int32(to, at, pick_int(sign.w > 0, 1, 2))
     put_number(to, at + 4, number(sign.left) * dot)

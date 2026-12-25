@@ -93,7 +93,7 @@ To give the app to someone, put SDL3 and `libraries/noice/NOTICES.txt` next to i
 
 ## What to know
 
-1. **Every frame asks for every widget.** A widget draws itself and gives back its value, changed or not. Keep the values in a record and hand them in again. Only a `noice.Table()`, a `noice.Tree()`, a `noice.Files()` and what is loaded from files are made once, before the loop.
+1. **Every frame asks for every widget.** A widget draws itself and gives back its value, changed or not. Keep the values in a record and hand them in again. Only a `noice.Table()`, a `noice.Tree()`, a `noice.Files()`, a `noice.Still()` and what is loaded from files are made once, before the loop.
 2. **The list of a layout is a promise.** `[-1.0, 0.0, -1.0]` means that exactly three things come. `-1.0` is as high as what is in that part, parts with `0.0` share what is left, and any other number is a height. In a row the numbers are widths, such as `[120.0, 0.0]`, and `-1.0` isn't for those. The program stops with a message when more or fewer come, so call `noice.skip(ui)` for a part that is empty this time. With `[]`, any number of things can come, and each gets the size that it needs. Buttons and text boxes are 26 high and a line of text 16, but only with letters of the usual size, so `-1.0` is better than writing that down.
 3. **Numbers need their point**, as in `26.0`. Only what counts something has none, such as the size of a window or the item that is chosen.
 4. **The order is `ui`, the name, the value, the limits:** `check(ui, "Done", done)`, `slider(ui, "Size", size, 0.0, 10.0)`. In `edit(ui, value, hint)`, `suggest` and `password`, the value comes first.
@@ -211,6 +211,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `smooth(ui, name: text, to, seconds) -> number`: goes to a new value in so many seconds instead of jumping there
 - `set_name(ui, name: text)`: says which thing the next widgets belong to, for rows that come and go
 - `start_off(ui, off: bool)`, `end_off(ui)`: the widgets up to `end_off` are gray and don't work while `off` is true
+- `start_still(ui, part: Still, what: text) -> bool`, `end_still(ui, part: Still)`: builds a part of the window only when `what` changed. See [WIDGETS.md](WIDGETS.md#parts-that-stay-as-they-are)
 
 ### Layout
 
