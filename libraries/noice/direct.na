@@ -43,6 +43,7 @@ library "user32.dll"
   fn w_is_small(window: int) -> int32 = "IsIconic"
   fn w_is_large(window: int) -> int32 = "IsZoomed"
   fn w_style(window: int, which: int32) -> int = "GetWindowLongPtrW"
+  fn w_set_kind(window: int, which: int32, what: int) -> int = "SetClassLongPtrW"
   fn w_set_style(window: int, which: int32, style: int) -> int = "SetWindowLongPtrW"
   fn w_peek(message: bytes, window: int, first: int32, last: int32, takes: int32) -> int32 = "PeekMessageW"
   fn w_translate(message: bytes) -> int32 = "TranslateMessage"
@@ -83,6 +84,10 @@ library "shell32.dll"
   fn w_file(drop: int, which: int32, name: bytes, size: int32) -> int32 = "DragQueryFileW"
   fn w_drop_spot(drop: int, spot: bytes) -> int32 = "DragQueryPoint"
   fn w_drop_ends(drop: int) = "DragFinish"
+
+library "gdi32.dll"
+  fn w_brush(color: int32) -> int = "CreateSolidBrush"
+  fn w_end_brush(brush: int) -> int32 = "DeleteObject"
 
 library "imm32.dll"
   fn w_methods(window: int, method: int, how: int32) -> int32 = "ImmAssociateContextEx"
@@ -155,6 +160,13 @@ record Direct
   skipped=false
   # How long the processor drew for this frame.
   spent=0
+  # How long drawing took since `busy_since`, and whether that was a lot.
+  busy=0
+  busy_since=0
+  is_busy=false
+  # The color that Windows fills the window with, or -1, and what it does that with.
+  paper=-1
+  brush=0
   icons:[int]
   # A clock for short waits, which are 15 ms long otherwise. `clocks` is a list with only this one, for Windows.
   clocks:bytes
@@ -306,6 +318,10 @@ fn start_card(d: Direct, handle: int) -> bool
 # and much more. Frames that take the processor longer than `long_frame`, in millionths of a second, count for a move, by the same
 # rules as in onto.na.
 const long_frame = 3000
+# Shorter ones count too when there are so many that drawing takes a tenth of all the time. The card needs about 0.3 ms for a frame
+# with a lot in it, so below `some_frame` nothing would be won.
+const some_frame = 700
+const busy_period = 250000
 const very_long_frame = 12000
 
 fn note_work(window: Window, d: Direct)
@@ -321,13 +337,22 @@ fn note_work(window: Window, d: Direct)
     window.stays = true
     move_to_vulkan(window, d)
     return
-  if window.stays or spent < long_frame
+  if window.stays or spent < long_frame and not is_busy(d, spent, now)
     return
   if spent >= very_long_frame
     window.very_full = true
   note_full_frame(window, now)
 
 # Gives the pictures of the window to the card, each with the number that it has.
+fn is_busy(d: Direct, spent: int, now: int) -> bool
+  d.busy += spent
+  let time = now - d.busy_since
+  if time >= busy_period
+    d.is_busy = time < busy_period * 4 and d.busy * 10 > time
+    d.busy = 0
+    d.busy_since = now
+  return d.is_busy and spent >= some_frame
+
 fn move_to_vulkan(window: Window, d: Direct)
   let from = glass_of(window)
   let dots = 0
@@ -1344,6 +1369,7 @@ fn show_direct(window: Window)
     d.spent += clock() - begun
     note_work(window, d)
     show_first(window, d)
+    note_paper(window, d)
     d.skipped = false
     look_again(window, d)
     wait_for_turn(window)
@@ -1372,6 +1398,7 @@ fn show_direct(window: Window)
     lose_direct(v)
   next_slot(v)
   show_first(window, d)
+  note_paper(window, d)
   d.skipped = image < 0 and not d.small
   look_again(window, d)
   if d.skipped and image < 0
@@ -1388,6 +1415,22 @@ fn look_again(window: Window, d: Direct)
   else if d.vulkan and d.vulkan.missed
     d.skipped = true
     window.soon = 1
+
+# Windows fills the new part of a larger window by itself, before the program can draw it. Without a color it would be black.
+fn note_paper(window: Window, d: Direct)
+  if window.paper < 0 or window.paper == d.paper or not d.shown
+    return
+  d.paper = window.paper
+  let red = d.paper // 65536 % 256
+  let blue = d.paper % 256
+  let brush = w_brush(blue * 65536 + d.paper // 256 % 256 * 256 + red)
+  if brush == 0
+    return
+  # -10 is the color of all windows of this kind, and gives back the one before.
+  w_set_kind(window.handle, -10, brush)
+  if d.brush != 0
+    w_end_brush(d.brush)
+  d.brush = brush
 
 fn show_first(window: Window, d: Direct)
   if d.shown or d.stays_hidden
