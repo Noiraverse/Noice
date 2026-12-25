@@ -186,6 +186,8 @@ fn do_next_input(window: Window, input: Input, longest: int) -> bool
     window.settling = false
     return true
   let out = wait_for_input(window, input, most)
+  if platform() == "windows" and window.direct
+    tell_direct_size(window, window.direct, input)
   note_time(window)
   watch_settings(window)
   end_message(window, 10000000)

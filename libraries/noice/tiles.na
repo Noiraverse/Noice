@@ -126,6 +126,9 @@ fn fine(at: number) -> int
 
 # False when SDL3 has to draw some of it, which only goes for the whole window.
 fn count_tiles(window: Window, glass: Glass, ui: Ui, scale: number, left: number, top: number) -> bool
+  let seen = 0
+  let known = false
+  let stamp = 0
   for i, color in ui.colors
     let n = i * 4
     if color == drawn
@@ -145,11 +148,15 @@ fn count_tiles(window: Window, glass: Glass, ui: Ui, scale: number, left: number
       continue
     if color == lettered
       let which = ui.pictures[int(ui.boxes[n + 2])]
-      let there = picture_for(window, which)
-      if there == 0
-        continue
-      let part = part_of(window, glass, which, there)
-      count_letters(glass, ui.runs, int(ui.boxes[n]), int(ui.boxes[n + 1]), add_to_number(part.stamp, ui.inks[int(ui.boxes[n + 3])]), scale, left, top)
+      if which != seen or not known
+        # Most texts of a window have their letters in the same picture.
+        let there = picture_for(window, which)
+        if there == 0
+          continue
+        seen = which
+        known = true
+        stamp = part_of(window, glass, which, there).stamp
+      count_letters(glass, ui.runs, int(ui.boxes[n]), int(ui.boxes[n + 1]), add_to_number(stamp, ui.inks[int(ui.boxes[n + 3])]), scale, left, top)
       continue
     if color == striped
       let ink = int(ui.boxes[n + 3])
@@ -275,6 +282,8 @@ fn set_pace(window: Window, on: bool)
 # Whether a window goes on to follow the screen when it gets another way to draw. It does if it did before, because the first of
 # several windows waits for all of them.
 fn stays_in_step(window: Window) -> bool
+  if platform() == "windows" and window.direct
+    return not window.hurries and (window.in_step or count_direct() < 2)
   return not window.hurries and (window.in_step or count_windows() < 2)
 
 fn wait_for_turn(window: Window)

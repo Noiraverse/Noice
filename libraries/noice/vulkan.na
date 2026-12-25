@@ -132,7 +132,8 @@ record Leftover which=0 what=0 turn=0 pool=0
 
 # `scratch` holds what Vulkan's functions read and write, and `base` is its address. `calls` is the same for the calls themselves.
 # `lost` says that the card was reset or taken out. `hidden` says that Windows gave no picture to draw into the last
-# time, or that the card waited for one. `recorded` says that this frame has commands for the card.
+# time, or that the card waited for one. `recorded` says that this frame has commands for the card, and `missed` that Windows
+# didn't take the last picture, because the window had another size by then.
 record Vulkan
   ready=false
   lost=false
@@ -170,6 +171,7 @@ record Vulkan
   turn=1
   open=false
   recorded=false
+  missed=false
   swapchain=0
   images:[int]
   views:[int]
@@ -897,7 +899,8 @@ fn start_drawing(v: Vulkan, commands: int, pass: int, frame: int, w: int, h: int
 fn present(v: Vulkan, image: int)
   let what = block_of(v, 64, [0, 1000001001, 16, 1, 24, block_of(v, 8, [0, v.done[image]]), 32, 1, 40, block_of(v, 8, [0, v.swapchain]), 48, block_of(v, 4, [0, image])])
   let result = vk(v, queue_present, [v.queue, what])
-  if result == -1000001004 or result == 1000001003
+  v.missed = result == -1000001004
+  if v.missed or result == 1000001003
     v.stale = true
 
 # A set for the lists of one `Ui` and one for its values, both in the memory of this frame.

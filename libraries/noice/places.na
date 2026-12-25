@@ -97,17 +97,25 @@ fn do_end_list(ui: Ui)
 fn laid_button(ui: Ui, label: text, look: Look) -> bool
   let font = font_of(ui)
   let wide = 0.0
+  let rows = 1
   if contains(label, "\n")
-    for row in split(label, "\n")
+    let all = split(label, "\n")
+    rows = length(all)
+    for row in all
       wide = max(wide, width_of(font, row))
   else
     wide = width_of(font, label)
-  let shaped = copy(look)
   if ui.high_for == ui.count
-    shaped.high = ui.high
     ui.high_for = -1
-  let at = find_place(ui, wide + 24.0, button_high(font, label, shaped), ui.gap)
-  return pixel_button(ui, font, label, shaped, at[0], at[1], at[2])
+    let shaped = copy(look)
+    shaped.high = ui.high
+    return placed_button(ui, font, label, shaped, wide, rows)
+  return placed_button(ui, font, label, look, wide, rows)
+
+fn placed_button(ui: Ui, font: Shapes, label: text, look: Look, wide: number, rows: int) -> bool
+  needs_layout(ui)
+  take_spot(ui, wide + 24.0, max(name_high(font, rows), look.high), ui.gap, false, false, least_wide, least_high)
+  return measured_button(ui, font, label, look, placed_left(ui), ui.placed[1], ui.placed[2], wide, rows)
 
 fn do_words(ui: Ui, what: text, color: int)
   note_text(ui, what)

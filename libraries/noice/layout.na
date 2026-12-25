@@ -480,7 +480,7 @@ fn label_wide(ui: Ui, wide: number) -> number
 fn takes_parts(level: Level)
   level.fixed = level.gap * number(length(level.parts) - 1)
   level.shared = 0.0
-  level.mins = []
+  empty(level.mins)
   for i, part in level.parts
     if part > 0.0 or fits_itself(level, i)
       level.fixed += part
@@ -764,11 +764,14 @@ fn grid_part(ui: Ui, level: Level, w: number) -> number
     out += level.gap + next_part(level)
   return out
 
+fn needs_layout(ui: Ui)
+  if length(ui.levels) == 0
+    stop("This widget needs noice.start_layout before it")
+
 # The place of the next widget: left, top, width and height. `w` and `h` are how large it is by itself, and 0 when it takes
 # all that is left. `gap` is what stays free after it.
 fn find_place(ui: Ui, w: number, h: number, gap: number) -> [number]
-  if length(ui.levels) == 0
-    stop("This widget needs noice.start_layout before it")
+  needs_layout(ui)
   let least = least_high
   if h <= 0.0 and ui.font
     # At least three rows of a table.
@@ -797,6 +800,17 @@ fn note_box(ui: Ui, left: number, top: number, w: number, h: number)
 
 # `takes_w` and `takes_h` say whether it shares what is left with others, and `least_w` and `least_h` how much it needs then.
 fn spot_for(ui: Ui, w: number, h: number, gap: number, takes_w: bool, takes_h: bool, least_w: number, least_h: number) -> [number]
+  take_spot(ui, w, h, gap, takes_w, takes_h, least_w, least_h)
+  return [placed_left(ui), ui.placed[1], ui.placed[2], ui.placed[3]]
+
+# Where the place in `ui.placed` begins on the screen.
+fn placed_left(ui: Ui) -> number
+  if ui.lefts > 0 and not ui.levels[length(ui.levels) - 1].unturned
+    return ui.mirrored - ui.placed[0] - ui.placed[2]
+  return ui.placed[0]
+
+# The same, but the place is only in `ui.placed`, because each new list takes time.
+fn take_spot(ui: Ui, w: number, h: number, gap: number, takes_w: bool, takes_h: bool, least_w: number, least_h: number)
   let level = ui.levels[length(ui.levels) - 1]
   let part = grid_part(ui, level, w)
   level.count += 1
@@ -852,14 +866,17 @@ fn spot_for(ui: Ui, w: number, h: number, gap: number, takes_w: bool, takes_h: b
       gap_after(level, high, gap)
   if level.grid
     level.at += level.gap - gap
-  ui.placed = [left, top, wide, high]
+  if length(ui.placed) == 4
+    ui.placed[0] = left
+    ui.placed[1] = top
+    ui.placed[2] = wide
+    ui.placed[3] = high
+  else
+    ui.placed = [left, top, wide, high]
   note_box(ui, left, top, wide, high)
   ui.boxed_first = ui.count
   ui.boxed_colors = length(ui.colors)
   ui.boxed_runs = length(ui.runs) // 8
-  if ui.lefts > 0 and not level.unturned
-    return [ui.mirrored - left - wide, top, wide, high]
-  return [left, top, wide, high]
 
 # How wide the next widget of a row without sizes gets. When it doesn't fit any more, it begins a new line.
 fn wide_in(ui: Ui, level: Level, w: number, takes: bool, least: number) -> number

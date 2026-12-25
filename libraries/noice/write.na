@@ -39,6 +39,7 @@ fn do_add_font(font: Shapes, file: text) or mistake
   smooth.signs = []
   smooth.known_signs = {}
   smooth.quick = filled(128, -1)
+  smooth.strides = filled(9312, 1000.0)
   smooth.letters = {}
   smooth.renewed += 1
   font.wides = {}
@@ -94,23 +95,20 @@ fn plain_width(font: Font, what: text) -> number
   if font.way == 1
     return -1.0
   let out = 0.0
-  let before = 0
-  let kerns = font.kerns >= 0
-  let quick = font.quick
+  let row = 9216 - 32
+  let strides = font.strides
   for i in 0..length(what)
     let c = what[i]
     if c < 32 or c >= 128
       return -1.0
-    let which = quick[c]
-    if which < 0
-      which = sign_of(font, c)
-    let near = 0.0
-    if kerns and i > 0
-      near = font.close[before * 128 + c]
-      if near >= 1000.0
-        near = closer(font, before, c)
-    out += near + font.signs[which].wide
-    before = c
+    let stride = strides[row + c]
+    if stride >= 1000.0
+      stride = font.signs[sign_of(font, c)].wide
+      if i > 0
+        stride += closer(font, what[i - 1], c)
+      font.strides[row + c] = stride
+    out += stride
+    row = c * 96 - 3104
   return out
 
 # How many letters of a text that is too wide fit into the room, or -1 when it has more than ASCII.
@@ -234,6 +232,10 @@ fn do_end_of(font: Shapes, what: text, room: number) -> text
 fn do_start_of(font: Shapes, what: text, room: number) -> text
   if width_of(font, what) <= room
     return what
+  return cut_line(font, what, room)
+
+# The same for a text that is known to need more room.
+fn cut_line(font: Shapes, what: text, room: number) -> text
   let wide = width_of(font, "...")
   if wide > room
     return dots_in(font, room)

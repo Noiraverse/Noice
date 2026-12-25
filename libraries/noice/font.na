@@ -92,6 +92,8 @@ record Font
   kerns=0
   pair_parts:[int]
   close:[number]
+  # For `plain_width`: how far two plain letters after one another go, or 1000 while nobody knows. Row 96 is for the first one of a text.
+  strides:[number]
   # The drawings of icons, by their numbers, and the numbers that it was asked for without having them.
   icons:{int: Drawing}
   lacks:[int]
@@ -151,7 +153,7 @@ fn read_font(data: text, which: int, gap: [int]) -> Font or mistake
   let head = part_at(data, start, "head")
   let across = part_at(data, start, "hhea")
   let most = part_at(data, start, "maxp")
-  let out = Font(data=data, outlines=part_at(data, start, "glyf"), places=part_at(data, start, "loca"), widths=part_at(data, start, "hmtx"), colors=part_at(data, start, "COLR"), palette=part_at(data, start, "CPAL"), strikes=part_at(data, start, "CBLC"), pictures=part_at(data, start, "CBDT"), changes=part_at(data, start, "GSUB"), shifts=part_at(data, start, "GPOS"), defines=part_at(data, start, "GDEF"), old_pairs=part_at(data, start, "kern"), close=filled(16384, 1000.0), quick=filled(128, -1))
+  let out = Font(data=data, outlines=part_at(data, start, "glyf"), places=part_at(data, start, "loca"), widths=part_at(data, start, "hmtx"), colors=part_at(data, start, "COLR"), palette=part_at(data, start, "CPAL"), strikes=part_at(data, start, "CBLC"), pictures=part_at(data, start, "CBDT"), changes=part_at(data, start, "GSUB"), shifts=part_at(data, start, "GPOS"), defines=part_at(data, start, "GDEF"), old_pairs=part_at(data, start, "kern"), close=filled(16384, 1000.0), strides=filled(9312, 1000.0), quick=filled(128, -1))
   if head == 0 or across == 0 or most == 0 or out.widths == 0
     fail "this isn't a .ttf or .otf file"
   let steps = part_at(data, start, "CFF ")

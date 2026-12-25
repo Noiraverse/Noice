@@ -1178,6 +1178,9 @@ fn start_of(font: Shapes, what: text, room: number) -> text
 
 # A frame with open corners, 2 dots thick. `inside` is -1 for none.
 fn frame(ui: Ui, left: number, top: number, w: number, h: number, color: int, inside: int)
+  if ui.packs and length(ui.clip) == 0 and color >= 0 and color < 16777216
+    pack_frame(ui, seen_left(ui, left, w), top, w, h, color, inside)
+    return
   if inside >= 0
     box(ui, left + 2.0, top + 2.0, w - 4.0, h - 4.0, inside)
   box(ui, left + 2.0, top, w - 4.0, 2.0, color)

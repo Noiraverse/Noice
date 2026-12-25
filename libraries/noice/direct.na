@@ -34,6 +34,8 @@ library "user32.dll"
   fn w_outer(window: int, area: bytes) -> int32 = "GetWindowRect"
   fn w_to_screen(window: int, spot: bytes) -> int32 = "ClientToScreen"
   fn w_move(window: int, after: int, x: int32, y: int32, w: int32, h: int32, how: int32) -> int32 = "SetWindowPos"
+  fn w_next_window(inside: int, after: int, kind: bytes, title: int) -> int = "FindWindowExW"
+  fn w_whose(window: int, program: bytes) -> int32 = "GetWindowThreadProcessId"
   fn w_is_small(window: int) -> int32 = "IsIconic"
   fn w_is_large(window: int) -> int32 = "IsZoomed"
   fn w_style(window: int, which: int32) -> int = "GetWindowLongPtrW"
@@ -67,6 +69,10 @@ library "kernel32.dll"
   fn w_unlock(room: int) -> int32 = "GlobalUnlock"
   fn w_length(what: int) -> int32 = "lstrlenW"
   fn w_sleep(time: int32) = "Sleep"
+  fn w_timer(who: int, name: int, how: int32, rights: int32) -> int = "CreateWaitableTimerExW"
+  fn w_set_timer(timer: int, when: bytes, again: int32, function: int, what: int, wakes: int32) -> int32 = "SetWaitableTimer"
+  fn w_close(what: int) -> int32 = "CloseHandle"
+  fn w_program_number() -> int32 = "GetCurrentProcessId"
 
 library "shell32.dll"
   fn w_takes_files(window: int, yes: int32) = "DragAcceptFiles"
@@ -144,6 +150,9 @@ record Direct
   skipped=false
   # How long the processor drew for this frame.
   spent=0
+  # A clock for short waits, which are 15 ms long otherwise. `clocks` is a list with only this one, for Windows.
+  clocks:bytes
+  clock_there=false
   # For tests: the window moves to the card after its second frame.
   tries_move=false
 
@@ -262,6 +271,7 @@ fn open_direct(title: text, w: int, h: int, flags: int, plain: bool) -> Window?
   if is_painted(out)
     out.by_processor = true
     out.glass = Glass()
+  set_pace(out, count_direct() < 2)
   read_script(out)
   return out
 
@@ -435,6 +445,8 @@ fn look_at_size(handle: int, d: Direct) -> bool
     d.small = true
     return not was
   let changed = d.small or size[0] != d.w or size[1] != d.h
+  # Even when all else is as before, its new part is empty.
+  d.skipped = d.skipped or changed
   d.small = false
   d.w = size[0]
   d.h = size[1]
@@ -498,8 +510,40 @@ fn direct_wait(window: Window, d: Direct, event: bytes, longest: int) -> bool
       left = (until - clock() + 999) // 1000
       if left <= 0
         return false
-    w_wait(0, 0, pad_wait(d, left), 1279, 4)
+    let most = pad_wait(d, left)
+    if most > 0 and most <= 20 and is_clock_set(d, pick_int(most == left, until - clock(), most * 1000))
+      w_wait(1, vk_address(d.clocks, d.clocks, 0), most + 20, 1279, 4)
+    else
+      w_wait(0, 0, most, 1279, 4)
   return true
+
+# Makes the clock of the window go off after so many millionths of a second. Windows from before 2018 doesn't have one that is so exact.
+fn is_clock_set(d: Direct, time: int) -> bool
+  if length(d.clocks) == 0
+    d.clocks = bytes(8)
+    let made = w_timer(0, 0, 2, 2031619)
+    put_address(d.clocks, 0, made)
+    d.clock_there = made != 0
+  if not d.clock_there
+    return false
+  let when = bytes(8)
+  # Below 0, it is from now on, in 10 millionths of a second.
+  put_address(when, 0, -max(time, 1) * 10)
+  return w_set_timer(address_in(d.clocks, 0), when, 0, 0, 0, 0) != 0
+
+# How many windows of this program are open.
+fn count_direct() -> int
+  let kind = wide("Noice")
+  let whose = bytes(4)
+  let own = w_program_number()
+  let out = 0
+  let at = w_next_window(0, 0, kind, 0)
+  while at != 0
+    w_whose(at, whose)
+    if get_int32(whose, 0) == own
+      out += 1
+    at = w_next_window(0, at, kind, 0)
+  return out
 
 # What Windows has no message for, or only one that goes to the function of the window.
 fn look_around(window: Window, d: Direct)
@@ -895,6 +939,14 @@ fn fit_direct(window: Window, d: Direct, w: int, h: int)
   window.w = int(number(d.w) / scale + 0.999)
   window.h = int(number(d.h) / scale + 0.999)
 
+# When the window got a new size while the program waited, already this frame is for the new one.
+fn tell_direct_size(window: Window, d: Direct, input: Input)
+  if window.scale > 0.0 and d.w > 0
+    window.w = int(number(d.w) / window.scale + 0.999)
+    window.h = int(number(d.h) / window.scale + 0.999)
+    input.w = window.w
+    input.h = window.h
+
 fn put_direct_beside(window: Window)
   let first = outer_area(window.beside)
   let own = outer_area(window.handle)
@@ -946,6 +998,9 @@ fn close_direct(window: Window, d: Direct)
     end_vulkan(d.vulkan)
   d.vulkan = none
   window.glass = none
+  if d.clock_there
+    w_close(address_in(d.clocks, 0))
+    d.clock_there = false
   if w_is_there(window.handle) != 0
     w_destroy(window.handle)
   # What Windows still has to say about it.
@@ -1233,6 +1288,8 @@ fn show_direct(window: Window)
     d.spent += clock() - begun
     note_work(window, d)
     show_first(window, d)
+    d.skipped = false
+    look_again(window, d)
     wait_for_turn(window)
     return
   direct_clear(window, d)
@@ -1258,12 +1315,21 @@ fn show_direct(window: Window)
   next_slot(v)
   show_first(window, d)
   d.skipped = image < 0 and not d.small
-  if d.skipped
+  look_again(window, d)
+  if d.skipped and image < 0
     # The next frame comes even when nothing else happens, or the window would keep an old picture.
     window.soon = pick_int(window.soon > 0, min(window.soon, 500), 500)
   if image < 0 and v.paced
     # Nobody sees the window, so nothing holds the program back.
     w_sleep(15)
+
+# The window may have another size by now than the picture that it just got. Then the next frame comes at once.
+fn look_again(window: Window, d: Direct)
+  if look_at_size(window.handle, d)
+    note(d, 518)
+  else if d.vulkan and d.vulkan.missed
+    d.skipped = true
+    window.soon = 1
 
 fn show_first(window: Window, d: Direct)
   if d.shown or d.stays_hidden
