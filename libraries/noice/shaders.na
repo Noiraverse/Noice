@@ -221,13 +221,9 @@ fn do_finish_shaders(window: Window)
   draw_waiting(window)
   # From here on, only where the program draws, as in windows without shaders.
   let area = area_of(window)
-  let inside = bytes(16)
-  for i in 0..4
-    put_int32(inside, i * 4, int(area[i] + 0.5))
-  # After `fit_window`, the last dot can go over the edge.
-  put_int32(inside, 8, min(get_int32(inside, 8), window.picture_w - get_int32(inside, 0)))
-  put_int32(inside, 12, min(get_int32(inside, 12), window.picture_h - get_int32(inside, 4)))
-  sdl_set_gpu_scissor(window.pass, inside)
+  let x = int(area[0] + 0.5)
+  let y = int(area[1] + 0.5)
+  keep_inside(window.pass, [x, y, x + int(area[2] + 0.5), y + int(area[3] + 0.5)], window.picture_w, window.picture_h)
 
 fn do_look(window: Window)
   if window.pass == 0

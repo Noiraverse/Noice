@@ -1181,6 +1181,40 @@ fn test_parts_of_pictures_with_black_around()
   noice.free_painting(window, seen)
   noice.close_window(window)
 
+# A window that is smaller than what it shows cuts it off at every side and keeps its middle.
+fn test_windows_smaller_than_their_picture()
+  let window = noice.open_app("Small", 400, 300)
+  # A window manager that lays windows side by side doesn't ask for the least size either.
+  expect(set_least_size(window.handle, 1, 1))
+  let input = noice.Input()
+  for turn, size in [[400, 300], [300, 300], [400, 200], [250, 180], [400, 300]]
+    expect(set_window_size(window.handle, size[0], size[1]))
+    for again in 0..3
+      expect(noice.next_input(window, input, 1))
+      let ui = noice.Ui()
+      noice.clear(window, 0)
+      noice.begin(ui, input)
+      noice.box(ui, 0.0, 0.0, 400.0, 300.0, noice.rgb(10, 200, 30))
+      noice.round_box(ui, 180.0, 130.0, 40.0, 40.0, 5.0, noice.rgb(200, 10, 30))
+      noice.finish(ui)
+      noice.draw_boxes(window, ui)
+      if again == 0
+        try noice.save_window(window, "build/small.png")
+      noice.show(window)
+      if again == 1
+        continue
+      if again == 2
+        try noice.save_window(window, "build/small.png")
+      let seen = try noice.load_painting(window, "build/small.png")
+      expect(seen.w == size[0] and seen.h == size[1])
+      let middle = noice.dot_at(seen, seen.w // 2, seen.h // 2) % 16777216
+      let beside = noice.dot_at(seen, 3, seen.h // 2) % 16777216
+      if middle != noice.rgb(200, 10, 30) or beside != noice.rgb(10, 200, 30)
+        print(f"turn {turn}, frame {again}: {middle} and {beside}")
+        expect(false)
+      noice.free_painting(window, seen)
+  noice.close_window(window)
+
 # Every kind of shape is on the screen in a window that isn't a whole multiple of its picture, as at 125% and 150%, with letters and
 # round shapes that are new in each frame.
 fn test_all_shapes_with_black_around()
@@ -1404,6 +1438,7 @@ fn test_nothing_in_the_black_around()
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn set_window_size(window: int, w: int32, h: int32) -> bool = "SDL_SetWindowSize"
+  fn set_least_size(window: int, w: int32, h: int32) -> bool = "SDL_SetWindowMinimumSize"
   fn set_presentation(renderer: int, w: int32, h: int32, how: int32) -> bool = "SDL_SetRenderLogicalPresentation"
   fn read_window(renderer: int, part: int) -> int = "SDL_RenderReadPixels"
   fn save_dots(dots: int, file: text) -> bool = "SDL_SaveBMP"

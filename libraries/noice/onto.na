@@ -22,8 +22,9 @@ use windows
 record Card through:Window onto=0 size:[int] begun=false waits=false fails=false held:Held past:Held kept=false shown:[int]
 
 # The boxes of a frame, with commands that send them to the card but don't draw them yet. `back` is the color behind them or -1.
-# `inside` is the part of the window that they can reach, without the black around it: left, top, width and height.
-record Held commands=0 batch:Batch start=0 area:[number] back=0 inside:[int]
+# `inside` is the part of the window that they can reach, without the black around it, as left, top, right and bottom, and `size` how
+# large the window is.
+record Held commands=0 batch:Batch start=0 area:[number] back=0 inside:[int] size:[int]
 
 # So much work in one frame, and so many frames like that within ten seconds, are enough for a window to move here: `some_frames`
 # when nothing happens for a moment, and `many_frames` when something always does. A small program never moves, because this way
@@ -395,7 +396,8 @@ fn is_drawn_through(window: Window, ui: Ui, card: Card, through: Window) -> bool
   let parts = length(batch.draws) > most_draws
   let held = Held(commands=commands, batch=batch, start=start, back=window.back)
   held.area = [area[2] / number(window.w) * 2.0 / w, area[3] / number(window.h) * -2.0 / h, left * 2.0 / w - 1.0, 1.0 - top * 2.0 / h]
-  held.inside = [int(left), int(top), int(area[2] + 0.99), int(area[3] + 0.99)]
+  held.inside = [int(left), int(top), int(left) + int(area[2] + 0.99), int(top) + int(area[3] + 0.99)]
+  held.size = copy(size)
   if not card.begun and pipeline_of(through, true) != 0 and not window.behind and not parts
     # Most frames have nothing else, so this can go onto the window without any copy.
     card.held = held
@@ -419,7 +421,7 @@ fn is_handed_over(window: Window) -> bool
   put_int32(dot, 8, 1)
   put_int32(dot, 12, 1)
   must(sdl_set_render_logical_presentation(window.renderer, 0, 0, 0))
-  let read = sdl_render_read_dot(window.renderer, dot)
+  let read = sdl_render_read_part(window.renderer, dot)
   set_size(window)
   if read == 0
     return false
@@ -519,10 +521,7 @@ fn is_held_drawn(through: Window, held: Held, onto: int, pipeline: int) -> bool
   through.pipeline = 0
   through.pass = sdl_begin_flat_pass(held.commands, color, 1, 0)
   if through.pass != 0
-    let inside = bytes(16)
-    for i in 0..4
-      put_int32(inside, i * 4, held.inside[i])
-    sdl_set_gpu_scissor(through.pass, inside)
+    keep_inside(through.pass, held.inside, held.size[0], held.size[1])
     if held.batch
       if length(held.batch.draws) > 0
         draw_batch(through, held.batch, held.start, held.area, pipeline)

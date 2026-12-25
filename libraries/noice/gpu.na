@@ -921,6 +921,18 @@ fn eye_of(view: View) -> [number]
   let tilt = view.tilt * one_degree
   return [view.at_x + cos(tilt) * sin(turn) * view.away, view.at_y + sin(tilt) * view.away, view.at_z + cos(tilt) * cos(turn) * view.away]
 
+# Draws only in this place from now on, as left, top, right and bottom in dots of a picture with this size. Vulkan draws nothing at all
+# when a place begins outside of the picture, as it does in a window that is smaller than what it shows.
+fn keep_inside(pass: int, area: [int], w: int, h: int)
+  let x = clamp(area[0], 0, w)
+  let y = clamp(area[1], 0, h)
+  let inside = bytes(16)
+  put_int32(inside, 0, x)
+  put_int32(inside, 4, y)
+  put_int32(inside, 8, max(min(area[2], w) - x, 0))
+  put_int32(inside, 12, max(min(area[3], h) - y, 0))
+  sdl_set_gpu_scissor(pass, inside)
+
 # Draws into this part of the picture, and nowhere else.
 fn only_in(window: Window, area: [number])
   draw_waiting(window)

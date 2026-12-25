@@ -508,7 +508,7 @@ fn do_save_window(window: Window, file: text) or mistake
   if window.lost
     fail "the graphics card was reset"
   to_renderer(window)
-  let dots = sdl_render_read_pixels(window.renderer, 0)
+  let dots = read_window(window)
   if dots == 0
     fail "can't read the window: " + sdl_get_error()
   save_surface(dots, file) else problem
