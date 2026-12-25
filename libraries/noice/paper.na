@@ -1,6 +1,9 @@
 # Pages for a PDF. What is drawn into the `Ui` of a page goes onto it: texts stay texts in their font,
 # and lines and shapes stay sharp in every size. What `write_font`, `fill` and others would make triangles of waits in
 # `ui.marks` instead. PDF 1.7 is ISO 32000-1.
+use direct
+use plain
+use records
 use board
 use files
 use font
@@ -1149,6 +1152,13 @@ fn add_paper_picture(window: Window, book: PdfBook, which: int, needed: int) -> 
     return add_paper_file(window, book, source.file, needed)
   # One that the program made: a canvas or a painting. Only the graphics card has it.
   let texture = real(window, which)
+  if platform() == "windows" and window.direct
+    let there = read_direct_canvas(window, texture)
+    if there == 0
+      return 0
+    if is_painted(window) or direct_how(window, texture) == multiplied
+      there = without_alpha_in_colors(there)
+    return add_surface(book, there, needed)
   let w = bytes(4)
   let h = bytes(4)
   if texture == 0 or window.lost or not sdl_texture_size(texture, w, h)

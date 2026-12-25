@@ -1,6 +1,7 @@
 # An icon next to the clock, with a menu. SDL3 tells what was chosen there only by calling the program, which Noira can't take.
 # But an entry that can have a check mark changes it by itself, so Noice looks for those marks and takes them away again.
 use act
+use direct
 use jobs
 use noice
 use svg
@@ -156,7 +157,10 @@ fn do_hide_window(window: Window) -> bool
   if window.handle == 0 or not has_tray(window)
     return false
   window.closes = false
-  if platform() == "windows"
+  if platform() == "windows" and window.direct
+    show_direct_window(window, false)
+    window.hidden = true
+  else if platform() == "windows"
     window.hidden = sdl_hide_window(window.handle)
   else
     # Not every desktop of Linux shows icons next to the clock, and nobody would find a hidden window there.
@@ -169,6 +173,9 @@ fn do_show_window(window: Window)
   if window.handle == 0
     return
   window.hidden = false
+  if platform() == "windows" and window.direct
+    show_direct_window(window, true)
+    return
   sdl_show_window_again(window.handle)
   sdl_restore_window(window.handle)
   sdl_raise_window(window.handle)

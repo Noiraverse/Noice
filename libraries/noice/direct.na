@@ -36,6 +36,10 @@ library "user32.dll"
   fn w_move(window: int, after: int, x: int32, y: int32, w: int32, h: int32, how: int32) -> int32 = "SetWindowPos"
   fn w_next_window(inside: int, after: int, kind: bytes, title: int) -> int = "FindWindowExW"
   fn w_whose(window: int, program: bytes) -> int32 = "GetWindowThreadProcessId"
+  fn w_metric(which: int32) -> int32 = "GetSystemMetrics"
+  fn w_make_icon(from: bytes, size: int32, icon: int32, version: int32, w: int32, h: int32, how: int32) -> int = "CreateIconFromResourceEx"
+  fn w_end_icon(icon: int) -> int32 = "DestroyIcon"
+  fn w_say(window: int, what: int32, one: int, two: int) -> int = "SendMessageW"
   fn w_is_small(window: int) -> int32 = "IsIconic"
   fn w_is_large(window: int) -> int32 = "IsZoomed"
   fn w_style(window: int, which: int32) -> int = "GetWindowLongPtrW"
@@ -133,6 +137,7 @@ record Direct
   style=0
   back=0
   layers:[Layer]
+  shown_layers:[Layer]
   # The canvas that is drawn into, what the window had before it, and its size.
   canvas=0
   easel:Easel
@@ -150,6 +155,7 @@ record Direct
   skipped=false
   # How long the processor drew for this frame.
   spent=0
+  icons:[int]
   # A clock for short waits, which are 15 ms long otherwise. `clocks` is a list with only this one, for Windows.
   clocks:bytes
   clock_there=false
@@ -894,6 +900,50 @@ fn set_direct_pointer(d: Direct, pointer: Pointer)
     if d.inside
       w_set_pointer(w_pointer(0, which))
 
+fn show_direct_window(window: Window, shows: bool)
+  if not shows
+    w_show(window.handle, 0)
+    return
+  # 5 shows it as it was, and 9 brings it back from the list of windows.
+  w_show(window.handle, pick_int(w_is_small(window.handle) != 0, 9, 5))
+  w_front(window.handle)
+
+# How wide and high Windows wants an icon.
+fn direct_icon_side(large: bool) -> int
+  return max(w_metric(pick_int(large, 11, 49)), 16)
+
+# `dots` are red, green, blue and alpha. Windows takes them as in an .ico file: blue first, from the bottom up, and then a mask of
+# one bit for each dot, which only counts without an alpha.
+fn is_direct_icon_set(window: Window, dots: bytes, side: int, large: bool) -> bool
+  let d = window.direct
+  if not d
+    return false
+  let mask = (side + 31) // 32 * 4 * side
+  let out = bytes(40 + side * side * 4 + mask)
+  put_int32(out, 0, 40)
+  put_int32(out, 4, side)
+  put_int32(out, 8, side * 2)
+  put_int32(out, 12, 1 + 32 * 65536)
+  for y in 0..side
+    for x in 0..side
+      let from = ((side - 1 - y) * side + x) * 4
+      let to = 40 + (y * side + x) * 4
+      put_byte(out, to, get_byte(dots, from + 2))
+      put_byte(out, to + 1, get_byte(dots, from + 1))
+      put_byte(out, to + 2, get_byte(dots, from))
+      put_byte(out, to + 3, get_byte(dots, from + 3))
+  let icon = w_make_icon(out, length(out), 1, 196608, side, side, 0)
+  if icon == 0
+    return false
+  let which = pick_int(large, 1, 0)
+  w_say(window.handle, 128, which, icon)
+  while length(d.icons) < 2
+    push(d.icons, 0)
+  if d.icons[which] != 0
+    w_end_icon(d.icons[which])
+  d.icons[which] = icon
+  return true
+
 fn set_direct_title(window: Window, d: Direct, title: text)
   d.title = title
   w_title(window.handle, wide(title))
@@ -998,6 +1048,10 @@ fn close_direct(window: Window, d: Direct)
     end_vulkan(d.vulkan)
   d.vulkan = none
   window.glass = none
+  for icon in d.icons
+    if icon != 0
+      w_end_icon(icon)
+  d.icons = []
   if d.clock_there
     w_close(address_in(d.clocks, 0))
     d.clock_there = false
@@ -1119,6 +1173,7 @@ fn direct_clear(window: Window, d: Direct)
       wash_canvas(vulkan_of(window), d.canvas, canvas_bits(window.back))
     else
       d.back = window.back
+      d.shown_layers = []
     d.layers = []
     window.back = -1
 
@@ -1128,6 +1183,7 @@ fn add_layer(window: Window, ui: Ui)
   if not d
     return
   direct_clear(window, d)
+  d.shown_layers = []
   hand_letters(window, ui)
   window.picks = []
   let v = vulkan_of(window)
@@ -1302,6 +1358,8 @@ fn show_direct(window: Window)
     start_drawing(v, commands, v.pass, v.frames[image], v.w, v.h, back_bits(d.back))
     draw_layers(d, v, commands, v.w, v.h)
     vk(v, cmd_end_pass, [commands])
+  # Until the next frame begins, `save_window` can still ask for them.
+  d.shown_layers = take d.layers
   d.layers = []
   let good = true
   if image >= 0 or v.recorded
@@ -1358,6 +1416,10 @@ fn read_direct(window: Window) -> int
   if is_painted(window)
     return read_plain(window)
   direct_clear(window, d)
+  if length(d.layers) == 0 and length(d.shown_layers) > 0
+    # Nothing is new since `show`, whose lists the card still has.
+    d.layers = take d.shown_layers
+    d.shown_layers = []
   let v = vulkan_of(window)
   let commands = commands_of(v)
   let w = d.w
@@ -1375,7 +1437,7 @@ fn read_direct(window: Window) -> int
   start_drawing(v, commands, v.read_pass, frame, w, h, back_bits(d.back))
   draw_layers(d, v, commands, w, h)
   vk(v, cmd_end_pass, [commands])
-  let out = read_image(v, commands, image, room, w, h)
+  let out = read_image(v, commands, image, room, w, h, pick_int(v.form == plain_colors, 374740996, plain_dots))
   drop_room(v, room)
   let_go_later(v, destroy_frame, frame)
   let_go_later(v, destroy_view, view)
@@ -1397,13 +1459,14 @@ fn read_direct_canvas(window: Window, picture: int) -> int
   if not made_room(v, room, one.w * one.h * 4, 2, [14, 6])
     return 0
   turn_image(v, commands, image, for_shaders, for_copies, 0, 1)
-  let out = read_image(v, commands, image, room, one.w, one.h)
+  let out = read_image(v, commands, image, room, one.w, one.h, pick_int(one.form == plain_colors, 376840196, clear_dots))
   turn_image(v, commands_of(v), image, for_copies, for_shaders, 0, 1)
   drop_room(v, room)
   return out
 
-# Copies a picture into memory that the program can read, waits for it, and makes a surface of it.
-fn read_image(v: Vulkan, commands: int, image: int, room: Memory, w: int, h: int) -> int
+# Copies a picture into memory that the program can read, waits for it, and makes a surface of it. `order` is how SDL3 calls the order
+# of its colors, with an alpha or without.
+fn read_image(v: Vulkan, commands: int, image: int, room: Memory, w: int, h: int, order: int) -> int
   vk(v, cmd_copy_out, [commands, image, for_copies, room.buffer, 1, block_of(v, 56, [16, 1, 28, 1, 44, w, 48, h, 52, 1])])
   submit(v, -1)
   let slot = v.slots[v.slot]
@@ -1413,9 +1476,6 @@ fn read_image(v: Vulkan, commands: int, image: int, room: Memory, w: int, h: int
   v.open = true
   let dots = bytes(w * h * 4)
   vk_copy_out(dots, room.place, w * h * 4)
-  let order = plain_dots
-  if v.form == plain_colors
-    order = 374740996
   let borrowed = sdl_create_surface_from(w, h, order, dots, w * 4)
   let out = sdl_convert_surface(borrowed, 376840196)
   sdl_destroy_surface(borrowed)
