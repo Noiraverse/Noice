@@ -59,17 +59,17 @@ fn measured_button(ui: Ui, font: Shapes, what: text, look: Look, left: number, t
     inside = ui.edge
   frame(ui, left, top, w, high, line, inside)
   # Where the first line of the name begins.
-  let first = top + 6.0 + floor((high - least) / 2.0)
+  let first = top + 6.0 + floored((high - least) / 2.0)
   if rows > 1
     for i, row in split(what, "\n")
       let shown = start_of(font, row, max(w - 6.0, 0.0))
-      put_text(ui, font, shown, floor(left + (w - width_of(font, shown)) / 2.0), first + number(i) * line_high(font), 1.0, color)
+      put_text(ui, font, shown, floored(left + (w - width_of(font, shown)) / 2.0), first + number(i) * line_high(font), 1.0, color)
   else if look.icon == 0
     if wide <= max(w - 6.0, 0.0)
-      put_text(ui, font, what, floor(left + (w - wide) / 2.0), first, 1.0, color)
+      put_text(ui, font, what, floored(left + (w - wide) / 2.0), first, 1.0, color)
     else
       let shown = cut_line(font, what, max(w - 6.0, 0.0))
-      put_text(ui, font, shown, floor(left + (w - width_of(font, shown)) / 2.0), first, 1.0, color)
+      put_text(ui, font, shown, floored(left + (w - width_of(font, shown)) / 2.0), first, 1.0, color)
   else
     shape(ui, font, look.icon, left + 10.0, first + 2.0 + floor(taller(font) / 2.0), 1.0, color)
     put_text(ui, font, what, left + 28.0, first, 1.0, color)
@@ -109,7 +109,7 @@ fn do_pixel_tall_slider(ui: Ui, font: Shapes, what: text, value: number, low: nu
   if what != ""
     bottom -= line_high(font) + 4.0
     let shown = start_of(font, what, w)
-    put_text(ui, font, shown, floor(left + (w - width_of(font, shown)) / 2.0), top + h - line_high(font), 1.0, ui.front)
+    put_text(ui, font, shown, floored(left + (w - width_of(font, shown)) / 2.0), top + h - line_high(font), 1.0, ui.front)
   let long = max(bottom - top - tall_knob / 2.0, 1.0)
   let out = slid_up(ui, me, value, low, high, bottom, long, tall_knob)
   let line = ui.rim

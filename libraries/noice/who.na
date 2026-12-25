@@ -138,24 +138,31 @@ fn meet(ui: Ui, kind: int, what: text, left: number, top: number, w: number, h: 
     else if sleeps
       # The one that slept was another widget.
       ui.sleeper = -1
-    ui.over = follow(ui.over, ui.was_over, from, me)
+    if ui.was_over >= 0
+      ui.over = follow(ui.over, ui.was_over, from, me)
     if ui.over == me and renamed and ui.click
       ui.over = lost
-    ui.held = follow(ui.held, ui.was_held, from, me)
+    if ui.was_held >= 0
+      ui.held = follow(ui.held, ui.was_held, from, me)
     if ui.held == me and renamed and ui.last_softs[from] != soft
       ui.held = lost
       ui.guess_held = me
-    ui.pressing = follow(ui.pressing, ui.was_pressing, from, me)
-    ui.let_go = follow(ui.let_go, ui.was_let_go, from, me)
+    if ui.was_pressing >= 0
+      ui.pressing = follow(ui.pressing, ui.was_pressing, from, me)
+    if ui.was_let_go >= 0
+      ui.let_go = follow(ui.let_go, ui.was_let_go, from, me)
     if renamed and ui.last_softs[from] != soft
       # It says something else now, such as "Start" after "Stop", so it isn't what the person pressed.
       if ui.pressing == me
         ui.pressing = lost
       if ui.let_go == me
         ui.let_go = lost
-    ui.open = follow(ui.open, ui.was_open, from, me)
-    ui.typing = follow(ui.typing, ui.was_typing, from, me)
-    ui.tip = follow(ui.tip, ui.was_tip, from, me)
+    if ui.was_open >= 0
+      ui.open = follow(ui.open, ui.was_open, from, me)
+    if ui.was_typing >= 0
+      ui.typing = follow(ui.typing, ui.was_typing, from, me)
+    if ui.was_tip >= 0
+      ui.tip = follow(ui.tip, ui.was_tip, from, me)
     if ui.bar >= 3000000 and from >= 0 and ui.bar == 3000000 + from
       ui.bar = 3000000 + me
   # Nobody aimed at what appeared under the mouse just now. A place without a kind has no text that would tell.

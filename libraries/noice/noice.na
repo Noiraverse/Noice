@@ -1754,7 +1754,7 @@ fn end_layout(ui: Ui)
 # Widgets at a place of your own, also inside of another layout or on a board, up to `end_place`. With 0 for `h`, they get the height
 # that they need.
 fn start_place(ui: Ui, left: number, top: number, w: number, h: number, parts: [number])
-  open_level(ui, false, [left, top, w, h], parts)
+  open_level_at(ui, false, left, top, w, h, parts)
   ui.levels[length(ui.levels) - 1].whole = true
 
 fn end_place(ui: Ui)

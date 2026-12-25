@@ -95,17 +95,28 @@ fn end_of_records(ui: Ui, i: int) -> int
 fn pack_frame(ui: Ui, left: number, top: number, w: number, h: number, color: int, inside: int)
   let at = room_for_records(ui, 3, 0)
   let to = ui.packed
-  for i in 0..3
-    if i == 2 and inside < 0
-      break
-    let in_x = pick(i == 0, 0.0, 2.0)
-    let in_y = pick(i == 1, 0.0, 2.0)
+  # The upright one.
+  put_int32(to, at, box_record)
+  put_int32(to, at + 4, color)
+  put_number(to, at + 8, left)
+  put_number(to, at + 12, top + 2.0)
+  put_number(to, at + 16, w)
+  put_number(to, at + 20, h - 4.0)
+  # The one that lies.
+  put_int32(to, at + 32, box_record)
+  put_int32(to, at + 36, color)
+  put_number(to, at + 40, left + 2.0)
+  put_number(to, at + 44, top)
+  put_number(to, at + 48, w - 4.0)
+  put_number(to, at + 52, h)
+  at += 64
+  if inside >= 0
     put_int32(to, at, box_record)
-    put_int32(to, at + 4, pick_int(i == 2, inside, color))
-    put_number(to, at + 8, left + in_x)
-    put_number(to, at + 12, top + in_y)
-    put_number(to, at + 16, w - in_x * 2.0)
-    put_number(to, at + 20, h - in_y * 2.0)
+    put_int32(to, at + 4, inside)
+    put_number(to, at + 8, left + 2.0)
+    put_number(to, at + 12, top + 2.0)
+    put_number(to, at + 16, w - 4.0)
+    put_number(to, at + 20, h - 4.0)
     at += 32
   ui.packed_end = at
 
@@ -469,8 +480,7 @@ fn is_line_packed(ui: Ui, font: Font, what: text, left: number, y: number, size:
   let at = begin
   let to = ui.packed
   let ready = ui.glyphs
-  let close = font.close
-  let kerns = font.kerns >= 0
+  let strides = font.strides
   let dot = one_dot(ui)
   let scale = 1.0 / dot
   let base = y * scale
@@ -492,11 +502,11 @@ fn is_line_packed(ui: Ui, font: Font, what: text, left: number, y: number, size:
     let kind = get_int32(ready, from)
     if kind == 0
       return false
-    if kerns and i > 0
-      let near = close[before * 128 + c]
-      if near >= 1000.0
-        near = closer(font, before, c)
-      x += near * size
+    if i > 0
+      let stride = strides[before * 96 + c - 3104]
+      if stride >= 1000.0
+        stride = stride_of(font, before, c)
+      x += stride * size
     before = c
     if kind == 1
       if unit == 1
@@ -518,7 +528,8 @@ fn is_line_packed(ui: Ui, font: Font, what: text, left: number, y: number, size:
         put_int32(to, at - 20, four)
         four = 0
         unit = 1
-    x += get_number(ready, from + 28) * size
+  if count > 0
+    x += get_number(ready, start + before * 32 + 28) * size
   if unit > 1
     # The others are 0, which is no letter.
     put_int32(to, at // 32 * 32 + 12, four)

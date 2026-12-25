@@ -136,16 +136,16 @@ record Late what="" left=0.0 top=0.0 size=1.0 color=0 told=-1
 
 # A level of this frame that ended goes to `ui.ended`, and is used again for the next one, because a new one with all its lists takes
 # longer than all of the rest. So each field of `Level` has to be here.
-fn new_level(ui: Ui, row: bool, place: [number]) -> Level
+fn new_level(ui: Ui, row: bool, left: number, top: number, w: number, h: number) -> Level
   if length(ui.ended) == 0
-    return Level(row=row, unturned=ui.lefts > 0, left=place[0], top=place[1], w=place[2], h=place[3], gap=ui.gap, room=ui.room, first=ui.count, drawn_colors=length(ui.colors), drawn_runs=length(ui.runs) // 8)
+    return Level(row=row, unturned=ui.lefts > 0, left=left, top=top, w=w, h=h, gap=ui.gap, room=ui.room, first=ui.count, drawn_colors=length(ui.colors), drawn_runs=length(ui.runs) // 8)
   let out = pop(ui.ended)
   out.row = row
   out.unturned = ui.lefts > 0
-  out.left = place[0]
-  out.top = place[1]
-  out.w = place[2]
-  out.h = place[3]
+  out.left = left
+  out.top = top
+  out.w = w
+  out.h = h
   out.at = 0.0
   out.cross = 0.0
   out.gap = ui.gap
@@ -206,16 +206,19 @@ fn new_level(ui: Ui, row: bool, place: [number]) -> Level
   return out
 
 fn open_level(ui: Ui, row: bool, place: [number], parts: [number])
-  let out = new_level(ui, row, place)
-  for part in parts
-    push(out.parts, part)
-  if row and length(parts) > 0 and out.w > 0.0
-    fit_parts(out)
-  if not row
-    for part in out.parts
-      push(out.asks, part)
+  open_level_at(ui, row, place[0], place[1], place[2], place[3], parts)
+
+fn open_level_at(ui: Ui, row: bool, left: number, top: number, w: number, h: number, parts: [number])
+  let out = new_level(ui, row, left, top, w, h)
+  if row
+    for part in parts
+      push(out.parts, part)
+    if length(parts) > 0 and out.w > 0.0
+      fit_parts(out)
+  else
     for i in 0..length(parts)
-      out.parts[i] = part_high(ui, i, parts[i])
+      push(out.asks, parts[i])
+      push(out.parts, part_high(ui, i, parts[i]))
   ui.room += 1
   if out.room < length(ui.rooms)
     let room = ui.rooms[out.room]
@@ -340,6 +343,12 @@ fn line_needs(level: Level) -> number
 fn needs(room: Room) -> number
   return room.fixed + sum_over(room.mins)
 
+# The same as `floor`, which takes longer than all the rest of a button's place.
+fn floored(value: number) -> number
+  if value >= 0.0 and value < 1000000000.0
+    return number(int(value))
+  return floor(value)
+
 fn sum_over(mins: [number]) -> number
   let out = 0.0
   for each in mins
@@ -348,6 +357,11 @@ fn sum_over(mins: [number]) -> number
 
 # How much each gets when `space` is shared, and those that need more than that get what they need.
 fn share_of(space: number, mins: [number]) -> number
+  if length(mins) == 1
+    # As with all the turns below, only quicker.
+    if mins[0] > space or mins[0] <= 0.0
+      return max(space, 1.0)
+    return max(floored(space), 1.0)
   let out = space
   for turn in 0..length(mins) + 1
     let left = space
@@ -404,22 +418,23 @@ fn measure(ui: Ui, level: Level)
   let tall = level.shared > 0.0
   if level.row
     tall = sum_over(level.mins) > 0.0
+  let other = not is_same(room.mins, level.mins)
   let new = room.tall != tall or room.wide != level.wide
   if tall and level.h > 0.0
-    new = new or room.fixed != level.fixed or not is_same(room.mins, level.mins)
+    new = new or room.fixed != level.fixed or other
   if length(level.wides) > 0
     new = new or room.across != level.across or not is_same(room.wides, level.wides)
   if level.whole
     # A page and a dialog are as high as this says.
     let high = max(needs(room), level.fixed + sum_over(level.mins))
-    new = new or (level.scrolls or high > level.h + 0.5) and (room.fixed != level.fixed or not is_same(room.mins, level.mins))
+    new = new or (level.scrolls or high > level.h + 0.5) and (room.fixed != level.fixed or other)
   if new
     ui.unsettled = true
   room.fixed = level.fixed
   room.tall = tall
   room.wide = level.wide
   room.across = level.across
-  if not is_same(room.mins, level.mins)
+  if other
     room.mins = copy(level.mins)
   if not is_same(room.wides, level.wides)
     room.wides = copy(level.wides)
@@ -676,7 +691,7 @@ fn next_part(level: Level) -> number
     all -= max(part, 0.0)
     if part <= 0.0 and not fits_itself(level, i)
       sharing += 1
-  return max(floor(all / number(sharing)), 1.0)
+  return max(floored(all / number(sharing)), 1.0)
 
 # A row that begins again under itself when all its columns are full. A width below 0 is as wide as what is in that column, which
 # the last frame found out.

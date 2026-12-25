@@ -94,21 +94,29 @@ fn put_text(ui: Ui, font: Shapes, what: text, left: number, top: number, size: n
 fn plain_width(font: Font, what: text) -> number
   if font.way == 1
     return -1.0
+  let count = length(what)
+  if count == 0
+    return 0.0
+  let before = what[0]
+  if before < 32 or before >= 128
+    return -1.0
   let out = 0.0
-  let row = 9216 - 32
   let strides = font.strides
-  for i in 0..length(what)
+  for i in 1..count
     let c = what[i]
     if c < 32 or c >= 128
       return -1.0
-    let stride = strides[row + c]
+    let stride = strides[before * 96 + c - 3104]
     if stride >= 1000.0
-      stride = font.signs[sign_of(font, c)].wide
-      if i > 0
-        stride += closer(font, what[i - 1], c)
-      font.strides[row + c] = stride
+      stride = stride_of(font, before, c)
     out += stride
-    row = c * 96 - 3104
+    before = c
+  return out + font.signs[sign_of(font, before)].wide
+
+# How far the letter `c` begins after the one before it. Both are between 32 and 127.
+fn stride_of(font: Font, before: int, c: int) -> number
+  let out = font.signs[sign_of(font, before)].wide + closer(font, before, c)
+  font.strides[before * 96 + c - 3104] = out
   return out
 
 # How many letters of a text that is too wide fit into the room, or -1 when it has more than ASCII.
@@ -239,12 +247,12 @@ fn cut_line(font: Shapes, what: text, room: number) -> text
   let wide = width_of(font, "...")
   if wide > room
     return dots_in(font, room)
-  if font.smooth and needs_order(what)
-    return slice(what, 0, letter_that_fits(font, what, room - wide, true)) + "..."
   if font.smooth
     let plain = plain_end(font.smooth, what, room - wide, font.size)
     if plain >= 0
       return slice(what, 0, plain) + "..."
+    if needs_order(what)
+      return slice(what, 0, letter_that_fits(font, what, room - wide, true)) + "..."
   let end = 0
   while end < length(what)
     let c = what[end]
