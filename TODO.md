@@ -1,6 +1,6 @@
 # What is left to do
 
-This is the state after v0.0.275. The first two parts come before anything new.
+This is the state after v0.0.276. The first two parts come before anything new.
 
 ## Not tried yet
 
@@ -20,7 +20,7 @@ It ran on an NVIDIA GeForce RTX 4070 Ti SUPER, where 18 of 20 examples look the 
 - Windows with a shader still open with SDL.
 - When a frame shows a canvas, changes it and shows it again, both show the new one.
 - Gamepads that Windows doesn't know as one of the Xbox, such as those of a PlayStation. The others work, but were only tried with a made-up one.
-- Sound still goes through SDL. Picture files are read and written by Noice itself now, on every system. Other programs and the icon next to the clock go through Windows since v0.0.275.
+- Sound goes through XAudio2 since v0.0.276. That was only heard by a recording in Wine, and not on a real speaker yet. Pictures and .wav files are read by Noice itself now, on every system, and other programs and the icon next to the clock go through Windows.
 - When the graphics driver restarts, the processor draws from then on, and pictures from files and all letters come back. That was only tried with a made-up loss of the card in Wine.
 - Noira can't give Windows a function to call. So a window stands still while its title bar is held or the menu of the title bar is open.
 - With Vulkan, the new part of a window that jumps to a larger size was black for up to 0.05 s in 3 of 12 tries. It didn't happen again in the next 12.

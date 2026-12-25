@@ -3,6 +3,7 @@
 # A window calls `next_input` all the time, but it knows no speaker, and the speaker knows no window. So what both need stands at a
 # place in memory that a note in SDL3 names, the tape: the file, the last seconds that were unpacked, and where they are. Whoever
 # comes by unpacks more. Each of the two has a `Music` for that, which finds its place again when the other one went on.
+use lines
 use files
 use font
 use flac
@@ -23,6 +24,7 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
 #   tape_total    how many frames the song has
 #   tape_state    a sum of the three below
 #   tape_seen     when a window came by for the last time
+#   tape_handed   the first frame that lines.na hasn't handed over yet
 # A song that repeats counts its frames on, so tape_low and tape_end can be behind tape_total.
 const tape_id = 0
 const tape_stream = 8
@@ -37,7 +39,8 @@ const tape_state = 72
 const tape_seen = 80
 const tape_each = 88
 const tape_rate = 96
-const tape_long = 104
+const tape_handed = 104
+const tape_long = 112
 
 const tape_loops = 1
 const tape_held = 2
@@ -437,7 +440,7 @@ fn make_tape(m: Music, stream: int, loops: bool) -> int
     tape_put(tape, i * 8, 0)
   let note = text_of_note("noice.last_music")
   let last = int(note) else 0
-  sdl_set_string_property(sdl_get_global_properties(), "noice.last_music", f"{last + 1}")
+  set_note("noice.last_music", f"{last + 1}")
   tape_put(tape, tape_id, last + 1)
   tape_put(tape, tape_stream, stream)
   tape_put(tape, tape_data, m.data)
@@ -467,22 +470,18 @@ fn tape_set(tape: int, what: int, on: bool)
     state += what
   tape_put(tape, tape_state, state)
 
-fn text_of_note(name: text) -> text
-  let note = sdl_get_string_property(sdl_get_global_properties(), name, 0)
-  if note == 0
-    return ""
-  return text_at(note)
-
 # The tapes that play, for the window.
 fn note_music(speaker: Speaker)
   let out: [text] = []
   for playing, voice in speaker.voices
     if voice.tape != 0
       push(out, f"{voice.tape}")
-  sdl_set_string_property(sdl_get_global_properties(), "noice.music", join(out, " "))
+  set_note("noice.music", join(out, " "))
 
 # Which frame is heard now. What waits in the stream comes after it.
 fn heard_frame(tape: int, stream: int) -> int
+  if platform() == "windows" and is_own_sound()
+    return frame_of_line(stream)
   let out = out_of(stream)
   let waits = sdl_get_audio_stream_available(stream) // bytes_in_frame(out)
   let pitch = int(sdl_get_audio_stream_frequency_ratio(stream) * 4096.0)
@@ -495,14 +494,19 @@ fn play_tape(tape: int, frame: int)
   if frame < tape_get(tape, tape_low) or frame > end
     tape_put(tape, tape_low, frame)
     tape_put(tape, tape_end, frame)
+    tape_put(tape, tape_handed, frame)
     tape_set(tape, tape_done, false)
     return
+  tape_put(tape, tape_handed, frame)
   hand_over(tape, frame, end - frame)
-  if tape_is(tape, tape_done)
+  if tape_is(tape, tape_done) and not is_own_sound()
     sdl_flush_audio_stream(tape_get(tape, tape_stream))
 
 # SDL3 reads the tape itself. What waits there is never written over, because a tape has more room than `feed_tape` fills.
 fn hand_over(tape: int, frame: int, count: int)
+  if platform() == "windows" and is_own_sound()
+    push_tape(tape)
+    return
   let room = tape_get(tape, tape_room)
   let each = tape_get(tape, tape_each)
   let at = frame % room
@@ -543,6 +547,8 @@ fn slice_bytes(what: bytes, from: int, count: int) -> bytes
 
 # Unpacks more of a tape until `ahead` seconds wait or `longest` microseconds are over. `all` are the songs of whoever calls.
 fn feed_tape(all: [Music], tape: int, ahead: number, longest: int)
+  if platform() == "windows" and is_own_sound() and not tape_is(tape, tape_held)
+    push_tape(tape)
   if tape_is(tape, tape_done) or tape_is(tape, tape_held)
     return
   let stream = tape_get(tape, tape_stream)
@@ -591,7 +597,8 @@ fn feed_tape(all: [Music], tape: int, ahead: number, longest: int)
     if count == 0
       # The end, or a jump to behind the real end of a broken file.
       tape_set(tape, tape_done, true)
-      sdl_flush_audio_stream(stream)
+      if not is_own_sound()
+        sdl_flush_audio_stream(stream)
       return
     let skip = clamp(next - from, 0, count)
     if from > next
@@ -675,7 +682,10 @@ fn do_play_music(speaker: Speaker, file: text, volume: number, loops: bool) -> i
   put_int32(how, 4, m.channels)
   put_int32(how, 8, m.rate)
   let voice = Voice(how=how, from=-1, loops=loops, volume=max(volume, 0.0), begun=clock())
-  voice.stream = new_stream(speaker, voice)
+  if platform() == "windows" and is_own_sound()
+    voice.stream = new_line(speaker.device, voice.how, 1.0, 0, 0)
+  else
+    voice.stream = new_stream(speaker, voice)
   if voice.stream == 0
     sdl_free(data)
     return 0
@@ -683,8 +693,13 @@ fn do_play_music(speaker: Speaker, file: text, volume: number, loops: bool) -> i
   voice.less = room_for_sound(speaker, Sound(loud=1.0), voice.volume)
   voice.loud = voice.volume * voice.less
   voice.gain = voice.volume * voice.less * speaker.loudness
-  sdl_set_audio_stream_gain(voice.stream, voice.gain)
-  feed_tape(speaker.musics, voice.tape, 0.5, 50000)
+  if platform() == "windows" and is_own_sound()
+    gain_line(voice.stream, voice.gain)
+    feed_tape(speaker.musics, voice.tape, 0.5, 50000)
+    begin_line(voice.stream, 0)
+  else
+    sdl_set_audio_stream_gain(voice.stream, voice.gain)
+    feed_tape(speaker.musics, voice.tape, 0.5, 50000)
   speaker.last += 1
   speaker.voices[speaker.last] = voice
   note_music(speaker)

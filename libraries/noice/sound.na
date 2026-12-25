@@ -1,18 +1,22 @@
 # What sound needs of SDL3. Each sound that plays is a stream of its own, and SDL3 mixes them.
+use lines
 use noice
 use gpu
 use window
 use vorbis
+use wave
 use music
 
 # How SDL writes the numbers of a sound: with 16 bits, or as floats with 32.
 const short_waves = 32784
 const float_waves = 33056
+# And those of a .wav with 8 or 32 bits.
+const small_waves = 8
+const long_waves = 32800
 
 library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_open_audio_device(which: int32, how: int) -> int32 = "SDL_OpenAudioDevice"
   fn sdl_close_audio_device(device: int32) = "SDL_CloseAudioDevice"
-  fn sdl_load_wav(file: text, how: bytes, sound: bytes, size: bytes) -> bool = "SDL_LoadWAV"
   fn sdl_create_audio_stream(from: bytes, to: int) -> int = "SDL_CreateAudioStream"
   fn sdl_destroy_audio_stream(stream: int) = "SDL_DestroyAudioStream"
   fn sdl_bind_audio_stream(device: int32, stream: int) -> bool = "SDL_BindAudioStream"
@@ -73,8 +77,19 @@ fn bytes_in_frame(how: bytes) -> int
 
 fn end_voice(speaker: Speaker, playing: int)
   let voice = remove(speaker.voices, playing)
-  sdl_destroy_audio_stream(voice.stream)
+  end_stream(voice.stream)
   free_voice(speaker, voice)
+
+fn end_stream(stream: int)
+  if platform() == "windows" and is_own_sound()
+    finish_line(stream)
+  else
+    sdl_destroy_audio_stream(stream)
+
+fn is_stream_empty(stream: int) -> bool
+  if platform() == "windows" and is_own_sound()
+    return has_line_ended(stream)
+  return sdl_get_audio_stream_available(stream) <= 0
 
 fn free_voice(speaker: Speaker, voice: Voice)
   if voice.own != 0
@@ -91,12 +106,12 @@ fn forget_ended(speaker: Speaker)
     let ends = not voice.loops or voice.tape != 0
     if voice.tape != 0 and not tape_is(voice.tape, tape_done)
       ends = false
-    if ends and not voice.held and sdl_get_audio_stream_available(voice.stream) <= 0
+    if ends and not voice.held and is_stream_empty(voice.stream)
       push(ended, playing)
   for playing in ended
     end_voice(speaker, playing)
-  while length(speaker.fading) > 0 and sdl_get_audio_stream_available(speaker.fading[0]) <= 0
-    sdl_destroy_audio_stream(speaker.fading[0])
+  while length(speaker.fading) > 0 and is_stream_empty(speaker.fading[0])
+    end_stream(speaker.fading[0])
     remove(speaker.fading, 0)
 
 fn start_voice(speaker: Speaker, sound: Sound, volume: number, loops: bool) -> int
@@ -104,6 +119,17 @@ fn start_voice(speaker: Speaker, sound: Sound, volume: number, loops: bool) -> i
   if speaker.device == 0 or sound.data == 0
     return 0
   let voice = Voice(whole=sound.size // bytes_in_frame(sound.how), data=sound.data, from=sound.data, size=sound.size, how=copy(sound.how), loops=loops, volume=max(volume, 0.0), begun=clock())
+  if platform() == "windows" and is_own_sound()
+    voice.less = room_for_sound(speaker, sound, voice.volume)
+    voice.loud = sound.loud * voice.volume * voice.less
+    voice.gain = voice.volume * voice.less * speaker.loudness
+    voice.stream = line_of_voice(speaker, voice, 0, false)
+    if voice.stream == 0
+      return 0
+    begin_line(voice.stream, 0)
+    speaker.last += 1
+    speaker.voices[speaker.last] = voice
+    return speaker.last
   let stream = new_stream(speaker, voice)
   if stream == 0
     return 0
@@ -186,6 +212,8 @@ fn lengthen(voice: Voice)
 
 # The sounds that repeat, for `next_input`, which knows no speaker. SDL3 keeps the note for the whole program.
 fn note_loops(speaker: Speaker)
+  if is_own_sound()
+    return
   let out: [text] = []
   for playing, voice in speaker.voices
     if voice.loops and not voice.held and voice.tape == 0
@@ -193,6 +221,8 @@ fn note_loops(speaker: Speaker)
   sdl_set_string_property(sdl_get_global_properties(), "noice.loops", join(out, " "))
 
 fn top_up_loops()
+  if is_own_sound()
+    return
   let note = sdl_get_string_property(sdl_get_global_properties(), "noice.loops", 0)
   if note == 0
     return
@@ -283,10 +313,13 @@ fn is_fresh(voice: Voice) -> bool
     return heard_frame(voice.tape, voice.stream) == 0
   return voice.start == 0 and voice.first == sdl_get_audio_stream_available(voice.stream) // bytes_in_frame(out_of(voice.stream))
 
-fn set_gain(voice: Voice, gain: number)
+fn set_gain(speaker: Speaker, voice: Voice, gain: number)
   if voice.held
     # Its last 5 milliseconds may still play.
     voice.gain = gain
+  else if platform() == "windows" and is_own_sound()
+    if gain != voice.gain
+      change_line(speaker, voice, -1, gain, true)
   else if is_fresh(voice)
     voice.gain = gain
     sdl_set_audio_stream_gain(voice.stream, gain)
@@ -354,10 +387,13 @@ fn do_close_speaker(speaker: Speaker)
     end_voice(speaker, playing)
   note_loops(speaker)
   for stream in speaker.fading
-    sdl_destroy_audio_stream(stream)
+    end_stream(stream)
   speaker.fading = []
   if speaker.device != 0
-    sdl_close_audio_device(speaker.device)
+    if platform() == "windows" and is_own_sound()
+      close_own_device(speaker.device)
+    else
+      sdl_close_audio_device(speaker.device)
   speaker.device = 0
 
 fn do_load_sound(file: text) -> Sound or mistake
@@ -365,12 +401,10 @@ fn do_load_sound(file: text) -> Sound or mistake
     return try load_ogg(file)
   if ends_with(lower(file), ".mp3") or ends_with(lower(file), ".flac")
     return try load_packed(file)
-  let how = bytes(12)
-  let data = bytes(8)
-  let size = bytes(4)
-  if not sdl_load_wav(file, how, data, size)
-    fail "can't read the sound " + file + ". Noice reads .wav, .mp3, .flac and .ogg with Vorbis: " + sdl_get_error()
-  let out = Sound(data=address_in(data, 0), size=get_int32(size, 0), how=how)
+  let data = read_file(file) else problem
+    fail "can't read the sound " + file + ": " + problem.message
+  let out = read_wave(data) else problem
+    fail "can't read the sound " + file + ". Noice reads .wav, .mp3, .flac and .ogg with Vorbis: " + problem.message
   # No sound needs more, and a broken file would take all memory when it repeats.
   let rate = get_int32(out.how, 8)
   if rate < 1 or rate > most_rate
@@ -418,7 +452,9 @@ fn do_stop_sound(speaker: Speaker, playing: int)
   if not contains(speaker.voices, playing)
     return
   let voice = remove(speaker.voices, playing)
-  if voice.held
+  if platform() == "windows" and is_own_sound()
+    change_line(speaker, voice, -1, 0.0, false)
+  else if voice.held
     sdl_destroy_audio_stream(voice.stream)
   else
     # The last 5 milliseconds are in the stream itself, which plays on without its voice.
@@ -433,6 +469,14 @@ fn do_pause_sound(speaker: Speaker, playing: int, paused: bool)
     return
   let voice = speaker.voices[playing]
   voice.held = paused
+  if platform() == "windows" and is_own_sound()
+    if voice.tape != 0
+      tape_set(voice.tape, tape_held, paused)
+    if paused
+      voice.start = change_line(speaker, voice, -1, voice.gain, false)
+    else
+      change_line(speaker, voice, voice.start, voice.gain, true)
+    return
   if voice.tape != 0
     tape_set(voice.tape, tape_held, paused)
     if not paused
@@ -455,6 +499,11 @@ fn do_set_pitch(speaker: Speaker, playing: int, pitch: number)
     # Its last 5 milliseconds may still play. `pause_sound` sets it when it goes on.
     voice.pitch = clamp(pitch, 0.01, 100.0)
     return
+  if platform() == "windows" and is_own_sound()
+    voice.pitch = clamp(pitch, 0.01, 100.0)
+    if not pitch_line(stream, voice.pitch)
+      change_line(speaker, voice, -1, voice.gain, true)
+    return
   sdl_lock_audio_stream(stream)
   let out = out_of(stream)
   voice.start = frame_of(voice, out)
@@ -474,7 +523,10 @@ fn do_sound_place(speaker: Speaker, playing: int) -> number
     return 0.0
   let voice = speaker.voices[playing]
   let at = voice.start
-  if not voice.held
+  if platform() == "windows" and is_own_sound()
+    if not voice.held
+      at = frame_of_line(voice.stream)
+  else if not voice.held
     sdl_lock_audio_stream(voice.stream)
     at = frame_of(voice, out_of(voice.stream))
     sdl_unlock_audio_stream(voice.stream)
@@ -503,6 +555,9 @@ fn do_set_sound_place(speaker: Speaker, playing: int, seconds: number)
     to = to % whole
   if voice.held
     voice.start = to
+    return
+  if platform() == "windows" and is_own_sound()
+    change_line(speaker, voice, to, voice.gain, true)
     return
   # The old place fades out in a stream of its own, and the new one fades in, so that nothing cracks.
   let stream = new_stream(speaker, voice)

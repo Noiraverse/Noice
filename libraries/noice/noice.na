@@ -9,6 +9,7 @@ use direct
 use gif
 use glide
 use icons
+use lines
 use png
 use rich
 use rounds
@@ -3509,7 +3510,9 @@ record Sound data=0 size=0 how:bytes seconds=0.0 loud=0.0
 
 fn open_speaker() -> Speaker
   let out = Speaker()
-  if has_sdl(for_sound)
+  if platform() == "windows" and is_own_sound()
+    out.device = open_own_device()
+  else if has_sdl(for_sound)
     out.device = sdl_open_audio_device(-1, 0)
   return out
 
@@ -3598,7 +3601,7 @@ fn set_volume(speaker: Speaker, playing: int, volume: number)
   if contains(speaker.voices, playing)
     let voice = speaker.voices[playing]
     voice.volume = max(volume, 0.0)
-    set_gain(voice, voice.volume * voice.less * speaker.loudness)
+    set_gain(speaker, voice, voice.volume * voice.less * speaker.loudness)
 
 # 2 plays it twice as fast and higher, and 0.5 half as fast and lower.
 fn set_pitch(speaker: Speaker, playing: int, pitch: number)
@@ -3608,7 +3611,7 @@ fn set_pitch(speaker: Speaker, playing: int, pitch: number)
 fn set_loudness(speaker: Speaker, volume: number)
   speaker.loudness = max(volume, 0.0)
   for playing, voice in speaker.voices
-    set_gain(voice, voice.volume * voice.less * speaker.loudness)
+    set_gain(speaker, voice, voice.volume * voice.less * speaker.loudness)
 
 # Shaders: small programs in HLSL that run on the graphics card for each dot of the window. They need a window from
 # `open_shader_window`. The buttons and the text of a `Ui` can be drawn over them.
