@@ -30,6 +30,8 @@ library "SDL3.dll", "libSDL3.so.0", "libSDL3.dylib"
   fn sdl_set_window_icon(window: int, surface: int) -> bool = "SDL_SetWindowIcon"
   fn sdl_convert_surface(surface: int, form: int32) -> int = "SDL_ConvertSurface"
   fn sdl_create_gpu_device(forms: int32, checks: bool, name: int) -> int = "SDL_CreateGPUDevice"
+  fn sdl_create_gpu_device_with(properties: int32) -> int = "SDL_CreateGPUDeviceWithProperties"
+  fn sdl_get_gpu_device_driver(device: int) -> int = "SDL_GetGPUDeviceDriver"
   fn sdl_destroy_gpu_device(device: int) = "SDL_DestroyGPUDevice"
   fn sdl_wait_for_gpu_idle(device: int) -> bool = "SDL_WaitForGPUIdle"
   fn sdl_create_gpu_renderer(device: int, window: int) -> int = "SDL_CreateGPURenderer"
@@ -148,10 +150,12 @@ fn ask_object(object: int, which: int) -> int
   return address_in(out, 8)
 
 # One of the two parts of a shader. `mistakes` is empty when it worked, and `code` is the address of an object then.
-# `start` is the function that it begins with. Only Linux needs `size`.
+# `start` is the function that it begins with. SPIR-V has a `size`, and what Direct3D takes hasn't.
 record Part code=0 size=0 start="" mistakes=""
 
 fn compiled(window: Window, source: text, start: text, form: text) -> Part
+  if platform() == "windows" and window.spirv
+    return own_part(source, start, form)
   if platform() == "windows"
     let code = bytes(8)
     let mistakes = bytes(8)
@@ -166,17 +170,24 @@ fn compiled(window: Window, source: text, start: text, form: text) -> Part
       ask_object(said, 2)
     return out
   if platform() == "linux"
+    let own = own_part(source, start, form)
+    if own.size > 0
+      return own
     let name = shader_name(source, start, form)
-    let own = own_code(name)
-    if own != ""
-      let code = bytes(length(own))
-      for i in 0..length(own)
-        put_byte(code, i, own[i])
-      return Part(code=keep(code), size=length(own), start=start)
     if window.shaders == ""
       return compiled_by_glslc(source, start, form)
     return kept_shader(window.shaders + "/" + name, source, start, form)
   return Part(mistakes="Shaders only work on Windows and Linux so far.")
+
+# A shader of Noice itself as SPIR-V, without a compiler.
+fn own_part(source: text, start: text, form: text) -> Part
+  let own = own_code(shader_name(source, start, form))
+  if own == ""
+    return Part(mistakes="This shader isn't in Noice as SPIR-V.")
+  let code = bytes(length(own))
+  for i in 0..length(own)
+    put_byte(code, i, own[i])
+  return Part(code=keep(code), size=length(own), start=start)
 
 # The name of the file for a compiled shader. Another source has another name, so an old file is never taken for a new shader.
 fn shader_name(source: text, start: text, form: text) -> text
@@ -304,10 +315,10 @@ fn has_function(part: Part) -> bool
   return false
 
 fn let_go(part: Part)
-  if platform() == "windows"
+  if part.size == 0 and platform() == "windows"
     if part.code != 0
       ask_object(part.code, 2)
-  if platform() == "linux"
+  else
     sdl_free(part.code)
 
 # `stage` is 0 for the corners and 1 for the dots, which use so many `pictures`. `copies` is 1 when it reads the places of copies.
@@ -315,7 +326,7 @@ fn let_go(part: Part)
 fn on_card(device: int, part: Part, stage: int, pictures: int, copies: int) -> int
   let what = bytes(56)
   # The code, and the form that D3DCompile or glslc makes.
-  if platform() == "windows"
+  if part.size == 0 and platform() == "windows"
     put_address(what, 0, ask_object(part.code, 4))
     put_address(what, 8, ask_object(part.code, 3))
     put_int32(what, 24, 4)

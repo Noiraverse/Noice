@@ -97,7 +97,7 @@ fn is_stream_there(window: Window) -> bool
 # Compiling takes most of the time that a window on the GPU interface needs to open on Windows, so all windows of a program share
 # what the first one made. It stays until the program ends.
 fn shared_part(window: Window, source: text, start: text, form: text) -> Part
-  if platform() != "windows"
+  if platform() != "windows" or window.spirv
     return compiled(window, source, start, form)
   let name = f"noice.{form}"
   let known = sdl_get_pointer_property(sdl_get_global_properties(), name, 0)

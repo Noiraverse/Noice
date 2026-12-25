@@ -9,6 +9,9 @@ library "user32.dll"
 # The one that SDL_RENDER_DRIVER names, or the processor without a card, or what SDL3 finds best.
 fn new_renderer(handle: int) -> int
   let wish = sdl_variable("SDL_RENDER_DRIVER")
+  if wish == "gpu" and (platform() == "windows" or platform() == "linux")
+    # `to_card` makes it.
+    return 0
   if wish == "software" or wish == "" and not has_card()
     return plain_renderer(handle)
   return sdl_create_renderer(handle, 0)
@@ -50,6 +53,22 @@ fn has_windows_card() -> bool
       return true
   # An empty list says nothing.
   return seen == 0
+
+# Whether all displays in use hang on cards that were quicker with Vulkan than with Direct3D 12 when it was tried on Windows. Nothing
+# is known about the others, and a driver with a mistake in its Vulkan can end a program.
+fn is_vulkan_better() -> bool
+  let any = false
+  for i in 0..64
+    let about = bytes(424)
+    put_int32(about, 0, 424)
+    if next_display(0, i, about, 0) == 0
+      break
+    # The first bit at place 164 says that it is a part of the desktop.
+    if bit_and(get_int32(about, 164), 1) != 0
+      if not says_there(about, "NVIDIA")
+        return false
+      any = true
+  return any
 
 # The name of a display begins at place 36.
 fn says_there(about: bytes, name: text) -> bool

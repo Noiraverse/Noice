@@ -2482,6 +2482,8 @@ record Window
   # A usual window on SDL3's GPU interface has this, and `flat` is for one without a place for how far away each dot is.
   card: Card
   flat=false
+  # Whether its card takes shaders as SPIR-V, as Vulkan does.
+  spirv=false
   # Whether it stays on the usual renderer, how many of its last frames had many shapes, and since when they count. `first_drawn`
   # is when it drew for the first time, and `quiet` says that nothing happened for a moment.
   stays=false

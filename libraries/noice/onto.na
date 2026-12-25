@@ -173,41 +173,67 @@ const came_back = 2
 
 # Lets go of the usual renderer and takes one on the GPU interface. Unless it kept all, the pictures of the window are gone.
 fn to_card(window: Window) -> int
-  let forms = 12
+  for way in ways_to_card()
+    # This takes most of the time, and the window still shows its last picture meanwhile.
+    let device = device_for(way)
+    if device == 0
+      continue
+    let through = Window(device=device, form=4, smooth=false, flat=true, spirv=text_at(sdl_get_gpu_device_driver(device)) == "vulkan")
+    # Red, green, blue and alpha with a byte each, which is 4 for the card.
+    let dot = bytes(4)
+    put_int32(dot, 0, 4294967295)
+    through.white = picture_on_card(through, dot, 1, 1, 1, plain_form)
+    if through.white == 0 or not is_stream_there(through)
+      end_device(through)
+      continue
+    if window.renderer != 0
+      sdl_destroy_renderer(window.renderer)
+    window.renderer = sdl_create_gpu_renderer(device, window.handle)
+    if window.renderer == 0
+      end_device(through)
+      continue
+    # SDL3's renderer waits for each frame before it begins the next one. With two on the way, neither side waits for the other.
+    must(sdl_set_gpu_allowed_frames_in_flight(device, 2))
+    through.form = sdl_get_gpu_swapchain_texture_format(device, window.handle)
+    # Without it, all goes through the picture.
+    let straight = stream_pipeline(through)
+    through.form = 4
+    if through.stream
+      through.stream.straight = straight
+    window.by_processor = false
+    window.card = Card(through=through, shown=size_of(window))
+    return moved_there
+  if window.renderer != 0
+    return kept_all
+  window.renderer = sdl_create_renderer(window.handle, 0)
+  must(window.renderer != 0)
+  return came_back
+
+# SDL3's names for the ways to the card, the best one first. SDL_GPU_DRIVER goes before them in SDL3.
+fn ways_to_card() -> [text]
   if platform() == "linux"
-    forms = 2
-  else if platform() != "windows"
-    return kept_all
-  # This takes most of the time, and the window still shows its last picture meanwhile.
-  let device = sdl_create_gpu_device(forms, false, 0)
-  if device == 0
-    return kept_all
-  let through = Window(device=device, form=4, smooth=false, flat=true)
-  # Red, green, blue and alpha with a byte each, which is 4 for the card.
-  let dot = bytes(4)
-  put_int32(dot, 0, 4294967295)
-  through.white = picture_on_card(through, dot, 1, 1, 1, plain_form)
-  if through.white == 0 or not is_stream_there(through)
-    end_device(through)
-    return kept_all
-  sdl_destroy_renderer(window.renderer)
-  window.renderer = sdl_create_gpu_renderer(device, window.handle)
-  if window.renderer == 0
-    end_device(through)
-    window.renderer = new_renderer(window.handle)
-    must(window.renderer != 0)
-    return came_back
-  # SDL3's renderer waits for each frame before it begins the next one. With two on the way, neither side waits for the other.
-  must(sdl_set_gpu_allowed_frames_in_flight(device, 2))
-  through.form = sdl_get_gpu_swapchain_texture_format(device, window.handle)
-  # Without it, all goes through the picture.
-  let straight = stream_pipeline(through)
-  through.form = 4
-  if through.stream
-    through.stream.straight = straight
-  window.by_processor = false
-  window.card = Card(through=through, shown=size_of(window))
-  return moved_there
+    return ["vulkan"]
+  if platform() != "windows"
+    return []
+  if sdl_variable("SDL_GPU_DRIVER") == "" and is_vulkan_better()
+    return ["vulkan", "direct3d12"]
+  return ["direct3d12"]
+
+# 0 when this computer doesn't have it.
+fn device_for(way: text) -> int
+  let how = sdl_create_properties()
+  sdl_set_string_property(how, "SDL.gpu.device.create.name", way)
+  # Or SDL3 checks each call.
+  sdl_set_boolean_property(how, "SDL.gpu.device.create.debugmode", false)
+  sdl_set_boolean_property(how, "SDL.gpu.device.create.shaders.spirv", true)
+  if platform() == "windows"
+    sdl_set_boolean_property(how, "SDL.gpu.device.create.shaders.dxbc", true)
+    sdl_set_boolean_property(how, "SDL.gpu.device.create.shaders.dxil", true)
+    # Vulkan can be there without a driver for the card, and draw with the processor.
+    sdl_set_boolean_property(how, "SDL.gpu.device.create.vulkan.requirehardwareacceleration", true)
+  let device = sdl_create_gpu_device_with(how)
+  sdl_destroy_properties(how)
+  return device
 
 # After SDL3's renderer is gone.
 fn end_card(card: Card)
