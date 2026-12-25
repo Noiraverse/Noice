@@ -1,6 +1,6 @@
 # What is left to do
 
-This is the state after v0.0.285. The first two parts come before anything new.
+This is the state after v0.1.0. The first two parts come before anything new.
 
 ## Not tried yet
 
@@ -15,7 +15,7 @@ Noice needs no SDL any more. It is for Windows for now, and Linux and Macs come 
 
 A window begins with the processor, in `plain.na` and `dots.na`, and Windows copies the picture onto the screen. When drawing takes the processor more than 3 ms in many frames, or a tenth of the time, the window moves to Vulkan, called through its C interface from `direct.na` and `vulkan.na`. Windows of `open_quick` never move, and neither does one without a card for Vulkan. `NOICE_DIRECT=vulkan` begins with the card, `NOICE_DIRECT=processor` never takes it, and `NOICE_DIRECT=move` is for tests and moves after the second frame. `NOICE_DIRECT_WAITS=chain` leaves the wait for the screen to the driver, to compare the two. `NOICE_DIRECT_SAYS=1` prints who draws, and why it isn't the card. `NOICE_DIRECT_PROCESSOR=1` also takes a Vulkan that runs on the processor, which is for tests.
 
-Windows with shaders use Vulkan from the start. Windows' own compiler, `d3dcompiler_47.dll`, reads the shader, and `translate.na` turns what it makes into SPIR-V. Without a card for Vulkan, such a window doesn't open. On an Intel UHD 770, v0.0.282 takes 0.39 ms for 80 shapes and 0.77 ms for 5,000. Shapes in a row that only differ in their place, size, turn, color and `which` go to the card in one draw when there are at least 16, with a second version of the shader. `NOICE_DIRECT_MANY=0` turns that off, and another number changes from how many on. That was not measured on an NVIDIA card yet.
+Windows with shaders use Vulkan from the start. Windows' own compiler, `d3dcompiler_47.dll`, reads the shader, and `translate.na` turns what it makes into SPIR-V. Without a card for Vulkan, such a window doesn't open. On an Intel UHD 770, v0.0.282 takes 0.39 ms for 80 shapes and 0.77 ms for 5,000. On an NVIDIA GeForce RTX 4070 Ti SUPER, v0.0.285 takes 0.16 ms for 80, 0.20 for 500, 0.68 for 5,000 and 2.26 for 20,000. The last version with SDL took 0.19, 0.38, 2.39 and 8.99 there. The viewer shows its first picture after 0.34 s. Shapes in a row that only differ in their place, size, turn, color and `which` go to the card in one draw when there are at least 16, with a second version of the shader. `NOICE_DIRECT_MANY=0` turns that off, and another number changes from how many on. Without it, 5,000 take 1.52 ms on the RTX.
 
 What is missing:
 
@@ -24,6 +24,8 @@ What is missing:
 - When the graphics driver restarts, the processor draws from then on, and pictures from files and all letters come back. That was only tried with a made-up loss of the card in Wine.
 - Noira can't give Windows a function to call. So a window stands still while its title bar is held or the menu of the title bar is open.
 - With Vulkan, the new part of a window that jumps to a larger size was black for up to 0.05 s in 3 of 12 tries. It didn't happen again in the next 12.
+- At 150%, a small copy of a picture and the edges of a slanted line look a little different after a window moves to the card. It is hardly visible. `window_test.na part moves` with `NOICE_DIRECT=move` shows it, also in Wine.
+- All tests on the RTX ran on a hidden desktop. The speed of a window on the shown screen was not measured.
 - Windows on Linux and Macs.
 
 ## To decide
@@ -72,7 +74,7 @@ Found in the last reviews. Those with "read" were seen in the code and not tried
 Measured on Windows with v0.0.249, in ms for a frame, and what was found so far:
 
 - A board with 1,000 notes, without a graphics card: 14.5, and Qt needs 10.1. The largest single part goes into mixing the letters into the picture, in `color_row` and `color_picked_row` in `rows.na`, and in the loops for small and turned letters. `sure_int` stands high in a profile only because loops without a call follow it.
-- 300 buttons whose names change, with a card: 0.62, and Dear ImGui needs 0.28 to 0.42. Nearly all the difference is Noice's own work before the card, and a newer Noira didn't make it less. v0.0.263 to v0.0.268 took about 42% off that part on a cloud computer, and it hasn't been measured on Windows yet. What is left is spread over many small steps. Writing what Noice knows of a widget into fewer lists would save 2% at most.
+- 300 buttons whose names change, with a card: 0.62, and Dear ImGui needs 0.28 to 0.42. With v0.0.285 on the RTX it is 0.33, as much as Dear ImGui. Nearly all the difference is Noice's own work before the card, and a newer Noira didn't make it less. v0.0.263 to v0.0.268 took about 42% off that part on a cloud computer, and it hasn't been measured on Windows yet. What is left is spread over many small steps. Writing what Noice knows of a widget into fewer lists would save 2% at most.
 - 300 buttons that stay the same, with a card, before drawing: 0.093 on a cloud computer, and 0.005 in one part of `start_still`, where Dear ImGui needs 0.061. With 2 of 20 rows changing in each frame, it is 0.056. It hasn't been measured on Windows yet. `start_still` could also keep parts with tabs, text boxes and pictures, and with lines and round shapes that the processor draws.
 - A line with 10,000 points, without a card: 7.9, and Qt needs 2.4, but Qt drew it without smoothing. With smoothing, Qt needs about twice as long.
 - Typing and long texts without a card got 4 to 10% slower between v0.0.244 and v0.0.249. The reason isn't known.
