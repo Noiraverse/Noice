@@ -1,6 +1,6 @@
 # What is left to do
 
-This is the state after v0.0.254. The first two parts come before anything new.
+This is the state after v0.0.256. The first two parts come before anything new.
 
 ## Not tried yet
 
@@ -63,7 +63,7 @@ Measured on Windows with v0.0.249, in ms for a frame, and what was found so far:
 - 300 buttons whose names change, with a card: 0.62, and Dear ImGui needs 0.28 to 0.42. Nearly all the difference is Noice's own work before the card, and a newer Noira didn't make it less.
 - A line with 10,000 points, without a card: 7.9, and Qt needs 2.4, but Qt drew it without smoothing. With smoothing, Qt needs about twice as long.
 - Typing and long texts without a card got 4 to 10% slower between v0.0.244 and v0.0.249. The reason isn't known.
-- 100,000 boxes are drawn in bands of 180 rows since v0.0.253. Whether that is the best height depends on the processor's cache.
+- Drawing 100,000 boxes in bands from top to bottom, without a card, saved 10 to 20% on a cloud computer and cost 14% on a desktop PC with a larger cache. So v0.0.256 took it out again.
 
 ## Wishes
 

@@ -287,9 +287,6 @@ fn draw_next(window: Window, glass: Glass, ui: Ui, i: int, scale: number, left: 
     for n in 0..int(ui.boxes[i * 4 + 1]) // 3
       draw_triangle(glass, ui.corners, (first + n * 3) * 8, scale, left, top)
     return i + 1
-  # Looking ahead at every entry would take too long.
-  if i % boxes_together == 0 and are_boxes(ui, i, i + boxes_together)
-    return draw_in_bands(glass, ui, i, scale, left, top)
   let x = max(near_dot(ui.boxes[i * 4] * scale + left), glass.left)
   let y = max(near_dot(ui.boxes[i * 4 + 1] * scale + top), glass.top)
   let wide = min(near_dot((ui.boxes[i * 4] + ui.boxes[i * 4 + 2]) * scale + left), glass.right) - x
@@ -305,51 +302,6 @@ fn draw_next(window: Window, glass: Glass, ui: Ui, i: int, scale: number, left: 
     for row in y..y_end
       blend_row(glass.dots, (row * glass.w + x) * 4, wide, color % 16777216, much)
   return i + 1
-
-# From so many boxes on that follow each other, they are drawn in bands from top to bottom. The dots of one band stay in the
-# processor's cache, which saves about a third of the time when many boxes lie all over the window.
-const boxes_together = 4096
-const band_height = 180
-
-# Whether these are all boxes with one color that nothing shines through.
-fn are_boxes(ui: Ui, first: int, end: int) -> bool
-  if end > length(ui.colors)
-    return false
-  for i in first..end
-    let color = ui.colors[i]
-    if color < 0 or color >= 16777216
-      return false
-  return true
-
-# All boxes from `first` on, up to the first entry that is something else. Gives back that one. In each band, they keep their order.
-fn draw_in_bands(glass: Glass, ui: Ui, first: int, scale: number, left: number, top: number) -> int
-  let end = first + boxes_together
-  while are_boxes(ui, end, end + 1)
-    end += 1
-  let places = bytes((end - first) * 16)
-  for i in first..end
-    let n = i * 4
-    let at = (i - first) * 16
-    let x = max(near_dot(ui.boxes[n] * scale + left), glass.left)
-    let y = max(near_dot(ui.boxes[n + 1] * scale + top), glass.top)
-    let y_end = min(near_dot((ui.boxes[n + 1] + ui.boxes[n + 3]) * scale + top), glass.bottom)
-    let wide = min(near_dot((ui.boxes[n] + ui.boxes[n + 2]) * scale + left), glass.right) - x
-    if wide <= 0
-      y_end = y
-    put_int32(places, at, x)
-    put_int32(places, at + 4, y)
-    put_int32(places, at + 8, wide)
-    put_int32(places, at + 12, y_end)
-  let from = glass.top
-  while from < glass.bottom
-    let to = min(from + band_height, glass.bottom)
-    for i in 0..end - first
-      let y = max(get_int32(places, i * 16 + 4), from)
-      let y_end = min(get_int32(places, i * 16 + 12), to)
-      if y < y_end
-        fill_part(glass, get_int32(places, i * 16), y, get_int32(places, i * 16 + 8), y_end, ui.colors[first + i])
-    from = to
-  return end
 
 # A whole picture with this place and size in dots.
 fn draw_look(window: Window, glass: Glass, picture: int, x: int, y: int, w: int, h: int)
