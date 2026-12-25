@@ -8,6 +8,7 @@ use dots
 use gpu
 use keyboard
 use noice
+use onto
 use pads
 use plain
 use records
@@ -139,9 +140,15 @@ record Direct
   pads:Pads
   white=0
   pace=true
+  # The last frame didn't come onto the screen.
+  skipped=false
+  # How long the processor drew for this frame.
+  spent=0
+  # For tests: the window moves to the card after its second frame.
+  tries_move=false
 
 fn is_direct_wished() -> bool
-  return platform() == "windows" and contains(["1", "processor"], environment("NOICE_DIRECT"))
+  return platform() == "windows" and contains(["1", "vulkan", "processor", "move"], environment("NOICE_DIRECT"))
 
 # With two bytes for each letter, as Windows takes texts.
 fn wide(what: text) -> bytes
@@ -229,22 +236,10 @@ fn open_direct(title: text, w: int, h: int, flags: int, plain: bool) -> Window?
   let handle = w_create(0, name, wide(title), d.style, -2147483648, -2147483648, 640, 480, 0, 0, program, 0)
   if handle == 0
     return none
-  let who = "the processor"
-  if not plain and environment("NOICE_DIRECT") != "processor"
-    let v = start_vulkan(program, handle, environment("NOICE_DIRECT_PROCESSOR") == "1")
-    if v.ready
-      who = "Vulkan on " + v.card_name
-      let dot = bytes(4)
-      put_int32(dot, 0, 4294967295)
-      v.last_texture = 1099511627776
-      d.white = made_texture(v, 1, 1, false)
-      put_dots_in(v, d.white, 0, 0, 1, 1, vk_address(dot, dot, 0), 4)
-      d.vulkan = v
-    else
-      who += ", because " + v.why
-      end_vulkan(v)
-  if environment("NOICE_DIRECT_SAYS") == "1"
-    print_error("Noice draws this window with " + who)
+  if not plain and environment("NOICE_DIRECT") == "vulkan"
+    start_card(d, handle)
+  else
+    say_who(d, "the processor")
   let dark = bytes(4)
   if not is_windows_light()
     put_int32(dark, 0, 1)
@@ -252,16 +247,18 @@ fn open_direct(title: text, w: int, h: int, flags: int, plain: bool) -> Window?
   w_takes_files(handle, 1)
   d.dpi = dpi_of(handle, d.dpi_place)
   d.stays_hidden = environment("NOICE_SCRIPT") != "" or flags != to_fit and bit_and(flags, 8) != 0
-  let size = number(d.dpi) / 96.0
+  # shortcut: as with SDL3, a window of `open_app` in a loop without `next_frame` doesn't grow on a screen with another scale.
+  let size = 1.0
   if flags != to_fit
-    size = first_direct_size(handle, w, h, size)
+    size = first_direct_size(handle, w, h, number(d.dpi) / 96.0)
   resize_client(handle, int(number(w) * size), int(number(h) * size))
   put_in_middle(handle)
   look_at_size(handle, d)
   let out = Window(handle=handle, w=w, h=h, event=bytes(128), corners=bytes(192000))
+  d.tries_move = environment("NOICE_DIRECT") == "move"
   out.direct = d
-  # It is on the card already.
-  out.stays = true
+  # `move_to_vulkan` is for the others.
+  out.stays = plain or not is_painted(out) or environment("NOICE_DIRECT") == "processor"
   if is_painted(out)
     out.by_processor = true
     out.glass = Glass()
@@ -269,6 +266,100 @@ fn open_direct(title: text, w: int, h: int, flags: int, plain: bool) -> Window?
   return out
 
 # Calls a function that older versions of Windows don't have.
+fn say_who(d: Direct, who: text)
+  if environment("NOICE_DIRECT_SAYS") == "1"
+    print_error("Noice draws \"" + d.title + "\" with " + who)
+
+# Whether the window can draw with Vulkan from now on.
+fn start_card(d: Direct, handle: int) -> bool
+  let v = start_vulkan(w_program(0), handle, environment("NOICE_DIRECT_PROCESSOR") == "1")
+  if not v.ready
+    say_who(d, "the processor, because " + v.why)
+    end_vulkan(v)
+    return false
+  say_who(d, "Vulkan on " + v.card_name)
+  let dot = bytes(4)
+  put_int32(dot, 0, 4294967295)
+  v.last_texture = d.last_picture
+  d.white = made_texture(v, 1, 1, false)
+  put_dots_in(v, d.white, 0, 0, 1, 1, vk_address(dot, dot, 0), 4)
+  d.vulkan = v
+  return true
+
+# A window begins with the processor, because that takes a few milliseconds and little memory, and the card needs a part of a second
+# and much more. Frames that take the processor longer than `long_frame`, in millionths of a second, count for a move, by the same
+# rules as in onto.na.
+const long_frame = 3000
+const very_long_frame = 12000
+
+fn note_work(window: Window, d: Direct)
+  let spent = d.spent
+  d.spent = 0
+  let now = clock()
+  if window.first_drawn == 0
+    # The first frame draws all of it, which says nothing about the others.
+    window.first_drawn = now
+    return
+  if d.tries_move
+    d.tries_move = false
+    window.stays = true
+    move_to_vulkan(window, d)
+    return
+  if window.stays or spent < long_frame
+    return
+  if spent >= very_long_frame
+    window.very_full = true
+  note_full_frame(window, now)
+
+# Gives the pictures of the window to the card, each with the number that it has.
+fn move_to_vulkan(window: Window, d: Direct)
+  let from = glass_of(window)
+  let dots = 0
+  let known: [int] = []
+  for number, look in from.looks
+    dots += look.w * look.h
+    push(known, number)
+  if dots > most_moved
+    return
+  for number in known
+    if contains(from.looks, number)
+      # Copies in other sizes. The card makes its own.
+      drop_fits(from, number)
+  if not start_card(d, window.handle)
+    return
+  let v = vulkan_of(window)
+  for number, look in from.looks
+    let canvas = false
+    if contains(window.sources, number)
+      canvas = window.sources[number].canvas
+    let picture = 0
+    if canvas
+      picture = made_canvas(v, look.w, look.h)
+    else
+      picture = made_texture(v, look.w, look.h, look.premade)
+    if picture == 0
+      lose_direct(v)
+    v.textures[number] = remove(v.textures, picture)
+    let all = bytes(0)
+    if contains(from.parts, number)
+      all = take from.parts[number].dots
+    else
+      all = take look.dots
+    if length(all) > 0
+      let clear = look.mode != 0 or contains(from.parts, number)
+      # A canvas can be in the right order already.
+      if not canvas or v.form != window_colors
+        card_row(all, look.w * look.h, clear and not look.premade and not canvas)
+      put_dots_in(v, number, 0, 0, look.w, look.h, vk_address(all, all, 0), look.w * 4)
+      if canvas or look.premade and clear
+        v.textures[number].how = multiplied
+    else if canvas
+      v.textures[number].how = multiplied
+  window.glass = none
+  window.by_processor = false
+  window.last = none
+  set_pace(window, window.in_step)
+
 fn call_place(place: int, values: [int]) -> int
   let block = bytes(320)
   let base = vk_address(block, block, 0)
@@ -894,6 +985,7 @@ fn direct_surface(window: Window, surface: int) -> int
   if is_painted(window)
     let look = plain_look(window, w, h)
     put_plain_dots(window, look, dots, 0, w, [0, 0, w, h])
+    glass_of(window).looks[look].premade = true
     return look
   let v = vulkan_of(window)
   let out = made_texture(v, w, h, true)
@@ -1136,7 +1228,10 @@ fn show_direct(window: Window)
     return
   direct_waiting(window)
   if is_painted(window)
+    let begun = clock()
     show_plain(window, d)
+    d.spent += clock() - begun
+    note_work(window, d)
     show_first(window, d)
     wait_for_turn(window)
     return
@@ -1151,13 +1246,21 @@ fn show_direct(window: Window)
     draw_layers(d, v, commands, v.w, v.h)
     vk(v, cmd_end_pass, [commands])
   d.layers = []
-  let good = submit(v, image)
+  let good = true
+  if image >= 0 or v.recorded
+    good = submit(v, image)
+  else
+    forget_commands(v)
   if good and image >= 0
     present(v, image)
   if v.lost or not good
     lose_direct(v)
   next_slot(v)
   show_first(window, d)
+  d.skipped = image < 0 and not d.small
+  if d.skipped
+    # The next frame comes even when nothing else happens, or the window would keep an old picture.
+    window.soon = pick_int(window.soon > 0, min(window.soon, 500), 500)
   if image < 0 and v.paced
     # Nobody sees the window, so nothing holds the program back.
     w_sleep(15)
@@ -1238,7 +1341,7 @@ fn read_image(v: Vulkan, commands: int, image: int, room: Memory, w: int, h: int
   vk(v, cmd_copy_out, [commands, image, for_copies, room.buffer, 1, block_of(v, 56, [16, 1, 28, 1, 44, w, 48, h, 52, 1])])
   submit(v, -1)
   let slot = v.slots[v.slot]
-  wait_for_slot(v, slot)
+  is_slot_free(v, slot, -1)
   # The same frame goes on, with all that is in its memory.
   vk(v, begin_commands, [slot.commands, block_of(v, 32, [0, 42, 16, 1])])
   v.open = true

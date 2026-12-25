@@ -42,8 +42,8 @@ record Stamps w=0 h=0 dots:bytes stamp=0
 
 # A picture, and its dots once it was drawn with another size. A window without SDL3 has no `surface` and always has the dots. There,
 # `fits` are copies with the size that they have on the screen, `halves` those at a half, a quarter and so on, and `smooth` says that
-# dots are mixed when it is turned.
-record Copied w=0 h=0 surface=0 mode=0 dots:bytes stamp=0 smooth=false fits:[int] halves:[int]
+# dots are mixed when it is turned. `premade` is for a whole picture that came at once, for example from a file.
+record Copied w=0 h=0 surface=0 mode=0 dots:bytes stamp=0 smooth=false premade=false fits:[int] halves:[int]
 
 # Whether this frame can be drawn here: not into a canvas, and only when what is in the window is known.
 fn is_own(window: Window) -> bool

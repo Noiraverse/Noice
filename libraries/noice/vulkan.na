@@ -118,8 +118,8 @@ const thousand_as_bits = 1148846080
 record Memory buffer=0 memory=0 place=0 size=0 used=0
 
 # What this program works on while the card draws the frame before. `turn` is the number of its last frame. In `rooms` is the memory
-# for the lists of a frame, and then the one for new dots of pictures.
-record Slot commands=0 fence=0 ready=0 sets=0 waits=false turn=0 rooms:[Memory]
+# for the lists of a frame, and then the one for new dots of pictures. `since` is when the card got it.
+record Slot commands=0 fence=0 ready=0 sets=0 waits=false turn=0 since=0 rooms:[Memory]
 
 # A picture on the card. `how` is as in records.na. `steps` are the numbers of the same picture at a half, a quarter and so on,
 # and `of` is the number of the large one for those.
@@ -131,7 +131,8 @@ record Texture image=0 memory=0 view=0 w=0 h=0 how=0 levels=1 hard=0 soft=0 pool
 record Leftover which=0 what=0 turn=0 pool=0
 
 # `scratch` holds what Vulkan's functions read and write, and `base` is its address. `calls` is the same for the calls themselves.
-# `lost` says that the card was reset or taken out. `hidden` says that Windows gave no picture to draw into the last time.
+# `lost` says that the card was reset or taken out. `hidden` says that Windows gave no picture to draw into the last
+# time, or that the card waited for one. `recorded` says that this frame has commands for the card.
 record Vulkan
   ready=false
   lost=false
@@ -168,6 +169,7 @@ record Vulkan
   slot=0
   turn=1
   open=false
+  recorded=false
   swapchain=0
   images:[int]
   views:[int]
@@ -197,6 +199,8 @@ fn vk(v: Vulkan, which: int, values: [int]) -> int
     out -= 4294967296
   if out == -4
     v.lost = true
+  if which >= cmd_barrier
+    v.recorded = true
   return out
 
 # For addresses that come back.
@@ -396,20 +400,20 @@ fn are_parts_made(v: Vulkan) -> bool
   v.pool = make(v, create_command_pool, block_of(v, 24, [0, 39, 16, 2, 20, v.family]))
   if v.pass == 0 or v.read_pass == 0 or v.canvas_pass == 0 or v.layout == 0 or v.hard == 0 or v.soft == 0 or v.pool == 0 or not is_pipeline_made(v)
     return false
-  for i in 0..2
-    let slot = Slot(rooms=[Memory(), Memory()])
-    let out = space(v, 8)
-    if vk(v, allocate_commands, [v.device, block_of(v, 32, [0, 40, 16, v.pool, 28, 1]), out]) != 0
-      return false
-    slot.commands = place_at(v, out)
-    slot.fence = make(v, create_fence, block_of(v, 24, [0, 8]))
-    slot.ready = make(v, create_semaphore, block_of(v, 24, [0, 9]))
-    let kinds = block_of(v, 16, [0, 7, 4, 64, 8, 8, 12, 64])
-    slot.sets = make(v, create_set_pool, block_of(v, 40, [0, 33, 20, 128, 24, 2, 32, kinds]))
-    if slot.fence == 0 or slot.ready == 0 or slot.sets == 0
-      return false
-    push(v.slots, slot)
-  return true
+  return is_slot_added(v) and is_slot_added(v)
+
+fn is_slot_added(v: Vulkan) -> bool
+  let slot = Slot(rooms=[Memory(), Memory()])
+  let out = space(v, 8)
+  if vk(v, allocate_commands, [v.device, block_of(v, 32, [0, 40, 16, v.pool, 28, 1]), out]) != 0
+    return false
+  slot.commands = place_at(v, out)
+  slot.fence = make(v, create_fence, block_of(v, 24, [0, 8]))
+  slot.ready = make(v, create_semaphore, block_of(v, 24, [0, 9]))
+  let kinds = block_of(v, 16, [0, 7, 4, 64, 8, 8, 12, 64])
+  slot.sets = make(v, create_set_pool, block_of(v, 40, [0, 33, 20, 128, 24, 2, 32, kinds]))
+  push(v.slots, slot)
+  return slot.fence != 0 and slot.ready != 0 and slot.sets != 0
 
 fn set_layout(v: Vulkan, kind: int, stage: int) -> int
   let one = block_of(v, 24, [4, kind, 8, 1, 12, stage])
@@ -511,7 +515,7 @@ fn let_go_later(v: Vulkan, which: int, what: int)
   if what != 0
     push(v.old, Leftover(which=which, what=what, turn=v.turn))
 
-# Frees what no frame uses any more. The frame before the last one is over whenever a new one begins.
+# Frees what no frame uses any more. The card still works on the frame `before`, or on none.
 fn free_old(v: Vulkan, before: int)
   if length(v.old) == 0
     return
@@ -541,13 +545,21 @@ fn take_room(v: Vulkan, room: Memory, size: int, what_for: int, wishes: [int]) -
   room.used = at + size
   return at
 
-# The commands of this frame. The first call waits until the card is done with the frame before the last one.
+# The commands of this frame. The first call waits until the card is done with the frame before the last one. While nobody can see the
+# window, that takes half a second, because Windows holds back the picture that the card wants to draw into. So after a tenth of
+# a second, the program goes on with other commands.
 fn commands_of(v: Vulkan) -> int
-  let slot = v.slots[v.slot]
   if v.open
-    return slot.commands
-  wait_for_slot(v, slot)
-  free_old(v, v.turn - 1)
+    return v.slots[v.slot].commands
+  if not is_slot_free(v, v.slots[v.slot], pick_int(v.hidden, 0, 100000000))
+    v.hidden = true
+    take_free_slot(v)
+  let slot = v.slots[v.slot]
+  let oldest = v.turn
+  for each in v.slots
+    if each.waits
+      oldest = min(oldest, each.turn)
+  free_old(v, oldest)
   slot.rooms[0].used = 0
   slot.rooms[1].used = 0
   vk(v, reset_set_pool, [v.device, slot.sets, 0])
@@ -555,13 +567,38 @@ fn commands_of(v: Vulkan) -> int
   v.open = true
   return slot.commands
 
-fn wait_for_slot(v: Vulkan, slot: Slot)
+# Whether the card is done with it, after waiting for at most so many billionths of a second, or without an end below 0.
+fn is_slot_free(v: Vulkan, slot: Slot, longest: int) -> bool
   if not slot.waits
-    return
+    return true
   let fence = block_of(v, 8, [0, slot.fence])
-  vk(v, wait_fences, [v.device, 1, fence, 1, -1])
+  # 2 says that the time is over.
+  if vk(v, wait_fences, [v.device, 1, fence, 1, longest]) == 2
+    return false
   vk(v, reset_fences, [v.device, 1, fence])
   slot.waits = false
+  if clock() - slot.since < 100000
+    v.hidden = false
+  return true
+
+const most_slots = 8
+
+fn take_free_slot(v: Vulkan)
+  for i, slot in v.slots
+    if is_slot_free(v, slot, 0)
+      v.slot = i
+      return
+  if length(v.slots) < most_slots and is_slot_added(v)
+    v.slot = length(v.slots) - 1
+    return
+  is_slot_free(v, v.slots[v.slot], -1)
+
+# Whether the card still works on an earlier frame.
+fn is_card_busy(v: Vulkan) -> bool
+  for i, slot in v.slots
+    if i != v.slot and not is_slot_free(v, slot, 0)
+      return true
+  return false
 
 # Hands the commands to the card. With `image`, it waits for that picture of the window, and marks it as drawn afterwards.
 fn submit(v: Vulkan, image: int) -> bool
@@ -576,11 +613,19 @@ fn submit(v: Vulkan, image: int) -> bool
   let good = vk(v, queue_submit, [v.queue, 1, what, slot.fence]) == 0
   slot.waits = good
   slot.turn = v.turn
+  slot.since = clock()
   v.open = false
+  v.recorded = false
   return good
 
+# Ends a frame that has nothing for the card.
+fn forget_commands(v: Vulkan)
+  vk(v, end_commands, [v.slots[v.slot].commands])
+  v.open = false
+
 fn next_slot(v: Vulkan)
-  v.slot = 1 - v.slot
+  # Only the first two take turns, or a window would show what happened some frames ago.
+  v.slot = pick_int(v.slot == 0, 1, 0)
   v.turn += 1
 
 # From one use of a picture to the next. It is for all of its levels, or for `count` of them from `first` on.
@@ -808,6 +853,9 @@ fn drop_images(v: Vulkan)
 # Asks Windows for the next picture of the window, or gives back -1. It never waits long: while nobody can see the window, Windows
 # gives none, and the program has to go on.
 fn next_picture(v: Vulkan) -> int
+  if v.hidden and is_card_busy(v)
+    # The picture before still waits for Windows.
+    return -1
   for i in 0..2
     if not has_images(v)
       return -1
@@ -817,7 +865,6 @@ fn next_picture(v: Vulkan) -> int
       longest = 0
     let result = vk(v, next_image, [v.device, v.swapchain, longest, v.slots[v.slot].ready, 0, which])
     if result == 0 or result == 1000001003
-      v.hidden = false
       return number_at(v, which)
     if result != -1000001004
       # Nothing came in time.

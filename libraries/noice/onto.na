@@ -51,6 +51,9 @@ const most_draws = 4000
 fn note_shapes(window: Window, ui: Ui)
   if window.stays or window.by_sdl or window.card or window.device != 0 or window.by_processor
     return
+  if platform() == "windows" and window.direct
+    # direct.na measures these.
+    return
   let now = clock()
   if window.first_drawn == 0
     window.first_drawn = now
@@ -59,6 +62,9 @@ fn note_shapes(window: Window, ui: Ui)
     return
   if work >= very_full
     window.very_full = true
+  note_full_frame(window, now)
+
+fn note_full_frame(window: Window, now: int)
   if window.full_frames == 0 or now - window.full_since > 10000000
     window.full_since = now
     window.full_frames = 0
@@ -92,6 +98,9 @@ fn move_when_full(window: Window)
   if window.behind or window.beside != 0 or window.on_trial or window.trial != 0 or window.script or length(window.before) > 0 or window.lost or window.failing != 0
     return
   window.stays = true
+  if platform() == "windows" and window.direct
+    move_to_vulkan(window, window.direct)
+    return
   if sdl_variable("SDL_RENDER_DRIVER") == ""
     move_to_card(window)
 

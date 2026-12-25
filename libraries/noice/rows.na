@@ -266,6 +266,21 @@ fn tint_changing_row(to: bytes, count: int, red: int, by_red: int, green: int, b
     let b = bit_and(d, 255) * min(max((blue + i * by_blue) // 65536, 0), 256) // 256 * much // 256
     put_int32(to, i * 4, bit_and(d // 16777216, 255) * much // 256 * 16777216 + r * 65536 + g * 256 + b)
 
+# From blue, green, red and alpha to red, green, blue and alpha, for the card. With `divides`, the colors lose the alpha that is in
+# them. Without see-through dots, neither is needed.
+fn card_row(dots: bytes, count: int, divides: bool)
+  for i in 0..count
+    let s = get_int32(dots, i * 4)
+    let a = bit_and(s // 16777216, 255)
+    let r = bit_and(s // 65536, 255)
+    let g = bit_and(s // 256, 255)
+    let b = bit_and(s, 255)
+    if divides and a > 0 and a < 255
+      r = min((r * 255 + a // 2) // a, 255)
+      g = min((g * 255 + a // 2) // a, 255)
+      b = min((b * 255 + a // 2) // a, 255)
+    put_int32(dots, i * 4, a * 16777216 + b * 65536 + g * 256 + r)
+
 fn is_solid(dots: bytes) -> bool
   for i in 0..length(dots) // 4
     if get_byte(dots, i * 4 + 3) != 255

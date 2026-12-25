@@ -1,6 +1,6 @@
 # What is left to do
 
-This is the state after v0.0.261. The first two parts come before anything new.
+This is the state after v0.0.262. The first two parts come before anything new.
 
 ## Not tried yet
 
@@ -13,9 +13,9 @@ This is the state after v0.0.261. The first two parts come before anything new.
 
 The plan is that Noice talks to each system itself, and that SDL goes once nothing needs it. Windows comes first, then Linux and Mac.
 
-On Windows, `NOICE_DIRECT=1` opens the window through Win32 and draws with Vulkan, called through its C interface from `direct.na` and `vulkan.na`. Without that variable nothing changes. When Vulkan can't start, and in windows of `open_quick`, the processor draws, in `plain.na` and `dots.na`, and Windows copies the picture onto the screen. `NOICE_DIRECT=processor` does that for every window. `NOICE_DIRECT_SAYS=1` prints who draws, and why it isn't the card. `NOICE_DIRECT_PROCESSOR=1` also takes a Vulkan that runs on the processor, which is for tests.
+On Windows, `NOICE_DIRECT=1` opens the window through Win32. Without that variable nothing changes. A window begins with the processor, in `plain.na` and `dots.na`, and Windows copies the picture onto the screen. When drawing takes the processor more than 3 ms in many frames, the window moves to Vulkan, called through its C interface from `direct.na` and `vulkan.na`. Windows of `open_quick` never move, and neither does one without a card for Vulkan. `NOICE_DIRECT=vulkan` begins with the card, `NOICE_DIRECT=processor` never takes it, and `NOICE_DIRECT=move` is for tests and moves after the second frame. `NOICE_DIRECT_SAYS=1` prints who draws, and why it isn't the card. `NOICE_DIRECT_PROCESSOR=1` also takes a Vulkan that runs on the processor, which is for tests.
 
-So far it was tried in Wine, with a Vulkan on the processor. It hasn't run on a real graphics card yet. Missing there:
+It ran on an NVIDIA GeForce RTX 4070 Ti SUPER, where 18 of 20 examples look the same as with SDL and the other two change by themselves. Everything else was tried in Wine, with a Vulkan on the processor. Missing there:
 
 - Windows with a shader still open with SDL.
 - When a frame shows a canvas, changes it and shows it again, both show the new one.

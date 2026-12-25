@@ -156,7 +156,10 @@ fn plain_boxes(window: Window, ui: Ui)
     if window.direct.easel
       paint_canvas(window, window.direct.easel, ui)
       return
+  let begun = clock()
   draw_own(window, ui)
+  if window.direct
+    window.direct.spent += clock() - begun
 
 # Everything of `ui` into the canvas, first on black and then on white. How much both differ says how much shines through.
 fn paint_canvas(window: Window, easel: Easel, ui: Ui)
