@@ -8,6 +8,7 @@ use dots
 use gpu
 use keyboard
 use noice
+use pads
 use plain
 use records
 use rows
@@ -135,6 +136,7 @@ record Direct
   kept:[Layer]
   kept_size:[int]
   dots:Stream
+  pads:Pads
   white=0
   pace=true
 
@@ -199,7 +201,7 @@ fn is_windows_light() -> bool
 
 # Opens a window, or gives back none when Windows gives none. With `plain`, or without Vulkan, the processor draws.
 fn open_direct(title: text, w: int, h: int, flags: int, plain: bool) -> Window?
-  let d = Direct(said=bytes(8), message=bytes(48), title=title, dots=Stream())
+  let d = Direct(said=bytes(8), message=bytes(48), title=title, dots=Stream(), pads=Pads())
   let user = vk_load_library("user32.dll")
   let sharp = vk_function_in(user, "SetProcessDpiAwarenessContext")
   if sharp != 0
@@ -405,7 +407,7 @@ fn direct_wait(window: Window, d: Direct, event: bytes, longest: int) -> bool
       left = (until - clock() + 999) // 1000
       if left <= 0
         return false
-    w_wait(0, 0, left, 1279, 4)
+    w_wait(0, 0, pad_wait(d, left), 1279, 4)
   return true
 
 # What Windows has no message for, or only one that goes to the function of the window.
@@ -422,6 +424,7 @@ fn look_around(window: Window, d: Direct)
   if focused != d.focused
     d.focused = focused
     note(d, pick_int(focused, keys_came, keys_left))
+  look_at_pads(d)
   if d.inside and d.buttons == 0 and d.edge == 0 and not is_mouse_inside(handle)
     d.inside = false
     note(d, mouse_left)
