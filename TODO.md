@@ -1,6 +1,6 @@
 # What is left to do
 
-This is the state after v0.0.258. The first two parts come before anything new.
+This is the state after v0.0.259. The first two parts come before anything new.
 
 ## Not tried yet
 
@@ -17,7 +17,8 @@ On Windows, `NOICE_DIRECT=1` opens the window through Win32 and draws with Vulka
 
 So far it was tried in Wine, with a Vulkan on the processor. It hasn't run on a real graphics card yet. Missing there:
 
-- Canvases stop the program with a message, and windows with a shader still open with SDL.
+- Windows with a shader still open with SDL.
+- When a frame shows a canvas, changes it and shows it again, both show the new one.
 - Pictures in PDFs, `save_window` after `show`, `set_icon`, hiding in the tray, and gamepads.
 - Drawing without a card. Sound, reading picture files and starting jobs also still go through SDL.
 - When the graphics driver restarts, the program ends with a message.

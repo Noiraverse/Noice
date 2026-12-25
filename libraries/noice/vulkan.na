@@ -123,7 +123,8 @@ record Slot commands=0 fence=0 ready=0 sets=0 waits=false turn=0 rooms:[Memory]
 
 # A picture on the card. `how` is as in records.na. `steps` are the numbers of the same picture at a half, a quarter and so on,
 # and `of` is the number of the large one for those.
-record Texture image=0 memory=0 view=0 w=0 h=0 how=0 levels=1 hard=0 soft=0 pool=0 steps:[int] of=0 stale=false
+# `frame` is only for one that a program draws into.
+record Texture image=0 memory=0 view=0 w=0 h=0 how=0 levels=1 hard=0 soft=0 pool=0 steps:[int] of=0 stale=false form=plain_colors frame=0
 
 # Something that the card may still use: what frees it, its number, and the turn in which it was given back. `pool` is only for
 # sets of a pool.
@@ -154,6 +155,7 @@ record Vulkan
   form_space=0
   pass=0
   read_pass=0
+  canvas_pass=0
   list_layout=0
   value_layout=0
   picture_layout=0
@@ -379,8 +381,9 @@ fn is_device_made(v: Vulkan) -> bool
 
 # The passes, the pipeline and what else stays until the end.
 fn are_parts_made(v: Vulkan) -> bool
-  v.pass = made_pass(v, 1000001002)
-  v.read_pass = made_pass(v, for_copies)
+  v.pass = made_pass(v, false, 1000001002)
+  v.read_pass = made_pass(v, false, for_copies)
+  v.canvas_pass = made_pass(v, true, for_shaders)
   # What records.hlsl reads: its lists, its values and a picture, in a set each.
   v.list_layout = set_layout(v, 7, 1)
   v.value_layout = set_layout(v, 8, 1)
@@ -391,7 +394,7 @@ fn are_parts_made(v: Vulkan) -> bool
   v.hard = make(v, create_sampler, block_of(v, 80, [0, 31, 32, 2, 36, 2, 40, 2]))
   v.soft = make(v, create_sampler, block_of(v, 80, [0, 31, 20, 1, 24, 1, 32, 2, 36, 2, 40, 2]))
   v.pool = make(v, create_command_pool, block_of(v, 24, [0, 39, 16, 2, 20, v.family]))
-  if v.pass == 0 or v.read_pass == 0 or v.layout == 0 or v.hard == 0 or v.soft == 0 or v.pool == 0 or not is_pipeline_made(v)
+  if v.pass == 0 or v.read_pass == 0 or v.canvas_pass == 0 or v.layout == 0 or v.hard == 0 or v.soft == 0 or v.pool == 0 or not is_pipeline_made(v)
     return false
   for i in 0..2
     let slot = Slot(rooms=[Memory(), Memory()])
@@ -412,15 +415,17 @@ fn set_layout(v: Vulkan, kind: int, stage: int) -> int
   let one = block_of(v, 24, [4, kind, 8, 1, 12, stage])
   return make(v, create_set_layout, block_of(v, 32, [0, 32, 20, 1, 24, one]))
 
-# A pass that begins with an empty picture and leaves it ready for `then`.
-fn made_pass(v: Vulkan, then: int) -> int
-  let color = block_of(v, 36, [4, v.form, 8, 1, 12, 1, 16, 0, 20, 2, 24, 1, 28, 0, 32, then])
+# A pass that leaves its picture ready for `then`. The picture is empty at first, or with `keeps`, it has what a canvas had. One
+# pipeline is for all of them, so they have the same form and wait for the same things.
+fn made_pass(v: Vulkan, keeps: bool, then: int) -> int
+  let color = block_of(v, 36, [4, v.form, 8, 1, 12, pick_int(keeps, 0, 1), 16, 0, 20, 2, 24, 1, 28, pick_int(keeps, for_shaders, for_anything), 32, then])
   let spot = block_of(v, 8, [0, 0, 4, 2])
   let part = block_of(v, 72, [24, 1, 32, spot])
-  # The picture of the window may only be drawn into once Windows is done with it, and a file may only be made once all is drawn.
+  # The picture of the window may only be drawn into once Windows is done with it, and a canvas once nobody reads it any more. A file
+  # may only be made once all is drawn, and a canvas only be read then.
   let waits = space(v, 56)
-  let first = [0, no_family, 4, 0, 8, 1024, 12, 1024, 16, 0, 20, 256]
-  let second = [0, 0, 4, no_family, 8, 1024, 12, 4096, 16, 256, 20, 2048]
+  let first = [0, no_family, 4, 0, 8, 1152, 12, 1024, 16, 32, 20, 384]
+  let second = [0, 0, 4, no_family, 8, 1024, 12, 4224, 16, 256, 20, 2080]
   for i in 0..6
     put_int32(v.scratch, waits - v.base + first[i * 2], first[i * 2 + 1])
     put_int32(v.scratch, waits - v.base + 28 + second[i * 2], second[i * 2 + 1])
@@ -597,13 +602,28 @@ fn turn_image(v: Vulkan, commands: int, image: int, before: int, after: int, fir
 
 # A new picture, empty and see-through, or 0. With `shrinks`, it has copies at a half, a quarter and so on.
 fn made_texture(v: Vulkan, w: int, h: int, shrinks: bool) -> int
+  return made_image(v, w, h, shrinks, plain_colors, 7)
+
+# The same for one that a program draws into.
+fn made_canvas(v: Vulkan, w: int, h: int) -> int
+  let out = made_image(v, w, h, false, v.form, 23)
+  if out == 0
+    return 0
+  let one = v.textures[out]
+  one.frame = made_frame(v, v.canvas_pass, one.view, w, h)
+  if one.frame == 0
+    drop_texture(v, out)
+    return 0
+  return out
+
+fn made_image(v: Vulkan, w: int, h: int, shrinks: bool, form: int, what_for: int) -> int
   let levels = 1
   let size = max(w, h)
   while shrinks and size > 1
     size = size // 2
     levels += 1
-  let out = Texture(w=w, h=h, levels=levels)
-  out.image = make(v, create_image, block_of(v, 88, [0, 14, 20, 1, 24, plain_colors, 28, w, 32, h, 36, 1, 40, levels, 44, 1, 48, 1, 52, 0, 56, 7]))
+  let out = Texture(w=w, h=h, levels=levels, form=form)
+  out.image = make(v, create_image, block_of(v, 88, [0, 14, 20, 1, 24, form, 28, w, 32, h, 36, 1, 40, levels, 44, 1, 48, 1, 52, 0, 56, what_for]))
   if out.image == 0
     return 0
   let needs = space(v, 24)
@@ -625,7 +645,7 @@ fn two_times(n: int) -> int
 
 # Gives a picture, or one level of it, its view and its two sets.
 fn numbered_texture(v: Vulkan, take one: Texture, level: int) -> int
-  one.view = make(v, create_view, block_of(v, 80, [0, 15, 24, one.image, 32, 1, 36, plain_colors, 56, 1, 60, level, 64, 1, 68, 0, 72, 1]))
+  one.view = make(v, create_view, block_of(v, 80, [0, 15, 24, one.image, 32, 1, 36, one.form, 56, 1, 60, level, 64, 1, 68, 0, 72, 1]))
   if one.view == 0
     return 0
   let layouts = block_of(v, 16, [0, v.picture_layout, 8, v.picture_layout])
@@ -715,6 +735,7 @@ fn drop_texture(v: Vulkan, which: int)
   for each in [texture.hard, texture.soft]
     if each != 0
       push(v.old, Leftover(which=free_sets, what=each, turn=v.turn, pool=texture.pool))
+  let_go_later(v, destroy_frame, texture.frame)
   let_go_later(v, destroy_view, texture.view)
   if texture.of == 0
     let_go_later(v, destroy_image, texture.image)
@@ -806,6 +827,15 @@ fn next_picture(v: Vulkan) -> int
     v.stale = true
   return -1
 
+# Gives all dots of a canvas one color, whose parts are bits of numbers.
+fn wash_canvas(v: Vulkan, which: int, color: [int])
+  let commands = commands_of(v)
+  let image = v.textures[which].image
+  turn_image(v, commands, image, for_shaders, for_changes, 0, 1)
+  let bits = block_of(v, 16, [0, color[0], 4, color[1], 8, color[2], 12, color[3]])
+  vk(v, cmd_clear, [commands, image, for_changes, bits, 1, block_of(v, 20, [0, 1, 4, 0, 8, 1, 12, 0, 16, 1])])
+  turn_image(v, commands, image, for_changes, for_shaders, 0, 1)
+
 fn start_drawing(v: Vulkan, commands: int, pass: int, frame: int, w: int, h: int, back: [int])
   let color = block_of(v, 16, [0, back[0], 4, back[1], 8, back[2], 12, one_as_bits])
   vk(v, cmd_begin_pass, [commands, block_of(v, 64, [0, 43, 16, pass, 24, frame, 32, 0, 40, w, 44, h, 48, 1, 56, color]), 0])
@@ -868,6 +898,7 @@ fn end_vulkan(v: Vulkan)
       vk(v, destroy_set_layout, [v.device, each, 0])
     vk(v, destroy_pass, [v.device, v.pass, 0])
     vk(v, destroy_pass, [v.device, v.read_pass, 0])
+    vk(v, destroy_pass, [v.device, v.canvas_pass, 0])
     vk(v, destroy_device, [v.device, 0])
   if v.surface != 0
     vk(v, destroy_surface, [v.instance, v.surface, 0])
