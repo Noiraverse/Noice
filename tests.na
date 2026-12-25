@@ -1181,6 +1181,34 @@ fn test_parts_of_pictures_with_black_around()
   noice.free_painting(window, seen)
   noice.close_window(window)
 
+# Thousands of boxes are drawn in bands without a card. They look the same as with something between them, which stops that.
+fn test_boxes_in_bands()
+  let window = noice.open_quick("Bands", 300, 400)
+  let input = noice.Input()
+  let seen: [text] = []
+  for turn in 0..2
+    expect(noice.next_input(window, input, 1))
+    let ui = noice.Ui()
+    noice.clear(window, 0)
+    noice.begin(ui, input)
+    for i in 0..9000
+      if turn == 1 and i % 1000 == 0
+        noice.box(ui, -50.0, -50.0, 10.0, 10.0, noice.faded(noice.rgb(255, 255, 255), 0.5))
+      noice.box(ui, number(i * 7919 % 3300) * 0.1 - 15.0, number(i * 104729 % 4300) * 0.1 - 15.0, number(i % 40) * 0.7, number(i % 23) * 9.3 - 5.0, noice.rgb(i % 256, i // 256, 90))
+    noice.finish(ui)
+    noice.draw_boxes(window, ui)
+    try noice.save_window(window, "build/bands.png")
+    noice.show(window)
+    let picture = try noice.load_painting(window, "build/bands.png")
+    let dots: [text] = []
+    for y in 0..picture.h
+      for x in 0..picture.w // 3
+        push(dots, text(noice.dot_at(picture, x * 3, y) % 16777216))
+    push(seen, join(dots, " "))
+    noice.free_painting(window, picture)
+  expect(seen[0] == seen[1])
+  noice.close_window(window)
+
 # A window that is smaller than what it shows cuts it off at every side and keeps its middle.
 fn test_windows_smaller_than_their_picture()
   let window = noice.open_app("Small", 400, 300)
