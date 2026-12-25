@@ -118,6 +118,13 @@ fn stream_pipeline(window: Window) -> int
   let corners = shared_part(window, replace(source, "VALUES)", "b0, space1)"), "vs", "vs_5_1")
   let dots = shared_part(window, replace(source, "VALUES)", "b0, space3)"), "ps", "ps_5_1")
   if corners.mistakes + dots.mistakes != ""
+    if window.flat
+      # `to_card` has another way.
+      if corners.mistakes == ""
+        let_go(corners)
+      if dots.mistakes == ""
+        let_go(dots)
+      return 0
     stop(corners.mistakes + dots.mistakes)
   let first = on_card(window.device, corners, 0, 0, 1)
   let second = on_card(window.device, dots, 1, 1, 0)
