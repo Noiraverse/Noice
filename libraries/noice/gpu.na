@@ -158,8 +158,10 @@ fn ask_object(object: int, which: int) -> int
 record Part code=0 size=0 start="" mistakes=""
 
 fn compiled(window: Window, source: text, start: text, form: text) -> Part
-  if platform() == "windows" and window.spirv
-    return own_part(source, start, form)
+  if platform() == "windows" and (window.spirv or has_scenes(window))
+    let own = own_part(source, start, form)
+    if own.size > 0 or window.spirv
+      return own
   if platform() == "windows"
     let code = bytes(8)
     let mistakes = bytes(8)
@@ -327,7 +329,9 @@ fn let_go(part: Part)
 
 # `stage` is 0 for the corners and 1 for the dots, which use so many `pictures`. `copies` is 1 when it reads the places of copies.
 # 0 when the graphics card doesn't take it.
-fn on_card(device: int, part: Part, stage: int, pictures: int, copies: int) -> int
+fn on_card(window: Window, part: Part, stage: int, pictures: int, copies: int) -> int
+  if platform() == "windows" and has_scenes(window)
+    return scene_shader(window, part)
   let what = bytes(56)
   # The code, and the form that D3DCompile or glslc makes.
   if part.size == 0 and platform() == "windows"
@@ -345,7 +349,7 @@ fn on_card(device: int, part: Part, stage: int, pictures: int, copies: int) -> i
   put_int32(what, 32, pictures)
   put_int32(what, 40, copies)
   put_int32(what, 44, 1)
-  let out = sdl_create_gpu_shader(device, what)
+  let out = sdl_create_gpu_shader(window.device, what)
   sdl_free(name)
   return out
 
@@ -368,6 +372,8 @@ fn pipeline(window: Window, corners: int, dots: int, solid: bool, clear: bool) -
 # `buffer` says how large a corner is, and `fields` what is in it, `count` things. Without any, there is no mesh, and nothing hides
 # what is behind it. `cull` is 0 to draw each side, 1 for those that are seen from behind and 2 for the others.
 fn pipeline_with(window: Window, corners: int, dots: int, buffer: bytes, fields: bytes, count: int, clear: bool, cull: int) -> int
+  if platform() == "windows" and has_scenes(window)
+    return scene_pipeline(window, corners, dots, buffer, fields, count, clear, cull)
   let target = bytes(36)
   put_int32(target, 0, window.form)
   if clear
@@ -440,7 +446,7 @@ fn readable(said: text) -> text
 
 # After a reset of the graphics card, everything on it fails until `restart_card`. Other windows have no such way out.
 fn worked(window: Window, yes: bool) -> bool
-  if not yes and window.device == 0
+  if not yes and window.device == 0 and not has_scenes(window)
     failed(window)
   else if not yes
     window.lost = true
@@ -486,15 +492,21 @@ fn caught_up(window: Window) -> bool
 fn is_there(window: Window) -> bool
   if window.lost
     return false
+  if platform() == "windows" and has_scenes(window)
+    return worked(window, not vulkan_of(window).lost)
   return worked(window, window.fence == 0 or sdl_query_gpu_fence(window.device, window.fence))
 
 # Meshes and shaders on a window without them would only fail much later, and with a message of SDL3.
 fn needs_card(window: Window, name: text)
-  if window.device == 0
+  if window.device == 0 and not has_scenes(window)
     stop(f"noice.{name} needs a window of noice.open_shader_window")
 
 # Starts to use the graphics card for the window.
 fn use_card(window: Window)
+  if platform() == "windows" and has_scenes(window)
+    if not start_scenes(window)
+      stop("The graphics card didn't start again.")
+    return
   window.lost = false
   window.fence = 0
   window.ahead = 0
@@ -529,6 +541,9 @@ fn use_card(window: Window)
   must(window.no_copies != 0)
 
 fn leave_card(window: Window)
+  if platform() == "windows" and has_scenes(window)
+    leave_scenes(window)
+    return
   free_gone(window)
   if window.ahead != 0
     sdl_release_gpu_fence(window.device, window.ahead)
@@ -563,6 +578,8 @@ fn leave_card(window: Window)
 
 # A buffer on the graphics card, or 0. `what_for` is 1 for corners and 8 for what shaders read.
 fn room_for(window: Window, size: int, what_for: int) -> int
+  if platform() == "windows" and has_scenes(window)
+    return made_scene_buffer(vulkan_of(window), size)
   let about = bytes(12)
   put_int32(about, 0, what_for)
   put_int32(about, 4, size)
@@ -588,6 +605,9 @@ fn put_into(commands: int, through: int, buffer: int, size: int, cycle: bool)
 
 # A buffer with `what` in it that the graphics card can copy from, or 0.
 fn handed_over(window: Window, what: bytes) -> int
+  if platform() == "windows" and has_scenes(window)
+    # Every frame has memory for that anyway, so any number will do.
+    return 1
   # The first number is 0, for the way up.
   let about = bytes(12)
   put_int32(about, 4, length(what))
@@ -631,6 +651,8 @@ fn use_pipeline(window: Window, pipeline: int)
 fn picture_on_card(window: Window, dots: bytes, w: int, h: int, in_row: int, form: int) -> int
   if not is_there(window)
     return 0
+  if platform() == "windows" and has_scenes(window)
+    return scene_picture(window, dots, w, h, form)
   let levels = 1
   # SDL3 makes the smaller ones wrong once one side is less than a dot, so there are none after that.
   let size = min(w, h)
@@ -867,12 +889,9 @@ fn values_in(window: Window, view: View, area: [number]) -> bytes
   put_number(out, 140, view.time)
   put_number(out, 144, area[2])
   put_number(out, 148, area[3])
-  let x = bytes(4)
-  let y = bytes(4)
-  must(sdl_render_coordinates_to_window(window.renderer, view.x, view.y, x, y))
-  let dense = sdl_get_window_pixel_density(window.handle)
-  let mouse_x = get_number(x, 0) * dense
-  let mouse_y = get_number(y, 0) * dense
+  let mouse = window_dots(window, view.x, view.y)
+  let mouse_x = mouse[0]
+  let mouse_y = mouse[1]
   if length(window.before) > 0
     # In a canvas, the mouse is where it would be with the canvas over the whole window.
     let all = size_of(window)
@@ -885,6 +904,17 @@ fn values_in(window: Window, view: View, area: [number]) -> bytes
   for i in 0..min(length(view.numbers), 8)
     put_number(out, 192 + i * 4, view.numbers[i])
   return out
+
+# Where a place of the program is in the window, in dots of the screen.
+fn window_dots(window: Window, x: number, y: number) -> [number]
+  if platform() == "windows" and window.direct
+    let place = direct_place(window, window.direct)
+    return [place[0] + x * place[2], place[1] + y * place[2]]
+  let to_x = bytes(4)
+  let to_y = bytes(4)
+  must(sdl_render_coordinates_to_window(window.renderer, x, y, to_x, to_y))
+  let dense = sdl_get_window_pixel_density(window.handle)
+  return [get_number(to_x, 0) * dense, get_number(to_y, 0) * dense]
 
 fn dot_of(a: [number], b: [number]) -> number
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -910,6 +940,9 @@ fn keep_inside(pass: int, area: [int], w: int, h: int)
 # Draws into this part of the picture, and nowhere else.
 fn only_in(window: Window, area: [number])
   draw_waiting(window)
+  if platform() == "windows" and has_scenes(window)
+    scene_of(window).view = copy(area)
+    return
   let seen = bytes(24)
   let inside = bytes(16)
   for i in 0..4
@@ -934,18 +967,45 @@ fn put_spot(known: bytes, spot: Spot)
 
 # The pipeline of both parts, or 0. They aren't needed after it.
 fn put_together(window: Window, corners: Part, dots: Part, solid: bool, clear: bool) -> int
-  let first = on_card(window.device, corners, 0, 0, 1)
-  let second = on_card(window.device, dots, 1, 4, 0)
+  let first = on_card(window, corners, 0, 0, 1)
+  let second = on_card(window, dots, 1, 4, 0)
   let out = 0
   if first != 0 and second != 0
     out = pipeline(window, first, second, solid, clear)
-  if first != 0
-    sdl_release_gpu_shader(window.device, first)
-  if second != 0
-    sdl_release_gpu_shader(window.device, second)
+  drop_shader(window, first)
+  drop_shader(window, second)
   let_go(corners)
   let_go(dots)
   return out
+
+# These free something of the card, or do nothing when the number is 0.
+fn drop_shader(window: Window, which: int)
+  if platform() == "windows" and has_scenes(window)
+    free_scene_part(window, which)
+  else if which != 0
+    sdl_release_gpu_shader(window.device, which)
+
+fn drop_pipeline(window: Window, which: int)
+  if platform() == "windows" and has_scenes(window)
+    free_scene_part(window, which)
+  else if which != 0
+    sdl_release_gpu_graphics_pipeline(window.device, which)
+
+fn drop_buffer(window: Window, which: int)
+  if platform() == "windows" and has_scenes(window)
+    drop_scene_buffer(vulkan_of(window), which)
+  else if which != 0
+    sdl_release_gpu_buffer(window.device, which)
+
+fn drop_through(window: Window, which: int)
+  if which != 0 and window.device != 0
+    sdl_release_gpu_transfer_buffer(window.device, which)
+
+fn drop_on_card(window: Window, texture: int)
+  if platform() == "windows" and has_scenes(window)
+    drop_texture(vulkan_of(window), texture)
+  else if texture != 0
+    sdl_release_gpu_texture(window.device, texture)
 
 # All 4, with white for those that are missing.
 fn bind_pictures(window: Window, pictures: [Picture])
@@ -960,6 +1020,9 @@ fn bind_pictures(window: Window, pictures: [Picture])
 
 # What `draw_picture` kept back, before anything else goes into the pass.
 fn draw_waiting(window: Window)
+  if platform() == "windows" and window.direct
+    direct_waiting(window)
+    return
   if not window.waiting
     return
   let ui = take window.waiting
@@ -969,6 +1032,9 @@ fn draw_waiting(window: Window)
 # Boxes and pictures over shaders.
 fn boxes_over(window: Window, ui: Ui)
   draw_waiting(window)
+  if platform() == "windows" and window.direct
+    direct_boxes(window, ui)
+    return
   lists_over(window, ui)
 
 fn lists_over(window: Window, ui: Ui)
@@ -1167,11 +1233,6 @@ fn put_dots(commands: int, through: int, texture: int, x: int, y: int, w: int, h
 fn area_of(window: Window) -> [number]
   if length(window.before) > 0
     return [0.0, 0.0, number(window.picture_w), number(window.picture_h)]
-  let dense = sdl_get_window_pixel_density(window.handle)
-  let from = [bytes(4), bytes(4)]
-  let to = [bytes(4), bytes(4)]
-  must(sdl_render_coordinates_to_window(window.renderer, 0.0, 0.0, from[0], from[1]))
-  must(sdl_render_coordinates_to_window(window.renderer, number(window.w), number(window.h), to[0], to[1]))
-  let left = get_number(from[0], 0) * dense
-  let top = get_number(from[1], 0) * dense
-  return [left, top, get_number(to[0], 0) * dense - left, get_number(to[1], 0) * dense - top]
+  let from = window_dots(window, 0.0, 0.0)
+  let to = window_dots(window, number(window.w), number(window.h))
+  return [from[0], from[1], to[0] - from[0], to[1] - from[1]]

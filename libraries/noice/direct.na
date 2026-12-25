@@ -14,6 +14,7 @@ use plain
 use png
 use records
 use rows
+use scenes
 use tools
 use vulkan
 use window
@@ -111,14 +112,18 @@ library "dwmapi.dll"
   fn w_look(window: int, which: int32, value: bytes, size: int32) -> int32 = "DwmSetWindowAttribute"
 
 # Some boxes of a frame, ready for the card: the sets with their lists and values, and what to draw. `inside` is the part of the window that
-# they can reach.
-record Layer sets:[int] values=0 draws:[Draw] inside:[int]
+# they can reach. In a window with shaders, a layer can have `calls` instead.
+record Layer sets:[int] values=0 draws:[Draw] inside:[int] calls:[Call]
 
 # `waiting` has events that weren't asked for yet, and `said` keeps the letters or the file of the last one, because an event only has
 # their address. `edge` is the edge of the window that the mouse pulls, from `from` and `from_mouse`. `dots` is where the lists of a
 # frame are put together.
 record Direct
   vulkan:Vulkan
+  # Whether the window has shaders, and what scenes.na keeps for them. `canvas_back` is the color that a canvas begins with there.
+  scenes=false
+  scene:Scene
+  canvas_back:[int]
   title=""
   w=0
   h=0
@@ -256,9 +261,10 @@ fn is_windows_light() -> bool
     return true
   return get_int32(value, 0) != 0
 
-# Opens a window, or gives back none when Windows gives none. With `plain`, or without Vulkan, the processor draws.
-fn open_direct(title: text, w: int, h: int, flags: int, plain: bool) -> Window?
-  let d = Direct(said=bytes(8), message=bytes(48), title=title, dots=Stream(), pads=Pads())
+# Opens a window, or gives back none when Windows gives none. With `plain`, or without Vulkan, the processor draws. `scenes` is for a
+# window with shaders, which scenes.na goes on with.
+fn open_direct(title: text, w: int, h: int, flags: int, plain: bool, scenes: bool) -> Window?
+  let d = Direct(scenes=scenes, said=bytes(8), message=bytes(48), title=title, dots=Stream(), pads=Pads())
   let user = vk_load_library("user32.dll")
   let sharp = vk_function_in(user, "SetProcessDpiAwarenessContext")
   if sharp != 0
@@ -288,7 +294,7 @@ fn open_direct(title: text, w: int, h: int, flags: int, plain: bool) -> Window?
     return none
   if not plain and environment("NOICE_DIRECT") == "vulkan"
     start_card(d, handle)
-  else
+  else if not d.scenes
     say_who(d, "the processor")
   let dark = bytes(4)
   if not is_windows_light()
@@ -323,7 +329,7 @@ fn say_who(d: Direct, who: text)
 
 # Whether the window can draw with Vulkan from now on.
 fn start_card(d: Direct, handle: int) -> bool
-  let v = start_vulkan(w_program(0), handle, environment("NOICE_DIRECT_PROCESSOR") == "1")
+  let v = start_vulkan(w_program(0), handle, environment("NOICE_DIRECT_PROCESSOR") == "1", d.scenes)
   if not v.ready
     say_who(d, "the processor, because " + v.why)
     end_vulkan(v)
@@ -1250,7 +1256,9 @@ fn direct_boxes(window: Window, ui: Ui)
 
 fn direct_clear(window: Window, d: Direct)
   if window.back >= 0
-    if d.canvas != 0
+    if d.canvas != 0 and d.scenes
+      d.canvas_back = canvas_bits(window.back)
+    else if d.canvas != 0
       wash_canvas(vulkan_of(window), d.canvas, canvas_bits(window.back))
     else
       d.back = window.back
@@ -1325,6 +1333,13 @@ fn lose_direct(v: Vulkan)
 
 # After that, the processor draws, and `try_again` in reset.na makes all pictures again.
 fn lose_vulkan(window: Window, d: Direct)
+  if d.scenes
+    # The program knows from `window.lost`, and can start again with `restart_card`.
+    window.lost = true
+    window.pass = 0
+    d.layers = []
+    d.shown_layers = []
+    return
   let v = take d.vulkan
   if v
     d.last_picture = max(d.last_picture, v.last_texture)
@@ -1346,7 +1361,15 @@ fn lose_vulkan(window: Window, d: Direct)
   d.renews = true
 
 fn draw_layers(d: Direct, v: Vulkan, commands: int, w: int, h: int)
+  let shaders = false
   for layer in d.layers
+    if length(layer.calls) > 0
+      draw_calls(v, commands, layer.calls)
+      shaders = true
+      continue
+    if shaders
+      use_boxes(v, commands, w, h)
+      shaders = false
     let x = clamp(layer.inside[0], 0, w)
     let y = clamp(layer.inside[1], 0, h)
     let inside = block_of(v, 16, [0, x, 4, y, 8, max(min(layer.inside[2], w) - x, 0), 12, max(min(layer.inside[3], h) - y, 0)])
@@ -1372,7 +1395,7 @@ fn back_bits(color: int) -> [int]
   put_number(one, 0, shade(color, 65536))
   put_number(one, 4, shade(color, 256))
   put_number(one, 8, shade(color, 1))
-  return [get_int32(one, 0), get_int32(one, 4), get_int32(one, 8)]
+  return [get_int32(one, 0), get_int32(one, 4), get_int32(one, 8), one_as_bits]
 
 # The same with the alpha, which is in the colors already.
 fn canvas_bits(color: int) -> [int]
@@ -1415,7 +1438,10 @@ fn start_direct_canvas(window: Window, d: Direct, picture: int, back: int)
   d.w = v.textures[picture].w
   d.h = v.textures[picture].h
   d.canvas = picture
-  if back >= 0
+  d.canvas_back = []
+  if back >= 0 and d.scenes
+    d.canvas_back = canvas_bits(back)
+  else if back >= 0
     wash_canvas(v, picture, canvas_bits(back))
 
 fn finish_direct_canvas(window: Window, d: Direct)
@@ -1427,9 +1453,17 @@ fn finish_direct_canvas(window: Window, d: Direct)
     return
   direct_clear(window, d)
   let v = vulkan_of(window)
-  if length(d.layers) > 0
+  let washed = length(d.canvas_back) > 0
+  if length(d.layers) > 0 or washed
     let commands = commands_of(v)
-    start_drawing(v, commands, v.canvas_pass, v.textures[d.canvas].frame, d.w, d.h, [0, 0, 0])
+    let one = v.textures[d.canvas]
+    let pass = v.canvas_pass
+    if d.scenes and (washed or one.fresh)
+      pass = v.fresh_pass
+      one.fresh = false
+    if not washed
+      d.canvas_back = [0, 0, 0, 0]
+    start_drawing(v, commands, pass, one.frame, d.w, d.h, d.canvas_back)
     draw_layers(d, v, commands, d.w, d.h)
     vk(v, cmd_end_pass, [commands])
   d.layers = take d.kept
@@ -1443,6 +1477,7 @@ fn show_direct(window: Window)
   if not d
     return
   direct_waiting(window)
+  window.pass = 0
   if is_painted(window)
     let begun = clock()
     show_plain(window, d)
@@ -1607,7 +1642,12 @@ fn read_direct(window: Window) -> Image
   let memory = memory_for(v, place_at(v, needs), number_at(v, needs + 16), [1, 0])
   vk(v, bind_image, [v.device, image, memory, 0])
   let view = make(v, create_view, block_of(v, 80, [0, 15, 24, image, 32, 1, 36, v.form, 56, 1, 60, 0, 64, 1, 68, 0, 72, 1]))
-  let frame = made_frame(v, v.read_pass, view, w, h)
+  let fine: [int] = []
+  let depth: [int] = []
+  if v.scenes
+    fine = made_fine(v, w, h)
+    depth = made_depth(v, w, h)
+  let frame = made_frame(v, v.read_pass, views_with(v, view, fine, depth), w, h)
   let room = Memory()
   if frame == 0 or not made_room(v, room, w * h * 4, 2, [14, 6])
     return Image()
@@ -1616,6 +1656,8 @@ fn read_direct(window: Window) -> Image
   vk(v, cmd_end_pass, [commands])
   let out = read_image(v, commands, image, room, w, h, v.form != plain_colors, true)
   drop_room(v, room)
+  drop_plane(v, fine)
+  drop_plane(v, depth)
   let_go_later(v, destroy_frame, frame)
   let_go_later(v, destroy_view, view)
   let_go_later(v, destroy_image, image)
@@ -1644,12 +1686,7 @@ fn read_direct_canvas(window: Window, picture: int) -> Image
 # Copies a picture into memory that the program can read, and waits for it. `solid` is for one whose alpha means nothing.
 fn read_image(v: Vulkan, commands: int, image: int, room: Memory, w: int, h: int, blue_first: bool, solid: bool) -> Image
   vk(v, cmd_copy_out, [commands, image, for_copies, room.buffer, 1, block_of(v, 56, [16, 1, 28, 1, 44, w, 48, h, 52, 1])])
-  submit(v, -1)
-  let slot = v.slots[v.slot]
-  is_slot_free(v, slot, -1)
-  # The same frame goes on, with all that is in its memory.
-  vk(v, begin_commands, [slot.commands, block_of(v, 32, [0, 42, 16, 1])])
-  v.open = true
+  hand_over_now(v)
   let dots = bytes(w * h * 4)
   vk_copy_out(dots, room.place, w * h * 4)
   return red_first(Image(w=w, h=h, dots=dots), blue_first, solid)

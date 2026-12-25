@@ -305,6 +305,6 @@ fn free_gone(window: Window)
         remove(window.shared, at)
         sdl_release_gpu_texture(window.device, texture)
     for texture in each.textures
-      if texture != 0
+      if texture != 0 and window.device != 0
         sdl_release_gpu_texture(window.device, texture)
   window.gone = []

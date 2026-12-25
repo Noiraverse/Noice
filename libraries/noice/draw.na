@@ -535,7 +535,11 @@ fn do_new_canvas(window: Window, w: int, h: int) -> Canvas
     stop(f"noice.new_canvas can't make {w} by {h} dots")
   let out = Canvas(w=w, h=h)
   if platform() == "windows" and window.direct
-    out.picture = numbered(window, direct_canvas(window, w, h), Source(w=w, h=h, canvas=true))
+    let made = direct_canvas(window, w, h)
+    out.picture = numbered(window, made, Source(w=w, h=h, canvas=true))
+    if has_scenes(window)
+      # For `picture_of`.
+      out.texture = made
   else if window.device != 0
     canvas_on_card(window, out)
     if out.picture != 0
@@ -559,9 +563,21 @@ fn do_start_canvas(window: Window, canvas: Canvas, view: View, back: int)
     canvas_pass(window, canvas, view, color)
     return
   if platform() == "windows" and window.direct
-    start_direct_canvas(window, window.direct, real(window, canvas.picture), color)
-    window.before = [window.w, window.h]
+    let mouse = [0.0, 0.0]
+    if has_scenes(window)
+      mouse = mouse_in_canvas(window, canvas, view)
+    if window.direct
+      start_direct_canvas(window, window.direct, real(window, canvas.picture), color)
+    window.before = [window.w, window.h, window.picture_w, window.picture_h]
     canvas.used = true
+    if has_scenes(window)
+      window.picture_w = canvas.w
+      window.picture_h = canvas.h
+      open_scene(window, view)
+      put_number(window.known, 152, mouse[0])
+      put_number(window.known, 156, mouse[1])
+      window.w = canvas.w
+      window.h = canvas.h
     return
   to_renderer(window)
   forget_look(window, real(window, canvas.picture))
@@ -578,6 +594,13 @@ fn do_finish_canvas(window: Window)
     return
   if platform() == "windows" and window.direct
     finish_direct_canvas(window, window.direct)
+    if has_scenes(window)
+      window.pass = 0
+      window.parted = false
+      window.w = window.before[0]
+      window.h = window.before[1]
+      window.picture_w = window.before[2]
+      window.picture_h = window.before[3]
   else if window.device == 0
     worked(window, sdl_set_render_target(window.renderer, 0))
   else

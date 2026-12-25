@@ -334,7 +334,7 @@ fn as_app(take window: Window, w: int, h: int) -> Window
 
 fn do_open_app(title: text, w: int, h: int) -> Window
   if platform() == "windows" and is_direct_wished()
-    let window = open_direct(title, w, h, to_fit, false)
+    let window = open_direct(title, w, h, to_fit, false, false)
     if window
       return as_app(window, w, h)
   let handle = new_window(title, w, h, to_fit)
@@ -342,7 +342,7 @@ fn do_open_app(title: text, w: int, h: int) -> Window
 
 fn do_open_quick(title: text, w: int, h: int) -> Window
   if platform() == "windows" and is_direct_wished()
-    let window = open_direct(title, w, h, to_fit, true)
+    let window = open_direct(title, w, h, to_fit, true, false)
     if window
       return as_app(window, w, h)
   let handle = new_window(title, w, h, to_fit)
@@ -367,7 +367,8 @@ fn do_next_frame(window: Window, ui: Ui, parts: [number]) -> bool
     else if window.pass != 0
       # The same frame comes again, and its shaders start again with an empty picture.
       window.waiting = none
-      sdl_end_gpu_render_pass(window.pass)
+      if window.device != 0
+        sdl_end_gpu_render_pass(window.pass)
       window.pass = 0
       window.parted = false
   if window.input
@@ -407,7 +408,7 @@ fn is_shown(window: Window, ui: Ui) -> bool
   return true
 
 fn shows_already(window: Window, ui: Ui, back: int) -> bool
-  if window.device != 0 or window.by_sdl or window.wait < 10 or window.script or window.failing != 0 or length(ui.fresh) > 0 or length(ui.full) > 0
+  if window.device != 0 or has_scenes(window) or window.by_sdl or window.wait < 10 or window.script or window.failing != 0 or length(ui.fresh) > 0 or length(ui.full) > 0
     return false
   if window.direct and window.direct.skipped
     return false
@@ -424,7 +425,7 @@ fn shows_already(window: Window, ui: Ui, back: int) -> bool
 
 fn keep_drawn(window: Window, ui: Ui, back: int)
   window.last = none
-  if window.device != 0 or window.wait < 10 or window.handle == 0 or window.failing != 0
+  if window.device != 0 or has_scenes(window) or window.wait < 10 or window.handle == 0 or window.failing != 0
     return
   for i, color in ui.colors
     # What is on a picture can change without anything else. And what nobody knows here is drawn each time.

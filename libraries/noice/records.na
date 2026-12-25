@@ -127,8 +127,8 @@ fn stream_pipeline(window: Window) -> int
         let_go(dots)
       return 0
     stop(corners.mistakes + dots.mistakes)
-  let first = on_card(window.device, corners, 0, 0, 1)
-  let second = on_card(window.device, dots, 1, 1, 0)
+  let first = on_card(window, corners, 0, 0, 1)
+  let second = on_card(window, dots, 1, 1, 0)
   if first != 0 and second != 0
     out = pipeline(window, first, second, false, true)
   if first != 0

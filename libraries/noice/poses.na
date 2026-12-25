@@ -292,6 +292,8 @@ fn show_moment(window: Window, model: Model)
 fn new_on_card(window: Window, through: int, buffer: int, what: bytes) -> bool
   if through == 0 or buffer == 0
     return false
+  if platform() == "windows" and has_scenes(window)
+    return worked(window, put_in_buffer(vulkan_of(window), buffer, what))
   let place = sdl_map_gpu_transfer_buffer(window.device, through, true)
   if not worked(window, place != 0)
     return false
@@ -323,13 +325,10 @@ fn take_shape(each: Shaped, weights: [number])
 
 fn end_moves(window: Window, model: Model)
   for skin in model.skins
-    if skin.buffer != 0
-      sdl_release_gpu_buffer(window.device, skin.buffer)
-    if skin.through != 0
-      sdl_release_gpu_transfer_buffer(window.device, skin.through)
+    drop_buffer(window, skin.buffer)
+    drop_through(window, skin.through)
   for each in model.shaped
-    if each.through != 0
-      sdl_release_gpu_transfer_buffer(window.device, each.through)
+    drop_through(window, each.through)
   model.skins = []
   model.skin_numbers = []
   model.shaped = []

@@ -80,6 +80,10 @@ jobs:
           SDL_AUDIO_DRIVER: dummy
       - run: build/noira.exe build shader_test.na --out build/shader_test.exe
       - run: build/shader_test.exe
+      # Windows opens these without SDL3 when it has Vulkan, and with it when not.
+      - run: build/shader_test.exe
+        env:
+          NOICE_DIRECT: 1
       - run: build/noira.exe test shaders.na
       - run: build/noira.exe build shaders.na --window --out build/shaders.exe
       - run: build/noira.exe build main.na --window --out build/menu.exe

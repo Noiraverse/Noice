@@ -140,15 +140,13 @@ fn put_in_order(model: Model)
 fn end_model(window: Window, model: Model)
   all_on_card(window, model)
   for buffer in model.buffers
-    sdl_release_gpu_buffer(window.device, buffer)
+    drop_buffer(window, buffer)
   model.buffers = []
   model.places = 0
-  if model.places_through != 0
-    sdl_release_gpu_transfer_buffer(window.device, model.places_through)
+  drop_through(window, model.places_through)
   model.places_through = 0
   for texture in model.pictures
-    if texture != 0
-      sdl_release_gpu_texture(window.device, texture)
+    drop_on_card(window, texture)
   end_moves(window, model)
   model.pieces = []
   model.pictures = []
@@ -275,6 +273,12 @@ fn kept_on_card(window: Window, model: Model, parts: [bytes], what_for: int) -> 
   let size = 0
   for part in parts
     size += length(part)
+  if platform() == "windows" and has_scenes(window)
+    let made = room_for(window, size, what_for)
+    if worked(window, made != 0 and put_parts_in(vulkan_of(window), made, parts))
+      push(model.buffers, made)
+      return made
+    return 0
   let through = all_handed_over(window, parts, size)
   let out = room_for(window, size, what_for)
   if out != 0
@@ -778,7 +782,7 @@ fn shaders_for_models(window: Window) -> [int]
   let dots = compiled(window, replace(source, "VALUES)", "b0, space3)"), "ps", "ps_5_1")
   if corners.mistakes + dots.mistakes != ""
     stop(corners.mistakes + dots.mistakes)
-  let out = [on_card(window.device, corners, 0, 0, 0), on_card(window.device, dots, 1, model_pictures, 0)]
+  let out = [on_card(window, corners, 0, 0, 0), on_card(window, dots, 1, model_pictures, 0)]
   let_go(corners)
   let_go(dots)
   return out
@@ -788,7 +792,7 @@ fn shader_for_bones(window: Window) -> int
   let corners = compiled(window, replace(embed("model.hlsl"), "VALUES)", "b0, space1)") + embed("bones.hlsl"), "vs_bones", "vs_5_1")
   if corners.mistakes != ""
     stop(corners.mistakes)
-  let out = on_card(window.device, corners, 0, 0, 1)
+  let out = on_card(window, corners, 0, 0, 1)
   let_go(corners)
   return out
 
@@ -846,11 +850,14 @@ fn put_model(window: Window, model: Model, spot: Spot, view_eye: [number])
   for i in 0..4
     put_number(values, 272 + i * 4, window.light[i])
   draw_waiting(window)
-  sdl_push_gpu_vertex_uniform_data(window.commands, 0, values, 224)
-  # The places of all pieces, next to their corners.
-  let from = bytes(16)
-  put_address(from, 0, model.places)
-  sdl_bind_gpu_vertex_buffers(window.pass, 1, from, 1)
+  # The places of all pieces are next to their corners.
+  if platform() == "windows" and has_scenes(window)
+    scene_model(window, model.places, values)
+  else
+    sdl_push_gpu_vertex_uniform_data(window.commands, 0, values, 224)
+    let from = bytes(16)
+    put_address(from, 0, model.places)
+    sdl_bind_gpu_vertex_buffers(window.pass, 1, from, 1)
   let later: [Later] = []
   let now = Now()
   let i = 0
@@ -915,10 +922,17 @@ fn put_piece(window: Window, model: Model, at: int, count: int, values: bytes, n
   let out = model_pipeline(window, which)
   if out == 0
     return
-  use_pipeline(window, out)
+  if window.device != 0
+    use_pipeline(window, out)
   if piece.stuff != now.stuff
     put_stuff(window, model, stuff, values)
     now.stuff = piece.stuff
+  if platform() == "windows" and has_scenes(window)
+    let bones = 0
+    if piece.hangs
+      bones = model.skins[placed.skin].buffer
+    scene_piece(window, out, piece, at, count, bones)
+    return
   let from = bytes(16)
   if piece.corners != now.corners
     put_address(from, 0, piece.corners)
@@ -964,6 +978,14 @@ fn put_stuff(window: Window, model: Model, stuff: Stuff, values: bytes)
     put_number(values, 528 + i * 4, stuff.tint[i])
   for i in 0..4
     put_number(values, 544 + i * 4, stuff.back[i])
+  if platform() == "windows" and has_scenes(window)
+    let textures: [int] = []
+    for i in 0..model_pictures
+      push(textures, 0)
+      if stuff.pictures[i] >= 0
+        textures[i] = model.pictures[stuff.pictures[i]]
+    scene_stuff(window, textures, values)
+    return
   sdl_push_gpu_fragment_uniform_data(window.commands, 0, values, model_values)
   let seen = bytes(model_pictures * 16)
   for i in 0..model_pictures

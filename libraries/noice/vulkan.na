@@ -4,6 +4,8 @@
 # A program has to start on a PC without Vulkan too, so nothing here is linked to it. Windows gives the address of each function,
 # and `DispCallFunc`, a part of Windows, calls it.
 
+use scenes
+
 library "kernel32.dll"
   fn vk_load_library(name: text) -> int = "LoadLibraryA"
   fn vk_function_in(library: int, name: text) -> int = "GetProcAddress"
@@ -96,16 +98,25 @@ const cmd_sets = 74
 const cmd_viewport = 75
 const cmd_scissor = 76
 const cmd_draw = 77
+const cmd_copy_room = 78
+const cmd_corners = 79
+const cmd_order = 80
+const cmd_draw_order = 81
 
 fn vulkan_names() -> [text]
-  return split("vkCreateInstance vkDestroyInstance vkEnumeratePhysicalDevices vkGetPhysicalDeviceProperties vkGetPhysicalDeviceQueueFamilyProperties vkGetPhysicalDeviceMemoryProperties vkCreateDevice vkGetDeviceQueue vkCreateWin32SurfaceKHR vkDestroySurfaceKHR vkGetPhysicalDeviceSurfaceSupportKHR vkGetPhysicalDeviceSurfaceCapabilitiesKHR vkGetPhysicalDeviceSurfaceFormatsKHR vkGetPhysicalDeviceSurfacePresentModesKHR vkDestroyDevice vkDeviceWaitIdle vkCreateSwapchainKHR vkDestroySwapchainKHR vkGetSwapchainImagesKHR vkAcquireNextImageKHR vkQueuePresentKHR vkQueueSubmit vkCreateImage vkDestroyImage vkGetImageMemoryRequirements vkCreateImageView vkDestroyImageView vkCreateBuffer vkDestroyBuffer vkGetBufferMemoryRequirements vkAllocateMemory vkFreeMemory vkMapMemory vkBindImageMemory vkBindBufferMemory vkCreateRenderPass vkDestroyRenderPass vkCreateFramebuffer vkDestroyFramebuffer vkCreateShaderModule vkDestroyShaderModule vkCreateDescriptorSetLayout vkDestroyDescriptorSetLayout vkCreatePipelineLayout vkDestroyPipelineLayout vkCreateGraphicsPipelines vkDestroyPipeline vkCreateSampler vkDestroySampler vkCreateDescriptorPool vkDestroyDescriptorPool vkResetDescriptorPool vkAllocateDescriptorSets vkFreeDescriptorSets vkUpdateDescriptorSets vkCreateCommandPool vkDestroyCommandPool vkAllocateCommandBuffers vkBeginCommandBuffer vkEndCommandBuffer vkCreateSemaphore vkDestroySemaphore vkCreateFence vkDestroyFence vkWaitForFences vkResetFences vkCmdPipelineBarrier vkCmdCopyBufferToImage vkCmdCopyImageToBuffer vkCmdBlitImage vkCmdClearColorImage vkCmdBeginRenderPass vkCmdEndRenderPass vkCmdBindPipeline vkCmdBindDescriptorSets vkCmdSetViewport vkCmdSetScissor vkCmdDraw")
+  return split("vkCreateInstance vkDestroyInstance vkEnumeratePhysicalDevices vkGetPhysicalDeviceProperties vkGetPhysicalDeviceQueueFamilyProperties vkGetPhysicalDeviceMemoryProperties vkCreateDevice vkGetDeviceQueue vkCreateWin32SurfaceKHR vkDestroySurfaceKHR vkGetPhysicalDeviceSurfaceSupportKHR vkGetPhysicalDeviceSurfaceCapabilitiesKHR vkGetPhysicalDeviceSurfaceFormatsKHR vkGetPhysicalDeviceSurfacePresentModesKHR vkDestroyDevice vkDeviceWaitIdle vkCreateSwapchainKHR vkDestroySwapchainKHR vkGetSwapchainImagesKHR vkAcquireNextImageKHR vkQueuePresentKHR vkQueueSubmit vkCreateImage vkDestroyImage vkGetImageMemoryRequirements vkCreateImageView vkDestroyImageView vkCreateBuffer vkDestroyBuffer vkGetBufferMemoryRequirements vkAllocateMemory vkFreeMemory vkMapMemory vkBindImageMemory vkBindBufferMemory vkCreateRenderPass vkDestroyRenderPass vkCreateFramebuffer vkDestroyFramebuffer vkCreateShaderModule vkDestroyShaderModule vkCreateDescriptorSetLayout vkDestroyDescriptorSetLayout vkCreatePipelineLayout vkDestroyPipelineLayout vkCreateGraphicsPipelines vkDestroyPipeline vkCreateSampler vkDestroySampler vkCreateDescriptorPool vkDestroyDescriptorPool vkResetDescriptorPool vkAllocateDescriptorSets vkFreeDescriptorSets vkUpdateDescriptorSets vkCreateCommandPool vkDestroyCommandPool vkAllocateCommandBuffers vkBeginCommandBuffer vkEndCommandBuffer vkCreateSemaphore vkDestroySemaphore vkCreateFence vkDestroyFence vkWaitForFences vkResetFences vkCmdPipelineBarrier vkCmdCopyBufferToImage vkCmdCopyImageToBuffer vkCmdBlitImage vkCmdClearColorImage vkCmdBeginRenderPass vkCmdEndRenderPass vkCmdBindPipeline vkCmdBindDescriptorSets vkCmdSetViewport vkCmdSetScissor vkCmdDraw vkCmdCopyBuffer vkCmdBindVertexBuffers vkCmdBindIndexBuffer vkCmdDrawIndexed")
 
 # How Vulkan calls the order of colors that pictures have, and the one that windows have.
 const plain_colors = 37
 const window_colors = 44
+# Colors that shaders get as light, and how far away a dot is.
+const light_colors = 43
+const depth_colors = 126
 
 # What a picture is for at the moment.
 const for_anything = 0
+const for_drawing = 2
+const for_depth = 3
 const for_shaders = 5
 const for_copies = 6
 const for_changes = 7
@@ -122,12 +133,17 @@ record Memory buffer=0 memory=0 place=0 size=0 used=0 number=0
 # for the lists of a frame, and then the one for new dots of pictures. `since` is when the card got it.
 # `list_sets` are the sets for its lists, by where those begin in the memory with the number `set_room`, and `old_sets` says that
 # there are some for memory that is gone.
-record Slot commands=0 fence=0 ready=0 sets=0 waits=false turn=0 since=0 rooms:[Memory] list_sets:{int: int} value_set=0 set_room=0 old_sets=false
+# `scene_set` is for the values of shaders, in the memory with the number `scene_room`.
+record Slot commands=0 fence=0 ready=0 sets=0 waits=false turn=0 since=0 rooms:[Memory] list_sets:{int: int} value_set=0 set_room=0 old_sets=false scene_set=0 scene_room=0
+
+# The pictures that a shader reads, together.
+record PictureSet textures:[int] set=0 pool=0
 
 # A picture on the card. `how` is as in records.na. `steps` are the numbers of the same picture at a half, a quarter and so on,
 # and `of` is the number of the large one for those.
-# `frame` is only for one that a program draws into.
-record Texture image=0 memory=0 view=0 w=0 h=0 how=0 levels=1 hard=0 soft=0 pool=0 steps:[int] of=0 stale=false form=plain_colors frame=0
+# `frame` is only for one that a program draws into. In a window with shaders, that has `fine` and `depth` too, and `fresh` says that nothing
+# is in `fine` yet. `whole` is a view of all levels together, for shaders.
+record Texture image=0 memory=0 view=0 w=0 h=0 how=0 levels=1 hard=0 soft=0 pool=0 steps:[int] of=0 stale=false form=plain_colors frame=0 whole=0 fine:[int] depth:[int] fresh=false
 
 # Something that the card may still use: what frees it, its number, and the turn in which it was given back. `pool` is only for
 # sets of a pool.
@@ -195,6 +211,26 @@ record Vulkan
   last_texture=0
   picture_pools:[int]
   old:[Leftover]
+  # For a window with shaders, whose drawing is in scenes.na. Everything in it is drawn with so many `samples` for each dot, and with
+  # `depth`. `fresh_pass` is for a canvas that begins with one color.
+  scenes=false
+  samples=1
+  fresh_pass=0
+  fine:[int]
+  depth:[int]
+  scene_values=0
+  scene_pictures=0
+  scene_layout=0
+  repeating=0
+  scene_pools:[int]
+  buffers:{int: Memory}
+  last_buffer=0
+  buffer_sets:{int: PictureSet}
+  picture_sets:{text: PictureSet}
+  # The first function of each shader, by its number.
+  begins:{int: text}
+  # The shaders and pipelines that nobody freed yet, each with what frees it.
+  made:{int: int}
 
 # Calls one of Vulkan's functions. Each value takes 8 bytes, which is right for whole numbers of 32 bits too, and none of the
 # functions here takes any other. What comes back is the result of Vulkan: 0 is for success, and mistakes are below 0.
@@ -275,9 +311,9 @@ fn make(v: Vulkan, which: int, about: int) -> int
   return place_at(v, out)
 
 # Starts Vulkan for this window. When `ready` is false afterwards, this computer can't do it, and `why` says what was missing.
-# `processor` allows a Vulkan that draws with the processor, which is for tests.
-fn start_vulkan(program: int, window: int, processor: bool) -> Vulkan
-  let v = Vulkan(scratch=bytes(65536), calls=bytes(640), result=bytes(24))
+# `processor` allows a Vulkan that draws with the processor, which is for tests, and `scenes` is for a window with shaders.
+fn start_vulkan(program: int, window: int, processor: bool, scenes: bool) -> Vulkan
+  let v = Vulkan(scenes=scenes, scratch=bytes(65536), calls=bytes(640), result=bytes(24))
   v.base = vk_address(v.scratch, v.scratch, 0)
   v.calls_base = vk_address(v.calls, v.calls, 0)
   for i in 0..16
@@ -316,7 +352,8 @@ fn start_vulkan(program: int, window: int, processor: bool) -> Vulkan
   return v
 
 fn is_instance_made(v: Vulkan) -> bool
-  let app = block_of(v, 48, [0, 0, 16, letters_at(v, "Noice"), 32, letters_at(v, "Noice"), 44, 4194304])
+  # Shaders need Vulkan 1.1, which can draw with the top at the bottom, as Direct3D counts.
+  let app = block_of(v, 48, [0, 0, 16, letters_at(v, "Noice"), 32, letters_at(v, "Noice"), 44, pick_int(v.scenes, 4198400, 4194304)])
   let names = block_of(v, 16, [0, letters_at(v, "VK_KHR_surface"), 8, letters_at(v, "VK_KHR_win32_surface")])
   let out = space(v, 8)
   let result = vk(v, create_instance, [block_of(v, 64, [0, 1, 24, app, 48, 2, 56, names]), 0, out])
@@ -399,9 +436,6 @@ fn is_device_made(v: Vulkan) -> bool
 
 # The passes, the pipeline and what else stays until the end.
 fn are_parts_made(v: Vulkan) -> bool
-  v.pass = made_pass(v, false, 1000001002)
-  v.read_pass = made_pass(v, false, for_copies)
-  v.canvas_pass = made_pass(v, true, for_shaders)
   # What records.hlsl reads: its lists, its values and a picture, in a set each.
   v.list_layout = set_layout(v, 7, 1)
   v.value_layout = set_layout(v, 8, 1)
@@ -412,9 +446,18 @@ fn are_parts_made(v: Vulkan) -> bool
   v.hard = make(v, create_sampler, block_of(v, 80, [0, 31, 32, 2, 36, 2, 40, 2]))
   v.soft = make(v, create_sampler, block_of(v, 80, [0, 31, 20, 1, 24, 1, 32, 2, 36, 2, 40, 2]))
   v.pool = make(v, create_command_pool, block_of(v, 24, [0, 39, 16, 2, 20, v.family]))
-  if v.pass == 0 or v.read_pass == 0 or v.canvas_pass == 0 or v.layout == 0 or v.hard == 0 or v.soft == 0 or v.pool == 0 or not is_pipeline_made(v)
+  if v.layout == 0 or v.hard == 0 or v.soft == 0 or v.pool == 0 or not are_passes_made(v) or v.scenes and not are_scenes_ready(v)
     return false
   return is_slot_added(v) and is_slot_added(v)
+
+# The passes, and the pipeline that goes with them.
+fn are_passes_made(v: Vulkan) -> bool
+  v.pass = made_pass(v, false, 1000001002)
+  v.read_pass = made_pass(v, false, for_copies)
+  v.canvas_pass = made_pass(v, true, for_shaders)
+  if v.scenes
+    v.fresh_pass = made_pass(v, false, for_shaders)
+  return v.pass != 0 and v.read_pass != 0 and v.canvas_pass != 0 and is_pipeline_made(v)
 
 fn is_slot_added(v: Vulkan) -> bool
   let slot = Slot(rooms=[Memory(), Memory()])
@@ -436,6 +479,8 @@ fn set_layout(v: Vulkan, kind: int, stage: int) -> int
 # A pass that leaves its picture ready for `then`. The picture is empty at first, or with `keeps`, it has what a canvas had. One
 # pipeline is for all of them, so they have the same form and wait for the same things.
 fn made_pass(v: Vulkan, keeps: bool, then: int) -> int
+  if v.scenes
+    return made_scene_pass(v, keeps, then)
   let color = block_of(v, 36, [4, v.form, 8, 1, 12, pick_int(keeps, 0, 1), 16, 0, 20, 2, 24, 1, 28, pick_int(keeps, for_shaders, for_anything), 32, then])
   let spot = block_of(v, 8, [0, 0, 4, 2])
   let part = block_of(v, 72, [24, 1, 32, spot])
@@ -460,33 +505,41 @@ fn is_pipeline_made(v: Vulkan) -> bool
   let dots = made_shader(v, embed("records-ps.spv"))
   if corners == 0 or dots == 0
     return false
+  # No corners come from a list.
+  v.pipeline = made_pipeline(v, [corners, dots], ["vs", "ps"], v.layout, block_of(v, 48, [0, 19]), false, true, 0)
+  vk(v, destroy_shader, [v.device, corners, 0])
+  vk(v, destroy_shader, [v.device, dots, 0])
+  return v.pipeline != 0
+
+# How shaders are put together: `begins` has the name of the first function of each, and `input` what the corners are. With `hides`, only what is
+# nearer than before is drawn, and with `mixes`, the color of what is behind it shows through. `cull` is 0 for both sides, 1 without those
+# that are seen from the front, and 2 without the others. Gives back 0 when the card doesn't take it.
+fn made_pipeline(v: Vulkan, both: [int], begins: [text], layout: int, input: int, hides: bool, mixes: bool, cull: int) -> int
   let stages = space(v, 96)
-  let parts = [0, 18, 20, 1, 24, corners, 32, letters_at(v, "vs"), 48, 18, 68, 16, 72, dots, 80, letters_at(v, "ps")]
+  let parts = [0, 18, 20, 1, 24, both[0], 32, letters_at(v, begins[0]), 48, 18, 68, 16, 72, both[1], 80, letters_at(v, begins[1])]
   let i = 0
   while i < length(parts)
     put_int32(v.scratch, stages - v.base + parts[i], bit_and(parts[i + 1], 4294967295))
     put_int32(v.scratch, stages - v.base + parts[i] + 4, bit_and(shift_right(parts[i + 1], 32), 4294967295))
     i += 2
-  # No corners come from a list, each three are a triangle, and both sides of it are drawn.
-  let input = block_of(v, 48, [0, 19])
+  # Each three corners are a triangle.
   let shape = block_of(v, 32, [0, 20, 20, 3])
   let area = block_of(v, 48, [0, 22, 20, 1, 32, 1])
-  let sides = block_of(v, 64, [0, 23, 56, one_as_bits])
-  let samples_used = block_of(v, 48, [0, 24, 20, 1])
+  let sides = block_of(v, 64, [0, 23, 32, cull, 56, one_as_bits])
+  let samples_used = block_of(v, 48, [0, 24, 20, v.samples])
+  # What light goes through doesn't hide what is behind it.
+  let deep = block_of(v, 104, [0, 25, 20, pick_int(hides, 1, 0), 24, pick_int(hides and not mixes, 1, 0), 28, 1])
   # The color as much as its alpha says, and the rest from behind.
-  let mix = block_of(v, 32, [0, 1, 4, 6, 8, 7, 12, 0, 16, 1, 20, 7, 24, 0, 28, 15])
-  let mixes = block_of(v, 56, [0, 26, 28, 1, 32, mix])
+  let mix = block_of(v, 32, [0, pick_int(mixes, 1, 0), 4, 6, 8, 7, 12, 0, 16, 1, 20, 7, 24, 0, 28, 15])
+  let colors = block_of(v, 56, [0, 26, 28, 1, 32, mix])
   let changing = block_of(v, 32, [0, 27, 20, 2, 24, block_of(v, 8, [0, 0, 4, 1])])
-  let what = block_of(v, 144, [0, 28, 20, 2, 24, stages, 32, input, 40, shape, 56, area, 64, sides, 72, samples_used, 88, mixes, 96, changing, 104, v.layout, 112, v.pass])
+  let what = block_of(v, 144, [0, 28, 20, 2, 24, stages, 32, input, 40, shape, 56, area, 64, sides, 72, samples_used, 80, deep, 88, colors, 96, changing, 104, layout, 112, v.pass])
   let out = space(v, 8)
   let result = vk(v, create_pipeline, [v.device, 0, 1, what, 0, out])
   if result == 0
-    v.pipeline = place_at(v, out)
-  else
-    v.why = f"the graphics card didn't take the shader and gave {result}"
-  vk(v, destroy_shader, [v.device, corners, 0])
-  vk(v, destroy_shader, [v.device, dots, 0])
-  return result == 0
+    return place_at(v, out)
+  v.why = f"the graphics card didn't take the shader and gave {result}"
+  return 0
 
 # Memory of a kind that `allowed` has, for so many bytes. The first of `wishes` that the card has is taken. Or 0.
 fn memory_for(v: Vulkan, size: int, allowed: int, wishes: [int]) -> int
@@ -582,6 +635,7 @@ fn commands_of(v: Vulkan) -> int
     vk(v, reset_set_pool, [v.device, slot.sets, 0])
     slot.old_sets = false
     slot.set_room = 0
+    slot.scene_room = 0
     slot.list_sets = {}
   vk(v, begin_commands, [slot.commands, block_of(v, 32, [0, 42, 16, 1])])
   v.open = true
@@ -670,26 +724,37 @@ fn turn_image(v: Vulkan, commands: int, image: int, before: int, after: int, fir
 
 # A new picture, empty and see-through, or 0. With `shrinks`, it has copies at a half, a quarter and so on.
 fn made_texture(v: Vulkan, w: int, h: int, shrinks: bool) -> int
-  return made_image(v, w, h, shrinks, plain_colors, 7)
+  return made_image(v, w, h, pick_int(shrinks, levels_of(max(w, h)), 1), plain_colors, 7)
+
+# How often this many dots can be halved, and once more for the whole.
+fn levels_of(size: int) -> int
+  let out = 1
+  while size > 1
+    size = size // 2
+    out += 1
+  return out
 
 # The same for one that a program draws into.
 fn made_canvas(v: Vulkan, w: int, h: int) -> int
-  let out = made_image(v, w, h, false, v.form, 23)
+  let out = made_image(v, w, h, 1, v.form, 23)
   if out == 0
     return 0
   let one = v.textures[out]
-  one.frame = made_frame(v, v.canvas_pass, one.view, w, h)
+  put_frame(v, one)
   if one.frame == 0
     drop_texture(v, out)
     return 0
   return out
 
-fn made_image(v: Vulkan, w: int, h: int, shrinks: bool, form: int, what_for: int) -> int
-  let levels = 1
-  let size = max(w, h)
-  while shrinks and size > 1
-    size = size // 2
-    levels += 1
+# What is drawn into for a canvas.
+fn put_frame(v: Vulkan, one: Texture)
+  if v.scenes
+    one.fine = made_fine(v, one.w, one.h)
+    one.depth = made_depth(v, one.w, one.h)
+    one.fresh = true
+  one.frame = made_frame(v, v.canvas_pass, views_with(v, one.view, one.fine, one.depth), one.w, one.h)
+
+fn made_image(v: Vulkan, w: int, h: int, levels: int, form: int, what_for: int) -> int
   let out = Texture(w=w, h=h, levels=levels, form=form)
   out.image = make(v, create_image, block_of(v, 88, [0, 14, 20, 1, 24, form, 28, w, 32, h, 36, 1, 40, levels, 44, 1, 48, 1, 52, 0, 56, what_for]))
   if out.image == 0
@@ -768,6 +833,19 @@ fn smaller_texture(v: Vulkan, which: int, level: int) -> int
   let wanted = min(level, texture.levels - 1)
   if wanted < 1
     return which
+  make_levels(v, texture)
+  while length(v.textures[which].steps) < wanted
+    let whole = v.textures[which]
+    let k = length(whole.steps) + 1
+    let one = Texture(image=whole.image, w=max(whole.w // two_times(k), 1), h=max(whole.h // two_times(k), 1), how=whole.how, of=which)
+    let number = numbered_texture(v, one, k)
+    if number == 0
+      return which
+    push(v.textures[which].steps, number)
+  return v.textures[which].steps[wanted - 1]
+
+# Makes the smaller copies of a picture again after a change.
+fn make_levels(v: Vulkan, texture: Texture)
   if texture.stale
     texture.stale = false
     let commands = commands_of(v)
@@ -784,15 +862,6 @@ fn smaller_texture(v: Vulkan, which: int, level: int) -> int
       turn_image(v, commands, texture.image, for_changes, for_shaders, i, 1)
       w = next_w
       h = next_h
-  while length(v.textures[which].steps) < wanted
-    let whole = v.textures[which]
-    let k = length(whole.steps) + 1
-    let one = Texture(image=whole.image, w=max(whole.w // two_times(k), 1), h=max(whole.h // two_times(k), 1), how=whole.how, of=which)
-    let number = numbered_texture(v, one, k)
-    if number == 0
-      return which
-    push(v.textures[which].steps, number)
-  return v.textures[which].steps[wanted - 1]
 
 fn drop_texture(v: Vulkan, which: int)
   if not contains(v.textures, which)
@@ -803,8 +872,13 @@ fn drop_texture(v: Vulkan, which: int)
   for each in [texture.hard, texture.soft]
     if each != 0
       push(v.old, Leftover(which=free_sets, what=each, turn=v.turn, pool=texture.pool))
+  if v.scenes
+    drop_sets_with(v, which)
   let_go_later(v, destroy_frame, texture.frame)
   let_go_later(v, destroy_view, texture.view)
+  let_go_later(v, destroy_view, texture.whole)
+  drop_plane(v, texture.fine)
+  drop_plane(v, texture.depth)
   if texture.of == 0
     let_go_later(v, destroy_image, texture.image)
     let_go_later(v, free_memory, texture.memory)
@@ -855,9 +929,12 @@ fn has_images(v: Vulkan) -> bool
   vk(v, swapchain_images, [v.device, v.swapchain, there, images])
   for i in 0..number_at(v, there)
     push(v.images, place_at(v, images + i * 8))
+  if v.scenes
+    v.fine = made_fine(v, w, h)
+    v.depth = made_depth(v, w, h)
   for image in v.images
     push(v.views, make(v, create_view, block_of(v, 80, [0, 15, 24, image, 32, 1, 36, v.form, 56, 1, 60, 0, 64, 1, 68, 0, 72, 1])))
-    push(v.frames, made_frame(v, v.pass, v.views[length(v.views) - 1], w, h))
+    push(v.frames, made_frame(v, v.pass, views_with(v, v.views[length(v.views) - 1], v.fine, v.depth), w, h))
     push(v.done, make(v, create_semaphore, block_of(v, 24, [0, 9])))
   v.w = w
   v.h = h
@@ -873,8 +950,19 @@ fn renew_swapchain(v: Vulkan, about: [int], pace: int)
   if before != 0
     vk(v, destroy_swapchain, [v.device, before, 0])
 
-fn made_frame(v: Vulkan, pass: int, view: int, w: int, h: int) -> int
-  return make(v, create_frame, block_of(v, 64, [0, 37, 24, pass, 32, 1, 40, block_of(v, 8, [0, view]), 48, w, 52, h, 56, 1]))
+fn made_frame(v: Vulkan, pass: int, views: [int], w: int, h: int) -> int
+  let all: [int] = []
+  for i, view in views
+    push(all, i * 8, view)
+  return make(v, create_frame, block_of(v, 64, [0, 37, 24, pass, 32, length(views), 40, block_of(v, length(views) * 8, all), 48, w, 52, h, 56, 1]))
+
+# All that a pass draws into, when the picture comes out in `view`.
+fn views_with(v: Vulkan, view: int, fine: [int], depth: [int]) -> [int]
+  if not v.scenes
+    return [view]
+  if v.samples > 1
+    return [fine[2], depth[2], view]
+  return [view, depth[2]]
 
 fn drop_images(v: Vulkan)
   for each in v.frames
@@ -883,6 +971,8 @@ fn drop_images(v: Vulkan)
     vk(v, destroy_view, [v.device, each, 0])
   for each in v.done
     vk(v, destroy_semaphore, [v.device, each, 0])
+  drop_plane(v, v.fine)
+  drop_plane(v, v.depth)
   v.frames = []
   v.views = []
   v.done = []
@@ -922,8 +1012,13 @@ fn wash_canvas(v: Vulkan, which: int, color: [int])
   turn_image(v, commands, image, for_changes, for_shaders, 0, 1)
 
 fn start_drawing(v: Vulkan, commands: int, pass: int, frame: int, w: int, h: int, back: [int])
-  let color = block_of(v, 16, [0, back[0], 4, back[1], 8, back[2], 12, one_as_bits])
-  vk(v, cmd_begin_pass, [commands, block_of(v, 64, [0, 43, 16, pass, 24, frame, 32, 0, 40, w, 44, h, 48, 1, 56, color]), 0])
+  # The color, and then how far away everything is at first, for a window with shaders.
+  let start = block_of(v, 32, [0, back[0], 4, back[1], 8, back[2], 12, back[3], 16, one_as_bits])
+  vk(v, cmd_begin_pass, [commands, block_of(v, 64, [0, 43, 16, pass, 24, frame, 32, 0, 40, w, 44, h, 48, pick_int(v.scenes, 2, 1), 56, start]), 0])
+  use_boxes(v, commands, w, h)
+
+# From here on, boxes are drawn, which count from the top.
+fn use_boxes(v: Vulkan, commands: int, w: int, h: int)
   let area = space(v, 24)
   put_number(v.scratch, area - v.base + 8, number(w))
   put_number(v.scratch, area - v.base + 12, number(h))
@@ -992,6 +1087,8 @@ fn end_vulkan(v: Vulkan)
       vk(v, destroy_set_pool, [v.device, slot.sets, 0])
     for pool in v.picture_pools
       vk(v, destroy_set_pool, [v.device, pool, 0])
+    if v.scenes
+      end_scenes(v)
     vk(v, destroy_command_pool, [v.device, v.pool, 0])
     vk(v, destroy_pipeline, [v.device, v.pipeline, 0])
     vk(v, destroy_sampler, [v.device, v.hard, 0])

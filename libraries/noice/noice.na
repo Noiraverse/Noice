@@ -2643,7 +2643,7 @@ const resizable = 32
 
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   if platform() == "windows" and is_direct_wished()
-    let window = open_direct(title, w, h, flags, false)
+    let window = open_direct(title, w, h, flags, false, false)
     if window
       return window
   let handle = new_window(title, w, h, flags)
@@ -3259,6 +3259,9 @@ fn clear(window: Window, back: int)
     return
   if window.device != 0 and not is_there(window)
     return
+  if window.pass != 0 and has_scenes(window)
+    # What shaders draw covers all of it.
+    return
   move_when_full(window)
   window.back = back
   window.skips = false
@@ -3679,8 +3682,7 @@ fn load_shader(window: Window, source: text) -> Shader
   return do_load_shader(window, source)
 
 fn free_shader(window: Window, shader: Shader)
-  if shader.pipeline != 0
-    sdl_release_gpu_graphics_pipeline(window.device, shader.pipeline)
+  drop_pipeline(window, shader.pipeline)
   if window.pipeline == shader.pipeline
     window.pipeline = 0
   shader.pipeline = 0
@@ -3691,8 +3693,7 @@ fn load_mesh(window: Window, corners: [number]) -> Mesh
   return do_load_mesh(window, corners)
 
 fn free_mesh(window: Window, mesh: Mesh)
-  if mesh.buffer != 0
-    sdl_release_gpu_buffer(window.device, mesh.buffer)
+  drop_buffer(window, mesh.buffer)
   mesh.buffer = 0
   mesh.count = 0
 
@@ -3709,10 +3710,8 @@ fn move_copies(window: Window, copies: Copies, spots: [Spot])
   do_move_copies(window, copies, spots)
 
 fn free_copies(window: Window, copies: Copies)
-  if copies.buffer != 0
-    sdl_release_gpu_buffer(window.device, copies.buffer)
-  if copies.through != 0
-    sdl_release_gpu_transfer_buffer(window.device, copies.through)
+  drop_buffer(window, copies.buffer)
+  drop_through(window, copies.through)
   copies.buffer = 0
   copies.through = 0
   copies.count = 0
@@ -3731,8 +3730,7 @@ fn load_part_picture(window: Window, part: ModelPart) -> Picture or mistake
   return Picture()
 
 fn free_picture(window: Window, picture: Picture)
-  if picture.texture != 0
-    sdl_release_gpu_texture(window.device, picture.texture)
+  drop_on_card(window, picture.texture)
   picture.texture = 0
 
 # Lets the program draw in the whole window, however large it is. `window.w` and `window.h` are never less than `w` and
