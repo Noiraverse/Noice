@@ -249,7 +249,9 @@ fn is_plain(what: text) -> bool
   return true
 
 fn do_write_centered(ui: Ui, what: text, x: number, y: number, size: number, color: int)
-  let font = dots()
+  if length(ui.pixel_boxes) == 0
+    ui.pixel_boxes = pixel_boxes()
+  let boxes = ui.pixel_boxes
   if ui.mirror > 0.0
     let there = start_left(ui, x, 0.0)
     do_write_centered(ui, what, there, y, size, color)
@@ -267,16 +269,9 @@ fn do_write_centered(ui: Ui, what: text, x: number, y: number, size: number, col
     let from = 95
     if c >= 32 and c < 127
       from = c - 32
-    for row in 0..7
-      let line = font[from * 7 + row] - 48
-      let start = -1
-      for dot in 0..6
-        let lit = dot < 5 and bit_and(shift_right(line, 4 - dot), 1) == 1
-        if lit and start < 0
-          start = dot
-        else if not lit and start >= 0
-          box(ui, left + number(start) * size, top + number(row) * size, number(dot - start) * size, size, color)
-          start = -1
+    for k in boxes[from]..boxes[from + 1]
+      let one = boxes[k]
+      box(ui, left + number(one % 16) * size, top + number(one // 16 % 16) * size, number(one // 256 % 16) * size, number(one // 4096) * size, color)
     left += 6.0 * size
 
 # The same for a widget that has a kind and a text, so that it is recognized in the next frame.

@@ -15,6 +15,40 @@ fn letters(what: text) -> int
 fn dots() -> text
   return "00000004444404:::0000::O:O::OAAAAAOHI248C3OAAAAAO44800002488842842224804E>E40044O4400000<48000O00000000<<01248@0>ACEIA>4<4444>>A1248OO2421A>26:BO22O@N11A>68@NAA>O124888>AA>AA>>AA?12<0<<0<<00<<0<48248@84200O0O008421248>A12404OAAAAAO>AAOAAANAANAAN>A@@@A>LBAAABLO@@N@@OO@@N@@@>A@GAA?AAAOAAA>44444>72222B<ABDHDBA@@@@@@OAKEEAAAAAIECAA>AAAAA>NAAN@@@>AAAEB=NAANDBA?@@>11NO444444AAAAAA>AAAAA:4AAAEEE:AA:4:AAAAA:444O1248@OOAAAAAOOAAAAAOOAAAAAOOAAAAAO000000OOAAAAAO>AAOAAANAANAAN>A@@@A>LBAAABLO@@N@@OO@@N@@@>A@GAA?AAAOAAA>44444>72222B<ABDHDBA@@@@@@OAKEEAAAAAIECAA>AAAAA>NAAN@@@>AAAEB=NAANDBA?@@>11NO444444AAAAAA>AAAAA:4AAAEEE:AA:4:AAAAA:444O1248@OOAAAAAOOAAAAAOOAAAAAOOAAAAAOOAAAAAO"
 
+# The boxes that each letter of `dots` is made of. First comes where those of each letter begin, and at the end where the last ones end.
+# A box is its left, its top times 16, its width times 256 and its height times 4096. Rows that are alike are one box.
+fn pixel_boxes() -> [int]
+  let font = dots()
+  let count = length(font) // 7
+  let out = filled(count + 1, 0)
+  for which in 0..count
+    out[which] = length(out)
+    for row in 0..7
+      let start = -1
+      for dot in 0..6
+        let is_lit = is_dot(font, which, row, dot)
+        if is_lit and start < 0
+          start = dot
+        else if not is_lit and start >= 0
+          if row == 0 or not is_run(font, which, row - 1, start, dot)
+            let high = 1
+            while row + high < 7 and is_run(font, which, row + high, start, dot)
+              high += 1
+            push(out, start + row * 16 + (dot - start) * 256 + high * 4096)
+          start = -1
+  out[count] = length(out)
+  return out
+
+fn is_dot(font: text, which: int, row: int, dot: int) -> bool
+  return dot >= 0 and dot < 5 and bit_and(shift_right(font[which * 7 + row] - 48, 4 - dot), 1) == 1
+
+# Whether a row has dots from `start` up to `end`, and none right beside them.
+fn is_run(font: text, which: int, row: int, start: int, end: int) -> bool
+  for dot in start..end
+    if not is_dot(font, which, row, dot)
+      return false
+  return not is_dot(font, which, row, start - 1) and not is_dot(font, which, row, end)
+
 fn shapes(source: text) -> Shapes
   let out = Shapes(source=source, made=sum_of_text(source))
   let i = 0

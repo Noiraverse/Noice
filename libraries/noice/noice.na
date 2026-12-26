@@ -359,6 +359,8 @@ record Ui
   boxed_runs=0
   # Whether a round box is one entry in `runs`, which only works in windows that the card draws, and how many of these there are.
   whole_rounds=false
+  # What `pixel_boxes` says, once a widget needed it.
+  pixel_boxes:[int]
   wholes=0
   # The records for the card, how many bytes of it this frame has, where each entry begins, and the length of `colors` while the last
   # entry is still open, with its picture. `packs` says whether anything goes there. See packs.na.
