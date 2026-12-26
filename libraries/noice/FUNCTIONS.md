@@ -438,6 +438,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `draw_text(ui, what: text, left, top, size, color: int)`: in the font of `ui`
 - `text_width(ui, what: text, size) -> number`: how wide that is
 - `box(ui, left, top, w, h, color: int)`: a filled box
+- `start_boxes(ui, most: int) -> int`, `end_boxes(ui, at: int)`: room for thousands of boxes, which the program writes into `ui.packed` itself. Gives -1 when they have to go through `box`. The lines above it in noice.na say what a box looks like there
 - `frame(ui, left, top, w, h, color: int, inside: int)`: a frame, 2 thick, with open corners
 - `blend_box(ui, left, top, w, h, above: int, below: int)`: from one color at the top to another at the bottom
 - `round_box(ui, left, top, w, h, radius, color: int)`: with round corners
