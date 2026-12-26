@@ -50,10 +50,8 @@ fn main()
   models(window, t)
   moving_models(t, window)
   same(t, "the shaders for models that need the compiler", text(by_compiler(window) - parts), "0")
-  # shortcut: Macs have no plates and stages yet, because those come as SPIR-V.
-  if platform() != "mac"
-    own_passes(t, window)
-    light_for_the_screen(t, window)
+  own_passes(t, window)
+  light_for_the_screen(t, window)
   freed_early(t, window)
   thousands(t, window)
   long_picture(t, window)

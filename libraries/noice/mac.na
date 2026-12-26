@@ -40,6 +40,7 @@ library "libobjc.A.dylib"
   fn o_ask_size(what: int, name: int, w: number64, h: number64) -> int = "objc_msgSend"
   fn o_ask_area(what: int, name: int, x: number64, y: number64, w: number64, h: number64, a: int, b: int, c: int) -> int = "objc_msgSend"
   fn o_ask_color(what: int, name: int, red: number64, green: number64, blue: number64, alpha: number64) -> int = "objc_msgSend"
+  fn o_ask_slope(what: int, name: int, shift: number, slope: number, most: number) -> int = "objc_msgSend"
   fn o_number(what: int, name: int) -> number64 = "objc_msgSend"
   fn o_said(what: int, name: int) -> text = "objc_msgSend"
 

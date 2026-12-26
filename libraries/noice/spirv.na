@@ -1,0 +1,979 @@
+# Turns a shader in SPIR-V into Metal's own language, for the stages that a program brings on a Mac.
+#
+# SPIR-V is a list of small steps in blocks, with the numbers of what each step makes. Here each number is a variable, and each step a line.
+# Which block comes after which becomes `if`, `switch` and `for` again, because SPIR-V says where such a part ends. What a step can't be turned into
+# has to be said in words, so `why` stops everything.
+use tools
+
+# `code` has the words of the file, `made` the place of the step that makes a number, `marks` what is said about numbers and their parts,
+# such as "7 offset 0", and `says` how a pointer or a picture is written. `turned` has the pointers to matrices that lie in rows, and `inside` the
+# type that a pointer leads to in memory of the card. `ends` are the blocks that a `break` leads to, the innermost last.
+record SpirvIn
+  code:[int]
+  made:{int: int}
+  marks:{text: int}
+  says:{int: text}
+  turned:{int: bool}
+  inside:{int: int}
+  ends:[int]
+  opened:[int]
+  leaps=0
+  gives=false
+  first:[text]
+  out:[text]
+  words=0
+  steps:{int: text}
+  glsl:{int: text}
+  why=""
+
+# Where the things of a stage are for Metal, by the number of the set and the place in it. The lists of corners come before them.
+const stage_buffers = 8
+
+fn buffer_place(set: int, at: int) -> int
+  return stage_buffers + set * 5 + at
+
+fn picture_place(set: int, at: int) -> int
+  return set * 16 + at
+
+fn reader_place(set: int, at: int) -> int
+  return set * 5 + at
+
+# The shader that begins with `start`. Its function is always called `begin` there.
+fn metal_from_spirv(code: bytes, start: text) -> text or mistake
+  let s = SpirvIn(steps=sv_steps(), glsl=glsl_functions())
+  for i in 0..length(code) // 4
+    push(s.code, bit_and(get_int32(code, i * 4), 4294967295))
+  if length(s.code) < 5 or s.code[0] != 119734787
+    fail "the shader isn't SPIR-V"
+  let entry = look_at_spirv(s, start)
+  if entry < 0
+    fail f"the shader has no function {start}"
+  let parts = stage_text(s, entry)
+  if s.why != ""
+    fail s.why
+  return parts
+
+fn op_at(s: SpirvIn, at: int) -> int
+  return bit_and(s.code[at], 65535)
+
+fn after_op(s: SpirvIn, at: int) -> int
+  return at + max(shift_right(s.code[at], 16), 1)
+
+fn spirv_text(s: SpirvIn, at: int) -> text
+  let out: [int] = []
+  for i in at..length(s.code)
+    for k in 0..4
+      let b = bit_and(shift_right(s.code[i], k * 8), 255)
+      if b == 0
+        return from_bytes(out)
+      push(out, b)
+  return from_bytes(out)
+
+fn mark_of(s: SpirvIn, name: text) -> int
+  return get(s.marks, name, -1)
+
+# Notes where everything is, and gives the place of the step that names the function, or -1.
+fn look_at_spirv(s: SpirvIn, start: text) -> int
+  let names = {1: "spec", 2: "block", 3: "list", 4: "rows", 5: "columns", 6: "stride", 7: "step", 11: "builtin", 13: "straight", 14: "flat", 16: "middle", 17: "sample", 30: "location", 33: "binding", 34: "set", 35: "offset"}
+  let entry = -1
+  let at = 5
+  while at < length(s.code)
+    let op = op_at(s, at)
+    let next = min(after_op(s, at), length(s.code))
+    if op == 15 and entry < 0 and spirv_text(s, at + 3) == start
+      entry = at
+    else if op == 71 and contains(names, s.code[at + 2])
+      s.marks[f"{s.code[at + 1]} {names[s.code[at + 2]]}"] = pick_int(next > at + 3, s.code[min(at + 3, length(s.code) - 1)], 1)
+    else if op == 72 and contains(names, s.code[at + 3])
+      s.marks[f"{s.code[at + 1]} {names[s.code[at + 3]]} {s.code[at + 2]}"] = pick_int(next > at + 4, s.code[min(at + 4, length(s.code) - 1)], 1)
+    else if op >= 19 and op <= 33 or op == 248 or op == 11
+      s.made[s.code[at + 1]] = at
+    else if next > at + 2 and not makes_nothing(op)
+      s.made[s.code[at + 2]] = at
+    at = next
+  return entry
+
+# The steps that make nothing.
+fn makes_nothing(op: int) -> bool
+  return op < 19 and op != 1 and op != 12 or op == 39 or op == 56 or op == 62 or op == 63 or op == 71 or op == 72 or op >= 246 and op <= 247 or op >= 249 and op <= 255 or op == 317 or op == 330
+
+fn cant(s: SpirvIn, what: text)
+  if s.why == ""
+    s.why = "Noice can't turn this shader into Metal's language: " + what
+
+fn type_of(s: SpirvIn, id: int) -> int
+  return s.code[s.made[id] + 1]
+
+fn sv_kind(s: SpirvIn, id: int) -> int
+  return op_at(s, s.made[id])
+
+fn sv_part(s: SpirvIn, id: int, i: int) -> int
+  return s.code[s.made[id] + 2 + i]
+
+fn sv_count(s: SpirvIn, id: int) -> int
+  return sv_part(s, sv_part(s, id, 1), 1)
+
+# What Metal calls this type.
+fn said_type(s: SpirvIn, id: int) -> text
+  let kind = sv_kind(s, id)
+  if kind == 19
+    return "void"
+  if kind == 20
+    return "bool"
+  if kind == 21 or kind == 22
+    if sv_part(s, id, 0) != 32
+      cant(s, "it has numbers that don't have 32 bits")
+    if kind == 22
+      return "float"
+    if sv_part(s, id, 1) == 1
+      return "int"
+    return "uint"
+  if kind == 23
+    return said_type(s, sv_part(s, id, 0)) + text(sv_part(s, id, 1))
+  if kind == 24
+    return f"float{sv_part(s, id, 1)}x{sv_part(s, sv_part(s, id, 0), 1)}"
+  if kind == 28
+    return f"array<{said_type(s, sv_part(s, id, 0))}, {sv_count(s, id)}>"
+  if kind == 30
+    return f"S{id}"
+  if kind == 25
+    return said_picture(s, id)
+  if kind == 26
+    return "sampler"
+  cant(s, f"it has a type of the kind {kind}")
+  return "int"
+
+fn said_picture(s: SpirvIn, id: int) -> text
+  if sv_part(s, id, 1) != 1 or sv_part(s, id, 4) != 0 or sv_part(s, id, 5) > 1
+    cant(s, "it reads a picture that isn't flat or has several samples")
+  let out = "texture2d"
+  if is_deep_picture(s, id)
+    out = "depth2d"
+  if sv_part(s, id, 3) == 1
+    out += "_array"
+  return out + "<" + said_type(s, sv_part(s, id, 0)) + ">"
+
+fn is_deep_picture(s: SpirvIn, id: int) -> bool
+  return sv_part(s, id, 2) == 1
+
+# Memory of the card. Metal would put some of it at other places, so vectors are packed there, and what is left between two parts is said.
+
+fn card_type(s: SpirvIn, id: int, rows: bool) -> text
+  let kind = sv_kind(s, id)
+  if kind == 23
+    return "packed_" + said_type(s, id)
+  if kind == 24
+    let across = sv_part(s, id, 1)
+    let down = sv_part(s, sv_part(s, id, 0), 1)
+    if rows
+      across = down
+      down = sv_part(s, id, 1)
+    if down < 3
+      cant(s, "it has a matrix with two numbers in a row")
+    return f"float{across}x{down}"
+  return said_type(s, id)
+
+fn card_size(s: SpirvIn, id: int, rows: bool) -> int
+  let kind = sv_kind(s, id)
+  if kind == 23
+    return sv_part(s, id, 1) * 4
+  if kind == 24
+    if rows
+      return sv_part(s, sv_part(s, id, 0), 1) * 16
+    return sv_part(s, id, 1) * 16
+  if kind == 28
+    return sv_count(s, id) * mark_of(s, f"{id} stride")
+  if kind == 30
+    let out = 0
+    for i in 0..parts_in(s, id)
+      let part = sv_part(s, id, i)
+      if sv_kind(s, part) != 29
+        out = max(out, mark_of(s, f"{id} offset {i}") + card_size(s, part, is_in_rows(s, id, i)))
+    if has_matrix(s, id)
+      return (out + 15) // 16 * 16
+    return out
+  return 4
+
+fn has_matrix(s: SpirvIn, id: int) -> bool
+  let kind = sv_kind(s, id)
+  if kind == 28 or kind == 29
+    return has_matrix(s, sv_part(s, id, 0))
+  if kind == 30
+    for i in 0..parts_in(s, id)
+      if has_matrix(s, sv_part(s, id, i))
+        return true
+  return kind == 24
+
+fn parts_in(s: SpirvIn, id: int) -> int
+  return shift_right(s.code[s.made[id]], 16) - 2
+
+fn is_in_rows(s: SpirvIn, id: int, i: int) -> bool
+  return mark_of(s, f"{id} rows {i}") >= 0
+
+fn is_on_card(s: SpirvIn, id: int) -> bool
+  return mark_of(s, f"{id} offset 0") >= 0
+
+# Whether each part of this list has more room than it needs.
+fn has_slots(s: SpirvIn, id: int, rows: bool) -> bool
+  return card_size(s, sv_part(s, id, 0), rows) != mark_of(s, f"{id} stride")
+
+fn said_struct(s: SpirvIn, id: int) -> text
+  let out = f"struct S{id}\n" + "{\n"
+  let at = 0
+  for i in 0..parts_in(s, id)
+    let part = sv_part(s, id, i)
+    if not is_on_card(s, id)
+      out += f"  {said_type(s, part)} m{i};\n"
+      continue
+    let rows = is_in_rows(s, id, i)
+    let offset = mark_of(s, f"{id} offset {i}")
+    if offset > at
+      out += f"  char gap{i}[{offset - at}];\n"
+    else if offset < at
+      cant(s, "parts of its values lie in each other")
+    let kind = sv_kind(s, part)
+    if kind == 28 or kind == 29
+      let each = card_type(s, sv_part(s, part, 0), rows)
+      if has_slots(s, part, rows)
+        each = f"h_slot<{each}, {mark_of(s, f"{part} stride")}>"
+      let count = 1
+      if kind == 28
+        count = sv_count(s, part)
+        at = offset + card_size(s, part, rows)
+      out += f"  {each} m{i}[{count}];\n"
+    else
+      out += f"  {card_type(s, part, rows)} m{i};\n"
+      at = offset + card_size(s, part, rows)
+  return out + "};\n\n"
+
+# Values.
+
+fn is_constant(op: int) -> bool
+  return op == 1 or op >= 41 and op <= 51
+
+fn value_of(s: SpirvIn, id: int) -> text
+  if contains(s.says, id)
+    return s.says[id]
+  let at = s.made[id]
+  let op = s.code[at] % 65536
+  if not is_constant(op)
+    return f"_{id}"
+  if op == 41 or op == 48
+    return "true"
+  if op == 42 or op == 49
+    return "false"
+  let kind = said_type(s, s.code[at + 1])
+  if op == 46 or op == 1
+    return kind + "{}"
+  if op == 43 or op == 50
+    let bits = s.code[at + 3]
+    if kind == "float"
+      return f"as_type<float>({bits}u)"
+    if kind == "uint"
+      return f"{bits}u"
+    if bits >= 2147483648
+      bits -= 4294967296
+    return f"int({bits})"
+  let all: [text] = []
+  for i in at + 3..after_op(s, at)
+    push(all, value_of(s, s.code[i]))
+  return put_parts(s, s.code[at + 1], all)
+
+# A value from its parts.
+fn put_parts(s: SpirvIn, type: int, all: [text]) -> text
+  let kind = sv_kind(s, type)
+  if kind == 28
+    return said_type(s, type) + "{{" + join(all, ", ") + "}}"
+  if kind == 30
+    if is_on_card(s, type)
+      cant(s, "it makes a struct as it lies on the card")
+    return said_type(s, type) + "{" + join(all, ", ") + "}"
+  return said_type(s, type) + "(" + join(all, ", ") + ")"
+
+fn constant_number(s: SpirvIn, id: int) -> int
+  let at = s.made[id]
+  if not is_constant(op_at(s, at))
+    cant(s, "it chooses a part of a struct while it runs")
+    return 0
+  if op_at(s, at) == 46
+    return 0
+  return s.code[at + 3]
+
+# Whole numbers as `int` or `uint`, because Metal doesn't mix them in vectors.
+fn as_whole(s: SpirvIn, id: int, sign: text) -> text
+  let type = type_of(s, id)
+  let kind = said_type(s, type)
+  if sign == "" or sv_kind(s, type) == 20 or starts_with(kind, sign)
+    return value_of(s, id)
+  let count = ""
+  if sv_kind(s, type) == 23
+    count = text(sv_part(s, type, 1))
+  return f"{sign}{count}({value_of(s, id)})"
+
+fn base_sign(s: SpirvIn, type: int) -> text
+  if starts_with(said_type(s, type), "uint")
+    return "uint"
+  if starts_with(said_type(s, type), "int")
+    return "int"
+  return ""
+
+# Steps with one or two values. A and B stand for those.
+fn sv_steps() -> {int: text}
+  return {126: "-A", 127: "-A", 128: "A + B", 129: "A + B", 130: "A - B", 131: "A - B", 132: "A * B", 133: "A * B", 134: "A / B", 135: "A / B", 136: "A / B", 137: "A % B", 138: "A % B", 140: "fmod(A, B)", 141: "A - B * floor(A / B)", 142: "A * B", 143: "A * B", 144: "A * B", 145: "A * B", 146: "A * B", 148: "dot(A, B)", 84: "transpose(A)", 154: "any(A)", 155: "all(A)", 156: "isnan(A)", 157: "isinf(A)", 164: "A == B", 165: "A != B", 166: "A | B", 167: "A & B", 168: "!A", 170: "A == B", 171: "A != B", 172: "A > B", 173: "A > B", 174: "A >= B", 175: "A >= B", 176: "A < B", 177: "A < B", 178: "A <= B", 179: "A <= B", 180: "A == B", 181: "A == B", 182: "A != B", 183: "A != B", 184: "A < B", 185: "!(A >= B)", 186: "A > B", 187: "!(A <= B)", 188: "A <= B", 189: "!(A > B)", 190: "A >= B", 191: "!(A < B)", 194: "A >> B", 195: "A >> B", 196: "A << B", 197: "A | B", 198: "A ^ B", 199: "A & B", 200: "~A", 204: "reverse_bits(A)", 205: "popcount(A)", 207: "dfdx(A)", 208: "dfdy(A)", 209: "fwidth(A)", 210: "dfdx(A)", 211: "dfdy(A)", 212: "fwidth(A)", 213: "dfdx(A)", 214: "dfdy(A)", 215: "fwidth(A)", 109: "A", 110: "A", 111: "A", 112: "A", 113: "A", 114: "A", 115: "A", 83: "A"}
+
+# Those of GLSL.std.450.
+fn glsl_functions() -> {int: text}
+  return {1: "rint(A)", 2: "rint(A)", 3: "trunc(A)", 4: "abs(A)", 5: "abs(A)", 6: "sign(A)", 7: "sign(A)", 8: "floor(A)", 9: "ceil(A)", 10: "fract(A)", 11: "A * 0.017453292519943295f", 12: "A * 57.29577951308232f", 13: "sin(A)", 14: "cos(A)", 15: "tan(A)", 16: "asin(A)", 17: "acos(A)", 18: "atan(A)", 19: "sinh(A)", 20: "cosh(A)", 21: "tanh(A)", 22: "asinh(A)", 23: "acosh(A)", 24: "atanh(A)", 25: "atan2(A, B)", 26: "pow(A, B)", 27: "exp(A)", 28: "log(A)", 29: "exp2(A)", 30: "log2(A)", 31: "sqrt(A)", 32: "rsqrt(A)", 33: "determinant(A)", 37: "min(A, B)", 38: "min(A, B)", 39: "min(A, B)", 40: "max(A, B)", 41: "max(A, B)", 42: "max(A, B)", 43: "clamp(A, B, C)", 44: "clamp(A, B, C)", 45: "clamp(A, B, C)", 46: "mix(A, B, C)", 48: "step(A, B)", 49: "smoothstep(A, B, C)", 50: "fma(A, B, C)", 66: "length(A)", 67: "distance(A, B)", 68: "cross(A, B)", 69: "normalize(A)", 70: "faceforward(A, B, C)", 71: "reflect(A, B)", 72: "refract(A, B, C)", 79: "min(A, B)", 80: "max(A, B)", 81: "clamp(A, B, C)"}
+
+fn put_in(what: text, all: [text]) -> text
+  let out = ""
+  for i in 0..length(what)
+    let b = what[i]
+    # A capital letter that stands alone.
+    if b >= 65 and b <= 67 and b - 65 < length(all)
+      out += all[b - 65]
+    else
+      out += slice(what, i, i + 1)
+  return out
+
+fn say_step(s: SpirvIn, line: text)
+  push(s.out, line + "\n")
+
+# Gives a number its value.
+fn give(s: SpirvIn, at: int, value: text)
+  let id = s.code[at + 2]
+  let kind = said_type(s, s.code[at + 1])
+  push(s.first, f"    {kind} _{id};\n")
+  say_step(s, f"_{id} = {kind}({value});")
+
+fn spirv_step(s: SpirvIn, at: int)
+  let op = op_at(s, at)
+  let c = s.code
+  if contains(s.steps, op)
+    let sign = ""
+    if op >= 172 and op <= 179
+      sign = pick_word(op % 2 == 0, "uint", "int")
+    else if op == 134 or op == 137 or op == 194
+      sign = "uint"
+    else if op == 135 or op == 138 or op == 195
+      sign = "int"
+    else if op == 170 or op == 171
+      sign = base_sign(s, type_of(s, c[at + 3]))
+    else if op == 126 or op >= 128 and op <= 132 and op % 2 == 0 or op >= 196 and op <= 200
+      sign = base_sign(s, c[at + 1])
+    let all: [text] = []
+    for i in at + 3..after_op(s, at)
+      push(all, as_whole(s, c[i], sign))
+    give(s, at, put_in(s.steps[op], all))
+  else if op == 12
+    glsl_step(s, at)
+  else if op == 61
+    load_step(s, at)
+  else if op == 62
+    say_step(s, f"{value_of(s, c[at + 1])} = {value_of(s, c[at + 2])};")
+  else if op == 65 or op == 66
+    pointer_step(s, at)
+  else if op == 59
+    push(s.first, f"    {said_type(s, sv_part(s, c[at + 1], 1))} _{c[at + 2]};\n")
+    if after_op(s, at) > at + 4
+      say_step(s, f"_{c[at + 2]} = {value_of(s, c[at + 4])};")
+  else if op == 77
+    give(s, at, f"{value_of(s, c[at + 3])}[{value_of(s, c[at + 4])}]")
+  else if op == 78
+    copy_step(s, at, c[at + 3])
+    say_step(s, f"_{c[at + 2]}[{value_of(s, c[at + 5])}] = {value_of(s, c[at + 4])};")
+  else if op == 79
+    shuffle_step(s, at)
+  else if op == 80
+    let all: [text] = []
+    for i in at + 3..after_op(s, at)
+      push(all, value_of(s, c[i]))
+    give_raw(s, at, put_parts(s, c[at + 1], all))
+  else if op == 81
+    give_raw(s, at, value_of(s, c[at + 3]) + part_path(s, type_of(s, c[at + 3]), at + 4, after_op(s, at)))
+  else if op == 82
+    copy_step(s, at, c[at + 4])
+    say_step(s, f"_{c[at + 2]}{part_path(s, c[at + 1], at + 5, after_op(s, at))} = {value_of(s, c[at + 3])};")
+  else if op == 124
+    give(s, at, f"as_type<{said_type(s, c[at + 1])}>({value_of(s, c[at + 3])})")
+  else if op == 139
+    let kind = base_sign(s, c[at + 1])
+    let a = as_whole(s, c[at + 3], kind)
+    let b = as_whole(s, c[at + 4], kind)
+    give(s, at, f"({a} % {b} + {b}) % {b}")
+  else if op == 169
+    if sv_kind(s, type_of(s, c[at + 3])) == 23
+      give(s, at, f"select({value_of(s, c[at + 5])}, {value_of(s, c[at + 4])}, {value_of(s, c[at + 3])})")
+    else
+      give_raw(s, at, f"{value_of(s, c[at + 3])} ? {value_of(s, c[at + 4])} : {value_of(s, c[at + 5])}")
+  else if op == 86
+    # A picture with its reader.
+    s.says[c[at + 2]] = value_of(s, c[at + 3])
+    s.says[-c[at + 2]] = value_of(s, c[at + 4])
+  else if op == 100
+    s.says[c[at + 2]] = value_of(s, c[at + 3])
+  else if op >= 87 and op <= 97 or op >= 103 and op <= 106
+    picture_step(s, at)
+  else if op == 57
+    let all: [text] = []
+    for i in at + 4..after_op(s, at)
+      push(all, value_of(s, c[i]))
+    let call = f"f{c[at + 3]}(" + join(all, ", ") + ")"
+    if sv_kind(s, c[at + 1]) == 19
+      say_step(s, call + ";")
+    else
+      give_raw(s, at, call)
+  else if op == 1
+    give_raw(s, at, said_type(s, c[at + 1]) + "{}")
+  else if op != 0 and op != 8 and op != 317 and op != 245
+    cant(s, f"it has a step of the kind {op}")
+
+fn pick_word(yes: bool, a: text, b: text) -> text
+  if yes
+    return a
+  return b
+
+fn give_raw(s: SpirvIn, at: int, value: text)
+  let kind = sv_kind(s, s.code[at + 1])
+  # Something from memory of the card can be packed.
+  if kind != 28 and kind != 30
+    give(s, at, value)
+    return
+  push(s.first, f"    {said_type(s, s.code[at + 1])} _{s.code[at + 2]};\n")
+  say_step(s, f"_{s.code[at + 2]} = {value};")
+
+fn copy_step(s: SpirvIn, at: int, from: int)
+  give_raw(s, at, value_of(s, from))
+
+# The way into a value from words of the code, such as `.m2[1]`.
+fn part_path(s: SpirvIn, type: int, from: int, to: int) -> text
+  let out = ""
+  let now = type
+  for i in from..to
+    let n = s.code[i]
+    let kind = sv_kind(s, now)
+    if kind == 30
+      out += f".m{n}"
+      if is_on_card(s, now) and (is_in_rows(s, now, n) or sv_kind(s, sv_part(s, now, n)) == 28)
+        cant(s, "it takes a list or a matrix out of a struct as it lies on the card")
+      now = sv_part(s, now, n)
+    else
+      out += f"[{n}]"
+      now = sv_part(s, now, 0)
+  return out
+
+fn glsl_step(s: SpirvIn, at: int)
+  let which = s.code[at + 4]
+  let all: [text] = []
+  let sign = ""
+  if contains([5, 7, 39, 42, 45], which)
+    sign = "int"
+  if contains([38, 41, 44], which)
+    sign = "uint"
+  for i in at + 5..after_op(s, at)
+    push(all, as_whole(s, s.code[i], sign))
+  if not contains(s.glsl, which)
+    cant(s, f"it has a function of the kind {which}")
+    return
+  let what = s.glsl[which]
+  # Metal has these only for vectors.
+  if sv_kind(s, type_of(s, s.code[at + 5])) == 22
+    if which == 66
+      what = "abs(A)"
+    if which == 67
+      what = "abs(A - B)"
+    if which == 69
+      what = "sign(A)"
+    if which == 70 or which == 71 or which == 72
+      cant(s, "it mirrors a single number")
+  give(s, at, put_in(what, all))
+
+fn load_step(s: SpirvIn, at: int)
+  let from = s.code[at + 3]
+  let kind = sv_kind(s, s.code[at + 1])
+  if kind == 25 or kind == 26
+    s.says[s.code[at + 2]] = value_of(s, from)
+  else if kind == 24 and contains(s.turned, from)
+    give(s, at, f"transpose({value_of(s, from)})")
+  else if kind == 28 and contains(s.inside, from)
+    cant(s, "it copies a whole list from the card")
+  else
+    give_raw(s, at, value_of(s, from))
+
+fn pointer_step(s: SpirvIn, at: int)
+  let c = s.code
+  let from = c[at + 3]
+  let out = value_of(s, from)
+  let on_card = contains(s.inside, from)
+  let now = 0
+  if on_card
+    now = s.inside[from]
+  else
+    now = sv_part(s, type_of(s, from), 1)
+  let rows = contains(s.turned, from)
+  for i in at + 4..after_op(s, at)
+    let kind = sv_kind(s, now)
+    if kind == 30
+      let n = constant_number(s, c[i])
+      out += f".m{n}"
+      rows = on_card and is_in_rows(s, now, n)
+      if s.why != ""
+        return
+      now = sv_part(s, now, n)
+    else
+      if kind == 24 and rows
+        out = f"transpose({out})"
+        rows = false
+      out += f"[{value_of(s, c[i])}]"
+      if (kind == 28 or kind == 29) and on_card and has_slots(s, now, rows)
+        out += ".v"
+      now = sv_part(s, now, 0)
+  let id = c[at + 2]
+  s.says[id] = out
+  if on_card
+    s.inside[id] = now
+  if rows
+    s.turned[id] = true
+
+fn shuffle_step(s: SpirvIn, at: int)
+  let c = s.code
+  let count = sv_part(s, type_of(s, c[at + 3]), 1)
+  let all: [text] = []
+  for i in at + 5..after_op(s, at)
+    if c[i] < count
+      push(all, f"{value_of(s, c[at + 3])}[{c[i]}]")
+    else if c[i] == 4294967295
+      push(all, "0")
+    else
+      push(all, f"{value_of(s, c[at + 4])}[{c[i] - count}]")
+  give(s, at, put_parts(s, c[at + 1], all))
+
+# Reads a picture, or asks for its size.
+fn picture_step(s: SpirvIn, at: int)
+  let c = s.code
+  let op = op_at(s, at)
+  let what = c[at + 3]
+  let type = type_of(s, what)
+  if sv_kind(s, type) == 27
+    type = sv_part(s, type, 0)
+  let is_deep = is_deep_picture(s, type)
+  let is_list = sv_part(s, type, 3) == 1
+  let t = value_of(s, what)
+  if op >= 103
+    let level = "0"
+    if op == 103
+      level = value_of(s, c[at + 4])
+    if op == 103 or op == 104
+      let size = f"int({t}.get_width({level})), int({t}.get_height({level}))"
+      if is_list
+        size += f", int({t}.get_array_size())"
+      give(s, at, f"int{pick_int(is_list, 3, 2)}({size})")
+    else if op == 106
+      give(s, at, f"{t}.get_num_mip_levels()")
+    else
+      cant(s, "it asks which size of a picture it would read")
+    return
+  let place = value_of(s, c[at + 4])
+  let compares = op == 89 or op == 90 or op == 93 or op == 94 or op == 97
+  let next = at + pick_int(compares or op == 96, 6, 5)
+  # What comes behind says which size of the picture to read, and how far beside the place.
+  let level = ""
+  let offset = ""
+  if next < after_op(s, at)
+    let how = c[next]
+    next += 1
+    if bit_and(how, 1) != 0
+      level = f", bias({value_of(s, c[next])})"
+      next += 1
+    if bit_and(how, 2) != 0
+      level = f", level({value_of(s, c[next])})"
+      if op == 95
+        level = f", uint({value_of(s, c[next])})"
+      next += 1
+    if bit_and(how, 4) != 0
+      level = f", gradient2d({value_of(s, c[next])}, {value_of(s, c[next + 1])})"
+      next += 2
+    if bit_and(how, 8) != 0
+      offset = f", {value_of(s, c[next])}"
+      next += 1
+    if how > 15
+      cant(s, "it reads a picture in a way that is new to Noice")
+  let where = place
+  if sv_kind(s, type_of(s, c[at + 4])) == 23 and sv_part(s, type_of(s, c[at + 4]), 1) > 2
+    where = place + ".xy"
+  let layer = ""
+  if is_list
+    layer = f", uint(rint(float({place}.z)))"
+  let out = ""
+  if op == 95
+    out = f"{t}.read(uint2({where}){layer}{level})"
+  else if op == 87 or op == 88 or op == 89 or op == 90 or op == 96 or op == 97
+    let reader = get(s.says, -what, "")
+    if op == 87 or op == 88
+      out = f"{t}.sample({reader}, {where}{layer}{level}{offset})"
+    else if op == 89 or op == 90
+      out = f"{t}.sample_compare({reader}, {where}{layer}, {value_of(s, c[at + 5])}{level}{offset})"
+    else if op == 97
+      out = f"{t}.gather_compare({reader}, {where}{layer}, {value_of(s, c[at + 5])}{offset})"
+    else
+      if offset == ""
+        offset = ", int2(0)"
+      out = f"{t}.gather({reader}, {where}{layer}{offset}"
+      if not is_deep
+        out += f", component::{slice("xyzw", constant_number(s, c[at + 5]) % 4, constant_number(s, c[at + 5]) % 4 + 1)}"
+      out += ")"
+  else
+    cant(s, "it divides the place in a picture itself")
+  give(s, at, out)
+
+# Blocks.
+
+# Where the last step of a block is, and the one before it when that says where a part of the program ends.
+fn end_of_block(s: SpirvIn, label: int) -> [int]
+  let at = after_op(s, s.made[label])
+  let merge = -1
+  while at < length(s.code)
+    let op = op_at(s, at)
+    if op == 246 or op == 247
+      merge = at
+    if op >= 249 and op <= 255 or op == 4416
+      return [at, merge]
+    at = after_op(s, at)
+  cant(s, "a block has no end")
+  return [length(s.code) - 1, -1]
+
+# What the next block gets from this one. All of it is read before it is used, because some can depend on each other.
+fn hand_on(s: SpirvIn, from: int, to: int)
+  let at = after_op(s, s.made[to])
+  while op_at(s, at) == 245 or op_at(s, at) == 8 or op_at(s, at) == 317
+    if op_at(s, at) == 245
+      for i in 0..(after_op(s, at) - at - 3) // 2
+        if s.code[at + 4 + i * 2] == from
+          say_step(s, f"next_{s.code[at + 2]} = {value_of(s, s.code[at + 3 + i * 2])};")
+    at = after_op(s, at)
+
+# Goes from one block to another. False when that one has to be written here.
+fn is_left(s: SpirvIn, from: int, to: int, next: int) -> bool
+  hand_on(s, from, to)
+  if to == next
+    return true
+  let i = length(s.ends) - 1
+  while i >= 0
+    if s.ends[i] == to
+      if i < length(s.ends) - 1
+        s.leaps += 1
+        say_step(s, f"leaves = {to};")
+      say_step(s, "break;")
+      return true
+    i -= 1
+  return length(s.opened) > 0 and s.opened[length(s.opened) - 1] == to
+
+fn sv_go(s: SpirvIn, from: int, to: int, next: int)
+  if not is_left(s, from, to, next)
+    write_blocks(s, to, next)
+
+# After a part that a `break` left for a place further out.
+fn leap_on(s: SpirvIn, before: int)
+  if s.leaps > before and length(s.ends) > 0
+    say_step(s, "if (leaves != 0)\n{")
+    say_step(s, f"if (leaves == {s.ends[length(s.ends) - 1]}) leaves = 0;")
+    say_step(s, "break;\n}")
+
+# Writes the blocks from this one on, until `next`, a `break` or the end.
+fn write_blocks(s: SpirvIn, start: int, next: int)
+  let label = start
+  # So that a program that isn't right doesn't go on for ever.
+  while s.why == ""
+    s.words += 1
+    if s.words > 100000
+      cant(s, "it goes in circles")
+      return
+    let ends = end_of_block(s, label)
+    if s.why != ""
+      return
+    let last = ends[0]
+    let merge = ends[1]
+    let after = 0
+    if merge >= 0
+      after = s.code[merge + 1]
+    if merge >= 0 and op_at(s, merge) == 246 and not contains(s.opened, label)
+      let again = s.code[merge + 2]
+      if again == label
+        cant(s, "it has a loop of a single block")
+        return
+      let before = s.leaps
+      push(s.opened, label)
+      push(s.ends, after)
+      say_step(s, "for (;;)\n{\ndo\n{")
+      push(s.ends, again)
+      write_blocks(s, label, -1)
+      pop(s.ends)
+      say_step(s, "} while (false);")
+      leap_on(s, before)
+      write_blocks(s, again, label)
+      pop(s.ends)
+      pop(s.opened)
+      say_step(s, "}")
+      leap_on(s, before)
+      label = after
+      continue
+    write_steps(s, label)
+    let op = op_at(s, last)
+    if op == 249
+      if is_left(s, label, s.code[last + 1], next)
+        return
+      label = s.code[last + 1]
+      continue
+    if op == 250
+      let is_choice = merge >= 0 and op_at(s, merge) == 247
+      let until = pick_int(is_choice, after, next)
+      say_step(s, f"if ({value_of(s, s.code[last + 1])})\n" + "{")
+      sv_go(s, label, s.code[last + 2], until)
+      say_step(s, "}\nelse\n{")
+      sv_go(s, label, s.code[last + 3], until)
+      say_step(s, "}")
+      if not is_choice
+        return
+      label = after
+      continue
+    if op == 251
+      if merge < 0
+        cant(s, "it has a choice without an end")
+        return
+      write_choice(s, label, last, after)
+      label = after
+      continue
+    if op == 254
+      say_step(s, f"return {value_of(s, s.code[last + 1])};")
+    else if op == 253 or op == 252 or op == 4416
+      if op != 253
+        say_step(s, "discard_fragment();")
+      if s.gives
+        cant(s, "a function that gives something can end without it")
+      say_step(s, "return;")
+    return
+
+fn write_steps(s: SpirvIn, label: int)
+  let at = after_op(s, s.made[label])
+  while op_at(s, at) == 245
+    let id = s.code[at + 2]
+    let kind = said_type(s, s.code[at + 1])
+    push(s.first, f"    {kind} _{id};\n    {kind} next_{id};\n")
+    say_step(s, f"_{id} = next_{id};")
+    at = after_op(s, at)
+  while s.why == ""
+    let op = op_at(s, at)
+    if op >= 246 and op <= 255 or op == 4416
+      return
+    spirv_step(s, at)
+    at = after_op(s, at)
+
+fn write_choice(s: SpirvIn, from: int, at: int, after: int)
+  let c = s.code
+  let cases: {int: [text]} = {}
+  let places: [int] = []
+  let i = at + 2
+  while i < after_op(s, at)
+    let label = c[i]
+    let word = "default:"
+    if i > at + 2
+      let n = c[i - 1]
+      word = f"case {value_text(n, base_sign(s, type_of(s, c[at + 1])))}:"
+    if label != after
+      if not contains(cases, label)
+        cases[label] = []
+        push(places, s.made[label])
+      push(cases[label], word)
+    else
+      # Nothing happens then, but the next block can get something from here.
+      hand_on(s, from, after)
+    i += 2
+  # A case that goes on in the next one stands before it.
+  sort(places)
+  let before = s.leaps
+  for label, words in cases
+    hand_on(s, from, label)
+  push(s.ends, after)
+  say_step(s, f"switch ({value_of(s, c[at + 1])})\n" + "{")
+  for k, place in places
+    let label = c[place + 1]
+    let next = -1
+    if k + 1 < length(places)
+      next = c[places[k + 1] + 1]
+    say_step(s, join(cases[label], "\n") + "\n{")
+    write_blocks(s, label, next)
+    say_step(s, "}")
+  pop(s.ends)
+  say_step(s, "}")
+  leap_on(s, before)
+
+fn value_text(bits: int, sign: text) -> text
+  if sign == "uint"
+    return f"{bits}u"
+  if bits >= 2147483648
+    return text(bits - 4294967296)
+  return text(bits)
+
+# The whole text.
+
+fn write_function(s: SpirvIn, at: int) -> text
+  let c = s.code
+  let next = after_op(s, at)
+  let takes: [text] = []
+  while op_at(s, next) == 55
+    let type = c[next + 1]
+    if sv_kind(s, type) == 32
+      let to = sv_part(s, type, 1)
+      if sv_part(s, type, 0) != 7 and sv_part(s, type, 0) != 6
+        cant(s, "a function takes a picture or memory of the card")
+      push(takes, f"thread {said_type(s, to)}& _{c[next + 2]}")
+    else
+      push(takes, f"{said_type(s, type)} _{c[next + 2]}")
+    next = after_op(s, next)
+  s.first = []
+  s.out = []
+  s.ends = []
+  s.opened = []
+  s.gives = sv_kind(s, c[at + 1]) != 19
+  write_blocks(s, c[next + 1], -1)
+  let out = f"  {said_type(s, c[at + 1])} f{c[at + 2]}({join(takes, ", ")})\n" + "  {\n    int leaves = 0;\n"
+  return out + join(s.first, "") + join(s.out, "") + "  }\n\n"
+
+# A line of one of the structs for what comes in or goes out, and one that copies it. `from` and `to` are the names of both sides.
+fn stage_text(s: SpirvIn, entry: int) -> text
+  let c = s.code
+  let corners = c[entry + 1] == 0
+  if c[entry + 1] != 0 and c[entry + 1] != 4
+    cant(s, "it is neither for corners nor for dots")
+  let head = ""
+  let members = ""
+  let comes = ""
+  let goes = ""
+  let takes: [text] = []
+  let before = ""
+  let behind = ""
+  let functions = ""
+  let start = c[entry + 2]
+  let used = used_in_stage(s, entry)
+  let at = 5
+  while at < length(c) and s.why == ""
+    let op = op_at(s, at)
+    if op == 30
+      head += said_struct(s, c[at + 1])
+    else if op == 54
+      functions += write_function(s, at)
+      # Its own variables are in it, so go on after its end.
+      while op_at(s, at) != 56
+        at = after_op(s, at)
+    else if op == 59
+      let id = c[at + 2]
+      let type = sv_part(s, c[at + 1], 1)
+      let class = c[at + 3]
+      let place = mark_of(s, f"{id} location")
+      let builtin = mark_of(s, f"{id} builtin")
+      if class == 6
+        members += f"  {said_type(s, type)} _{id}"
+        if after_op(s, at) > at + 4
+          members += f" = {value_of(s, c[at + 4])}"
+        members += ";\n"
+      else if not contains(used, id)
+        # Of another function in the same file.
+        head += ""
+      else if class == 1 or class == 3
+        let kind = said_type(s, type)
+        members += f"  {kind} _{id};\n"
+        if builtin >= 0
+          let word = builtin_word(s, builtin, corners, class == 1)
+          if class == 1
+            push(takes, f"{word} b{id} {builtin_mark(builtin)}")
+            before += f"  s._{id} = {kind}(b{id});\n"
+          else
+            goes += f"  {word} _{id} {builtin_mark(builtin)};\n"
+            behind += f"  o._{id} = s._{id};\n"
+        else if place < 0 or sv_kind(s, type) > 23
+          cant(s, "what goes from corners to dots can only be numbers and vectors with a location")
+        else
+          let how = f"[[user(locn{place})"
+          if mark_of(s, f"{id} flat") >= 0
+            how += ", flat"
+          else if mark_of(s, f"{id} straight") >= 0
+            how += ", center_no_perspective"
+          else if mark_of(s, f"{id} middle") >= 0
+            how += ", centroid_perspective"
+          else if mark_of(s, f"{id} sample") >= 0
+            how += ", sample_perspective"
+          if corners and class == 1
+            how = f"[[attribute({place})"
+          if not corners and class == 3
+            how = f"[[color({place})"
+          if class == 1
+            comes += f"  {kind} _{id} {how}]];\n"
+            before += f"  s._{id} = in._{id};\n"
+          else
+            goes += f"  {kind} _{id} {how}]];\n"
+            behind += f"  o._{id} = s._{id};\n"
+      else if class == 0 or class == 2 or class == 12
+        let set = max(mark_of(s, f"{id} set"), 0)
+        let binding = max(mark_of(s, f"{id} binding"), 0)
+        let kind = sv_kind(s, type)
+        if set > 3 or binding > 15 or kind != 25 and (binding > 4 or kind == 26 and set > 2)
+          cant(s, "on a Mac, a shader reads up to 4 inputs, with values, lists and readers among the first 5 of each, and no reader in the last one")
+        if kind == 30
+          let word = "constant"
+          if class == 12 or mark_of(s, f"{type} list") >= 0
+            word = "const device"
+          members += f"  {word} S{type}* _{id};\n"
+          push(takes, f"{word} S{type}* b{id} [[buffer({buffer_place(set, binding)})]]")
+          s.says[id] = f"(*_{id})"
+          s.inside[id] = type
+        else
+          let place_word = f"texture({picture_place(set, binding)})"
+          if kind == 26
+            place_word = f"sampler({reader_place(set, binding)})"
+          members += f"  {said_type(s, type)} _{id};\n"
+          push(takes, f"{said_type(s, type)} b{id} [[{place_word}]]")
+        before += f"  s._{id} = b{id};\n"
+      else
+        cant(s, f"it has a variable of the kind {class}")
+    at = after_op(s, at)
+  let out = "#include <metal_stdlib>\nusing namespace metal;\n\ntemplate<typename T, int n> struct h_slot { T v; char rest[n - sizeof(T)]; };\n\n" + head
+  out += "struct Stage\n{\n" + members + "\n" + functions + "};\n\n"
+  if comes != ""
+    out += "struct In\n{\n" + comes + "};\n\n"
+    insert(takes, 0, "In in [[stage_in]]")
+  let gives = "void"
+  if goes != ""
+    out += "struct Out\n{\n" + goes + "};\n\n"
+    gives = "Out"
+    behind = "  Out o;\n" + behind + "  return o;\n"
+  out += pick_word(corners, "vertex ", "fragment ") + f"{gives} begin({join(takes, ", ")})\n" + "{\n  Stage s;\n" + before + f"  s.f{start}();\n" + behind + "}\n"
+  return out
+
+# The variables that go in and out are in the line of the function, and the others are used by a step of any function.
+fn used_in_stage(s: SpirvIn, entry: int) -> {int: bool}
+  let out: {int: bool} = {}
+  let from = entry + 3 + length(spirv_text(s, entry + 3)) // 4 + 1
+  for i in from..after_op(s, entry)
+    out[s.code[i]] = true
+  let at = 5
+  while at < length(s.code)
+    let op = op_at(s, at)
+    if op == 59 and contains([0, 2, 12], s.code[at + 3])
+      out[s.code[at + 2]] = true
+    at = after_op(s, at)
+  return out
+
+fn builtin_word(s: SpirvIn, builtin: int, corners: bool, comes: bool) -> text
+  if builtin == 0 and corners and not comes or builtin == 15 and comes
+    return "float4"
+  if (builtin == 42 or builtin == 43) and corners or builtin == 18
+    return "uint"
+  if builtin == 17
+    return "bool"
+  if builtin == 22 and not comes
+    return "float"
+  cant(s, f"it uses the value {builtin} of the card")
+  return "float"
+
+fn builtin_mark(builtin: int) -> text
+  return get({0: "[[position]]", 15: "[[position]]", 42: "[[vertex_id]]", 43: "[[instance_id]]", 17: "[[front_facing]]", 18: "[[sample_id]]", 22: "[[depth(any)]]"}, builtin, "")

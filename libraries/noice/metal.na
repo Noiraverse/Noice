@@ -9,6 +9,7 @@
 # The values of model-vs are in `buffer(1)`, where `metal_sets` puts them. The Mac compiles all of them when a program needs them.
 use direct
 use mac
+use spirv
 use tools
 use vulkan
 use wayland
@@ -16,8 +17,10 @@ use wayland
 # Something that Vulkan would have a number for, which here is its place in `things`. `object` is what Metal has for it, and `other` a second
 # thing, such as the sampler beside a picture. `at` is where something begins. `is_window` is for the picture that macOS gives for each frame.
 # A pass has the places of its other pictures in `inside` of a frame: `deep` for how far away the dots are and `resolve` for the mix of all samples, or -1.
-# For a pipeline, `other` is how it uses that. `seen` has the pictures of a set, each with its sampler.
-record CardThing object=0 other=0 at=0 form=0 w=0 h=0 levels=1 keeps=false is_window=false inside:[int] seen:[int] deep=-1 resolve=-1 stores=true samples=1 cull=0
+# For a pipeline, `other` is how it uses that. `seen` has the pictures of a set, each with its sampler, and `parts` what a set of a stage has: the
+# place, the kind, what Metal has for it, and where it begins, one after the other. `code` is a shader in SPIR-V, and `is_stage` says that a pipeline has such shaders. That one
+# has its own `shape`, and `shift` and `slope` for how it moves what is far.
+record CardThing object=0 other=0 at=0 form=0 w=0 h=0 levels=1 keeps=false is_window=false inside:[int] seen:[int] deep=-1 resolve=-1 stores=true samples=1 cull=0 layers=1 parts:[int] code:bytes is_stage=false shape=3 shift=0.0 slope=0.0 keeps_deep=false stores_deep=false
 
 # `encoder` is what takes commands at the moment, and `draws` says that it takes those of a pass. `corners` has the lists of a mesh, and `order`
 # its order. `names` has what is asked most often, as numbers, because finding those takes longer than the rest.
@@ -37,6 +40,9 @@ record Metal
   order=0
   order_at=0
   order_kind=0
+  # Whether the pipeline is one of a stage, and what its corners make: 3 for triangles, and 4 for a strip of them.
+  staged=false
+  shape=3
   # The size of what is drawn into.
   w=0
   h=0
@@ -166,6 +172,8 @@ fn end_part(m: Metal, which: int)
     mac_ask(one.other, "release")
   for i in 0..length(one.seen) // 2
     mac_ask(one.seen[i * 2], "release")
+  for i in 0..length(one.parts) // 4
+    mac_ask(one.parts[i * 4 + 2], "release")
   m.things[which] = CardThing()
   push(m.free, which)
 
@@ -202,6 +210,10 @@ fn metal_form(form: int) -> int
     return 81
   if form == depth_colors
     return 252
+  if form == bright_colors
+    return 115
+  if form == whole_numbers
+    return 125
   return 0
 
 # How much of a color counts when it is mixed, from Vulkan's number for it.
@@ -235,12 +247,17 @@ fn metal_call(v: Vulkan, which: int, values: [int]) -> int
     metal_sets(m, values[3], values[4], v.scratch, values[5] - v.base, values[7] - v.base)
   else if which == cmd_draw_order
     let size = pick_int(m.order_kind == 1, 4, 2)
-    o_ask8(m.encoder, m.names[ask_draw_order], 3, values[1], m.order_kind, m.order, m.order_at + values[3] * size, values[2], values[4], values[5])
+    o_ask8(m.encoder, m.names[ask_draw_order], m.shape, values[1], m.order_kind, m.order, m.order_at + values[3] * size, values[2], values[4], values[5])
   else if which == cmd_draw
-    o_ask5(m.encoder, m.names[ask_draw], 3, values[3], values[1], values[2], values[4])
+    o_ask5(m.encoder, m.names[ask_draw], m.shape, values[3], values[1], values[2], values[4])
   else if which == cmd_pipeline
     let one = m.things[values[2]]
     o_ask1(m.encoder, m.names[ask_pipeline], one.object)
+    m.staged = one.is_stage
+    m.shape = one.shape
+    if one.is_stage
+      o_ask_slope(m.encoder, o_name("setDepthBias:slopeScale:clamp:"), one.shift, one.slope, 0.0)
+      mac_ask1(m.encoder, "setCullMode:", one.cull)
     if one.other != 0
       mac_ask1(m.encoder, "setDepthStencilState:", one.other)
       mac_ask1(m.encoder, "setCullMode:", one.cull)
@@ -283,6 +300,10 @@ fn metal_call(v: Vulkan, which: int, values: [int]) -> int
 fn metal_sets(m: Metal, first: int, count: int, all: bytes, where: int, shifts: int)
   if platform() != "mac"
     return
+  if m.staged
+    for i in 0..count
+      stage_set(m, first + i, m.things[address_in(all, where + i * 8)].parts)
+    return
   let shift = shifts
   for i in 0..count
     let set = m.things[address_in(all, where + i * 8)]
@@ -297,6 +318,24 @@ fn metal_sets(m: Metal, first: int, count: int, all: bytes, where: int, shifts: 
       # The values for the corners, or those for the dots.
       o_ask3(m.encoder, m.names[pick_int(at == 1, ask_buffer, ask_colors)], set.object, set.at + get_int32(all, shift), pick_int(at == 1, 1, 0))
       shift += 4
+
+# What a stage reads, for its corners and its dots. spirv.na says where they look for it.
+fn stage_set(m: Metal, set: int, parts: [int])
+  if platform() != "mac"
+    return
+  for i in 0..length(parts) // 4
+    let at = parts[i * 4]
+    let kind = parts[i * 4 + 1]
+    let what = parts[i * 4 + 2]
+    if kind == 0
+      o_ask2(m.encoder, m.names[ask_reader], what, reader_place(set, at))
+      mac_ask2(m.encoder, "setVertexSamplerState:atIndex:", what, reader_place(set, at))
+    else if kind == 2
+      o_ask2(m.encoder, m.names[ask_picture], what, picture_place(set, at))
+      mac_ask2(m.encoder, "setVertexTexture:atIndex:", what, picture_place(set, at))
+    else
+      o_ask3(m.encoder, m.names[ask_colors], what, parts[i * 4 + 3], buffer_place(set, at))
+      o_ask3(m.encoder, m.names[ask_buffer], what, parts[i * 4 + 3], buffer_place(set, at))
 
 # As `call_again` in scenes.na.
 fn metal_again(v: Vulkan, often: Often)
@@ -335,7 +374,7 @@ fn metal_command(v: Vulkan, m: Metal, which: int, values: [int]) -> int
     for level in number_at(v, levels + 4)..number_at(v, levels + 4) + number_at(v, levels + 8)
       let one = o_ask6(image, o_name("newTextureViewWithPixelFormat:textureType:levels:slices:"), form, 2, level, 1, 0, 1)
       let view = new_part(m, CardThing(object=one))
-      begin_metal_pass(m, CardThing(), [view], [number_in(v, color), number_in(v, color + 4), number_in(v, color + 8), number_in(v, color + 12)])
+      begin_metal_pass(m, CardThing(form=m.things[values[1]].form), [view], [number_in(v, color), number_in(v, color + 4), number_in(v, color + 8), number_in(v, color + 12)])
       end_encoder(m)
       end_part(m, view)
   else if which == cmd_copy_in
@@ -381,20 +420,21 @@ fn begin_metal_pass(m: Metal, pass: CardThing, views: [int], back: [number])
   end_encoder(m)
   let pool = o_begin()
   let about = mac_ask(mac_class("MTLRenderPassDescriptor"), "renderPassDescriptor")
-  let color = mac_ask1(mac_ask(about, "colorAttachments"), "objectAtIndexedSubscript:", 0)
-  mac_ask1(color, "setTexture:", seen_in(m, views[0]))
-  mac_ask1(color, "setLoadAction:", pick_int(pass.keeps, 1, 2))
-  mac_ask1(color, "setStoreAction:", 1)
-  if pass.resolve >= 0
-    mac_ask1(color, "setResolveTexture:", seen_in(m, views[pass.resolve]))
-    # 2 mixes the samples and forgets them, and 3 keeps them too.
-    mac_ask1(color, "setStoreAction:", pick_int(pass.stores, 3, 2))
-  o_ask_color(color, o_name("setClearColor:"), back[0], back[1], back[2], back[3])
+  if pass.form != 0
+    let color = mac_ask1(mac_ask(about, "colorAttachments"), "objectAtIndexedSubscript:", 0)
+    mac_ask1(color, "setTexture:", seen_in(m, views[0]))
+    mac_ask1(color, "setLoadAction:", pick_int(pass.keeps, 1, 2))
+    mac_ask1(color, "setStoreAction:", 1)
+    if pass.resolve >= 0
+      mac_ask1(color, "setResolveTexture:", seen_in(m, views[pass.resolve]))
+      # 2 mixes the samples and forgets them, and 3 keeps them too.
+      mac_ask1(color, "setStoreAction:", pick_int(pass.stores, 3, 2))
+    o_ask_color(color, o_name("setClearColor:"), back[0], back[1], back[2], back[3])
   if pass.deep >= 0
     let deep = mac_ask(about, "depthAttachment")
     mac_ask1(deep, "setTexture:", seen_in(m, views[pass.deep]))
-    mac_ask1(deep, "setLoadAction:", 2)
-    mac_ask1(deep, "setStoreAction:", 0)
+    mac_ask1(deep, "setLoadAction:", pick_int(pass.keeps_deep, 1, 2))
+    mac_ask1(deep, "setStoreAction:", pick_int(pass.stores_deep, 1, 0))
     o_ask_number(deep, o_name("setClearDepth:"), 1.0)
   m.encoder = mac_ask(mac_ask1(m.commands, "renderCommandEncoderWithDescriptor:", about), "retain")
   if pass.deep >= 0
@@ -451,7 +491,12 @@ fn metal_part(v: Vulkan, m: Metal, which: int, values: [int]) -> int
     # 2 is for the card alone. It is read by shaders, which is 1, and drawn into, which is 4.
     mac_ask1(what, "setStorageMode:", 2)
     mac_ask1(what, "setUsage:", 5)
+    one.layers = number_at(v, about + 44)
+    if one.layers > 1
+      mac_ask1(what, "setTextureType:", 3)
+      mac_ask1(what, "setArrayLength:", one.layers)
     let samples = number_at(v, about + 48)
+    one.samples = samples
     if samples > 1
       mac_ask1(what, "setTextureType:", 4)
       mac_ask1(what, "setSampleCount:", samples)
@@ -463,10 +508,12 @@ fn metal_part(v: Vulkan, m: Metal, which: int, values: [int]) -> int
     one.is_window = image.is_window
     if image.is_window
       one.object = 0
-    else if number_at(v, about + 60) == 0 and number_at(v, about + 64) >= image.levels and one.form == image.form
+    else if image.samples > 1 or number_at(v, about + 32) == 1 and image.layers == 1 and number_at(v, about + 60) == 0 and number_at(v, about + 64) >= image.levels and one.form == image.form
       one.object = mac_ask(image.object, "retain")
     else
-      one.object = o_ask6(image.object, o_name("newTextureViewWithPixelFormat:textureType:levels:slices:"), metal_form(one.form), 2, number_at(v, about + 60), number_at(v, about + 64), 0, 1)
+      # 5 is a list of layers for Vulkan, which is 3 here, and 2 is a single picture.
+      let kind = pick_int(number_at(v, about + 32) == 5, 3, 2)
+      one.object = o_ask6(image.object, o_name("newTextureViewWithPixelFormat:textureType:levels:slices:"), metal_form(one.form), kind, number_at(v, about + 60), number_at(v, about + 64), number_at(v, about + 68), number_at(v, about + 72))
       good = one.object != 0
   else if which == create_buffer
     one.w = place_at(v, about + 24)
@@ -475,14 +522,17 @@ fn metal_part(v: Vulkan, m: Metal, which: int, values: [int]) -> int
     good = one.object != 0
   else if which == create_pass
     let first = place_at(v, about + 24)
-    one.form = number_at(v, first + 4)
+    let part = place_at(v, about + 40)
+    if number_at(v, part + 24) > 0
+      one.form = number_at(v, first + 4)
     one.keeps = number_at(v, first + 12) == 0
     one.stores = number_at(v, first + 16) == 0
-    let part = place_at(v, about + 40)
     if place_at(v, part + 40) != 0
       one.resolve = number_at(v, place_at(v, part + 40))
     if place_at(v, part + 48) != 0
       one.deep = number_at(v, place_at(v, part + 48))
+      one.keeps_deep = number_at(v, first + one.deep * 36 + 12) == 0
+      one.stores_deep = number_at(v, first + one.deep * 36 + 16) == 0
   else if which == create_frame
     one.w = number_at(v, about + 48)
     one.h = number_at(v, about + 52)
@@ -492,10 +542,11 @@ fn metal_part(v: Vulkan, m: Metal, which: int, values: [int]) -> int
     let head = bytes(4)
     vk_copy_out(head, place_at(v, about + 32), 4)
     if get_int32(head, 0) == 119734787
-      # shortcut: SPIR-V has to become Metal's own language first. Shaders as text do that in hlsl.na.
-      v.why = "Noice can't use shaders in SPIR-V on Macs yet"
+      # It becomes Metal's own language with the pipeline, which knows the name of its function.
+      one.code = bytes(place_at(v, about + 24))
+      vk_copy_out(one.code, place_at(v, about + 32), length(one.code))
       o_end(pool)
-      return -8
+      return hand_part(v, m, to, one)
     let size = place_at(v, about + 24)
     let source = bytes(size)
     vk_copy_out(source, place_at(v, about + 32), size)
@@ -510,6 +561,9 @@ fn metal_part(v: Vulkan, m: Metal, which: int, values: [int]) -> int
     mac_ask1(what, "setMinFilter:", number_at(v, about + 24))
     if number_at(v, about + 68) != 0
       mac_ask1(what, "setMipFilter:", number_at(v, about + 28) + 1)
+    if number_at(v, about + 56) != 0
+      # Metal has Vulkan's numbers for these.
+      mac_ask1(what, "setCompareFunction:", number_at(v, about + 60))
     let ways = [2, 3, 0, 0]
     mac_ask1(what, "setSAddressMode:", ways[number_at(v, about + 32)])
     mac_ask1(what, "setTAddressMode:", ways[number_at(v, about + 36)])
@@ -574,10 +628,25 @@ fn metal_pipeline(v: Vulkan, m: Metal, about: int) -> CardThing
   let pool = o_begin()
   let what = mac_ask(new_object("MTLRenderPipelineDescriptor"), "autorelease")
   let stages = place_at(v, about + 24)
-  for i, name in ["setVertexFunction:", "setFragmentFunction:"]
-    let library_place = m.things[place_at(v, stages + i * 48 + 24)].object
-    let function = mac_ask1(library_place, "newFunctionWithName:", mac_text(text_at(place_at(v, stages + i * 48 + 32))))
-    mac_ask1(what, name, function)
+  for i in 0..number_at(v, about + 20)
+    let shader = place_at(v, stages + i * 48 + 24)
+    let start = text_at(place_at(v, stages + i * 48 + 32))
+    let library_place = m.things[shader].object
+    if length(m.things[shader].code) > 0
+      let source = metal_from_spirv(m.things[shader].code, start) else problem
+        v.why = problem.message
+        o_end(pool)
+        return out
+      let mistakes = metal_mistakes(v, source)
+      if mistakes != ""
+        v.why = "Metal didn't take the shader: " + mistakes
+        o_end(pool)
+        return out
+      library_place = m.tried
+      start = "begin"
+      out.is_stage = true
+    let function = mac_ask1(library_place, "newFunctionWithName:", mac_text(start))
+    mac_ask1(what, pick_word(i == 0, "setVertexFunction:", "setFragmentFunction:"), function)
     mac_ask(function, "release")
   let input = place_at(v, about + 32)
   if number_at(v, input + 20) > 0
@@ -592,20 +661,23 @@ fn metal_pipeline(v: Vulkan, m: Metal, about: int) -> CardThing
     for i in 0..number_at(v, input + 32)
       let part = mac_ask1(mac_ask(corners, "attributes"), "objectAtIndexedSubscript:", number_at(v, parts + i * 16))
       # Two to four numbers, and four whole ones, of which those with one or two bytes can be from 0 to 1.
-      let forms = {103: 29, 106: 30, 109: 31, 107: 39, 37: 9, 95: 15, 91: 21}
+      let forms = {100: 28, 103: 29, 106: 30, 109: 31, 98: 36, 101: 37, 107: 39, 37: 9, 95: 15, 91: 21}
       mac_ask1(part, "setFormat:", forms[number_at(v, parts + i * 16 + 8)])
       mac_ask1(part, "setOffset:", number_at(v, parts + i * 16 + 12))
       mac_ask1(part, "setBufferIndex:", first_corners + number_at(v, parts + i * 16 + 4))
     mac_ask1(what, "setVertexDescriptor:", corners)
   let color = mac_ask1(mac_ask(what, "colorAttachments"), "objectAtIndexedSubscript:", 0)
   let pass = m.things[place_at(v, about + 112)]
-  mac_ask1(color, "setPixelFormat:", metal_form(pass.form))
+  if pass.form != 0
+    mac_ask1(color, "setPixelFormat:", metal_form(pass.form))
   mac_ask1(what, "setRasterSampleCount:", number_at(v, place_at(v, about + 72) + 20))
   let mix = place_at(v, place_at(v, about + 88) + 32)
-  mac_ask1(color, "setBlendingEnabled:", number_at(v, mix))
+  mac_ask1(color, "setBlendingEnabled:", pick_int(pass.form != 0, number_at(v, mix), 0))
   for i, name in ["setSourceRGBBlendFactor:", "setDestinationRGBBlendFactor:", "", "setSourceAlphaBlendFactor:", "setDestinationAlphaBlendFactor:"]
     if name != ""
       mac_ask1(color, name, metal_share(number_at(v, mix + 4 + i * 4)))
+  if number_at(v, place_at(v, about + 40) + 20) == 4
+    out.shape = 4
   let wrong = space(v, 8)
   if pass.deep >= 0
     mac_ask1(what, "setDepthAttachmentPixelFormat:", 252)
@@ -616,7 +688,11 @@ fn metal_pipeline(v: Vulkan, m: Metal, about: int) -> CardThing
     mac_ask1(how, "setDepthCompareFunction:", pick_int(looks, number_at(v, deep + 28), 7))
     mac_ask1(how, "setDepthWriteEnabled:", pick_int(looks, number_at(v, deep + 24), 0))
     out.other = mac_ask1(m.card, "newDepthStencilStateWithDescriptor:", how)
-    out.cull = number_at(v, place_at(v, about + 64) + 32)
+    let sides = place_at(v, about + 64)
+    out.cull = number_at(v, sides + 32)
+    if out.is_stage and number_at(v, sides + 40) != 0
+      out.shift = number_in(v, sides + 44)
+      out.slope = number_in(v, sides + 52)
     # So that `end_part` knows that `other` is its own.
     out.samples = -1
   out.object = mac_ask2(m.card, "newRenderPipelineStateWithDescriptor:error:", what, wrong)
@@ -644,10 +720,20 @@ fn metal_frame(v: Vulkan, m: Metal, which: int, values: [int]) -> int
         # They come in their order.
         let what = place_at(v, about + 40)
         push(set.seen, mac_ask(m.things[place_at(v, what + 8)].object, "retain"), m.things[place_at(v, what)].object)
+      else if number_at(v, about + 36) == 0 or number_at(v, about + 36) == 2
+        let kind = number_at(v, about + 36)
+        let one = m.things[place_at(v, place_at(v, about + 40) + pick_int(kind == 2, 8, 0))].object
+        push(set.parts, number_at(v, about + 24), kind, mac_ask(one, "retain"), 0)
       else
         let what = place_at(v, about + 48)
-        set.object = mac_ask(m.things[place_at(v, what)].object, "retain")
-        set.at = place_at(v, what + 8)
+        let kind = number_at(v, about + 36)
+        let one = m.things[place_at(v, what)].object
+        # Values and lists, which a stage can have. Those of `scenes.na` are lists too, or move with each draw.
+        if kind == 6 or kind == 7
+          push(set.parts, number_at(v, about + 24), kind, mac_ask(one, "retain"), place_at(v, what + 8))
+        if kind != 6
+          set.object = mac_ask(one, "retain")
+          set.at = place_at(v, what + 8)
   else if which == free_sets
     let one = place_at(v, values[3])
     let all = m.things[values[1]].inside

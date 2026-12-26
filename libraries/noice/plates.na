@@ -441,10 +441,12 @@ fn made_stage(v: Vulkan, plan: StagePlan, corners: int, dots: int, stage: Stage)
   let pass = plate_pass(v, stage.form, stage.samples, false, stage.deep, false, false)
   let what = block_of(v, 144, [0, 28, 20, pick_int(dots == 0, 1, 2), 24, block_of(v, 96, stages), 32, input, 40, shape, 56, area, 64, block_of(v, 64, sides), 72, samples_used, 80, deep, 88, colors, 96, changing, 104, stage.layout, 112, pass])
   let out = space(v, 8)
+  v.why = ""
   let result = vk(v, create_pipeline, [v.device, 0, 1, what, 0, out])
   if result == 0
     return place_at(v, out)
-  v.why = f"the graphics card didn't take the stage and gave {result}"
+  if platform() != "mac" or v.why == ""
+    v.why = f"the graphics card didn't take the stage and gave {result}"
   return 0
 
 fn do_free_stage(window: Window, stage: Stage)
