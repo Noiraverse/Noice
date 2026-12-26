@@ -10,6 +10,7 @@ use dots
 use gpu
 use tools
 use system
+use through
 use vulkan
 use wayland
 use window
@@ -133,6 +134,7 @@ fn present_own(window: Window, d: Direct, v: Vulkan) -> bool
   if not is_slot_free(v, v.slots[v.slot], -1)
     return false
   let glass = Glass(w=v.w, h=v.h, address=v.image_rooms[0].place, back=d.back)
+  see_through(window, d.back)
   d.parts = [0, 0, v.w, v.h]
   d.skipped = false
   show_wayland(window, d, glass)

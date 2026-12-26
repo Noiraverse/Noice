@@ -2030,7 +2030,11 @@ fn show_direct(window: Window)
   else if not d.small
     image = next_picture(v)
   if image >= 0
-    start_drawing(v, commands, pick_int(v.began, v.rest_pass, v.pass), v.frames[image], v.w, v.h, back_bits(d.back))
+    let back = back_bits(d.back)
+    if platform() != "windows"
+      # The desktop shows through this one, as through a canvas.
+      back = canvas_bits(d.back)
+    start_drawing(v, commands, pick_int(v.began, v.rest_pass, v.pass), v.frames[image], v.w, v.h, back)
     draw_layers(d, v, commands, v.w, v.h)
     vk(v, cmd_end_pass, [commands])
     if platform() != "windows"

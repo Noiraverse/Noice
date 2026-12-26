@@ -1,5 +1,5 @@
 # Opens real windows on a desktop with Wayland, and works them with the mouse and the keyboard of tools/hand.py. It needs sway,
-# whose screen can also be one that nobody sees:
+# whose screen can also be one that nobody sees, and grim:
 #   WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c /dev/null &
 #   WAYLAND_DISPLAY=wayland-1 dbus-run-session -- build/linux_test
 # With NOICE_DIRECT=vulkan and NOICE_DIRECT_PROCESSOR=1, Vulkan draws. With NOICE_BAR=own, it tries the title bar that Noice draws where the desktop has none. For that, sway needs a file
@@ -231,6 +231,9 @@ fn try_strip(t: Test)
   same(t, "the room beside a panel", f"{window.w}x{window.h}", "1000x652")
   noice.close_window(window)
   let ui = noice.Ui()
+  # Half white on the gray that sway has where nothing is.
+  ui.back = noice.faded(16777215, 0.5)
+  let dot = "build/dot.ppm"
   let hand = 0
   let clicks = 0
   let sizes: [text] = []
@@ -247,9 +250,15 @@ fn try_strip(t: Test)
     noice.every(panel, 0.05)
     if hand == 0
       hand = start("python3", split("tools/hand.py|de|wait 1|move 100 675|click|wait 1", "|"), "", "")
+      start("sh", ["-c", f"sleep 0.5; grim -t ppm -g '500,654 1x1' {dot}"], "", "")
     if clicks == 2 or clock() - begun > 20000000
       break
   same(t, "the sizes of a panel", join(sizes, " "), "1000x48 300x80")
+  let seen = read_file(dot) else ""
+  let gray = 0
+  if seen != ""
+    gray = seen[length(seen) - 1]
+  same(t, f"whether the desktop shows through a panel, which is {gray}", text(gray > 140 and gray < 180), "true")
   same(t, "clicks on a panel", text(clicks), "2")
   noice.close_window(panel)
 

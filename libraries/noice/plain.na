@@ -8,6 +8,7 @@ use records
 use reset
 use rows
 use shrink
+use through
 use tiles
 use tools
 use vulkan
@@ -181,21 +182,14 @@ fn paint_canvas(window: Window, easel: Easel, ui: Ui)
     glass.address = vk_address(glass.dots, glass.dots, 0)
 
 fn fill_easel(glass: Glass, easel: Easel, color: int)
-  let much = alpha_of(color)
-  let on_black = 0
-  let on_white = 0
-  for size in [65536, 256, 1]
-    let part = shade(color, size) * much * 255.0
-    on_black += int(part + 0.5) * size
-    on_white += int(part + (1.0 - much) * 255.0 + 0.5) * size
   let count = glass.w * glass.h
-  easel.solid = much >= 1.0
-  paint_plain(glass.dots, 0, count, on_black)
+  easel.solid = alpha_of(color) >= 1.0
+  paint_plain(glass.dots, 0, count, color_on(color, 0.0))
   if easel.solid
     easel.white = bytes(4)
   else
     easel.white = bytes(count * 4)
-    paint_plain(easel.white, 0, count, on_white)
+    paint_plain(easel.white, 0, count, color_on(color, 255.0))
 
 fn start_plain_canvas(window: Window, d: Direct, picture: int, back: int)
   let before = glass_of(window)

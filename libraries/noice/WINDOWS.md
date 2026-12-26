@@ -239,6 +239,15 @@ fn main()
 
 `edges` are the sides that it touches. Between two sides across from each other, a width or a height of 0 fills all the room. `keeps` is how much room other windows leave free for it, and -1 lets it go below what other panels keep, which a wallpaper wants. `margin` is a gap to the edges. `level` is `"background"`, `"bottom"`, `"top"` or `"overlay"`, from below all windows to above everything. `keys` is `"none"`, `"asked"` for a window that gets the keyboard when someone clicks it, or `"all"` for one that takes it right away, such as a launcher.
 
+The desktop shows through any window on Linux whose `ui.back` is faded, or the color for `clear` in a loop of your own. With nothing left of that color, only what the program draws is there, such as a panel with round corners:
+
+```
+ui.back = noice.faded(ui.back, 0.0)
+noice.round_box(ui, 0.0, 0.0, number(window.w), number(window.h), 12.0, noice.faded(ui.panel, 0.9))
+```
+
+The processor draws such a window twice to find out how much shows, so a large one takes more time.
+
 `change_strip` changes all of that later. The desktop finds its own settings for the window by the title. labwc, Sway, Hyprland and KDE have such windows. GNOME and Windows don't, and `open_strip` gives back none there.
 
 ## Sizes

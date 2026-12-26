@@ -93,7 +93,7 @@ jobs:
       - name: Get a desktop
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends sway wl-clipboard libvulkan1 mesa-vulkan-drivers libshaderc1 libxkbcommon-tools fonts-dejavu-core pulseaudio dbus python3-gi
+          sudo apt-get install -y --no-install-recommends sway grim wl-clipboard libvulkan1 mesa-vulkan-drivers libshaderc1 libxkbcommon-tools fonts-dejavu-core pulseaudio dbus python3-gi
       - run: build/noira build linux_test.na --out build/linux_test
       - name: Windows with Wayland
         run: |

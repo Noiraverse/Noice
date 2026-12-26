@@ -573,7 +573,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `begin(ui, input: Input)`: before the first widget
 - `finish(ui)`: after the last one
 - `is_settled(window, ui) -> bool`: whether a frame with a layout is ready to be shown
-- `clear(window, back: int)`: fills it with a color
+- `clear(window, back: int)`: fills it with a color. On Linux, the desktop shows through one of `faded`
 - `draw_boxes(window, ui)`: draws the widgets
 - `show(window)`: puts the frame on the screen
 - `fit_window(window, w: int, h: int)`: keeps sizes right on every screen. Call it in each frame

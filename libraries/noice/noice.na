@@ -3262,6 +3262,8 @@ fn read_from(file: text, place: int) -> Grown or mistake
 fn format_size(count: int) -> text
   return do_format_size(count)
 
+# Fills the window with a color. On Linux, the desktop shows through a color of `faded`, and `ui.back` does the same for `next_frame`.
+# On Windows, such a color fills the window as if it weren't faded.
 fn clear(window: Window, back: int)
   if window.handle == 0
     return

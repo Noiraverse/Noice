@@ -1,0 +1,63 @@
+# Windows on Linux through which the desktop shows, when `clear` gets a color of `faded`. The processor draws them twice, on black
+# and on white, as it does with canvases in plain.na. How much both differ says how much of the desktop shows. The card keeps the
+# alpha in its picture anyway.
+use direct
+use dots
+use noice
+use rows
+use shapes
+use vulkan
+use wayland
+use window
+
+# A color with its alpha in it, as it looks on something that has `rest` in each of its parts, from 0 for black to 255 for white.
+fn color_on(color: int, rest: number) -> int
+  let much = alpha_of(color)
+  let out = 0
+  for size in [65536, 256, 1]
+    out += int(shade(color, size) * much * 255.0 + (1.0 - much) * rest + 0.5) * size
+  return out
+
+# Whether something shows through the window from this frame on.
+fn see_through(window: Window, back: int)
+  let y = wayland_of(window)
+  let through = alpha_of(back) < 1.0
+  if through == y.through
+    return
+  y.through = through
+  if not through
+    y.white = bytes(0)
+  for image in y.sheets
+    # The desktop knows for each picture whether it has an alpha, so all of them are made again. No other picture has this size.
+    image.w = 0
+
+# The same parts as the ones that were just drawn, on white.
+fn draw_on_white(window: Window, glass: Glass, ui: Ui, back: int, scale: number, left: int, top: int)
+  let y = wayland_of(window)
+  if not y.through
+    return
+  if length(y.white) != length(glass.dots)
+    y.white = bytes(length(glass.dots))
+  swap_white(y, glass)
+  let paint = back
+  if back >= 0
+    paint = color_on(back, 255.0)
+  draw_parts(window, glass, ui, paint, scale, left, top)
+  swap_white(y, glass)
+
+fn swap_white(y: Wayland, glass: Glass)
+  let other = take glass.dots
+  glass.dots = take y.white
+  glass.address = vk_address(glass.dots, glass.dots, 0)
+  y.white = other
+
+# Puts a part of the picture into one for the desktop, with its alpha.
+fn copy_through(y: Wayland, image: Surface, glass: Glass, x: int, top: int, w: int, h: int)
+  let row = bytes(w * 4)
+  let white = bytes(w * 4)
+  for line in top..top + h
+    let from = (line * glass.w + x) * 4
+    copy_row(row, 0, glass.dots, from, w)
+    copy_row(white, 0, y.white, from, w)
+    alpha_row(row, white, w)
+    vk_copy_in(image.place + from, row, w * 4)

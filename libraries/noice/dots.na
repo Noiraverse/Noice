@@ -7,6 +7,7 @@ use gpu
 use letters
 use noice
 use system
+use through
 use plain
 use reset
 use rows
@@ -70,21 +71,33 @@ fn draw_own(window: Window, ui: Ui)
       glass.parts_to_draw = whole
     window.back = -1
     window.behind = true
-    for k in 0..length(glass.parts_to_draw) // 4
-      glass.left = glass.parts_to_draw[k * 4]
-      glass.top = glass.parts_to_draw[k * 4 + 1]
-      glass.right = glass.left + glass.parts_to_draw[k * 4 + 2]
-      glass.bottom = glass.top + glass.parts_to_draw[k * 4 + 3]
+    if platform() != "windows"
+      let paint = back
       if back >= 0
-        paint_box(glass, 0, 0, glass.w, glass.h, back % 16777216)
-      draw_every(window, glass, ui, scale, number(left), number(top))
-      if left > 0 or top > 0
-        paint_box(glass, 0, 0, left, glass.h, 0)
-        paint_box(glass, glass.w - left, 0, glass.w, glass.h, 0)
-        paint_box(glass, 0, 0, glass.w, top, 0)
-        paint_box(glass, 0, glass.h - top, glass.w, glass.h, 0)
+        see_through(window, back)
+        paint = color_on(back, 0.0)
+      draw_parts(window, glass, ui, paint, scale, left, top)
+      draw_on_white(window, glass, ui, back, scale, left, top)
+    else
+      draw_parts(window, glass, ui, back, scale, left, top)
     if window.direct
       note_parts(window.direct, glass)
+
+# Draws `ui` into each part that changed, over the color `back`, or over what is there when it is below 0.
+fn draw_parts(window: Window, glass: Glass, ui: Ui, back: int, scale: number, left: int, top: int)
+  for k in 0..length(glass.parts_to_draw) // 4
+    glass.left = glass.parts_to_draw[k * 4]
+    glass.top = glass.parts_to_draw[k * 4 + 1]
+    glass.right = glass.left + glass.parts_to_draw[k * 4 + 2]
+    glass.bottom = glass.top + glass.parts_to_draw[k * 4 + 3]
+    if back >= 0
+      paint_box(glass, 0, 0, glass.w, glass.h, back % 16777216)
+    draw_every(window, glass, ui, scale, number(left), number(top))
+    if left > 0 or top > 0
+      paint_box(glass, 0, 0, left, glass.h, 0)
+      paint_box(glass, glass.w - left, 0, glass.w, glass.h, 0)
+      paint_box(glass, 0, 0, glass.w, top, 0)
+      paint_box(glass, 0, glass.h - top, glass.w, glass.h, 0)
 
 fn paint_box(glass: Glass, left: int, top: int, right: int, bottom: int, color: int)
   let x = max(left, glass.left)

@@ -19,6 +19,7 @@ use paths
 use plain
 use stuck
 use system
+use through
 use tools
 use vulkan
 use window
@@ -122,6 +123,9 @@ record Wayland
   can_size=true
   # The color behind everything in the window.
   back=0
+  # Whether the desktop shows through it, and then how the window looks on white, for through.na.
+  through=false
+  white:bytes
   # The smallest and the largest size, or 0.
   least_w=0
   least_h=0
@@ -779,7 +783,9 @@ fn show_wayland(window: Window, d: Direct, glass: Glass)
     let top = image.stale[k * 4 + 1]
     let w = image.stale[k * 4 + 2]
     let h = image.stale[k * 4 + 3]
-    if w == glass.w
+    if y.through and length(glass.dots) > 0
+      copy_through(y, image, glass, x, top, w, h)
+    else if w == glass.w
       vk_copy(image.place + top * w * 4, glass.address + top * w * 4, w * h * 4)
     else
       for row in top..top + h
@@ -825,8 +831,8 @@ fn free_sheet(window: Window, d: Direct, y: Wayland, w: int, h: int) -> int
       if image.free and image.w == w and image.h == h
         return k
     return -1
-  # 1 is blue, green, red and a byte that means nothing.
-  let made = new_sheet(y, w, h, 1)
+  # 1 is blue, green, red and a byte that means nothing, and with 0 the byte is an alpha.
+  let made = new_sheet(y, w, h, pick_int(y.through, 0, 1))
   if made
     push(y.sheets, made)
     return length(y.sheets) - 1
