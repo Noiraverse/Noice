@@ -263,6 +263,8 @@ def look_at(name):
     if not os.path.exists(file):
         return f"{name}: FAILED, no picture. {said}"
     w, h, rows = read_png_or_bmp(file)
+    if w == 0 or h == 0:
+        return f"{name}: FAILED, an empty picture. {said}"
     colors = collections.Counter(bytes(r[i:i + 3]) for r in rows[::3] for i in range(0, w * 3, 3))
     back, often = colors.most_common(1)[0]
     fault = "" if (w, h) == (1280, 720) and len(colors) > 20 and often < 0.97 * w * h / 3 and max(abs(a - b) for a, b in zip(back, (30, 30, 40))) < 4 else " FAILED"
