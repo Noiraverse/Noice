@@ -100,30 +100,46 @@ fn signs_of(name: text) -> text
 
 # The number in Unicode, or 0 for keys that type nothing.
 fn sign_number(name: text) -> int
+  let which = number_of_sign(name)
+  if which < 256
+    return which
+  if which >= 16777216
+    return which - 16777216
+  if which >= 65408 and which < 65472
+    # The number block. The numbers of its signs end like those of the usual ones.
+    let out = which - 65408
+    if out == 32 or out >= 42 and out <= 57 or out == 61
+      return out
+    return 0
+  return hex_behind(" " + to_hex(which) + " ")
+
+# The number that XKB has for a sign, which a layout names or writes as a number such as 0x61. 0 for one that nobody knows here.
+fn number_of_sign(name: text) -> int
   if length(name) == 1
     return name[0]
-  if name == "" or name == "NoSymbol"
+  if starts_with(name, "0x")
+    return number_in_hex(name, 2)
+  if length(name) >= 5 and name[0] == 85 and is_hex(name, 1)
+    return number_in_hex(name, 1) + 16777216
+  if name == ""
     return 0
-  if name[0] == 85 and length(name) >= 5 and is_hex(name, 1)
-    return number_in_hex(name, 1)
-  if starts_with(name, "0x100") or starts_with(name, "0x101")
-    return max(number_in_hex(name, 2) - 16777216, 0)
-  if starts_with(name, "KP_")
-    if length(name) == 4
-      return name[3]
-    let at = find(["KP_Space", "KP_Equal", "KP_Multiply", "KP_Add", "KP_Separator", "KP_Subtract", "KP_Decimal", "KP_Divide"], name)
-    if at < 0
-      return 0
-    return [32, 61, 42, 43, 44, 45, 46, 47][at]
+  return hex_behind("\n" + name + " ")
+
+# The number that stands behind these letters in the list, or 0.
+fn hex_behind(what: text) -> int
   let all = embed("keysigns.txt")
-  let at = find(all, "\n" + name + " ")
+  let at = find(all, what)
   if at < 0
     return 0
-  at += length(name) + 2
-  let out = 0
-  while all[at] != 10
-    out = out * 16 + digit_in_hex(all[at])
-    at += 1
+  return number_in_hex(slice(all, at + length(what), min(at + length(what) + 8, length(all))), 0)
+
+fn to_hex(n: int) -> text
+  let out = ""
+  let left = n
+  while left > 0
+    let digit = left % 16
+    out = slice("0123456789abcdef", digit, digit + 1) + out
+    left = left // 16
   return out
 
 fn digit_in_hex(c: int) -> int
@@ -160,15 +176,12 @@ fn unicode_of(what: text) -> int
     return (c - 224) * 4096 + (what[1] - 128) * 64 + what[2] - 128
   return 0
 
-# Keys that put an accent on the next letter.
+# Keys that put an accent on the next letter, or 0.
 fn accent_of(name: text) -> int
-  if not starts_with(name, "dead_")
+  let which = number_of_sign(name) - 65104
+  if which < 0 or which > 18
     return 0
-  let names = ["grave", "acute", "circumflex", "tilde", "macron", "breve", "abovedot", "diaeresis", "hook", "abovering", "doubleacute", "caron", "horn", "belowdot", "cedilla", "ogonek"]
-  let at = find(names, slice(name, 5, length(name)))
-  if at < 0
-    return 0
-  return [768, 769, 770, 771, 772, 774, 775, 776, 777, 778, 779, 780, 795, 803, 807, 808][at]
+  return [768, 769, 770, 771, 772, 774, 775, 776, 778, 779, 780, 807, 808, 0, 0, 0, 803, 777, 795][which]
 
 # The accent as a sign of its own.
 fn lone_accent(accent: int) -> text
@@ -433,7 +446,7 @@ fn usual_kind(signs: [text]) -> text
   let count = length(signs)
   if count <= 1
     return "\"ONE_LEVEL"
-  let pad = starts_with(signs[0], "KP_") or starts_with(signs[1], "KP_")
+  let pad = is_on_number_block(signs[0]) or is_on_number_block(signs[1])
   let small = are_small_and_large(signs[0], signs[1])
   if count == 2
     if small
@@ -455,3 +468,7 @@ fn are_small_and_large(a: text, b: text) -> bool
   let small = signs_of(a)
   let large = signs_of(b)
   return small != large and lower(small) == small and upper(small) == large
+
+fn is_on_number_block(name: text) -> bool
+  let which = number_of_sign(name)
+  return which >= 65408 and which < 65472
