@@ -100,7 +100,6 @@ jobs:
         run: |
           export XDG_RUNTIME_DIR="$PWD/build/desktop"
           mkdir -m 700 "$XDG_RUNTIME_DIR"
-          export SWAYSOCK="$XDG_RUNTIME_DIR/sway"
           printf "output HEADLESS-1 resolution 1000x700\ndefault_border none\n" > build/sway.txt
           WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c build/sway.txt &
           desktop=$!
@@ -120,6 +119,14 @@ jobs:
           code=0
           wait $stays || code=$?
           [ $code = 1 ]
+      - name: Several screens
+        run: |
+          export XDG_RUNTIME_DIR="$PWD/build/screens"
+          mkdir -m 700 "$XDG_RUNTIME_DIR"
+          export SWAYSOCK="$XDG_RUNTIME_DIR/sway"
+          WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c build/sway.txt &
+          for i in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/wayland-1" ] && break; sleep 0.1; done
+          WAYLAND_DISPLAY=wayland-1 build/linux_test screens
       - run: build/noira build shader_test.na --out build/shader_test
       - name: Shaders with Vulkan
         run: NOICE_DIRECT_PROCESSOR=1 build/shader_test

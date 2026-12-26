@@ -3,6 +3,8 @@
 #   WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c /dev/null &
 #   WAYLAND_DISPLAY=wayland-1 dbus-run-session -- build/linux_test
 # With the word "touch", it needs the fingers of tools/touch.na, with the steps that .github/workflows/ci.yml has.
+# With the word "screens", it tries several screens. That needs a sway of its own, because sway 1.11 sometimes crashes when a screen comes or
+# goes after all the other tests, and SWAYSOCK has to say where it hears orders.
 # With NOICE_DIRECT=vulkan and NOICE_DIRECT_PROCESSOR=1, Vulkan draws. With NOICE_BAR=own, it tries the title bar that Noice draws where the desktop has none. For that, sway needs a file
 # with "output HEADLESS-1 resolution 1000x700" and "default_border none" instead of /dev/null.
 use noice
@@ -18,6 +20,8 @@ fn main()
   try_keyboard(t)
   if length(args()) > 0 and args()[0] == "stay"
     stay()
+  else if length(args()) > 0 and args()[0] == "screens"
+    try_screens(t)
   else if length(args()) > 0
     try_touch(t)
   else if environment("NOICE_BAR") == "own"
@@ -28,7 +32,6 @@ fn main()
     try try_many(t)
     try try_moving(t)
     try_strip(t)
-    try_screens(t)
     try try_programs(t)
     if environment("DBUS_SESSION_BUS_ADDRESS") != ""
       try try_desk(t)
@@ -203,7 +206,7 @@ fn try_copies(t: Test)
     value = noice.edit(ui, value, "")
     noice.every(window, 0.05)
     if hand == 0 and finished(first) and clock() - begun > 500000
-      hand = start("python3", split("tools/hand.py|de|move 100 23|click|down 29|key 47|up 29|key 30|down 29|key 30|key 46|up 29|wait 1", "|"), "", "")
+      hand = start("python3", split("tools/hand.py|de|move 100 23|click|down 29|key 47|up 29|key 30|down 29|key 30|key 46|up 29|wait 6", "|"), "", "")
     if other == 0 and value == "ä copya"
       other = start("sh", ["-c", f"sleep 1; wl-paste -n > {pasted}"], "", "")
     if other != 0 and finished(other) or clock() - begun > 20000000
@@ -349,9 +352,6 @@ fn try_strip(t: Test)
 
 # A second screen comes and goes. A panel sits on it, and ends with it.
 fn try_screens(t: Test)
-  if environment("SWAYSOCK") == ""
-    print("not tried: several screens, because SWAYSOCK isn't set")
-    return
   let window = noice.open_app("Screens", 400, 200)
   let input = noice.Input()
   same(t, "the only screen", screens_of(window), "HEADLESS-1 0 0 1000x700")
