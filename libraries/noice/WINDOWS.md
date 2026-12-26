@@ -362,7 +362,7 @@ if window.new_phone_widget > 0
   push(numbers, window.new_phone_widget)
 ```
 
-Save the numbers, because they stay the same. In each frame, `noice.phone_widget_picture(window, number, w, h)` gives a picture for `noice.picture`, or 0 until there is one. Android draws a widget into it only when something changes. While a finger moves something else, a new picture waits, so that no frame is late. `noice.touch_phone_widget` hands a finger over to the widget, and the program decides which ones are meant for it. Widgets have no shadows, and moving parts in them aren't as smooth as on a home screen made for Android.
+Save the numbers, because they stay the same. In each frame, `noice.phone_widget_picture(window, number, w, h)` gives a picture for `noice.picture`, or 0 until there is one. Android draws a widget into it only when something changes. While a finger moves something else, and for a moment after that, a new picture waits, so that no frame is late. `noice.touch_phone_widget` hands a finger over to the widget, and the program decides which ones are meant for it. Widgets have no shadows, and moving parts in them aren't as smooth as on a home screen made for Android.
 
 An app can also control the whole phone, for a mode that leaves only a few apps. `app.txt` needs the line `owner` for that, and someone with a computer has to make the app the owner of the phone once, as [Noira's docs](https://github.com/Noiraverse/Noira/blob/main/FEATURES.md#apps-for-android) say. `noice.owns_phone()` is true from then on. It needs Noira 0.3.64 or newer.
 

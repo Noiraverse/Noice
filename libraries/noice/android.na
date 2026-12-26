@@ -121,6 +121,8 @@ const widget_came = 40002
 # where the window begins on the screen. `free` is the part that nothing of the system covers, in dots from the left and the top, and `known` says that Android told it. `waits_for` is the time
 # until which a new screen waits for that.
 record Phone
+  # When a finger was last on the screen, for the widgets.
+  finger_at=-1000000000
   # The widgets of other apps that the program shows.
   widgets:[ShownWidget]
   activity=0
@@ -179,8 +181,9 @@ record Phone
   rate=0
 
 # A widget of another app, how large the program wants it in dots of the screen, and whether Android has a new picture of it. `lost` is
-# true when the card forgot the last one, and `touched` while a finger is on it.
-record ShownWidget number=0 w=0 h=0 fresh=false lost=false touched=false painting:Painting?
+# true when the card forgot the last one, and `touched` while a finger is on it. The answer to
+# that finger may cost a frame, so for a while after `touched_at` its pictures come at once.
+record ShownWidget number=0 w=0 h=0 fresh=false lost=false touched=false touched_at=-1000000000 painting:Painting?
 
 fn number_at_place(place: int) -> int
   let out = bytes(8)
@@ -1051,6 +1054,9 @@ fn look_of_kind(window: Window, id: text, size: int) -> Painting?
     return out
   return none
 
+# How long a page can go on moving after a finger let go.
+const until_rest = 600000
+
 fn has_look(one: ShownWidget) -> bool
   if one.painting
     return one.painting.picture != 0
@@ -1073,9 +1079,24 @@ fn picture_of_app_widget(window: Window, number: int, w: number, h: number) -> i
   if one.w != wide or one.h != high
     one.w = wide
     one.h = high
+    # The old picture has another shape, so the new one shouldn't wait either.
+    one.touched_at = clock()
     ask_keys(phone, show_widget, [number, wide, high])
-  # Taking a picture can cost a frame, so it waits while a finger moves something else.
-  if one.fresh and (length(y.touches) == 0 or one.touched or not has_look(one))
+  # Taking a picture can cost a frame, so it waits while a finger moves something else, and until what it moved has come to rest.
+  let now = clock()
+  if length(y.touches) > 0
+    phone.finger_at = now
+  if one.touched
+    one.touched_at = now
+  let soon = phone.finger_at + until_rest - now
+  let calm = length(y.touches) == 0 and soon <= 0
+  let answers = one.touched or length(y.touches) == 0 and now - one.touched_at < until_rest * 2
+  if one.fresh and length(y.touches) == 0 and soon > 0 and not answers
+    # Nothing else may bring a frame then.
+    let left = max((soon + 999) // 1000, 1)
+    if window.soon == 0 or left < window.soon
+      window.soon = left
+  if one.fresh and (calm or answers or not has_look(one))
     one.fresh = false
     let about = bytes(4)
     put_int32(about, 0, number)
