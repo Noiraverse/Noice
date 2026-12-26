@@ -1,0 +1,80 @@
+# Messages of the system on Macs. They come in the name of the app, with its icon, when the program is in an app as `noira build` makes it.
+# macOS takes none from a program alone, so there, its program for scripts shows them.
+use desktop
+use mac
+use macdrop
+use tools
+use starts
+
+fn tell_on_a_mac(app: text, title: text, what: text) -> bool
+  if platform() != "mac"
+    return false
+  let pool = o_begin()
+  let out = told_by_app(title, what)
+  o_end(pool)
+  return out or tell_on_mac(app, title, what)
+
+# False when the program for scripts has to do it.
+fn told_by_app(title: text, what: text) -> bool
+  if not is_in_app()
+    return false
+  # This one has to be there for the rest, and isn't there in every program.
+  let library = mac_ask1(mac_class("NSBundle"), "bundleWithPath:", mac_text("/System/Library/Frameworks/UserNotifications.framework"))
+  if library == 0 or not is_so(library, "load")
+    return false
+  let center = mac_ask(mac_class("UNUserNotificationCenter"), "currentNotificationCenter")
+  let settings = mac_ask(mac_class("NSUserDefaults"), "standardUserDefaults")
+  if center == 0
+    return false
+  # The first time, macOS asks the person whether this app may do that, and drops what comes before the answer.
+  let asked = mac_text("NoiceAskedForMessages")
+  if bit_and(mac_ask1(settings, "boolForKey:", asked), 255) == 0
+    let answer = no_answer()
+    if answer != 0
+      # 4 is for messages, and 2 for a sound.
+      mac_ask2(center, "requestAuthorizationWithOptions:completionHandler:", 6, answer)
+      mac_ask2(settings, "setBool:forKey:", 1, asked)
+    return false
+  # macOS doesn't show those of the app that the person is using.
+  if is_so(mac_ask(mac_class("NSApplication"), "sharedApplication"), "isActive")
+    return false
+  let content = mac_ask(new_object("UNMutableNotificationContent"), "autorelease")
+  mac_ask1(content, "setTitle:", mac_text(title))
+  mac_ask1(content, "setBody:", mac_text(what))
+  mac_ask1(content, "setSound:", mac_ask(mac_class("UNNotificationSound"), "defaultSound"))
+  let name = mac_ask(mac_ask(mac_class("NSUUID"), "UUID"), "UUIDString")
+  let request = mac_ask3(mac_class("UNNotificationRequest"), "requestWithIdentifier:content:trigger:", name, content, 0)
+  mac_ask2(center, "addNotificationRequest:withCompletionHandler:", request, 0)
+  return true
+
+fn is_in_app() -> bool
+  let own = mac_ask(mac_class("NSBundle"), "mainBundle")
+  let place = said_by(mac_ask(own, "bundlePath"))
+  return mac_ask(own, "bundleIdentifier") != 0 and length(place) > 4 and slice(place, length(place) - 4, length(place)) == ".app"
+
+# macOS wants a function here that it can tell the answer to. Noira can't give it any, but this is what C makes of one that never ends:
+# its kind, what it is like, the function, and how long all of this is. The function is one of macOS that only says yes.
+# https://clang.llvm.org/docs/Block-ABI-Apple.html
+fn no_answer() -> int
+  if platform() != "mac"
+    return 0
+  let kind = o_class("__NSGlobalBlock__")
+  let says_yes = o_does(o_class_of(o_class("NSString")), o_name("supportsSecureCoding"))
+  if kind == 0 or says_yes == 0
+    return 0
+  let about = bytes(16)
+  put_address(about, 8, 32)
+  let out = bytes(32)
+  put_address(out, 0, kind)
+  # It is there as long as the program.
+  put_int32(out, 8, 268435456)
+  put_address(out, 16, says_yes)
+  put_address(out, 24, kept_by_mac(about))
+  return kept_by_mac(out)
+
+# Where a copy of it is, which stays.
+fn kept_by_mac(what: bytes) -> int
+  if platform() != "mac"
+    return 0
+  let kept = o_ask_bytes(o_class("NSData"), o_name("dataWithBytes:length:"), what, length(what))
+  return mac_ask(mac_ask(kept, "retain"), "bytes")

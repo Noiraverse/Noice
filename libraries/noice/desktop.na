@@ -3,6 +3,7 @@ use copies
 use draw
 use files
 use gpu
+use mactells
 use noice
 use system
 use tags
@@ -233,7 +234,7 @@ fn do_tell_person(window: Window, title: text, what: text) -> bool
     # The system shows nothing without one.
     head = app
   if platform() == "mac"
-    return tell_on_mac(letters_in(app), head, letters_in(what))
+    return tell_on_a_mac(letters_in(app), head, letters_in(what))
   return tell_on_windows(window, head, letters_in(what))
 
 # What isn't UTF-8 is read as an old program wrote it, with one byte for each letter. The system refuses it otherwise.
