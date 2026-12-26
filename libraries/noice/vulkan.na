@@ -444,8 +444,8 @@ fn start_vulkan(program: int, window: int, processor: bool, scenes: bool) -> Vul
   return v
 
 fn is_instance_made(v: Vulkan) -> bool
-  # So do pictures that Android has already. Its oldest phones only know the first version.
-  if platform() == "android" and is_instance_of(v, 4198400)
+  # So do pictures that Android has already, for an app whose own Java part can lend them. Its oldest phones only know the first version.
+  if platform() == "android" and c_variable("NOIRA_LENDS") == "1" and is_instance_of(v, 4198400)
     v.borrows = true
     return true
   return is_instance_of(v, pick_int(v.scenes, 4198400, 4194304))

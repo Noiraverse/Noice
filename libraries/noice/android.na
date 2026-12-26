@@ -130,6 +130,8 @@ const java_came = 40003
 record Phone
   # When a finger was last on the screen, for the widgets.
   finger_at=-1000000000
+  # The frame in which the last picture of a widget came.
+  took_at=-1
   # The widgets of other apps that the program shows.
   widgets:[ShownWidget]
   activity=0
@@ -189,9 +191,8 @@ record Phone
 
 # A widget of another app, how large the program wants it in dots of the screen, and whether Android has a new picture of it. `lost` is
 # true when the card forgot the last one, and `touched` while a finger is on it. The answer to
-# that finger may cost a frame, so for a while after `touched_at` its pictures come at once. `lent` is
-# the number of a picture that Java lends, and `copies` says that this didn't work.
-record ShownWidget number=0 w=0 h=0 fresh=false lost=false touched=false touched_at=-1000000000 lent=0 copies=false painting:Painting?
+# that finger may cost a frame, so for a while after `touched_at` its pictures come at once.
+record ShownWidget number=0 w=0 h=0 fresh=false lost=false touched=false touched_at=-1000000000 painting:Painting?
 
 fn number_at_place(place: int) -> int
   let out = bytes(8)
@@ -625,11 +626,10 @@ fn take_keys(d: Direct, y: Wayland, phone: Phone, what: int, at: int, size: int)
       else
         later(d, key_event(d, y, key_up, place_of_key(key)), "")
 
-  else if what == widget_changed and size == 8
+  else if what == widget_changed and size >= 4
     let one = widget_with(phone, said_number(phone, at))
     if one
       one.fresh = true
-      one.lent = said_number(phone, at + 4)
       note(d, 518)
   else if what == own_words and size > 0
     later(d, add_event(d, java_came), from_bytes(slice(phone.said, at, at + size)))
@@ -1142,7 +1142,7 @@ fn picture_of_app_widget(window: Window, number: int, w: number, h: number) -> i
     one.h = high
     # The old picture has another shape, so the new one shouldn't wait either.
     one.touched_at = clock()
-    ask_widget(window, phone, one)
+    ask_keys(phone, show_widget, [number, wide, high])
   # Taking a picture can cost a frame, so it waits while a finger moves something else, and until what it moved has come to rest.
   let now = clock()
   if length(y.touches) > 0
@@ -1157,20 +1157,13 @@ fn picture_of_app_widget(window: Window, number: int, w: number, h: number) -> i
     let left = max((soon + 999) // 1000, 1)
     if window.soon == 0 or left < window.soon
       window.soon = left
-  if one.fresh and (calm or answers or not has_look(one))
+  # A new screen gets its first picture without them, and then one comes in each frame.
+  let waits = phone.empty or phone.took_at == window.turn
+  if one.fresh and waits and (calm or answers or not has_look(one))
+    window.soon = 1
+  else if one.fresh and (calm or answers or not has_look(one))
+    phone.took_at = window.turn
     one.fresh = false
-    if one.lent != 0
-      let new = borrowed_picture(window, one.lent)
-      one.lent = 0
-      if new
-        if one.painting
-          free_painting(window, one.painting)
-        one.painting = new
-        return new.picture
-      # This picture can't come without a copy.
-      one.copies = true
-      ask_widget(window, phone, one)
-      return shown_already(one)
     let about = bytes(4)
     put_int32(about, 0, number)
     let looks = asked_with("NOIRA_APPS", picture_of_widget, about)
@@ -1181,24 +1174,13 @@ fn picture_of_app_widget(window: Window, number: int, w: number, h: number) -> i
   if one.lost or window.was_reset
     one.lost = false
     if one.painting
-      if length(one.painting.dots) > 0
-        update_painting(window, one.painting)
-      else
-        # A borrowed one is gone with the card.
-        ask_widget(window, phone, one)
+      update_painting(window, one.painting)
   return shown_already(one)
 
 fn shown_already(one: ShownWidget) -> int
   if one.painting
     return one.painting.picture
   return 0
-
-# The last number is 1 when Java should lend the pictures of this widget, and 0 when it should send them.
-fn ask_widget(window: Window, phone: Phone, one: ShownWidget)
-  let lends = 0
-  if not is_painted(window) and not one.copies
-    lends = pick_int(vulkan_of(window).borrows, 1, 0)
-  ask_keys(phone, show_widget, [one.number, one.w, one.h, lends])
 
 # After the card lost all pictures: those of the widgets that weren't in that frame come again when they are shown.
 fn lose_widgets(window: Window)

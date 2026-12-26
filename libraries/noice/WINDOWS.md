@@ -371,7 +371,7 @@ for line in window.java_says
   print(line)
 ```
 
-Java can also lend the program a picture that is in the memory of the graphics card, such as one of the screen of another app. With `HardwareBuffer` pictures, nothing is copied, so even large ones don't hold up a frame. `lend(buffer)` gives a number there, and `noice.lent_picture(window, number)` a `Painting` for it, once for each number. Without Vulkan or on old phones it gives `none`, and Java has to send the dots in an answer. It needs Noira 0.3.100 or newer.
+Java can also lend the program a picture that is in the memory of the graphics card, such as one of the screen of another app. With `HardwareBuffer` pictures, nothing is copied, so even large ones don't hold up a frame. `lend(buffer)` gives a number there, and `noice.lent_picture(window, number)` a `Painting` for it, once for each number. Noira closes the buffer in Java once the program has it. Without Vulkan or on old phones it gives `none`, and Java has to send the dots in an answer. It needs Noira 0.3.111 or newer, and an activity of its own that extends `noira.Phone`.
 
 An app can also control the whole phone, for a mode that leaves only a few apps. `app.txt` needs the line `owner` for that, and someone with a computer has to make the app the owner of the phone once, as [Noira's docs](https://github.com/Noiraverse/Noira/blob/main/FEATURES.md#apps-for-android) say. `noice.owns_phone()` is true from then on. It needs Noira 0.3.64 or newer.
 
