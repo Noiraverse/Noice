@@ -23,6 +23,8 @@ library "libmain.so"
 library "libc.so.6"
   fn a_read(file: int32, to: bytes, size: int) -> int = "read"
   fn a_write(file: int32, from: bytes, size: int) -> int = "write"
+  fn a_read_to(file: int32, to: int, size: int) -> int = "read"
+  fn a_write_from(file: int32, from: int, size: int) -> int = "write"
 
 library "libandroid.so"
   fn a_new_looper(how: int32) -> int = "ALooper_prepare"
@@ -83,6 +85,8 @@ const keys_pressed = 4
 const ask_for_text = 1
 const ask_for_secret = 2
 const ask_to_close = 3
+const ask_for_menu = 4
+const ask_for_no_menu = 5
 
 # `screen` is what the program draws on and `queue` where fingers come from, or 0 while Android has none for it. The rest is the
 # part of the screen that nothing of the system covers, in its dots, and `known` says that Android told it. `waits_for` is the time
@@ -115,6 +119,10 @@ record Phone
   tap_x=0.0
   tap_y=0.0
   tapped=false
+  # When it went down, and whether the menu with "Copy" and "Paste" is open, and whether it has to open.
+  tap_at=0
+  menu=false
+  holds=false
 
 fn number_at_place(place: int) -> int
   let out = bytes(8)
@@ -316,6 +324,11 @@ fn hear_motion(window: Window, d: Direct, y: Wayland, phone: Phone, event: int)
     if what == 0
       phone.tap_x = one.x
       phone.tap_y = one.y
+      phone.tap_at = clock()
+      phone.holds = false
+      if phone.menu
+        ask_keys(phone, ask_for_no_menu, [])
+      phone.menu = false
     push(y.touches, one)
     tell_touch(window, d, y, one, finger_down)
   else if what == 1 or what == 6
@@ -324,7 +337,9 @@ fn hear_motion(window: Window, d: Direct, y: Wayland, phone: Phone, event: int)
       let one = remove(y.touches, i)
       put_finger(y, phone, one, event, which)
       tell_touch(window, d, y, one, finger_up)
-      phone.tapped = phone.tapped or what == 1 and abs(one.x - phone.tap_x) < 12.0 and abs(one.y - phone.tap_y) < 12.0
+      if what == 1 and abs(one.x - phone.tap_x) < 12.0 and abs(one.y - phone.tap_y) < 12.0
+        phone.tapped = true
+        phone.holds = clock() - phone.tap_at >= hold_time
   else if what == 2
     # One event for all fingers, also for those that rest.
     for k in 0..a_fingers(event)
@@ -357,13 +372,22 @@ fn tell_keys(phone: Phone)
   if platform() != "android" or phone.keys < 0 or phone.wants == phone.told
     return
   phone.told = phone.wants
-  let ask = bytes(8)
-  put_int32(ask, 0, ask_to_close)
   if phone.wants == types_text
-    put_int32(ask, 0, ask_for_text)
+    ask_keys(phone, ask_for_text, [])
   else if phone.wants == types_secret
-    put_int32(ask, 0, ask_for_secret)
-  a_write(phone.keys, ask, 8)
+    ask_keys(phone, ask_for_secret, [])
+  else
+    ask_keys(phone, ask_to_close, [])
+
+fn ask_keys(phone: Phone, what: int, more: [int])
+  if platform() != "android" or phone.keys < 0
+    return
+  let ask = bytes(8 + length(more) * 4)
+  put_int32(ask, 0, what)
+  put_int32(ask, 4, length(more) * 4)
+  for i, n in more
+    put_int32(ask, 8 + i * 4, n)
+  a_write(phone.keys, ask, length(ask))
 
 fn hear_keys(d: Direct, y: Wayland, phone: Phone)
   if platform() != "android"
@@ -466,8 +490,13 @@ fn wait_phone(window: Window, d: Direct, y: Wayland, phone: Phone, longest: int)
   # The frame after a tap is done, so the text boxes know by now whether it was for one of them.
   if phone.tapped and phone.wants != no_typing
     phone.told = no_typing
-  phone.tapped = false
   tell_keys(phone)
+  if phone.tapped and phone.holds and phone.wants != no_typing
+    let much = number(y.scale) / 120.0
+    ask_keys(phone, ask_for_menu, [int(phone.tap_x * much), int(phone.tap_y * much)])
+    phone.menu = true
+  phone.tapped = false
+  phone.holds = false
   for file in phone.listened
     if find(y.others, file) < 0
       a_ignore(phone.looper, file)
@@ -552,3 +581,55 @@ fn close_phone(window: Window, d: Direct, y: Wayland, phone: Phone)
     hear_phone(window, d, y, phone, 50)
   a_ignore(phone.looper, phone.hears)
   y.gone = true
+
+# Copies.
+
+const copy_text_there = 1
+const paste_text = 2
+
+# Longer texts than this don't go through Android anyway.
+const largest_copy = 16777216
+
+# Asks the Java side to copy `what`, or for the text that was copied. It answers from a thread of its own, so this works while Android
+# waits for the program too. Empty when that didn't work.
+fn asked_copies(ask: int, what: text) -> text
+  if platform() != "android"
+    return ""
+  let file = int(c_variable("NOIRA_COPIES")) else -1
+  if file < 0
+    return ""
+  let all = bytes(8 + length(what))
+  put_int32(all, 0, ask)
+  put_int32(all, 4, length(what))
+  for i in 0..length(what)
+    put_byte(all, 8 + i, what[i])
+  let sent = 0
+  while sent < length(all)
+    let count = a_write_from(file, vk_address(all, all, 0) + sent, length(all) - sent)
+    if count <= 0
+      return ""
+    sent += count
+  let start = read_whole(file, 8)
+  if length(start) != 8
+    return ""
+  let size = get_int32(start, 4)
+  if size < 0 or size > largest_copy
+    return ""
+  let more = read_whole(file, size)
+  let out: [int] = []
+  for i in 0..length(more)
+    push(out, get_byte(more, i))
+  return from_bytes(out)
+
+# So many bytes from a socket, or none when it was closed.
+fn read_whole(file: int, size: int) -> bytes
+  let out = bytes(size)
+  if platform() != "android"
+    return out
+  let done = 0
+  while done < size
+    let count = a_read_to(file, vk_address(out, out, 0) + done, size - done)
+    if count <= 0
+      return bytes(0)
+    done += count
+  return out

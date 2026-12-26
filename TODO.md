@@ -14,7 +14,7 @@ This is the state after v0.1.5. The first two parts come before anything new.
 `android.na` has the window, and `touch.na` and `fingers.na` do the rest, as on Linux. What is missing:
 
 - A program with a fixed size, such as `widgets.na` with `fill_window`, gets very small when the phone is turned and the keyboard is open, because all of it has to fit above the keyboard. It should keep its size and move up instead. Programs with `next_frame` scroll.
-- Copying and pasting between apps, which needs Java's side of Android, in `Phone.java` of Noira.
+- Pictures and files on the clipboard. Only text goes through.
 - Vulkan, so shaders and 3D too. The processor draws everything.
 - Sound.
 - The button for going back always leaves the app, also when a menu is open.

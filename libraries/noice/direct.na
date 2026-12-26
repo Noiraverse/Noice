@@ -5,6 +5,7 @@
 # What happens becomes an event of 128 bytes, which window.na, act.na and all widgets read. Noira can't
 # give Windows a function to call. So the window has the usual one of Windows, and what a program has to know comes from the
 # messages, or is asked for in every frame, such as the size and who has the keys.
+use android
 use card
 use copies
 use methods
@@ -1236,6 +1237,8 @@ fn tell_direct_line(window: Window, d: Direct, ui: Ui)
   w_method_ends(window.handle, method)
 
 fn direct_clipboard() -> text
+  if platform() == "android"
+    return replace(asked_copies(paste_text, ""), "\r\n", "\n")
   if platform() != "windows"
     return replace(what_was_copied(false), "\r\n", "\n")
   if w_open_clipboard(0) == 0
@@ -1255,6 +1258,8 @@ fn direct_clipboard() -> text
   return replace(out, "\r\n", "\n")
 
 fn put_on_clipboard(what: text) -> bool
+  if platform() == "android"
+    return asked_copies(copy_text_there, replace(what, "\r\n", "\n")) != ""
   if platform() != "windows"
     return keep_copy(replace(what, "\r\n", "\n"), false)
   let all = wide(replace(replace(what, "\r\n", "\n"), "\n", "\r\n"))
