@@ -131,8 +131,9 @@ library "dwmapi.dll"
   fn w_look(window: int, which: int32, value: bytes, size: int32) -> int32 = "DwmSetWindowAttribute"
 
 # Some boxes of a frame, ready for the card: the sets with their lists and values, and what to draw. `inside` is the part of the window that
-# they can reach. In a window with shaders, a layer can have `calls` instead.
-record Layer sets:[int] values=0 draws:[Draw] inside:[int] calls:[Call]
+# they can reach, and `order` is the memory with the order of their corners, and where it begins there. In a window with shaders, a layer can
+# have `calls` instead.
+record Layer sets:[int] values=0 order:[int] draws:[Draw] inside:[int] calls:[Call]
 
 # `waiting` has events that weren't asked for yet, and `said` keeps the letters or the file of the last one, because an event only has
 # their address. `edge` is the edge of the window that the mouse pulls, from `from` and `from_mouse`. `dots` is where the lists of a
@@ -1762,7 +1763,8 @@ fn add_layer(window: Window, ui: Ui)
   let values = (size + 255) // 256 * 256
   let room = v.slots[v.slot].rooms[0]
   # Memory of the card itself that the program can write to comes first.
-  let at = take_room(v, room, values + length(batch.draws) * 256, 48, [7, 6])
+  let order = values + length(batch.draws) * 256
+  let at = take_room(v, room, order + order_size, lists_and_order, [7, 6])
   if at < 0
     lose_direct(v)
     return
@@ -1786,7 +1788,15 @@ fn add_layer(window: Window, ui: Ui)
     put_int32(known, k + 20, pick_int(draw.packed, batch.packed, start))
     put_int32(known, k + 24, bit_and(draw.how, 3))
     put_int32(known, k + 28, pick_int(draw.packed, batch.glyphs, 0))
+    put_number(known, k + 32, number(d.w) / 2.0)
+    put_number(known, k + 36, number(d.h) / 2.0)
+    put_number(known, k + 40, number(pick_int(v.samples > 1, 1, 0)))
   vk_copy_in(to + values, known, length(known))
+  # Each letter has four corners, and its two triangles share two of them.
+  let corners = bytes(order_size)
+  for i in 0..order_size // 4
+    put_int32(corners, i * 4, [65536, 131074, 196609][i % 3] + i // 3 * 262148)
+  vk_copy_in(to + order, corners, order_size)
   let sets = sets_for(v, at)
   if length(sets) != 2
     lose_direct(v)
@@ -1796,7 +1806,7 @@ fn add_layer(window: Window, ui: Ui)
   if d.canvas == 0
     right = min(int(place[0] + number(window.w) * place[2] + 0.99), d.w)
     bottom = min(int(place[1] + number(window.h) * place[2] + 0.99), d.h)
-  push(d.layers, Layer(sets=sets, values=at + values, draws=take batch.draws, inside=[int(place[0]), int(place[1]), right, bottom]))
+  push(d.layers, Layer(sets=sets, values=at + values, order=[room.buffer, at + order], draws=take batch.draws, inside=[int(place[0]), int(place[1]), right, bottom]))
 
 fn lose_direct(v: Vulkan)
   # A new driver, a card that was taken out, or no memory. `show_direct` goes on without it.
@@ -1849,6 +1859,7 @@ fn draw_layers(d: Direct, v: Vulkan, commands: int, w: int, h: int)
     let y = clamp(layer.inside[1], 0, h)
     let inside = block_of(v, 16, [0, x, 4, y, 8, max(min(layer.inside[2], w) - x, 0), 12, max(min(layer.inside[3], h) - y, 0)])
     vk(v, cmd_scissor, [commands, 0, 1, inside])
+    vk(v, cmd_order, [commands, layer.order[0], layer.order[1], 0])
     let seen = 0
     let seen_whole = 0
     for i, draw in layer.draws
@@ -1874,7 +1885,7 @@ fn draw_layers(d: Direct, v: Vulkan, commands: int, w: int, h: int)
         vk(v, cmd_sets, [commands, 0, v.layout, 1, count, block_of(v, 24, [0, layer.sets[1], 8, set, 16, whole]), 1, block_of(v, 4, [0, layer.values + i * 256])])
       seen = set
       seen_whole = whole
-      vk(v, cmd_draw, [commands, draw.corners, draw.count, 0, 0])
+      vk(v, cmd_draw_order, [commands, draw.corners, draw.count, 0, 0, 0])
 
 fn picture_set(d: Direct, v: Vulkan, which: int, soft: bool) -> int
   let texture = which

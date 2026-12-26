@@ -478,6 +478,14 @@ fn moves_over(t: Test)
       noice.write(ui, font, f"Nr {i}", x, y, 1.0, noice.rgb(255, 255, 255))
       noice.picture(ui, [photo, painting.picture, canvas.picture][i % 3], x + 10.0, y + 6.0, 20.0, 20.0)
       noice.box(ui, x + 16.0, y + 12.0, 6.0, 6.0, noice.rgb(200, 0, 0))
+    # What is below an empty frame can still be seen, and the edges of all of them are at the same dots.
+    noice.write(ui, font, "Below", 20.0, 262.0, 1.0, noice.rgb(255, 255, 255))
+    noice.frame(ui, 10.0, 256.0, 60.0, 30.0, noice.rgb(240, 200, 80), -1)
+    noice.frame(ui, 80.0, 256.0, 60.0, 30.0, noice.rgb(240, 200, 80), noice.rgb(40, 40, 90))
+    noice.frame(ui, 150.0, 256.0, 60.0, 30.0, noice.rgb(240, 200, 80), noice.faded(noice.rgb(40, 40, 90), 0.5))
+    for i in 0..8
+      let off = number(i) * 0.25
+      noice.frame(ui, 220.0 + number(i) * 20.0 + off, 256.0 + off, 14.0 + off, 20.0 - off, noice.rgb(80, 200, 240), i % 2 * 121 - 1)
     noice.finish(ui)
     noice.draw_boxes(window, ui)
     # Not the first frame, because a photo comes back in its full size after it.

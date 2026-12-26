@@ -128,6 +128,11 @@ const for_shaders = 5
 const for_copies = 6
 const for_changes = 7
 
+# What the memory of a frame holds: values, lists and the order of corners.
+const lists_and_order = 112
+# The six corners of up to four letters, with 2 bytes for each.
+const order_size = 48
+
 const no_family = 4294967295
 const one_as_bits = 1065353216
 const thousand_as_bits = 1148846080
@@ -1227,7 +1232,7 @@ fn sets_for(v: Vulkan, at: int) -> [int]
     slot.old_sets = slot.old_sets or length(slot.list_sets) > 0
     slot.list_sets = {}
     slot.value_set = new_set(v, slot, v.value_layout)
-    let numbers = block_of(v, 24, [0, buffer, 8, 0, 16, 32])
+    let numbers = block_of(v, 24, [0, buffer, 8, 0, 16, 48])
     if slot.value_set == 0
       slot.set_room = 0
       return []
