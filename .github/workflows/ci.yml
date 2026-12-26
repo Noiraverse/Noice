@@ -102,6 +102,7 @@ jobs:
           mkdir -m 700 "$XDG_RUNTIME_DIR"
           printf "output HEADLESS-1 resolution 1000x700\ndefault_border none\n" > build/sway.txt
           WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c build/sway.txt &
+          desktop=$!
           for i in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/wayland-1" ] && break; sleep 0.1; done
           printf '#!/bin/sh\necho "$1" > build/opened.txt\n' > build/xdg-open
           chmod +x build/xdg-open
@@ -110,6 +111,14 @@ jobs:
           WAYLAND_DISPLAY=wayland-1 NOICE_BAR=own build/linux_test
           WAYLAND_DISPLAY=wayland-1 NOICE_BAR=own build/touch "tap 100 23" "wait 300" "down 0 100 400" "move 0 100 390" "move 0 100 350" "move 0 100 270" "move 0 100 270" "wait 300" "up 0" "wait 500" "tap 100 23" "wait 600" "down 0 100 60" "down 3 100 90" "up 0" "up 3" "wait 300" "down 0 100 23" "cancel" "wait 400" "on 1" "tap 978 18" -- build/linux_test touch
           WAYLAND_DISPLAY=wayland-1 NOICE_DIRECT=vulkan NOICE_DIRECT_PROCESSOR=1 build/linux_test
+          # A program that never wants to close ends by itself when the desktop does, with 1.
+          WAYLAND_DISPLAY=wayland-1 timeout 20 build/linux_test stay &
+          stays=$!
+          sleep 1.5
+          kill -9 $desktop
+          code=0
+          wait $stays || code=$?
+          [ $code = 1 ]
       - run: build/noira build shader_test.na --out build/shader_test
       - name: Shaders with Vulkan
         run: NOICE_DIRECT_PROCESSOR=1 build/shader_test

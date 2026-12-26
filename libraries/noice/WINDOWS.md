@@ -241,6 +241,8 @@ fn main()
 
 A panel often has a connection of its own to the desktop or to another program. `noice.also_wait(window, socket)`, once before the loop, lets the next frame come as soon as there is something to read from it, so the program doesn't have to look again and again. It wants the number that the system has for the socket or the file. Read all of it in that frame, or the frames after it don't wait. Call `noice.stop_waiting(window, socket)` before you close it, and when the other side is gone.
 
+When the desktop itself ends, `next_frame` and `next_input` end like for a closed window. A program that asks first whether to save has two seconds to save by itself, and then it ends.
+
 The desktop shows through any window on Linux whose `ui.back` is faded, or the color for `clear` in a loop of your own. With nothing left of that color, only what the program draws is there, such as a panel with round corners:
 
 ```

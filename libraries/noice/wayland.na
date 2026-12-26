@@ -128,6 +128,8 @@ record Wayland
   through=false
   # Whether another window or a file of `also_wait` ended the last wait.
   woken=false
+  # When the program heard that the desktop is gone.
+  gone_at=0
   white:bytes
   # The smallest and the largest size, or 0.
   least_w=0
@@ -911,6 +913,23 @@ fn close_wayland(y: Wayland)
   c_close(y.socket)
   y.socket = -1
   y.gone = true
+
+# Whether the desktop ended or threw the program out. Every wait of the program ends then, as when the person closes the window. One
+# that asks first whether to save would wait for an answer that nobody can give, so after two seconds the whole program ends.
+fn is_desktop_gone(window: Window) -> bool
+  if not window.direct
+    return false
+  let y = wayland_of(window)
+  if y.hidden or not y.gone or y.socket < 0
+    return false
+  if y.gone_at == 0
+    y.gone_at = clock()
+  else if clock() - y.gone_at > 2000000
+    print_error("The desktop is gone, so this program ends.")
+    exit(1)
+  else
+    sleep(20000)
+  return true
 
 # Waiting.
 

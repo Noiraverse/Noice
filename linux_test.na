@@ -16,7 +16,9 @@ fn main()
   let t = Test()
   try_sheet(t)
   try_keyboard(t)
-  if length(args()) > 0
+  if length(args()) > 0 and args()[0] == "stay"
+    stay()
+  else if length(args()) > 0
     try_touch(t)
   else if environment("NOICE_BAR") == "own"
     try_bar(t)
@@ -394,6 +396,14 @@ fn typed_on(keys: noice.Keyboard, steps: text) -> text
     if not starts_with(step, "+")
       noice.key_moved(keys, code, false)
   return out
+
+# With the word "stay": a window that never wants to close. It has to end by itself when the desktop does.
+fn stay()
+  let window = noice.open_app("Stays", 300, 100)
+  let ui = noice.Ui()
+  window.asks = true
+  while noice.next_frame(window, ui, [])
+    noice.label(ui, "Still here", 1.0)
 
 fn same(t: Test, what: text, got: text, wanted: text)
   if got != wanted

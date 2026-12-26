@@ -102,6 +102,8 @@ fn do_next_input(window: Window, input: Input, longest: int) -> bool
     # The same frame again, with nothing new.
     window.settling = false
     return true
+  if platform() != "windows" and is_desktop_gone(window)
+    return false
   let out = wait_for_input(window, input, most)
   if window.direct
     tell_direct_size(window, window.direct, input)
