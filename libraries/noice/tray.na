@@ -72,6 +72,10 @@ fn wait_and_look(window: Window, event: bytes, longest: int) -> bool
       left = max((until - clock()) // 1000, 0)
     if wait_event(window, event, min(left, each))
       return true
+    if platform() != "windows"
+      if wayland_of(window).woken
+        # The program has something to read, or another window does.
+        return false
     let chosen = false
     let tray = window.tray
     if tray

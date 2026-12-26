@@ -239,6 +239,8 @@ fn main()
 
 `edges` are the sides that it touches. Between two sides across from each other, a width or a height of 0 fills all the room. `keeps` is how much room other windows leave free for it, and -1 lets it go below what other panels keep, which a wallpaper wants. `margin` is a gap to the edges. `level` is `"background"`, `"bottom"`, `"top"` or `"overlay"`, from below all windows to above everything. `keys` is `"none"`, `"asked"` for a window that gets the keyboard when someone clicks it, or `"all"` for one that takes it right away, such as a launcher.
 
+A panel often has a connection of its own to the desktop or to another program. `noice.also_wait(window, socket)`, once before the loop, lets the next frame come as soon as there is something to read from it, so the program doesn't have to look again and again. It wants the number that the system has for the socket or the file. Read all of it in that frame, or the frames after it don't wait. Call `noice.stop_waiting(window, socket)` before you close it, and when the other side is gone.
+
 The desktop shows through any window on Linux whose `ui.back` is faded, or the color for `clear` in a loop of your own. With nothing left of that color, only what the program draws is there, such as a panel with round corners:
 
 ```

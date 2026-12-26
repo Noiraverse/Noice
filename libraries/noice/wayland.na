@@ -125,6 +125,8 @@ record Wayland
   back=0
   # Whether the desktop shows through it, and then how the window looks on white, for through.na.
   through=false
+  # Whether another window or a file of `also_wait` ended the last wait.
+  woken=false
   white:bytes
   # The smallest and the largest size, or 0.
   least_w=0
@@ -938,17 +940,31 @@ fn wait_wayland(window: Window, d: Direct, longest: int) -> bool
   let icon = pick_int(d.tray != 0, 1, 0)
   put_int32(which, count * 8, d.tray)
   put_byte(which, count * 8 + 4, 1)
+  y.woken = false
   if c_poll(which, count + icon, time) <= 0
     return false
   let out = get_byte(which, count * 8 + 6) != 0
   for i in 0..length(y.others)
     let k = length(y.others) - 1 - i
     let how = get_byte(which, 14 + k * 8)
+    y.woken = y.woken or how != 0
     out = out or how != 0
     if bit_and(how, 32) != 0
       # It is closed.
       remove(y.others, k)
   return out
+
+# For `also_wait` and `stop_waiting`. The numbers go to the same list as those of other windows.
+fn wait_for_file(window: Window, file: int, waits: bool) -> bool
+  if not window.direct or file < 0
+    return false
+  let y = wayland_of(window)
+  let at = find(y.others, file)
+  if waits and at < 0
+    push(y.others, file)
+  else if not waits and at >= 0
+    remove(y.others, at)
+  return true
 
 # For the first window, which waits for all of them. What happens in this one goes to where the first one keeps it.
 fn tell_wayland(first: Window, window: Window)

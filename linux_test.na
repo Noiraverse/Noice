@@ -6,6 +6,9 @@
 # with "output HEADLESS-1 resolution 1000x700" and "default_border none" instead of /dev/null.
 use noice
 
+library "libc.so.6"
+  fn c_open_pipe(name: text, how: int32) -> int32 = "open"
+
 record Test failed=0 clicks=0 value="" wheel=0.0 keys:[text] sizes:[text]
 
 fn main()
@@ -224,7 +227,7 @@ fn try_strip(t: Test)
     same(t, "a window at the edge of the screen", "none", "one")
     return
   let ui = noice.Ui()
-  # Half white on the gray that sway has where nothing is.
+  # Half white on what sway has where nothing is, which is gray or black.
   ui.back = noice.faded(16777215, 0.5)
   let begun = clock()
   # Other windows only leave room for a panel that has shown something.
@@ -262,9 +265,42 @@ fn try_strip(t: Test)
   let gray = 0
   if seen != ""
     gray = seen[length(seen) - 1]
-  same(t, f"whether the desktop shows through a panel, which is {gray}", text(gray > 140 and gray < 180), "true")
+  same(t, f"whether the desktop shows through a panel, which is {gray}", text(gray > 120 and gray < 180), "true")
   same(t, "clicks on a panel", text(clicks), "2")
+  # Its mouse is gone then, which the panel hears about.
+  finish_all(hand)
+  try_waiting(t, panel)
   noice.close_window(panel)
+
+# A pipe into which another program writes after half a second, while the window would wait for five.
+fn try_waiting(t: Test, window: noice.Window)
+  let pipe = "build/waits"
+  finish_all(start("sh", ["-c", f"rm -f {pipe}; mkfifo {pipe}"], "", ""))
+  # 2048 doesn't wait for the other side.
+  let file = c_open_pipe(pipe, 2048)
+  let input = noice.Input()
+  # What is left from the test before.
+  while noice.next_input(window, input, 300) and window.busy
+    noice.clear(window, 0)
+    noice.show(window)
+  # With a program of its own running, it waits in another way.
+  let job = noice.start_program(window, ["sleep", "20"], "") else 0
+  same(t, "a program beside it", text(job != 0), "true")
+  same(t, "a window that waits for a pipe", text(noice.also_wait(window, file)), "true")
+  let writer = start("sh", ["-c", f"sleep 0.5; echo hello > {pipe}; sleep 1"], "", "")
+  let begun = clock()
+  noice.next_input(window, input, 5000)
+  let time = (clock() - begun) // 1000
+  same(t, f"how long it waited for the pipe, which was {time} ms", text(time > 300 and time < 1500), "true")
+  noice.stop_waiting(window, file)
+  begun = clock()
+  noice.next_input(window, input, 700)
+  same(t, "whether it still waits for the pipe", text(clock() - begun > 600000), "true")
+  finish_all(writer)
+
+fn finish_all(job: int)
+  while not finished(job)
+    sleep(10000)
 
 fn same(t: Test, what: text, got: text, wanted: text)
   if got != wanted
