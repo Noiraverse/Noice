@@ -3289,8 +3289,6 @@ fn hurry(window: Window)
 
 # Puts a text on the clipboard. False when that didn't work, for example without a window.
 fn copy_text(what: text) -> bool
-  if platform() != "windows"
-    return false
   # A text for C ends at a 0.
   return put_on_clipboard(replace(what, from_bytes([0]), ""))
 

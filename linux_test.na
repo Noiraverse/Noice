@@ -14,6 +14,7 @@ fn main()
     try_bar(t)
   else
     try_window(t)
+    try_copies(t)
   if t.failed > 0
     exit(1)
   print("windows work on Linux")
@@ -50,6 +51,31 @@ fn try_window(t: Test)
   same(t, "the names of keys", text(contains(t.keys, "Ö") and contains(t.keys, "Z")), "true")
   # The window had its own size before it filled the screen, and no other.
   same(t, "how many sizes", text(length(t.sizes) <= 2), "true")
+  noice.close_window(window)
+
+# Pastes what another program copied, and gives that program something to paste. Both are in wl-clipboard.
+fn try_copies(t: Test)
+  let first = start("sh", ["-c", "printf 'ä copy' | wl-copy"], "", "")
+  let window = noice.open_app("Copies", 400, 200)
+  noice.set_full(window, true)
+  let ui = noice.Ui()
+  let begun = clock()
+  let hand = 0
+  let other = 0
+  let value = ""
+  let pasted = "build/pasted.txt"
+  while noice.next_frame(window, ui, [])
+    value = noice.edit(ui, value, "")
+    noice.every(window, 0.05)
+    if hand == 0 and finished(first) and clock() - begun > 500000
+      hand = start("python3", split("tools/hand.py|de|move 100 23|click|down 29|key 47|up 29|key 30|down 29|key 30|key 46|up 29|wait 1", "|"), "", "")
+    if other == 0 and value == "ä copya"
+      other = start("sh", ["-c", f"sleep 1; wl-paste -n > {pasted}"], "", "")
+    if other != 0 and finished(other) or clock() - begun > 20000000
+      break
+  same(t, "what another program copied", value, "ä copya")
+  let back = read_file(pasted) else ""
+  same(t, "what another program pasted", back, "ä copya")
   noice.close_window(window)
 
 # A window whose title bar Noice draws itself. It fills the screen of sway, with the bar above its own part.

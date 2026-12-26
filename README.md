@@ -71,7 +71,7 @@ noira build counter.na --window --out counter.exe
 
 Noice runs on Windows 10 and 11 with Intel and AMD processors. It opens its windows through Win32 and draws them with the processor or, when there is much to draw, with the graphics card through Vulkan. A program needs no other file next to it. Shaders and 3D models need a graphics card with Vulkan, which its driver brings along.
 
-On Linux, Noice opens windows too since v0.1.14. It speaks to the desktop itself through Wayland, so a program needs no library besides the usual one of C (glibc), and a font. The mouse, the keyboard with its layout, screens with any scale and several windows work. Noice draws the title bar itself on desktops that leave it to the program, such as GNOME. These are still missing: copy and paste, input methods, touch, the graphics card with shaders and 3D, sound, gamepads, starting other programs, and the icon next to the clock. X11 isn't planned.
+On Linux, Noice opens windows too since v0.1.14. It speaks to the desktop itself through Wayland, so a program needs no library besides the usual one of C (glibc), and a font. The mouse, the keyboard with its layout, screens with any scale and several windows work. Copy and paste work, and files can be dropped on a window. Noice draws the title bar itself on desktops that leave it to the program, such as GNOME. These are still missing: input methods, touch, the graphics card with shaders and 3D, sound, gamepads, starting other programs, and the icon next to the clock. X11 isn't planned.
 
 Macs are postponed.
 

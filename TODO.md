@@ -31,11 +31,11 @@ What is missing:
 
 ## Windows on Linux
 
-`wayland.na` speaks to the desktop through its socket, without a library for it, and `keymap.na` reads the layout of the keyboard. Where the desktop leaves them to the program, as GNOME does, `bar.na` draws the title bar and the edges, and `arrows.na` the arrow of the mouse. `NOICE_BAR=own` asks for both anywhere. The processor draws, and the picture goes over in shared memory. Each window has a connection of its own. A window that only a script sees needs no desktop at all. `linux_test.na` works a window in sway with the mouse and the keyboard of `tools/hand.py`. It was only tried in the cloud so far, in sway, Weston and Mutter, the window manager of GNOME, without a screen, and never on a real one.
+`wayland.na` speaks to the desktop through its socket, without a library for it, and `keymap.na` reads the layout of the keyboard. Where the desktop leaves them to the program, as GNOME does, `bar.na` draws the title bar and the edges, and `arrows.na` the arrow of the mouse. `NOICE_BAR=own` asks for both anywhere. `copies.na` copies and pastes texts and pictures, and takes files that are dropped. The processor draws, and the picture goes over in shared memory. Each window has a connection of its own. A window that only a script sees needs no desktop at all. `linux_test.na` works a window in sway with the mouse and the keyboard of `tools/hand.py`. It was only tried in the cloud so far, in sway, Weston and Mutter, the window manager of GNOME, without a screen, and never on a real one.
 
 What is missing, in the order in which it should come:
 
-- Copy and paste, for texts and pictures, and files that are dropped.
+- Pasting with the middle button of the mouse, and moving something out of a window into another program.
 - Input methods, through `zwp_text_input_v3`. Accents that wait for their letter work, but the Compose key doesn't.
 - In the title bar that Noice draws, letters have no kerning, and a title in Arabic or Hebrew isn't turned around.
 - Fingers and pens.
@@ -43,7 +43,7 @@ What is missing, in the order in which it should come:
 - Starting other programs, sound, gamepads, messages of the system, the icon next to the clock, and whether the person likes light or dark apps.
 - Fonts are only found in the usual folders of the large distributions.
 
-The records for Linux make every program for Windows 1 to 1.5 KB larger with Noira 0.3.14. From 0.3.18 on, Noira leaves the code for them out.
+The records for Linux make every program for Windows about 3 KB larger with Noira 0.3.14. From 0.3.18 on, Noira leaves the code for them out.
 
 ## To decide
 
