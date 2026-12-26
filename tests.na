@@ -3253,14 +3253,18 @@ fn test_typing_in_a_long_text()
 
 # A word that needs more than a line begins in the next one, and is cut before the letter that doesn't fit there.
 fn test_a_word_that_is_wider_than_a_line()
-  let ui = noice.Ui()
-  let font = noice.pixel_letters("")
+  # In pixel letters, a space is as wide as every other letter, and then nothing can go wrong.
+  let font = noice.system_letters(noice.Window(), 16.0)
   let word = "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
-  only_area(ui, font, " " + word)
-  let starts = ui.broken[0].starts
-  let alone = noice.Ui()
-  only_area(alone, font, word)
-  expect(length(starts) > 2 and starts[1] == 1 and starts[2] - starts[1] == alone.broken[0].starts[1])
+  for w in 100..140
+    let starts: [[int]] = []
+    for value in [word, " " + word]
+      let ui = noice.Ui(focus=-1)
+      noice.begin(ui, noice.Input())
+      noice.pixel_area(ui, font, value, 0.0, 0.0, number(w), 900.0)
+      noice.finish(ui)
+      push(starts, copy(ui.broken[0].starts))
+    expect(starts[1][1] == 1 and starts[1][2] - 1 == starts[0][1])
 
 fn only_area(ui: noice.Ui, font: noice.Shapes, value: text)
   ui.focus = -1
