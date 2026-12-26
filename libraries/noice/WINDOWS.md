@@ -351,4 +351,8 @@ for one in noice.apps()
 
 `noice.icon_places(window, ids, places)` tells the phone where the icons are, with 4 numbers for each app: left, top, width and height. Some phones then let an app shrink into its icon when the person swipes up to go home. Call it once at the start, and again when icons move. It needs Noira 0.3.60 or newer.
 
+The wallpaper of the phone shows through the window when `app.txt` has the line `wallpaper` and `ui.back` is faded, or the color for `clear` in a loop of your own. `ui.back = noice.faded(ui.back, 0.0)` leaves all of it to see. When the processor draws the window, it does so twice to find out how much shows.
+
+`noice.set_wallpaper(painting, "home")` makes a `Painting` the wallpaper, "locked" does it for the locked screen, and "both" for the two. Only call it when the person asks for it. It needs the line `sets_wallpaper`, and the program waits until Android has the picture, which can take a second. Both need Noira 0.3.63 or newer.
+
 With Noira 0.3.48 or newer, an app runs at the highest rate that the phone allows, often 120 pictures a second. The phone can choose a lower one, and `noice.screen_rate(window)` says which it is now. A frame begins when the screen starts a new picture, and only then are the fingers read. `noice.frame_seconds(window)` goes by the pictures of the screen too, so what moves by it doesn't jitter.

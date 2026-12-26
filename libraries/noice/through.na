@@ -1,4 +1,4 @@
-# Windows on Linux through which the desktop shows, when `clear` gets a color of `faded`. The processor draws them twice, on black
+# Windows on Linux through which the desktop shows, and on Android the wallpaper, when `clear` gets a color of `faded`. The processor draws them twice, on black
 # and on white, as it does with canvases in plain.na. How much both differ says how much of the desktop shows. The card keeps the
 # alpha in its picture anyway.
 use direct
@@ -21,7 +21,7 @@ fn color_on(color: int, rest: number) -> int
 # Whether something shows through the window from this frame on.
 fn see_through(window: Window, back: int)
   let y = wayland_of(window)
-  let through = alpha_of(back) < 1.0
+  let through = alpha_of(back) < 1.0 and is_window_clear()
   if through == y.through
     return
   y.through = through

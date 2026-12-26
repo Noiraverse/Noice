@@ -570,6 +570,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `start_app(id: text) -> bool`: opens one
 - `start_app_from(window, id: text, x, y, w, h, how: text) -> bool`: the same, and the app comes out of this part of the window, such as its icon. `how` is "reveal", "grow" or "still" for no animation
 - `icon_places(window, ids: [text], places: [number])`: where the icons of a home screen are, with 4 numbers for each app: left, top, width and height. The system can then let an app shrink into its icon when the person swipes up
+- `set_wallpaper(picture: Painting, screens: text) -> bool`: makes a picture the wallpaper of an Android phone, on the "home" screen, the "locked" one or "both". False when it didn't work
 - `open_strip(title: text, strip: Strip) -> Window?`: a window that sticks to the edges of the screen, such as a panel, on Linux. None where the desktop has no such windows. `noice.Strip(level="top", edges="bottom left right", w=0, h=48, keeps=48, margin=0, keys="none", screen="")` says where
 - `open_lock(title: text) -> Window?`: locks the desktop on Linux and gives a window that fills a screen, or none when that isn't possible
 - `unlock(window) -> bool`: shows the desktop again. Closing the window or a crash doesn't
@@ -587,7 +588,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `begin(ui, input: Input)`: before the first widget
 - `finish(ui)`: after the last one
 - `is_settled(window, ui) -> bool`: whether a frame with a layout is ready to be shown
-- `clear(window, back: int)`: fills it with a color. On Linux, the desktop shows through one of `faded`
+- `clear(window, back: int)`: fills it with a color. On Linux, the desktop shows through one of `faded`, and on Android the wallpaper
 - `draw_boxes(window, ui)`: draws the widgets
 - `show(window)`: puts the frame on the screen
 - `fit_window(window, w: int, h: int)`: keeps sizes right on every screen. Call it in each frame

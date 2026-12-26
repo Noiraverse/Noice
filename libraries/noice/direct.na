@@ -2087,7 +2087,7 @@ fn show_direct(window: Window)
     image = next_picture(v)
   if image >= 0
     let back = back_bits(d.back)
-    if platform() != "windows" and platform() != "android" and platform() != "mac"
+    if is_window_clear()
       # The desktop shows through this one, as through a canvas.
       back = canvas_bits(d.back)
     start_drawing(v, commands, pick_int(v.began, v.rest_pass, v.pass), v.frames[image], v.w, v.h, back)

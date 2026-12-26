@@ -14,7 +14,9 @@ use mixer
 use noice
 use plain
 use png
+use rows
 use system
+use through
 use touch
 use vulkan
 use wayland
@@ -310,8 +312,8 @@ fn hear_android(window: Window, d: Direct, y: Wayland, phone: Phone, what: int, 
     d.small = false
     if d.vulkan
       d.vulkan.screen = about
-    # Red, green, blue and one byte for nothing, and the size stays that of the screen.
-    a_shape(about, 0, 0, 2)
+    # Red, green, blue and one byte for nothing, or for the alpha with 1. The size stays that of the screen.
+    a_shape(about, 0, 0, pick_int(is_window_clear(), 1, 2))
     fit_phone(d, y, phone)
   else if what == screen_sized or what == screen_empty
     fit_phone(d, y, phone)
@@ -696,7 +698,10 @@ fn show_phone(d: Direct, y: Wayland, phone: Phone, glass: Glass)
   let wide = a_wide(phone.screen)
   let high = a_high(phone.screen)
   let area = bytes(16)
-  if phone.whole or max(glass.back, 0) % 16777216 != y.back
+  let back = max(glass.back, 0)
+  if not y.through
+    back = back % 16777216
+  if phone.whole or back != y.back
     put_int32(area, 8, wide)
     put_int32(area, 12, high)
   else
@@ -713,7 +718,7 @@ fn show_phone(d: Direct, y: Wayland, phone: Phone, glass: Glass)
     # The screen is on its way out, or Android still shows all of its pictures.
     d.skipped = true
     return
-  y.back = max(glass.back, 0) % 16777216
+  y.back = back
   let room_w = get_int32(about, 0)
   let left = max(get_int32(area, 0), 0)
   let top = max(get_int32(area, 4), 0)
@@ -725,16 +730,25 @@ fn show_phone(d: Direct, y: Wayland, phone: Phone, glass: Glass)
     phone.row = bytes(room_w * 4)
   let first = max(left, phone.left)
   let count = min(right, phone.left + glass.w) - first
+  let around = red_and_blue(y.back)
+  let white = bytes(0)
+  if y.through
+    # The colors have their alpha in them.
+    around = bit_or(bit_and(red_and_blue(color_on(y.back, 0.0)), 16777215), int(alpha_of(y.back) * 255.0 + 0.5) * 16777216)
+    white = bytes(max(count, 0) * 4)
   for row in top..bottom
     let line = row - phone.top
     let covers = line >= 0 and line < glass.h and count > 0
     let place = to + row * stride
     if not covers or count < right - left
-      fill_int32(phone.row, 0, right - left, red_and_blue(y.back))
+      fill_int32(phone.row, 0, right - left, around)
       vk_copy_in(place + left * 4, phone.row, (right - left) * 4)
     if covers
       vk_copy_out(phone.row, glass.address + (line * glass.w + first - phone.left) * 4, count * 4)
-      swap_row(phone.row, count)
+      if y.through
+        copy_row(white, 0, y.white, (line * glass.w + first - phone.left) * 4, count)
+        alpha_row(phone.row, white, count)
+      swap_row(phone.row, count, not y.through)
       vk_copy_in(place + first * 4, phone.row, count * 4)
   a_show(phone.screen)
   phone.whole = false
@@ -745,10 +759,12 @@ fn red_and_blue(color: int) -> int
   return bit_or(4278190080, bit_or(bit_and(color, 65280), bit_or(shift_left(bit_and(color, 255), 16), bit_and(shift_right(color, 16), 255))))
 
 # Noice has blue first, and Android red.
-fn swap_row(row: bytes, count: int)
+fn swap_row(row: bytes, count: int, solid: bool)
+  let keeps = pick_int(solid, 65280, 4278255360)
+  let adds = pick_int(solid, 4278190080, 0)
   for i in 0..count
     let dot = get_int32(row, i * 4)
-    put_int32(row, i * 4, bit_or(bit_or(bit_and(dot, 65280), 4278190080), bit_or(shift_left(bit_and(dot, 255), 16), bit_and(shift_right(dot, 16), 255))))
+    put_int32(row, i * 4, bit_or(bit_or(bit_and(dot, keeps), adds), bit_or(shift_left(bit_and(dot, 255), 16), bit_and(shift_right(dot, 16), 255))))
 
 # The program is done, so the app goes away. Android wants to hear that the program let go of everything.
 fn close_phone(window: Window, d: Direct, y: Wayland, phone: Phone)
@@ -778,6 +794,7 @@ const icon_of_other = 2
 const open_other = 3
 const open_other_from = 5
 const places_of_others = 6
+const new_wallpaper = 7
 
 # Longer answers than this don't come.
 const largest_copy = 16777216
@@ -851,6 +868,20 @@ fn tell_icon_places(window: Window, ids: [text], places: [number])
       put_byte(about, at + 16 + k, id[k])
     at += 17 + length(id)
   asked_with("NOIRA_APPS", places_of_others, about)
+
+fn wallpaper_from(picture: Painting, screens: text) -> bool
+  let which = find(["home", "locked", "both"], screens) + 1
+  if which == 0
+    stop("noice.set_wallpaper knows \"home\", \"locked\" and \"both\", and not \"" + screens + "\"")
+  let size = picture.w * picture.h * 4
+  if platform() != "android" or size <= 0 or length(picture.dots) < size
+    return false
+  let about = bytes(12 + size)
+  put_int32(about, 0, which)
+  put_int32(about, 4, picture.w)
+  put_int32(about, 8, picture.h)
+  put_bytes(about, 12, slice_bytes(picture.dots, 0, size))
+  return length(asked_with("NOIRA_APPS", new_wallpaper, about)) > 0
 
 fn icon_of_app(window: Window, id: text, size: int) -> Painting?
   if platform() != "android" or size < 1 or size > 1024

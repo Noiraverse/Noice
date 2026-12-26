@@ -2480,6 +2480,11 @@ fn start_app_from(window: Window, id: text, x: number, y: number, w: number, h: 
 fn icon_places(window: Window, ids: [text], places: [number])
   tell_icon_places(window, ids, places)
 
+# Makes a picture the wallpaper of an Android phone, on the "home" screen, the "locked" one or "both". One as large as the screen isn't
+# cut or stretched. It can take a second. False when it didn't work, such as without `sets_wallpaper` in `app.txt`.
+fn set_wallpaper(picture: Painting, screens: text) -> bool
+  return wallpaper_from(picture, screens)
+
 # A window that draws what a `Ui` wants, and tells it what the mouse, the keys and gamepads did. The widgets know
 # nothing of it.
 

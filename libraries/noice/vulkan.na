@@ -641,7 +641,10 @@ fn is_pipeline_made(v: Vulkan) -> bool
 
 # Whether the desktop shows through the picture of a window.
 fn is_window_clear() -> bool
-  return platform() != "windows" and platform() != "android" and platform() != "mac"
+  if platform() == "android"
+    # With `wallpaper` in app.txt.
+    return c_variable("NOIRA_WALLPAPER") == "1"
+  return platform() != "windows" and platform() != "mac"
 
 # Each record of packs.na has two times four whole numbers, for all of its corners.
 fn record_input(v: Vulkan) -> int
@@ -1158,7 +1161,7 @@ fn has_images(v: Vulkan) -> bool
     # The size is already that of the turned window, and Android turns the picture. An alpha that the system decides is for those that
     # know no other.
     turn = 1
-    if bit_and(number_at(v, about + 44), 1) == 0
+    if is_window_clear() or bit_and(number_at(v, about + 44), 1) == 0
       through = 8
   let about_chain = [0, 1000001000, 8, forms, 16, pick_int(forms != 0, 4, 0), 24, v.surface, 32, count, 36, v.form, 40, v.form_space, 44, w, 48, h, 52, 1, 56, 16, 60, 0, 80, turn, 84, through]
   renew_swapchain(v, about_chain, pace)
