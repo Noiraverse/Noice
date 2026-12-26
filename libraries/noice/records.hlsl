@@ -190,8 +190,8 @@ float4 light_dot(Light d) : SV_Target
 Dot vs(uint i : SV_VertexID, uint n : SV_InstanceID)
 {
   uint4 what = lists.Load4((from.y + from.x + n) * 16);
-  uint kind = what.x >> 28;
-  uint place = what.x & 0xfffffff;
+  uint kind = what.x & 7;
+  uint place = what.x >> 3;
   // The corners of its two triangles: left top, right top, left bottom, right bottom.
   uint corner = i;
   float2 way = float2(corner & 1, corner >> 1);
