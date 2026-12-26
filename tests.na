@@ -3225,6 +3225,43 @@ fn test_changing_a_long_text()
     expect(ui.broken[0].starts == fresh.broken[0].starts)
     expect(ui.boxes == fresh.boxes and ui.runs == fresh.runs)
 
+# The same while somebody types, takes letters away and moves the cursor. Then it's known what changed, without looking for it.
+fn test_typing_in_a_long_text()
+  let font = noice.pixel_letters("")
+  let ui = noice.Ui()
+  let parts = ["a", "word", "averyveryverylongwordthatdoesnotfit", " ", " ", "  ", "\n", "é", "Việt", "\t", from_bytes([8]), from_bytes([127])]
+  let value = "A text with some words, and with\nanother line"
+  let seed = 7
+  for i in 0..600
+    seed = (seed * 1103 + 12345) % 2147483
+    let input = noice.Input()
+    if i > 2
+      input.typed = parts[seed // 63 % length(parts)]
+    noice.begin(ui, input)
+    if i == 0
+      noice.focus_next(ui)
+    if i > 2 and seed % 3 == 0
+      ui.cursor = seed // 3 % (length(value) + 1)
+      ui.mark = ui.cursor
+      if seed % 4 == 0
+        ui.mark = seed // 12 % (length(value) + 1)
+    value = noice.pixel_area(ui, font, value, 0.0, 0.0, 140.0, 900.0)
+    noice.finish(ui)
+    let fresh = noice.Ui()
+    only_area(fresh, font, value)
+    expect(ui.broken[0].starts == fresh.broken[0].starts)
+
+# A word that needs more than a line begins in the next one, and is cut before the letter that doesn't fit there.
+fn test_a_word_that_is_wider_than_a_line()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let word = "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW"
+  only_area(ui, font, " " + word)
+  let starts = ui.broken[0].starts
+  let alone = noice.Ui()
+  only_area(alone, font, word)
+  expect(length(starts) > 2 and starts[1] == 1 and starts[2] - starts[1] == alone.broken[0].starts[1])
+
 fn only_area(ui: noice.Ui, font: noice.Shapes, value: text)
   ui.focus = -1
   noice.begin(ui, noice.Input())
