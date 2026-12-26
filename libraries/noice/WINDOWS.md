@@ -342,9 +342,9 @@ On Android, a program has one window, which fills the screen between the bar wit
 A home screen shows the other apps. `app.txt` next to the program needs the line `home` for that, as [Noira's docs](https://github.com/Noiraverse/Noira/blob/main/FEATURES.md#apps-for-android) say, and Noira 0.3.29 or newer:
 
 ```
-for app in noice.apps()
-  if noice.button(ui, app.name)
-    noice.start_app(app.id)
+for one in noice.apps()
+  if noice.button(ui, one.name)
+    noice.start_app(one.id)
 ```
 
-`noice.app_icon(window, app.id, 192)` gives the icon as a `Painting`. Get each one once and not in every frame, because Android takes a few milliseconds for it.
+`noice.app_icon(window, one.id, 192)` gives the icon as a `Painting`. Get each one once and not in every frame, because Android takes a few milliseconds for it.

@@ -1,4 +1,4 @@
-# Sound on Linux: this mixes all lines of a speaker into one stream for the sound server, which pulse.na talks to.
+# Sound on Linux and Android: this mixes all lines of a speaker into one stream for the sound server, which pulse.na talks to.
 #
 # A program has no thread for it, so it mixes ahead, and next_input goes on with that. When something starts, stops or changes, what
 # waits at the server is written over from a few milliseconds later on. So a sound is heard at once, and it goes on while
@@ -337,6 +337,13 @@ fn mix_for_window(longest: int) -> int
     else if out < 0 or out > 5
       out = 5
   return out
+
+# When an app is back on the screen of a phone, which threw away what waited.
+fn mix_all_again()
+  for each in split(text_of_note("noice.speakers"), " ")
+    let device = int(each) else 0
+    if device != 0
+      mix_again(device, next_turn(device))
 
 # For a program without a window, or one whose window has closed.
 fn mix_alone(device: int)

@@ -3,6 +3,9 @@
 #
 # A message is 20 bytes about it and then its content. Orders have a letter before each value, and their numbers begin with the
 # highest byte. Sound comes with the place where it belongs, so what waits there can still be written over.
+#
+# On Android, the Java side of the app takes the place of the server, and android.na talks to it.
+use android
 use direct
 use lines
 use mixer
@@ -123,6 +126,10 @@ fn send_order(device: int, order: [int])
 
 # Sound for the frame `at` on, counted as the server counts. `out` has 20 free bytes before it.
 fn send_sound(device: int, out: bytes, at: int)
+  if platform() == "android"
+    if ask_sounds(device, put_sound, at, out, 20) < 0
+      leave_server(device)
+    return
   put_high(out, 0, length(out) - 20)
   put_high(out, 4, line_get(device, dev_stream))
   put_high(out, 8, shift_right(at * out_frame, 32))
@@ -147,6 +154,12 @@ fn give_server(device: int, what: bytes)
       return
 
 fn leave_server(device: int)
+  if platform() == "android"
+    if line_get(device, dev_socket) >= 0
+      ask_sounds(device, end_sound, -1, bytes(0), 0)
+    line_set(device, dev_socket, -1)
+    line_set(device, dev_left_at, clock())
+    return
   if line_get(device, dev_socket) >= 0
     c_close(line_get(device, dev_socket))
   line_set(device, dev_socket, -1)
@@ -198,6 +211,16 @@ fn answer_to(device: int, order: [int]) -> bytes
 
 # Asks where the server is in the sound.
 fn ask_server(device: int)
+  if platform() == "android"
+    # The answer comes at once.
+    let begun = clock()
+    line_set(device, dev_asked_at, begun)
+    let at = ask_sounds(device, where_sound, -1, bytes(0), 0)
+    if at < 0
+      leave_server(device)
+    else
+      note_server(device, at, begun)
+    return
   let order = new_order(device, pulse_place)
   line_set(device, dev_place_ask, line_get(device, dev_asks))
   line_set(device, dev_asked_at, clock())
@@ -210,6 +233,8 @@ fn ask_server(device: int)
 
 # Reads what the server said meanwhile.
 fn hear_server(device: int, time: int)
+  if platform() == "android"
+    return
   while true
     let order = next_order(device, time)
     if length(order) == 0
@@ -226,6 +251,12 @@ fn hear_server(device: int, time: int)
 
 # False when there is no server.
 fn reach_server(device: int) -> bool
+  if platform() == "android"
+    let there = int(c_variable("NOIRA_SOUNDS")) else -1
+    line_set(device, dev_socket, there)
+    # Any number that no other speaker has.
+    line_set(device, dev_stream, device // 16 % 2147483648)
+    return there >= 0
   let socket = connected(pulse_socket())
   if socket < 0
     return false

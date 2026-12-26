@@ -9,6 +9,8 @@ use dots
 use edit
 use fingers
 use gpu
+use lines
+use mixer
 use noice
 use plain
 use png
@@ -294,6 +296,7 @@ fn hear_android(window: Window, d: Direct, y: Wayland, phone: Phone, what: int, 
     return
   if what == screen_there
     phone.screen = about
+    mix_all_again()
     phone.whole = true
     phone.waits_for = clock() + 300000
     d.small = false
@@ -760,7 +763,31 @@ fn icon_of_app(window: Window, id: text, size: int) -> Painting?
   update_painting(window, out)
   return out
 
+const put_sound = 1
+const where_sound = 2
+const end_sound = 3
+
+# Sound goes to a stream of the Java side, which plays it at frame `at`. `waves` begin at byte `from`. Gives the frame that plays
+# next, or -1. Below 0, `at` isn't sent.
+fn ask_sounds(device: int, what: int, at: int, waves: bytes, from: int) -> int
+  let head = pick_int(at < 0, 4, 12)
+  let all = bytes(head + length(waves) - from)
+  put_int32(all, 0, line_get(device, dev_stream))
+  if at >= 0
+    put_address(all, 4, at)
+    put_bytes(all, head, slice_bytes(waves, from, length(waves) - from))
+  let out = asked_with("NOIRA_SOUNDS", what, all)
+  if length(out) != 8
+    return -1
+  return address_in(out, 0)
+
 fn asked_java(socket: text, ask: int, what: text) -> bytes
+  let more = bytes(length(what))
+  for i in 0..length(what)
+    put_byte(more, i, what[i])
+  return asked_with(socket, ask, more)
+
+fn asked_with(socket: text, ask: int, what: bytes) -> bytes
   let none_yet = bytes(0)
   if platform() != "android"
     return none_yet
@@ -770,8 +797,7 @@ fn asked_java(socket: text, ask: int, what: text) -> bytes
   let all = bytes(8 + length(what))
   put_int32(all, 0, ask)
   put_int32(all, 4, length(what))
-  for i in 0..length(what)
-    put_byte(all, 8 + i, what[i])
+  put_bytes(all, 8, what)
   let sent = 0
   while sent < length(all)
     let count = a_write_from(file, vk_address(all, all, 0) + sent, length(all) - sent)
