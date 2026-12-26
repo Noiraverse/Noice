@@ -70,6 +70,8 @@ record Fingers
   tapped_x=0.0
   tapped_y=0.0
   taps=0
+  # Whether the system took it away, so that its end is no choice of the person.
+  lost=false
 
 fn is_finger(kind: int) -> bool
   return kind >= finger_down and kind <= finger_lost
@@ -138,6 +140,11 @@ fn as_mouse(window: Window, kind: int, x: number, y: number, button: int, clicks
   put_int32(e, 24, button + pick_int(kind == mouse_down, 256, 0) + clicks * 65536)
   put_number(e, 28, x)
   put_number(e, 32, y)
+  if window.fingers
+    let f = window.fingers
+    if kind == mouse_up
+      put_int32(e, 36, pick_int(f.lost, 1, 0))
+      f.lost = false
   send_event(window, e, "")
 
 # Without a finger, nothing is under the mouse.
@@ -349,6 +356,7 @@ fn come_up(window: Window, input: Input, f: Fingers, gone: bool)
     if not gone
       decide(window, input, f)
   if f.hand == Hand.works
+    f.lost = gone
     as_mouse(window, mouse_up, one.x, one.y, 1, 1)
   else if f.hand == Hand.slides
     let last = length(f.times) - 1

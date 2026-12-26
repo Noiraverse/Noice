@@ -2593,6 +2593,8 @@ fn ask_to_lock_phone() -> bool
 #   takes_back       on Android: set it to true while the button for going back means something in the program. It is the key
 #                    "Escape" then. Otherwise it leaves the app, but closes an open menu or dialog first
 #   new_phone_widget  the answer to `add_phone_widget` for one frame: the number of the widget, or -1 when there is none
+#   lost_finger      whether the system took the finger away in this frame, such as for a gesture of its own. The mouse comes up then,
+#                    but the person didn't choose anything
 #   went_home        on Android, for an app that is the home screen: true for one frame when the person goes there while it is
 #                    open already. `was_home` says whether it was in front before that, so the person didn't come from another app
 #   behind_bars, edges  on Android: with `behind_bars`, the window also has what is under the clock and under the buttons of the
@@ -2624,6 +2626,7 @@ record Window
   closes=false
   takes_back=false
   went_home=false
+  lost_finger=false
   new_phone_widget=0
   was_home=false
   has_keys=false

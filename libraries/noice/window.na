@@ -216,6 +216,7 @@ fn take(window: Window, input: Input, kind: int, said: text) -> bool
     input.y = get_number(e, 32)
     note_place(input)
     note_finger(window, input, e)
+    window.lost_finger = kind == mouse_up and input.finger and get_int32(e, 36) == 1
     return take_button(input, get_byte(e, 24), kind == mouse_down, get_byte(e, 26))
   else if kind == wheel_turned
     input.wheel_x += get_number(e, 24)
