@@ -89,9 +89,12 @@ fn do_next_input(window: Window, input: Input, longest: int) -> bool
   input.scale = scale_of(window)
   window.dropped = ""
   window.went_home = false
+  window.new_phone_widget = 0
   if length(window.edges) == 0
     window.edges = [0.0, 0.0, 0.0, 0.0]
   window.woke = false
+  if platform() == "android" and window.was_reset
+    lose_widgets(window)
   window.was_reset = false
   if try_again(window)
     return true
@@ -204,9 +207,12 @@ fn do_other_input(first: Window, window: Window, input: Input) -> bool
   input.scale = scale_of(window)
   window.dropped = ""
   window.went_home = false
+  window.new_phone_widget = 0
   if length(window.edges) == 0
     window.edges = [0.0, 0.0, 0.0, 0.0]
   window.woke = false
+  if platform() == "android" and window.was_reset
+    lose_widgets(window)
   window.was_reset = false
   if try_again(window)
     return true

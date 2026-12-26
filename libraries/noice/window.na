@@ -254,6 +254,9 @@ fn take(window: Window, input: Input, kind: int, said: text) -> bool
     if kind == file_dropped
       window.dropped = said
       return true
+  else if kind == widget_came
+    window.new_phone_widget = get_int32(e, 24)
+    return true
   else if kind == home_again
     window.went_home = true
     window.was_home = window.has_keys

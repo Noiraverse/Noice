@@ -166,5 +166,6 @@ fn before() -> text
   push(out, "  let prices = noice.Table(edits=true, still=1, numbers=true)")
   push(out, "  let sizes = noice.Table(edits=true, numbers=true)")
   push(out, "  let known: {int: text} = {}")
+  push(out, "  let numbers: [int] = []")
   push(out, "  let rows = [[\"a\", \"b\"]]")
   return join(out, "\n") + "\n"

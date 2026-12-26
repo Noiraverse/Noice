@@ -95,6 +95,8 @@ const keys_typed = 1
 const keys_word = 2
 const keys_delete = 3
 const keys_pressed = 4
+const widget_changed = 5
+const widget_added = 6
 const ask_for_text = 1
 const ask_for_secret = 2
 const ask_to_close = 3
@@ -105,14 +107,22 @@ const hear_back = 7
 const leave_app = 8
 const tells_shown = 9
 const picture_shown = 10
+const show_widget = 11
+const touch_widget = 12
+const new_widget = 13
+const drop_widget = 14
 
 # An event of its own, for `window.went_home`.
 const home_again = 40001
+# And one for `window.new_phone_widget`, with the number.
+const widget_came = 40002
 
 # `screen` is what the program draws on and `queue` where fingers come from, or 0 while Android has none for it. `left` and `top` are
 # where the window begins on the screen. `free` is the part that nothing of the system covers, in dots from the left and the top, and `known` says that Android told it. `waits_for` is the time
 # until which a new screen waits for that.
 record Phone
+  # The widgets of other apps that the program shows.
+  widgets:[ShownWidget]
   activity=0
   hears=0
   answers=0
@@ -167,6 +177,10 @@ record Phone
   asked=false
   turn_at=0
   rate=0
+
+# A widget of another app, how large the program wants it in dots of the screen, and whether Android has a new picture of it. `lost` is
+# true when the card forgot the last one, and `touched` while a finger is on it.
+record ShownWidget number=0 w=0 h=0 fresh=false lost=false touched=false painting:Painting?
 
 fn number_at_place(place: int) -> int
   let out = bytes(8)
@@ -600,6 +614,16 @@ fn take_keys(d: Direct, y: Wayland, phone: Phone, what: int, at: int, size: int)
       else
         later(d, key_event(d, y, key_up, place_of_key(key)), "")
 
+  else if what == widget_changed and size == 4
+    let one = widget_with(phone, said_number(phone, at))
+    if one
+      one.fresh = true
+      note(d, 518)
+  else if what == widget_added and size == 4
+    let e = add_event(d, widget_came)
+    put_int32(e, 24, said_number(phone, at))
+    later(d, e, "")
+
 const key_back = 14
 const key_enter = 28
 const key_delete = 111
@@ -872,6 +896,9 @@ const lock_there = 14
 const may_lock_there = 15
 const ask_to_lock_there = 16
 const owner_speaks = 17
+const list_widgets = 18
+const look_of_widget = 19
+const picture_of_widget = 20
 
 # Longer answers than this don't come.
 const largest_copy = 16777216
@@ -967,6 +994,141 @@ fn tell_icon_places(window: Window, ids: [text], places: [number])
       put_byte(about, at + 16 + k, id[k])
     at += 17 + length(id)
   asked_with("NOIRA_APPS", places_of_others, about)
+
+fn widget_with(phone: Phone, number: int) -> ShownWidget?
+  for one in phone.widgets
+    if one.number == number
+      return one
+  return none
+
+fn kinds_of_widgets(window: Window) -> [PhoneWidget]
+  let out: [PhoneWidget] = []
+  let scale = scale_of(window)
+  let parts = split(asked_apps(list_widgets, ""), from_bytes([0]))
+  for i in 0..length(parts) // 4
+    let one = PhoneWidget(id=copy(parts[i * 4]), name=copy(parts[i * 4 + 1]), app=copy(parts[i * 4 + 2]))
+    let all: [int] = []
+    for word in split(trim(parts[i * 4 + 3]), " ")
+      let n = int(word) else 0
+      push(all, n)
+    if length(all) < 8
+      continue
+    one.w = number(all[0]) / scale
+    one.h = number(all[1]) / scale
+    one.least_w = number(all[2]) / scale
+    one.least_h = number(all[3]) / scale
+    one.columns = all[4]
+    one.rows = all[5]
+    one.wider = all[6] == 1
+    one.higher = all[7] == 1
+    push(out, one)
+  return out
+
+# A picture that begins with how wide and how high it is, in `out`. False when there is none.
+fn put_look(window: Window, looks: bytes, out: Painting) -> bool
+  if length(looks) < 12
+    return false
+  let w = get_int32(looks, 0)
+  let h = get_int32(looks, 4)
+  if w < 1 or h < 1 or length(looks) != 8 + w * h * 4
+    return false
+  if out.w != w or out.h != h or out.picture == 0
+    if out.picture != 0
+      free_painting(window, out)
+    let new = new_painting(window, w, h)
+    out.w = w
+    out.h = h
+    out.picture = new.picture
+  out.dots = slice_bytes(looks, 8, w * h * 4)
+  update_painting(window, out)
+  return true
+
+fn look_of_kind(window: Window, id: text, size: int) -> Painting?
+  if platform() != "android" or size < 1 or size > 2048
+    return none
+  let out = Painting()
+  if put_look(window, asked_java("NOIRA_APPS", look_of_widget, from_bytes([size % 256, size // 256, 0, 0]) + id), out)
+    return out
+  return none
+
+fn has_look(one: ShownWidget) -> bool
+  if one.painting
+    return one.painting.picture != 0
+  return false
+
+fn picture_of_app_widget(window: Window, number: int, w: number, h: number) -> int
+  if platform() != "android"
+    return 0
+  let y = wayland_of(window)
+  let phone = y.phone
+  if not phone
+    return 0
+  let one = widget_with(phone, number)
+  if not one
+    push(phone.widgets, ShownWidget(number=number))
+    one = phone.widgets[length(phone.widgets) - 1]
+  let scale = scale_of(window)
+  let wide = clamp(int(w * scale + 0.5), 1, 4096)
+  let high = clamp(int(h * scale + 0.5), 1, 4096)
+  if one.w != wide or one.h != high
+    one.w = wide
+    one.h = high
+    ask_keys(phone, show_widget, [number, wide, high])
+  # Taking a picture can cost a frame, so it waits while a finger moves something else.
+  if one.fresh and (length(y.touches) == 0 or one.touched or not has_look(one))
+    one.fresh = false
+    let about = bytes(4)
+    put_int32(about, 0, number)
+    let looks = asked_with("NOIRA_APPS", picture_of_widget, about)
+    if not one.painting
+      one.painting = Painting()
+    if one.painting
+      put_look(window, looks, one.painting)
+  let painting = one.painting
+  if painting
+    if painting.picture != 0 and (one.lost or window.was_reset)
+      one.lost = false
+      update_painting(window, painting)
+    return painting.picture
+  return 0
+
+# After the card lost all pictures: those of the widgets that weren't in that frame come again when they are shown.
+fn lose_widgets(window: Window)
+  let phone = wayland_of(window).phone
+  if phone
+    for one in phone.widgets
+      one.lost = true
+
+fn finger_on_widget(window: Window, number: int, what: text, x: number, y: number)
+  # In the numbers of Android.
+  let kind = find(["down", "up", "move", "gone"], what)
+  if kind < 0
+    stop("noice.touch_phone_widget knows \"down\", \"move\", \"up\" and \"gone\", and not \"" + what + "\"")
+  let phone = wayland_of(window).phone
+  if platform() != "android" or not phone
+    return
+  let one = widget_with(phone, number)
+  if one
+    one.touched = kind == 0 or kind == 2
+    let scale = scale_of(window)
+    ask_keys(phone, touch_widget, [number, kind, int(x * scale), int(y * scale)])
+
+fn add_widget_of(window: Window, id: text)
+  let phone = wayland_of(window).phone
+  if platform() == "android" and phone
+    ask_with(phone, new_widget, [], id)
+
+fn remove_widget_of(window: Window, number: int)
+  let phone = wayland_of(window).phone
+  if platform() != "android" or not phone
+    return
+  for i, one in phone.widgets
+    if one.number == number
+      let gone = remove(phone.widgets, i)
+      if gone.painting
+        free_painting(window, gone.painting)
+      break
+  ask_keys(phone, drop_widget, [number])
 
 fn wallpaper_from(picture: Painting, screens: text) -> bool
   let which = find(["home", "locked", "both"], screens) + 1

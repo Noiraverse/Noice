@@ -571,6 +571,12 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `start_app_from(window, id: text, x, y, w, h, how: text) -> bool`: the same, and the app comes out of this part of the window, such as its icon. `how` is "reveal", "grow" or "still" for no animation
 - `icon_places(window, ids: [text], places: [number])`: where the icons of a home screen are, with 4 numbers for each app: left, top, width and height. The system can then let an app shrink into its icon when the person swipes up
 - `set_wallpaper(picture: Painting, screens: text) -> bool`: makes a picture the wallpaper of an Android phone, on the "home" screen, the "locked" one or "both". False when it didn't work
+- `phone_widget_kinds(window) -> [PhoneWidget]`: the widgets that other apps of an Android phone bring, with `shows_widgets` in `app.txt`
+- `phone_widget_preview(window, id: text, size: int) -> Painting?`: what one looks like
+- `add_phone_widget(window, id: text)`: adds one. Its number comes later in `window.new_phone_widget`, or -1
+- `phone_widget_picture(window, number: int, w, h) -> int`: the picture of one, for `picture`, or 0 until it is there
+- `touch_phone_widget(window, number: int, what: text, x, y)`: hands a finger over to it: "down", "move", "up" or "gone"
+- `remove_phone_widget(window, number: int)`: removes it
 - `owns_phone() -> bool`: whether this app is the owner of the phone, which `owner` in `app.txt` allows
 - `pause_apps(ids: [text], on: bool) -> [text]`: as the owner, pauses other apps or lets them go on. Gives back those that Android refuses
 - `forbid(what: text, on: bool) -> bool`: as the owner, forbids something such as "no_install_apps", or allows it again

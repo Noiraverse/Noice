@@ -355,6 +355,15 @@ The wallpaper of the phone shows through the window when `app.txt` has the line 
 
 `noice.set_wallpaper(painting, "home")` makes a `Painting` the wallpaper, "locked" does it for the locked screen, and "both" for the two. Only call it when the person asks for it. It needs the line `sets_wallpaper`, and the program waits until Android has the picture, which can take a second. Both need Noira 0.3.63 or newer.
 
+A home screen can show the widgets of other apps too. `app.txt` needs the line `shows_widgets` for that, and it needs Noira 0.3.93 or newer. `noice.phone_widget_kinds(window)` lists them, and `noice.add_phone_widget(window, kind.id)` adds one. Android can ask the person whether that is fine, and the widget can have settings, so the answer comes later:
+
+```
+if window.new_phone_widget > 0
+  push(numbers, window.new_phone_widget)
+```
+
+Save the numbers, because they stay the same. In each frame, `noice.phone_widget_picture(window, number, w, h)` gives a picture for `noice.picture`, or 0 until there is one. Android draws a widget into it only when something changes. While a finger moves something else, a new picture waits, so that no frame is late. `noice.touch_phone_widget` hands a finger over to the widget, and the program decides which ones are meant for it. Widgets have no shadows, and moving parts in them aren't as smooth as on a home screen made for Android.
+
 An app can also control the whole phone, for a mode that leaves only a few apps. `app.txt` needs the line `owner` for that, and someone with a computer has to make the app the owner of the phone once, as [Noira's docs](https://github.com/Noiraverse/Noira/blob/main/FEATURES.md#apps-for-android) say. `noice.owns_phone()` is true from then on. It needs Noira 0.3.64 or newer.
 
 ```

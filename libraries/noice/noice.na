@@ -2506,6 +2506,48 @@ fn owner_says(locked: text, paused: text) -> bool
   let zero = from_bytes([0])
   return asked_apps(owner_speaks, locked + zero + paused + zero) != ""
 
+# A kind of widget that another app of the phone brings. `w` and `h` are how large it wants to be and `least_w` and `least_h` how small it can
+# be, in dots of the window. `columns` and `rows` are how many places for icons it wants to have, or 0 when it doesn't say that. `wider` and
+# `higher` say whether a person may change its size.
+record PhoneWidget
+  id=""
+  name=""
+  app=""
+  w=0.0
+  h=0.0
+  least_w=0.0
+  least_h=0.0
+  columns=0
+  rows=0
+  wider=false
+  higher=false
+
+# All kinds. Empty on other systems. It needs `shows_widgets` in `app.txt`. Asking takes a moment, so don't do it in each frame.
+fn phone_widget_kinds(window: Window) -> [PhoneWidget]
+  return kinds_of_widgets(window)
+
+# What a kind looks like. The longer side is `size` dots of the screen, up to 2048. Free it with `free_painting`.
+fn phone_widget_preview(window: Window, id: text, size: int) -> Painting?
+  return look_of_kind(window, id, size)
+
+# Adds a widget of this kind. Android can ask the person first, and the widget can have settings, so the answer comes later in
+# `window.new_phone_widget`. Keep that number, because it stays the same when the program starts again.
+fn add_phone_widget(window: Window, id: text)
+  add_widget_of(window, id)
+
+# The picture of a widget for `picture`, or 0 until it is there. Ask in each frame that shows it, because it can be a new one then. `w` and `h`
+# are how large the widget is, in dots of the window.
+fn phone_widget_picture(window: Window, number: int, w: number, h: number) -> int
+  return picture_of_app_widget(window, number, w, h)
+
+# Hands a finger over to a widget: "down", "move", "up", or "gone" when it wasn't meant for the widget after all. `x` and `y` count from the
+# left and the top of the widget.
+fn touch_phone_widget(window: Window, number: int, what: text, x: number, y: number)
+  finger_on_widget(window, number, what, x, y)
+
+fn remove_phone_widget(window: Window, number: int)
+  remove_widget_of(window, number)
+
 # From here on, this app isn't the owner of the phone any more. Let all apps go on and allow everything first.
 fn leave_phone() -> bool
   return asked_apps(leave_owned, "") != ""
@@ -2550,6 +2592,7 @@ fn ask_to_lock_phone() -> bool
 #   quits            set it to true to end the loop of `next_frame`
 #   takes_back       on Android: set it to true while the button for going back means something in the program. It is the key
 #                    "Escape" then. Otherwise it leaves the app, but closes an open menu or dialog first
+#   new_phone_widget  the answer to `add_phone_widget` for one frame: the number of the widget, or -1 when there is none
 #   went_home        on Android, for an app that is the home screen: true for one frame when the person goes there while it is
 #                    open already. `was_home` says whether it was in front before that, so the person didn't come from another app
 #   behind_bars, edges  on Android: with `behind_bars`, the window also has what is under the clock and under the buttons of the
@@ -2581,6 +2624,7 @@ record Window
   closes=false
   takes_back=false
   went_home=false
+  new_phone_widget=0
   was_home=false
   has_keys=false
   behind_bars=false
