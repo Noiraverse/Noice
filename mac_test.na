@@ -2,6 +2,7 @@
 #   build/mac_test build/metal.png build/processor.png
 # With the word "telex", it types "ees" and "vieetj nam", while Apple's input method for Vietnamese with Telex is chosen, which has to become
 # "ế" and "việt nam".
+# With the word "edge", it pulls the corner of a window with the mouse of this Mac, which moves for that.
 # With the word "emoji", it only draws some, into build/emoji.png.
 # Alone, it opens a window for a few seconds and works it with a mouse and a keyboard that it makes up.
 use noice
@@ -17,6 +18,7 @@ library "libobjc.A.dylib"
 
 # Input methods only take keys that come from CoreGraphics, as those of a keyboard do.
 library "CoreGraphics.framework"
+  fn g_put_mouse(x: number64, y: number64) -> int32 = "CGWarpMouseCursorPosition"
   fn g_key(source: int, key: int, down: int) -> int = "CGEventCreateKeyboardEvent"
   fn g_set(event: int, field: int, value: int) = "CGEventSetIntegerValueField"
   fn g_hold(event: int, flags: int) = "CGEventSetFlags"
@@ -29,6 +31,7 @@ record Test failed=0
 const mouse_down = 1
 const mouse_up = 2
 const mouse_moves = 5
+const mouse_pulls = 6
 const with_command = 1048576
 
 fn main()
@@ -40,6 +43,8 @@ fn main()
     try_telex(t)
   else if length(args()) == 1 and args()[0] == "emoji"
     try_emoji(t)
+  else if length(args()) == 1 and args()[0] == "edge"
+    try_edge(t)
   else
     try_window(t)
   if t.failed > 0
@@ -196,6 +201,48 @@ fn try_telex(t: Test)
     step += 1
   same(t, "what Telex made", value, "ế việt nam")
   noice.close_window(window)
+
+# The program has to go on drawing while the corner is pulled, so its size changes from one frame to the next.
+fn try_edge(t: Test)
+  let window = noice.open_app("Edge", 300, 200)
+  let ui = noice.Ui()
+  let step = 0
+  let w = 0
+  let sizes: [text] = []
+  while noice.next_frame(window, ui, [])
+    noice.words(ui, "The corner is pulled", noice.rgb(128, 128, 128))
+    noice.every(window, 0.05)
+    step += 1
+    if step == 5
+      w = window.w
+      pull(window, mouse_down, 0.0)
+    else if step > 5 and step < 10
+      pull(window, mouse_pulls, number(step - 5) * 20.0)
+    else if step == 10
+      pull(window, mouse_up, 80.0)
+    else if step == 13
+      break
+    if step > 6 and window.direct and window.direct.wayland
+      push(sizes, f"{window.direct.wayland.w}")
+  let different: {text: bool} = {}
+  for size in sizes
+    different[size] = true
+  # 80 points, in steps of 20.
+  same(t, "the widths while a corner is pulled: " + join(sizes, " "), text(length(different) >= 4 and window.w > w), "true")
+  noice.close_window(window)
+
+# Puts the mouse so many points to the right and down from where it was at first, and says that its button did this. The press is in the lower
+# right corner, and after it only the way of the mouse counts.
+fn pull(window: noice.Window, kind: int, far: number)
+  if platform() != "mac"
+    return
+  let d = window.direct
+  if d
+    if d.wayland and d.wayland.mac
+      let own = d.wayland.mac.number
+      let wide = number(d.wayland.w)
+      g_put_mouse(400.0 + far, 400.0 + far)
+      send(o_mouse(o_class("NSEvent"), o_name("mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:"), kind, wide - 2.0, 2.0, 0, number(clock()) / 1000000.0, own, 0, 0, 1, 1.0))
 
 # Counts from the top of what is in the window, in the dots that the program draws with.
 fn mouse(window: noice.Window, kind: int, x: number, top: number)

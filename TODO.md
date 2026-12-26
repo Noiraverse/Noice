@@ -39,7 +39,7 @@ What is missing:
 - At 150%, a small copy of a picture and the edges of a slanted line look a little different after a window moves to the card. It is hardly visible. `window_test.na part moves` with `NOICE_DIRECT=move` shows it, also in Wine.
 - Passes of a program's own, from v0.1.1, passed their test on an Intel UHD 770 and an RTX 4070 Ti SUPER, and Vulkan's validation layer found no mistake. No card from AMD has drawn them yet.
 - All tests on the RTX ran on a hidden desktop. The speed of a window on the shown screen was not measured.
-- For Macs: passes straight into the window (`window_light` is always 0 there), many meshes in one draw, where a file is while somebody drags it over a window, and drawing while somebody pulls an edge.
+- For Macs: where a file is while somebody drags it over a window. macOS tells the window about it by calling functions of the program, which Noira can't give it.
 
 ## Windows on Linux
 
