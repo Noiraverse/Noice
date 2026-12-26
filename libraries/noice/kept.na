@@ -260,9 +260,12 @@ fn list_again(ui: Ui, part: Still)
 
 fn note_part(ui: Ui, part: Still)
   part.letters = false
+  part.shapes = 0
   if ui.packs
     part.records = slice(ui.packed, part.from, ui.packed_end)
-    part.letters = ui.packed_end > part.from and ui.boxes[ui.packing * 4 - 3] == 1.0
+    if ui.packed_end > part.from
+      part.letters = ui.boxes[ui.packing * 4 - 3] == 1.0
+      part.shapes = max(int(ui.boxes[ui.packing * 4 - 1]) - part.from // 32, 0)
   part.places = slice(ui.places, part.first * 4, ui.count * 4)
   part.spots = slice(ui.spots, part.first * 3, ui.count * 3)
   part.keys = slice(ui.keys, part.first, ui.count)
@@ -300,6 +303,8 @@ fn show_again(ui: Ui, part: Still)
     ui.packed_end = at + size
     if part.letters
       ui.boxes[ui.packing * 4 - 3] = 1.0
+    if part.shapes > 0
+      ui.boxes[ui.packing * 4 - 1] = number(at // 32 + part.shapes)
   push_all(ui.places, part.places)
   push_all(ui.spots, part.spots)
   push_all(ui.keys, part.keys)

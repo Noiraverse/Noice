@@ -197,8 +197,9 @@ record Vulkan
   value_layout=0
   picture_layout=0
   layout=0
-  # For the records of packs.na, and for those of records.na once there are any.
+  # For all records of packs.na, for those of them that are no frames, round boxes or whole pictures, and for those of records.na.
   pipeline=0
+  light_pipeline=0
   plain_pipeline=0
   hard=0
   soft=0
@@ -609,25 +610,33 @@ fn made_shader(v: Vulkan, code: text) -> int
   return make(v, create_shader, block_of(v, 40, [0, 16, 24, length(code), 32, vk_address(all, all, 0)]))
 
 fn is_pipeline_made(v: Vulkan) -> bool
-  # Each record has two times four whole numbers, for all of its corners.
-  let lists = block_of(v, 12, [0, 0, 4, 32, 8, 1])
-  let parts = block_of(v, 32, [8, 107, 16, 1, 24, 107, 28, 16])
-  v.pipeline = shape_pipeline(v, embed("records-packed.spv"), "packed", block_of(v, 48, [0, 19, 20, 1, 24, lists, 32, 2, 40, parts]))
+  v.pipeline = shape_pipeline(v, [embed("records-packed.spv"), embed("records-ps.spv")], ["packed", "ps"], record_input(v))
   return v.pipeline != 0
 
-# The one for the records of records.na, or 0. Most windows never need it, and making it takes some milliseconds.
+# Each record of packs.na has two times four whole numbers, for all of its corners.
+fn record_input(v: Vulkan) -> int
+  let lists = block_of(v, 12, [0, 0, 4, 32, 8, 1])
+  let parts = block_of(v, 32, [8, 107, 16, 1, 24, 107, 28, 16])
+  return block_of(v, 48, [0, 19, 20, 1, 24, lists, 32, 2, 40, parts])
+
+# These two are made when they are needed, because that takes some milliseconds each. Both are 0 when the card doesn't take them.
+fn light_pipeline(v: Vulkan) -> int
+  if v.light_pipeline == 0
+    v.light_pipeline = shape_pipeline(v, [embed("records-light.spv"), embed("records-light-ps.spv")], ["light", "light_dot"], record_input(v))
+  return v.light_pipeline
+
 fn plain_pipeline(v: Vulkan) -> int
   if v.plain_pipeline == 0
     # No corners come from a list.
-    v.plain_pipeline = shape_pipeline(v, embed("records-vs.spv"), "vs", block_of(v, 48, [0, 19]))
+    v.plain_pipeline = shape_pipeline(v, [embed("records-vs.spv"), embed("records-ps.spv")], ["vs", "ps"], block_of(v, 48, [0, 19]))
   return v.plain_pipeline
 
-fn shape_pipeline(v: Vulkan, code: text, begins: text, input: int) -> int
-  let corners = made_shader(v, code)
-  let dots = made_shader(v, embed("records-ps.spv"))
+fn shape_pipeline(v: Vulkan, code: [text], begins: [text], input: int) -> int
+  let corners = made_shader(v, code[0])
+  let dots = made_shader(v, code[1])
   let out = 0
   if corners != 0 and dots != 0
-    out = made_pipeline(v, [corners, dots], [begins, "ps"], v.layout, input, false, true, 0)
+    out = made_pipeline(v, [corners, dots], begins, v.layout, input, false, true, 0)
   vk(v, destroy_shader, [v.device, corners, 0])
   vk(v, destroy_shader, [v.device, dots, 0])
   return out
@@ -1302,6 +1311,7 @@ fn end_vulkan(v: Vulkan)
       end_scenes(v)
     vk(v, destroy_command_pool, [v.device, v.pool, 0])
     vk(v, destroy_pipeline, [v.device, v.pipeline, 0])
+    vk(v, destroy_pipeline, [v.device, v.light_pipeline, 0])
     vk(v, destroy_pipeline, [v.device, v.plain_pipeline, 0])
     vk(v, destroy_sampler, [v.device, v.hard, 0])
     vk(v, destroy_sampler, [v.device, v.soft, 0])

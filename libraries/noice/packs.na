@@ -10,7 +10,8 @@
 # Most letters are shorter, see `letters_record`. `reach` is how far the corner of a round box reaches on the picture, or the row of dots for a line. Above its 20 bits, a line has how
 # much one dot of the picture is. Entries of `ui.colors` that are
 # `ready_records` have their number in `ui.pack_starts` in `ui.boxes`, which says where they begin, and then which of `ui.pictures`
-# they need, or -1. Between them is 1 when some of these records have letters by fours.
+# they need, or -1. Between them is 1 when some of these records have letters by fours. The last number is where the last frame or round box
+# among them ends, counted in records from the start of `ui.packed`, or 0.
 use draw
 use font
 use kern
@@ -111,6 +112,7 @@ fn pack_frame(ui: Ui, left: number, top: number, w: number, h: number, color: in
   put_int32(to, at + 24, pick_int(inside < 0, nothing_inside, inside))
   put_int32(to, at + 28, 0)
   ui.packed_end = at + 32
+  ui.boxes[ui.packing * 4 - 1] = number(ui.packed_end // 32)
 
 fn pack_box(ui: Ui, left: number, top: number, w: number, h: number, color: int)
   let at = ui.packed_end
@@ -170,6 +172,7 @@ fn pack_round(ui: Ui, picture: int, left: number, top: number, right: number, bo
   put_int32(to, at + 24, place_in_word(u, v))
   put_number(to, at + 28, corner)
   ui.packed_end = at + 32
+  ui.boxes[ui.packing * 4 - 1] = number(ui.packed_end // 32)
 
 # What the records of lines say about their row of dots, as `strip_row` gives it.
 fn note_row(ui: Ui, row: int)

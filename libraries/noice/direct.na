@@ -1859,6 +1859,9 @@ fn lose_vulkan(window: Window, d: Direct)
   set_pace(window, window.in_step)
   d.renews = true
 
+# Fewer records than this don't get a draw of their own.
+const few_records = 32
+
 fn draw_layers(d: Direct, v: Vulkan, commands: int, w: int, h: int)
   let shaders = false
   let used = v.pipeline
@@ -1902,16 +1905,28 @@ fn draw_layers(d: Direct, v: Vulkan, commands: int, w: int, h: int)
         vk(v, cmd_sets, [commands, 0, v.layout, 1, count, block_of(v, 24, [0, layer.sets[1], 8, set, 16, whole]), 1, block_of(v, 4, [0, layer.values + i * 256])])
       seen = set
       seen_whole = whole
-      let pipeline = v.pipeline
-      if not draw.packed
-        pipeline = plain_pipeline(v)
-      if pipeline == 0
-        lose_direct(v)
-        return
-      if pipeline != used
-        vk(v, cmd_pipeline, [commands, 0, pipeline])
-        used = pipeline
-      vk(v, cmd_draw_order, [commands, draw.corners, draw.count, 0, 0, pick_int(draw.packed, draw.first, 0)])
+      # Those after the last shape are drawn as light ones, unless that's too few for another call.
+      let shapes = draw.shapes
+      if draw.count - shapes < few_records
+        shapes = draw.count
+      for light in [false, true]
+        let first = pick_int(light, draw.first + shapes, draw.first)
+        let count = pick_int(light, draw.count - shapes, shapes)
+        let pipeline = v.pipeline
+        if not draw.packed
+          first = 0
+          count = pick_int(light, 0, draw.count)
+          pipeline = plain_pipeline(v)
+        else if light and count > 0
+          pipeline = light_pipeline(v)
+        if pipeline == 0
+          lose_direct(v)
+          return
+        if count > 0
+          if pipeline != used
+            vk(v, cmd_pipeline, [commands, 0, pipeline])
+            used = pipeline
+          vk(v, cmd_draw_order, [commands, draw.corners, count, 0, 0, first])
 
 fn picture_set(d: Direct, v: Vulkan, which: int, soft: bool) -> int
   let texture = which

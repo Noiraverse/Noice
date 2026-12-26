@@ -1876,6 +1876,7 @@ record Still
   first_run=0
   picture=0
   letters=false
+  shapes=0
   places:[number]
   spots:[number]
   keys:[int]

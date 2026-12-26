@@ -67,8 +67,9 @@ uint in_words(float2 spot)
 }
 
 // A record of `ui.packed`, as packs.na writes it. Each four corners are two triangles, and up to four of those are for letters.
-// The card reads the record before it comes here, which is quicker than doing it for each corner.
-Dot packed(uint i : SV_VertexID, uint n : SV_InstanceID, [[vk::location(0)]] uint4 what : CORNER0, [[vk::location(1)]] uint4 rest : CORNER1)
+// The card reads the record before it comes here, which is quicker than doing it for each corner. Only with `all` may it be a frame, a
+// round box or a whole picture.
+Dot ready(uint i, uint n, uint4 what, uint4 rest, bool all)
 {
   uint kind = what.x >> 28;
   if (kind >= 12)
@@ -112,14 +113,14 @@ Dot packed(uint i : SV_VertexID, uint n : SV_InstanceID, [[vk::location(0)]] uin
   if (kind == 0)
   {
     spot = float2(corner & 1 ? a.x + b.x : a.x, corner >> 1 ? a.y + b.y : a.y);
-    if (what.x & 1)
+    if (all && what.x & 1)
     {
       // A frame, 2 wide and with open corners.
       d.what = uint4(a_frame + 8 * uint(dots.z), in_words(a + 2), in_words(a + b - 2), 0);
       d.at = float4((rest.z >> uint3(16, 8, 0) & 255) / 255.0, 1 - (rest.z >> 24) / 255.0);
     }
   }
-  else if (kind == 1 && what.x & 1)
+  else if (all && kind == 1 && what.x & 1)
     d.what.x = a_whole + 8 * from.z;
   else if (kind == 1)
   {
@@ -127,7 +128,7 @@ Dot packed(uint i : SV_VertexID, uint n : SV_InstanceID, [[vk::location(0)]] uin
     float2 end = place_on(rest.w);
     d.at.xy = float2(corner & 1 ? end.x : first.x, corner >> 1 ? end.y : first.y);
   }
-  else if (kind == 2)
+  else if (all && kind == 2)
   {
     d.what = uint4(a_round_box, rest.z, rest.w, asuint((what.x & 0xfffff) / 65536.0));
     d.at = float4(way * (b - a), b - a);
@@ -152,6 +153,37 @@ Dot packed(uint i : SV_VertexID, uint n : SV_InstanceID, [[vk::location(0)]] uin
   }
   d.position = float4(spot * area.xy + area.zw, 0, 1);
   return d;
+}
+
+Dot packed(uint i : SV_VertexID, uint n : SV_InstanceID, [[vk::location(0)]] uint4 what : CORNER0, [[vk::location(1)]] uint4 rest : CORNER1)
+{
+  return ready(i, n, what, rest, true);
+}
+
+// The same for letters, boxes, lines and triangles alone. Some cards draw them much faster when they have nothing else to think of.
+struct Light
+{
+  float4 position : SV_Position;
+  // The place on the picture, and 1 for what has none.
+  float3 at : TEXCOORD0;
+  float4 color : TEXCOORD1;
+};
+
+Light light(uint i : SV_VertexID, uint n : SV_InstanceID, [[vk::location(0)]] uint4 what : CORNER0, [[vk::location(1)]] uint4 rest : CORNER1)
+{
+  Dot d = ready(i, n, what, rest, false);
+  Light out_there;
+  out_there.position = d.position;
+  out_there.at = float3(d.at.xy, d.what.x == no_picture);
+  out_there.color = d.color;
+  return out_there;
+}
+
+float4 light_dot(Light d) : SV_Target
+{
+  if (d.at.z > 0.5)
+    return d.color;
+  return d.color * picture0.SampleLevel(smooth, d.at.xy, 0);
 }
 
 // The same for the records that records.na writes.

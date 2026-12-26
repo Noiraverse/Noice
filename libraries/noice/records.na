@@ -25,8 +25,8 @@ record Stream dots:bytes
 
 # Some records in a row with the same picture.
 # `packed` says that they are in `ui.packed`. Those can have `whole` too, for whole pictures between the letters of `texture`, and then
-# `how` is about that one.
-record Draw first=0 count=0 texture=0 whole=0 how=0 packed=false corners=6
+# `how` is about that one. `shapes` is how many of them there are up to the last one that is a frame, a round box or a whole picture.
+record Draw first=0 count=0 texture=0 whole=0 how=0 packed=false corners=6 shapes=0
 
 # How it is read: its colors have their alpha in them, it has no alpha, or its dots are mixed with those beside them.
 const multiplied = 1
@@ -106,17 +106,19 @@ fn fill_stream(window: Window, ui: Ui, stream: Stream, batch: Batch, white: int)
           continue
       let first = ui.pack_starts[int(ui.boxes[i * 4])]
       let corners = 6 + int(ui.boxes[i * 4 + 1]) * 18
+      let shapes = int(ui.boxes[i * 4 + 3])
       let last = length(batch.draws) - 1
       if last >= 0
         let draw = batch.draws[last]
         if draw.packed and draw.first + draw.count == first and (texture == 0 or draw.texture == 0 or texture == draw.texture)
           draw.count = end_of_records(ui, i) - draw.first
           draw.corners = max(draw.corners, corners)
+          draw.shapes = max(draw.shapes, shapes - draw.first)
           if texture != 0
             draw.texture = texture
           continue
       end_draw(batch)
-      push(batch.draws, Draw(first=first, count=end_of_records(ui, i) - first, texture=texture, packed=true, corners=corners))
+      push(batch.draws, Draw(first=first, count=end_of_records(ui, i) - first, texture=texture, packed=true, corners=corners, shapes=max(shapes - first, 0)))
     else if color == drawn
       let kind = plain_triangle
       if ui.boxes[i * 4 + 2] >= 0.0
@@ -159,9 +161,10 @@ fn is_whole_packed(window: Window, ui: Ui, batch: Batch, i: int) -> bool
     draw.whole = batch.last_texture
     draw.how = batch.last_how
   else if draw.whole != batch.last_texture or draw.how != batch.last_how
-    push(batch.draws, Draw(first=next, count=1, whole=batch.last_texture, how=batch.last_how, packed=true))
+    push(batch.draws, Draw(first=next, count=1, whole=batch.last_texture, how=batch.last_how, packed=true, shapes=1))
     return true
   draw.count += 1
+  draw.shapes = draw.count
   return true
 
 # The whole picture that is entry `i`.
