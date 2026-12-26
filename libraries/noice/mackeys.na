@@ -38,6 +38,7 @@ fn make_typer(mac: Mac)
     # 1 is no.
     mac_ask1(mac.typer, "setInlinePredictionType:", 1)
   mac_ask1(mac.view, "addSubview:", mac.typer)
+  mac_ask1(mac.window, "makeFirstResponder:", mac.typer)
 
 # As `want_method`: whether a text box wants letters.
 fn want_mac_keys(mac: Mac, now: int)
@@ -59,14 +60,15 @@ fn place_mac_line(mac: Mac, y: Wayland, x: number, top: number, high: number)
   o_ask_size(mac.typer, o_name("setFrameOrigin:"), x, number(y.h) - top - high)
   o_ask_size(mac.typer, o_name("setFrameSize:"), 0.0, max(high, 1.0))
 
+# Empties the text box that nobody sees, when what is before the cursor isn't what was typed last.
 fn forget_word(mac: Mac)
-  if platform() != "mac"
+  if platform() != "mac" or not mac.composes and mac.kept == ""
     return
-  if mac.composes
-    mac_ask(mac_ask(mac.typer, "inputContext"), "discardMarkedText")
-    mac_ask(mac.typer, "unmarkText")
-  mac.composes = false
+  mac_ask(mac_ask(mac.typer, "inputContext"), "discardMarkedText")
+  mac_ask(mac.typer, "unmarkText")
   mac_ask1(mac.typer, "setString:", mac_text(""))
+  mac.composes = false
+  mac.kept = ""
 
 # The keys go to another window.
 fn leave_keys(d: Direct, y: Wayland, mac: Mac)
@@ -120,14 +122,22 @@ fn hear_mac_key(d: Direct, y: Wayland, mac: Mac, event: int, kind: int) -> bool
     mac.composes = is_so(mac.typer, "hasMarkedText")
     if had or mac.composes
       # The key was for the input method.
-      take_mac_word(d, mac, had)
+      take_mac_word(d, y, mac, had)
       return true
-    let said = letters_of_mac(said_by(mac_ask(mac.typer, "string")))
-    forget_word(mac)
-    press_mac_key(d, y, key, flags, again)
-    if said != ""
-      later(d, add_event(d, letters_typed), said)
+    let now = said_by(mac_ask(mac.typer, "string"))
+    if now == mac.kept
+      # An arrow, or Backspace with nothing left of what was typed.
+      forget_word(mac)
+      press_mac_key(d, y, key, flags, again)
+      return true
+    if key != backspace
+      press_mac_key(d, y, key, flags, again)
+    change_mac_text(d, y, mac, now)
+    if now == "" or now[length(now) - 1] <= 32 or length(now) > 200
+      # The word is over.
+      forget_word(mac)
     return true
+  forget_word(mac)
   press_mac_key(d, y, key, flags, again)
   if not shortcut
     let said = letters_of_mac(said_by(mac_ask(event, "characters")))
@@ -135,8 +145,36 @@ fn hear_mac_key(d: Direct, y: Wayland, mac: Mac, event: int, kind: int) -> bool
       later(d, add_event(d, letters_typed), said)
   return true
 
+const backspace = 42
+
+# Apple's input method for Vietnamese types each letter at once, and changes those before it later: "e" becomes "ê" and then "ế". So the hidden
+# text box keeps the word, and the program gets a Backspace for each letter that isn't in it any more, and then the new ones. True when there are
+# new ones.
+fn change_mac_text(d: Direct, y: Wayland, mac: Mac, now: text) -> bool
+  let same = 0
+  while same < length(mac.kept) and same < length(now) and mac.kept[same] == now[same]
+    same += 1
+  while same > 0 and (is_inside_letter(mac.kept, same) or is_inside_letter(now, same))
+    same -= 1
+  let held = y.held
+  y.held = 0
+  for i in same..length(mac.kept)
+    if not is_inside_letter(mac.kept, i)
+      later(d, key_event(d, y, key_down, backspace), "")
+      later(d, key_event(d, y, key_up, backspace), "")
+  y.held = held
+  let new = letters_of_mac(slice(now, same, length(now)))
+  mac.kept = copy(now)
+  if new != ""
+    later(d, add_event(d, letters_typed), new)
+  return new != ""
+
+# Whether a letter of several bytes goes on here.
+fn is_inside_letter(all: text, at: int) -> bool
+  return at < length(all) and all[at] >= 128 and all[at] < 192
+
 # What the input method has now: letters that are done, and then a word that isn't.
-fn take_mac_word(d: Direct, mac: Mac, had: bool)
+fn take_mac_word(d: Direct, y: Wayland, mac: Mac, had: bool)
   let all = said_by(mac_ask(mac.typer, "string"))
   let word = ""
   if mac.composes
@@ -146,20 +184,14 @@ fn take_mac_word(d: Direct, mac: Mac, had: bool)
     if from > 0 and from <= count
       word = said_by(mac_ask1(mac_ask(mac.typer, "string"), "substringFromIndex:", from))
       all = said_by(mac_ask1(mac_ask(mac.typer, "string"), "substringToIndex:", from))
-      # What is done goes, and the word stays as it is for the input method.
-      mac_ask2(mac_ask(mac_ask(mac.typer, "textStorage"), "mutableString"), "deleteCharactersInRange:", 0, from)
     else
       word = all
       all = ""
-  all = letters_of_mac(all)
-  if all != ""
-    later(d, add_event(d, letters_typed), all)
-  if word != "" or had and all == ""
+  let typed = change_mac_text(d, y, mac, all)
+  if word != "" or had and not typed
     let e = add_event(d, letters_composing)
     put_int32(e, 32, -1)
     later(d, e, word)
-  if not mac.composes
-    mac_ask1(mac.typer, "setString:", mac_text(""))
 
 # Without what is no letter: Enter, Tab and the like, and the signs that Macs give to the arrows and other keys.
 fn letters_of_mac(said: text) -> text

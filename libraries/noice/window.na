@@ -135,8 +135,8 @@ fn look_at(window: Window, input: Input, said: text) -> Next
     input.composing = ""
     window.typing = types_text
     return Next.once_more
-  if input.typed != "" and (ends_word(e) or ends or get_int32(e, 0) == key_down and contains([40, 43, 88], get_int32(e, 24)))
-    # What was typed goes into its text box first here too, and before Enter and Tab. With them in one frame, a table
+  if input.typed != "" and (ends_word(e) or ends or get_int32(e, 0) == key_down and contains([40, 42, 43, 88], get_int32(e, 24)))
+    # What was typed goes into its text box first here too, and before Enter, Backspace and Tab. With them in one frame, a table
     # wouldn't know that the letters came first.
     return Next.once_more
   if length(window.editing) > 0 and not window.asked_out and leaves_box(window, e)

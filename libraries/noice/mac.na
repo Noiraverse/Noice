@@ -72,10 +72,11 @@ record Mac
   # The mouse was pressed as the right button, with Ctrl.
   turned=false
   # What the text boxes want, as in `window.typing`, and where their cursor is.
-  wants=1
+  wants=types_text
   place:[number]
-  # Whether a word isn't done yet.
+  # Whether a word isn't done yet, and what the text box that nobody sees has besides it.
   composes=false
+  kept=""
   held=0
   # What is on each key that was pressed, for shortcuts.
   names:{int: text}
@@ -517,6 +518,8 @@ fn hear_event(window: Window, d: Direct, y: Wayland, mac: Mac, event: int)
     y.x = x
     y.y = top
     d.inside = true
+    # The cursor of the text box may move.
+    forget_word(mac)
     if kind == 1
       # Ctrl and a click is a right click on Macs.
       mac.turned = bit_and(mac_ask(event, "modifierFlags"), 262144) != 0
