@@ -14,6 +14,7 @@ record Test failed=0 clicks=0 value="" wheel=0.0 keys:[text] sizes:[text]
 
 fn main()
   let t = Test()
+  try_sheet(t)
   if length(args()) > 0
     try_touch(t)
   else if environment("NOICE_BAR") == "own"
@@ -328,6 +329,38 @@ fn try_touch(t: Test)
   same(t, "whether it was a finger", text(by_finger), "true")
   same(t, "the title bar under a finger", text(closed), "true")
   noice.close_window(window)
+
+# A picture in memory, which needs no desktop: nothing in the corner, half red as a round box, and white letters on it.
+fn try_sheet(t: Test)
+  let opened = noice.open_sheet(200, 40, 1.0)
+  if not opened
+    same(t, "a sheet", "none", "one")
+    return
+  let sheet = opened
+  let ui = noice.Ui()
+  let font = noice.system_letters(sheet, 13.0)
+  ui.font = font
+  for turn in 0..2
+    let w = 200 + turn * 100
+    noice.size_sheet(sheet, w, 40, 1.0)
+    noice.begin(ui, noice.Input(x=-1.0, y=-1.0))
+    noice.round_box(ui, 0.0, 0.0, number(w), 40.0, 12.0, noice.faded(16711680, 0.5))
+    noice.write(ui, font, "HHHH", 20.0, 10.0, 1.0, 16777215)
+    noice.finish(ui)
+    noice.clear(sheet, noice.faded(0, 0.0))
+    noice.draw_boxes(sheet, ui)
+    let block = bytes(w * 40 * 4)
+    same(t, "a sheet that is taken", text(noice.take_sheet(sheet, block)), "true")
+    let whites = 0
+    for i in 0..w * 40
+      if get_byte(block, i * 4) > 100 and get_byte(block, i * 4 + 3) > 160
+        whites += 1
+    let middle = (20 * w + w - 40) * 4
+    same(t, "the corner of a sheet", text(get_int32(block, 0)), "0")
+    same(t, "half red on a sheet", f"{get_byte(block, middle)} {get_byte(block, middle + 1)} {get_byte(block, middle + 2) // 4} {get_byte(block, middle + 3) // 4}", "0 0 31 31")
+    same(t, f"letters on a sheet, which are {whites} dots", text(whites > 20), "true")
+  same(t, "a block with a wrong size", text(noice.take_sheet(sheet, bytes(16))), "false")
+  noice.close_window(sheet)
 
 fn same(t: Test, what: text, got: text, wanted: text)
   if got != wanted

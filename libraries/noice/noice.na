@@ -17,6 +17,7 @@ use rich
 use rounds
 use strips
 use stuck
+use sheet
 use moves
 use secret
 use settings
@@ -3414,6 +3415,28 @@ fn open_strip(title: text, strip: Strip) -> Window?
 # Gives it another size, place or level, or the keyboard, at any time.
 fn change_strip(window: Window, strip: Strip)
   do_change_strip(window, strip)
+
+# A window without a desktop on Linux, whose picture goes into memory, such as for the title that a window manager draws. `w` and `h`
+# are in dots, and `scale` says how many of them a point of `ui` has. The processor draws it, and it never waits for anything. None on
+# Windows. `begin` gets a `noice.Input` that the program fills in itself, and `take_sheet` comes in place of `show`.
+#
+#   noice.begin(ui, noice.Input(x=-1.0, y=-1.0))
+#   noice.write(ui, font, "Title", 10.0, 6.0, 1.0, ui.front)
+#   noice.finish(ui)
+#   noice.clear(sheet, noice.faded(0, 0.0))
+#   noice.draw_boxes(sheet, ui)
+#   noice.take_sheet(sheet, block)
+fn open_sheet(w: int, h: int, scale: number) -> Window?
+  return do_open_sheet(w, h, scale)
+
+# Gives it another size. What was drawn is gone then.
+fn size_sheet(window: Window, w: int, h: int, scale: number)
+  do_size_sheet(window, w, h, scale)
+
+# Puts the picture into `block`, with 4 bytes for each dot: blue, green, red and alpha, with the alpha in the colors already. That is
+# ARGB8888 for Wayland. False when `block` hasn't exactly `w * h * 4` bytes.
+fn take_sheet(window: Window, block: bytes) -> bool
+  return do_take_sheet(window, block)
 
 # Ends the waiting of `next_frame` and `next_input` also when there is something to read from this file or socket, which is its number
 # in the system. The program reads it itself in the frame that comes then. Until it did, and also when the other side is gone, no

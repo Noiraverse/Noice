@@ -566,6 +566,8 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `hide_window(window) -> bool`, `show_window(window)`: the app goes on without its window, and brings it back
 - `open_strip(title: text, strip: Strip) -> Window?`: a window that sticks to the edges of the screen, such as a panel, on Linux. None where the desktop has no such windows. `noice.Strip(level="top", edges="bottom left right", w=0, h=48, keeps=48, margin=0, keys="none")` says where
 - `change_strip(window, strip: Strip)`: another size, place or level, or the keyboard
+- `open_sheet(w: int, h: int, scale) -> Window?`, `size_sheet(window, w: int, h: int, scale)`: a window without a desktop on Linux, whose picture goes into memory
+- `take_sheet(window, block: bytes) -> bool`: puts its picture into `block` after `draw_boxes`, as blue, green, red and alpha
 - `also_wait(window, file: int) -> bool`, `stop_waiting(window, file: int)`: `next_frame` and `next_input` also come back when there is something to read from this file or socket, on Linux
 - `set_pointer(window, pointer: Pointer)`: the mouse pointer, one of `arrow`, `text`, `wait`, `cross`, `hand`, `move`, `wide`, `high` and `refused`. `next_frame` does it
 - `save_window(window, file: text) or mistake`, `close_window(window)`: as a PNG, before `show`

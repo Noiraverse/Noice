@@ -1,0 +1,53 @@
+# Windows without a desktop on Linux, whose picture goes into memory of the program. A window manager draws titles and buttons so. The
+# processor draws them, as in plain.na, and nothing waits or needs a graphics card.
+use direct
+use dots
+use noice
+use plain
+use rows
+use through
+use wayland
+use window
+use windows
+
+fn do_open_sheet(w: int, h: int, scale: number) -> Window?
+  if platform() == "windows"
+    return none
+  let d = Direct(said=bytes(8), message=bytes(48), dots=Stream(), pads=Pads())
+  # 8 is a window that nobody sees.
+  let opened = open_on_linux("", max(w, 1), max(h, 1), 8, true, false, d, none)
+  if not opened
+    return none
+  do_size_sheet(opened, w, h, scale)
+  return opened
+
+fn do_size_sheet(window: Window, w: int, h: int, scale: number)
+  if platform() == "windows"
+    return
+  let d = window.direct
+  if not d
+    return
+  let y = wayland_of(window)
+  y.scale = 120
+  resize_wayland(d, y, max(w, 1), max(h, 1))
+  window.scale = clamp(scale, 0.25, 16.0)
+  window.w = int(number(d.w) / window.scale + 0.999)
+  window.h = int(number(d.h) / window.scale + 0.999)
+
+fn do_take_sheet(window: Window, block: bytes) -> bool
+  if platform() == "windows"
+    return false
+  if window.back >= 0
+    # Nothing was drawn since `clear`.
+    draw_own(window, Ui())
+  let glass = glass_of(window)
+  let count = glass.w * glass.h
+  if count == 0 or length(block) != count * 4
+    return false
+  copy_row(block, 0, glass.dots, 0, count)
+  if wayland_of(window).through
+    alpha_row(block, wayland_of(window).white, count)
+  else
+    solid_row(block, count)
+  show(window)
+  return true
