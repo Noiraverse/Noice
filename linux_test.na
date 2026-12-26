@@ -2,6 +2,7 @@
 # whose screen can also be one that nobody sees, and grim:
 #   WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c /dev/null &
 #   WAYLAND_DISPLAY=wayland-1 dbus-run-session -- build/linux_test
+# With the word "touch", it needs the fingers of tools/touch.na, with the steps that .github/workflows/ci.yml has.
 # With NOICE_DIRECT=vulkan and NOICE_DIRECT_PROCESSOR=1, Vulkan draws. With NOICE_BAR=own, it tries the title bar that Noice draws where the desktop has none. For that, sway needs a file
 # with "output HEADLESS-1 resolution 1000x700" and "default_border none" instead of /dev/null.
 use noice
@@ -13,7 +14,9 @@ record Test failed=0 clicks=0 value="" wheel=0.0 keys:[text] sizes:[text]
 
 fn main()
   let t = Test()
-  if environment("NOICE_BAR") == "own"
+  if length(args()) > 0
+    try_touch(t)
+  else if environment("NOICE_BAR") == "own"
     try_bar(t)
   else
     try_window(t)
@@ -301,6 +304,30 @@ fn try_waiting(t: Test, window: noice.Window)
 fn finish_all(job: int)
   while not finished(job)
     sleep(10000)
+
+# With the word "touch", for the fingers of tools/touch.na: a tap, a finger that scrolls, two taps at once, one that the desktop takes
+# away, and one on the button of the title bar that closes the window.
+fn try_touch(t: Test)
+  let window = noice.open_app("Fingers", 400, 200)
+  let ui = noice.Ui()
+  let begun = clock()
+  let said: [text] = []
+  let by_finger = false
+  let closed = true
+  while noice.next_frame(window, ui, [])
+    let input = window.input
+    for i in 0..60
+      if noice.button(ui, f"Row {i}")
+        push(said, text(i))
+        if input
+          by_finger = input.finger
+    if clock() - begun > 20000000
+      closed = false
+      break
+  same(t, "what the fingers pressed", join(said, " "), "0 4 5 6")
+  same(t, "whether it was a finger", text(by_finger), "true")
+  same(t, "the title bar under a finger", text(closed), "true")
+  noice.close_window(window)
 
 fn same(t: Test, what: text, got: text, wanted: text)
   if got != wanted

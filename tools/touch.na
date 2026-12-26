@@ -1,0 +1,277 @@
+# Fingers for tests on Linux. sway takes none from programs, so this one stands between it and the program, passes on what both say,
+# and adds a touch screen:
+#   build/touch "tap 100 23" "down 1 200 300" "move 1 200 250" "up 1" "on 1" "wait 500" "cancel" -- build/program
+# The places are in points of the window, and the time in milliseconds. "on 1" goes from the window to its title bar, when Noice draws
+# that. It ends with what the program ends with.
+library "libc.so.6"
+  fn new_socket(family: int32, kind: int32, how: int32) -> int32 = "socket"
+  fn connect_socket(socket: int32, address: bytes, size: int32) -> int32 = "connect"
+  fn bind_socket(socket: int32, address: bytes, size: int32) -> int32 = "bind"
+  fn listen_socket(socket: int32, most: int32) -> int32 = "listen"
+  fn accept_socket(socket: int32, address: int, size: int, how: int32) -> int32 = "accept4"
+  fn send_message(socket: int32, message: bytes, how: int32) -> int = "sendmsg"
+  fn receive_message(socket: int32, message: bytes, how: int32) -> int = "recvmsg"
+  fn wait_for_files(which: bytes, count: int, time: int32) -> int32 = "poll"
+  fn close_file(file: int32) -> int32 = "close"
+  fn place_of(to: bytes, from: bytes, size: int) -> int = "memmove"
+
+# One direction: what comes from `here` goes to `there`. `rest` isn't sent yet, and `files` came along with it.
+record Way here=0 there=0 asks=false rest:bytes files:[int]
+
+# One connection of the program. `kinds` says what its numbers stand for, and `surfaces` has the window first and then its edges.
+record Between ways:[Way] kinds:{int: text} surfaces:[int] touch=0 gone=false
+
+record Play steps:[text] next=0 at=0 on=0
+
+fn main()
+  let play = Play()
+  let program: [text] = []
+  let behind = false
+  for word in args()
+    if word == "--" and not behind
+      behind = true
+    else if behind
+      push(program, word)
+    else
+      push(play.steps, word)
+  if length(program) == 0
+    fail("touch.na needs a program after --")
+  let folder = environment("XDG_RUNTIME_DIR") + "/"
+  let desk = folder + environment("WAYLAND_DISPLAY")
+  let name = f"touch-{clock()}"
+  let door = new_socket(1, 524289, 0)
+  if bind_socket(door, address_of(folder + name), 110) != 0 or listen_socket(door, 9) != 0
+    fail(f"can't listen at {folder}{name}")
+  # `env` starts the program with the other desktop.
+  insert(program, 0, "WAYLAND_DISPLAY=" + name)
+  let job = start("env", program, "", "")
+  if job == 0
+    fail(f"can't start {program[1]}")
+  let all: [Between] = []
+  while not finished(job)
+    pass_on(all, door, desk)
+    for each in all
+      if each.touch != 0 and not each.gone
+        play_steps(each, play)
+        break
+  try delete_file(folder + name)
+  exit(exit_code(job))
+
+fn fail(what: text)
+  print_error(what)
+  exit(1)
+
+fn address_of(path: text) -> bytes
+  let out = bytes(110)
+  put_byte(out, 0, 1)
+  for i in 0..length(path)
+    put_byte(out, 2 + i, path[i])
+  return out
+
+# Waits for up to 10 milliseconds and passes on what came.
+fn pass_on(all: [Between], door: int, desk: text)
+  let ways = 0
+  for each in all
+    ways += length(each.ways)
+  let which = bytes(8 + ways * 8)
+  put_int32(which, 0, door)
+  put_byte(which, 4, 1)
+  let at = 8
+  for each in all
+    for way in each.ways
+      put_int32(which, at, way.here)
+      put_byte(which, at + 4, 1)
+      at += 8
+  if wait_for_files(which, 1 + ways, 10) <= 0
+    return
+  at = 8
+  for each in all
+    for way in each.ways
+      if get_byte(which, at + 6) != 0 and not each.gone
+        hear_one(each, way)
+      at += 8
+    if each.gone
+      for way in each.ways
+        close_file(way.here)
+      each.ways = []
+  if get_byte(which, 6) != 0
+    let program = accept_socket(door, 0, 0, 524288)
+    let desktop = new_socket(1, 524289, 0)
+    if program < 0 or connect_socket(desktop, address_of(desk), 110) != 0
+      fail(f"no desktop listens at {desk}")
+    let more = Between()
+    push(more.ways, Way(here=program, there=desktop, asks=true))
+    push(more.ways, Way(here=desktop, there=program))
+    push(all, more)
+
+fn put_place(to: bytes, at: int, place: int)
+  put_int32(to, at, bit_and(place, 4294967295))
+  put_int32(to, at + 4, bit_and(shift_right(place, 32), 4294967295))
+
+# The words for `sendmsg` and `recvmsg`: where the bytes are, and where the files that come along.
+fn message_of(part: bytes, all: bytes, files: bytes) -> bytes
+  put_place(part, 0, place_of(all, all, 0))
+  put_place(part, 8, length(all))
+  let out = bytes(56)
+  put_place(out, 16, place_of(part, part, 0))
+  put_place(out, 24, 1)
+  if length(files) > 0
+    put_place(out, 32, place_of(files, files, 0))
+    put_place(out, 40, length(files))
+  return out
+
+fn hear_one(between: Between, way: Way)
+  let room = bytes(65536)
+  let part = bytes(16)
+  let files = bytes(1024)
+  let message = message_of(part, room, files)
+  let count = receive_message(way.here, message, 1073741824)
+  if count <= 0
+    between.gone = true
+    return
+  if get_int32(message, 40) >= 20
+    for i in 0..(get_int32(files, 0) - 16) // 4
+      push(way.files, get_int32(files, 16 + i * 4))
+  let have = joined(way.rest, length(way.rest), room, count)
+  let out = bytes(length(have))
+  let filled = 0
+  let at = 0
+  while length(have) - at >= 8
+    let size = get_int32(have, at + 4) // 65536
+    if size < 8 or length(have) - at < size
+      break
+    let one = cut(have, at, size)
+    if way.asks
+      one = asked(between, one)
+    else
+      one = told(between, one)
+    for i in 0..length(one)
+      put_byte(out, filled + i, get_byte(one, i))
+    filled += length(one)
+    at += size
+  way.rest = cut(have, at, length(have) - at)
+  if filled > 0
+    send_all(between, way.there, cut(out, 0, filled), way.files)
+    for file in way.files
+      close_file(file)
+    way.files = []
+
+fn cut(from: bytes, at: int, size: int) -> bytes
+  let out = bytes(size)
+  for i in 0..size
+    put_byte(out, i, get_byte(from, at + i))
+  return out
+
+fn joined(a: bytes, a_size: int, b: bytes, b_size: int) -> bytes
+  let out = bytes(a_size + b_size)
+  for i in 0..a_size
+    put_byte(out, i, get_byte(a, i))
+  for i in 0..b_size
+    put_byte(out, a_size + i, get_byte(b, i))
+  return out
+
+fn send_all(between: Between, socket: int, what: bytes, files: [int])
+  let rest = cut(what, 0, length(what))
+  let along = bytes(0)
+  if length(files) > 0
+    # 1 and 1 say that files come along.
+    along = bytes((16 + length(files) * 4 + 7) // 8 * 8)
+    put_int32(along, 0, 16 + length(files) * 4)
+    put_int32(along, 8, 1)
+    put_int32(along, 12, 1)
+    for i, file in files
+      put_int32(along, 16 + i * 4, file)
+  while length(rest) > 0
+    let part = bytes(16)
+    let message = message_of(part, rest, along)
+    # Without the signal that would end this program.
+    let count = send_message(socket, message, 16384)
+    if count <= 0
+      between.gone = true
+      return
+    rest = cut(rest, count, length(rest) - count)
+    along = bytes(0)
+
+fn word_at(message: bytes, at: int) -> text
+  let out: [int] = []
+  for i in 0..get_int32(message, at) - 1
+    push(out, get_byte(message, at + 4 + i))
+  return from_bytes(out)
+
+# What the program asks for: the number of a thing, then the size and what to do, and then the rest.
+fn asked(between: Between, take message: bytes) -> bytes
+  let thing = get_int32(message, 0)
+  let what = get_int32(message, 4) % 65536
+  let kind = get(between.kinds, thing, "")
+  if thing == 1 and what == 1
+    between.kinds[get_int32(message, 8)] = "registry"
+  else if kind == "registry"
+    between.kinds[get_int32(message, length(message) - 4)] = word_at(message, 12)
+  else if kind == "xdg_wm_base" and what == 2
+    insert(between.surfaces, 0, get_int32(message, 12))
+  else if kind == "wl_subcompositor" and what == 1
+    push(between.surfaces, get_int32(message, 12))
+  else if kind == "wl_seat" and what == 2
+    # The desktop has no touch screen, but it has to know that the number is taken, so it gets asked for a sign of life with it.
+    between.touch = get_int32(message, 8)
+    return words([1, 786432, between.touch])
+  return message
+
+# What the desktop says.
+fn told(between: Between, take message: bytes) -> bytes
+  let thing = get_int32(message, 0)
+  let what = get_int32(message, 4) % 65536
+  if between.touch != 0 and (thing == between.touch or thing == 1 and what == 1 and get_int32(message, 8) == between.touch)
+    return bytes(0)
+  if get(between.kinds, thing, "") == "wl_seat" and what == 0
+    put_int32(message, 8, bit_or(get_int32(message, 8), 4))
+  return message
+
+fn words(all: [int]) -> bytes
+  let out = bytes(length(all) * 4)
+  for i, n in all
+    put_int32(out, i * 4, n)
+  return out
+
+fn say_touch(between: Between, what: int, numbers: [int])
+  let all = [between.touch, (8 + length(numbers) * 4) * 65536 + what]
+  for n in numbers
+    push(all, n)
+  let message = words(all)
+  send_all(between, between.ways[0].here, message, [])
+  if what != 4
+    # All that belongs to this moment was said.
+    send_all(between, between.ways[0].here, words([between.touch, 524291]), [])
+
+fn play_steps(between: Between, play: Play)
+  let now = clock()
+  if play.at == 0
+    # The window needs a moment to come up.
+    play.at = now + 1000000
+  if now < play.at or play.next >= length(play.steps)
+    return
+  let step = split(play.steps[play.next], " ")
+  play.next += 1
+  play.at = now + 30000
+  let time = now // 1000 % 1000000000
+  let numbers: [int] = []
+  for i in 1..length(step)
+    let n = int(step[i]) else 0
+    push(numbers, n)
+  if step[0] == "on"
+    play.on = numbers[0]
+  else if step[0] == "wait"
+    play.at = now + numbers[0] * 1000
+  else if step[0] == "tap"
+    say_touch(between, 0, [1, time, between.surfaces[play.on], 0, numbers[0] * 256, numbers[1] * 256])
+    insert(play.steps, play.next, "up 0")
+  else if step[0] == "down"
+    say_touch(between, 0, [1, time, between.surfaces[play.on], numbers[0], numbers[1] * 256, numbers[2] * 256])
+  else if step[0] == "move"
+    say_touch(between, 2, [time, numbers[0], numbers[1] * 256, numbers[2] * 256])
+  else if step[0] == "up"
+    say_touch(between, 1, [2, time, numbers[0]])
+  else if step[0] == "cancel"
+    say_touch(between, 4, [])
+  else
+    fail(f"nobody knows {step[0]}")

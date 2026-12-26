@@ -39,7 +39,7 @@ What is missing, in the order in which it should come:
 - The Compose key. Input methods work through `methods.na`, which was tried with Unikey in fcitx5 on sway, but not with ibus on GNOME, and no test on GitHub does it.
 - Input methods that change a text that is already there, because Noice doesn't tell them what is around the cursor.
 - In the title bar that Noice draws, letters have no kerning, and a title in Arabic or Hebrew isn't turned around.
-- Fingers and pens.
+- Pens. Fingers work through `touch.na`, but only `tools/touch.na` tried them, which stands between sway and the program, and never a real screen.
 - Handing the pictures of the card to the desktop as a dma-buf. Vulkan draws through `card.na`, but each picture is copied into the memory of the processor first. So a window only moves to the card with `NOICE_DIRECT=move`, and those for shaders always use it. It was only tried with a Vulkan that runs on the processor, never on a real card.
 - Shaders that a program brings as text need the library shaderc on Linux. The shaders of Noice itself and those that are SPIR-V work without it.
 - A window that `show_window` brings back while it can be seen doesn't come in front of the others, because Wayland wants to know from the desktop first that it may.

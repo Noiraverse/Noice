@@ -21,6 +21,7 @@ use stuck
 use system
 use through
 use tools
+use touch
 use vulkan
 use window
 
@@ -38,7 +39,7 @@ library "libc.so.6"
   fn c_variable(name: text) -> text = "getenv"
 
 # What a number stands for.
-enum Thing nothing registry answer frame base surface role toplevel shared picture seat pointer keyboard output fraction edges copying offer source method strip other
+enum Thing nothing registry answer frame base surface role toplevel shared picture seat pointer keyboard output fraction edges copying offer source method strip touch other
 
 # One picture of the window in memory that the desktop reads too. `stale` has the parts in which it is older than the window's own
 # picture, with four numbers each, and `free` says that the desktop doesn't need it any more.
@@ -139,6 +140,8 @@ record Wayland
   shown_h=0
   # The mouse, and the numbers of its last events, which the desktop wants back.
   pointer=0
+  touch=0
+  touches:[Touch]
   shape=0
   shape_now=0
   # The surface of the arrow, when the program has to draw it.
@@ -413,7 +416,7 @@ fn hear(window: Window, d: Direct, y: Wayland, id: int, what: int, at: int, size
             screen.scale = max(get_int32(y.heard, at), 1)
     Thing.seat
       if what == 0
-        take_devices(y, half_at(y.heard, at))
+        take_devices(window, d, y, half_at(y.heard, at))
     Thing.pointer
       hear_mouse(window, d, y, what, at)
     Thing.keyboard
@@ -425,6 +428,8 @@ fn hear(window: Window, d: Direct, y: Wayland, id: int, what: int, at: int, size
         hear_offer(y, id, heard_text(y, at))
     Thing.source
       hear_source(y, id, what)
+    Thing.touch
+      hear_touch(window, d, y, what, at)
     Thing.method
       hear_method(d, y, what, at)
     Thing.shared, Thing.nothing, Thing.other
@@ -996,7 +1001,13 @@ fn take_wayland_wish(window: Window) -> int
 
 # The mouse.
 
-fn take_devices(y: Wayland, has: int)
+fn take_devices(window: Window, d: Direct, y: Wayland, has: int)
+  if bit_and(has, 4) != 0 and y.touch == 0
+    y.touch = new_thing(y, Thing.touch)
+    say(y, y.seat, 2, [y.touch])
+  else if bit_and(has, 4) == 0 and y.touch != 0
+    y.touch = 0
+    lose_touches(window, d, y)
   if bit_and(has, 1) != 0 and y.pointer == 0
     y.pointer = new_thing(y, Thing.pointer)
     say(y, y.seat, 0, [y.pointer])

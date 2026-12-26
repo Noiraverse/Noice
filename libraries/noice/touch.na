@@ -1,0 +1,77 @@
+# Fingers on Linux, for fingers.na, which decides what each of them does. On the title bar and the edges that Noice draws itself, one
+# finger works like the mouse.
+use bar
+use direct
+use fingers
+use gpu
+use noice
+use tools
+use wayland
+use window
+
+# A finger on the screen, with its last place in the points of the desktop. `on_bar` is for the title bar and the edges.
+record Touch id=0 x=0.0 y=0.0 on_bar=false
+
+fn hear_touch(window: Window, d: Direct, y: Wayland, what: int, at: int)
+  if what == 0
+    let one = Touch(id=get_int32(y.heard, at + 12), x=heard_place(y, at + 16), y=heard_place(y, at + 20))
+    let serial = half_at(y.heard, at)
+    y.last_serial = serial
+    if is_beside(y, half_at(y.heard, at + 8))
+      one.on_bar = true
+      y.x = one.x
+      y.y = one.y
+      move_on_bar(y)
+      press_on_bar(d, y, 1, serial, true)
+    else
+      tell_touch(window, d, y, one, finger_down)
+    push(y.touches, one)
+  else if what == 1
+    let i = touch_with(y, get_int32(y.heard, at + 8))
+    if i < 0
+      return
+    let one = remove(y.touches, i)
+    if one.on_bar
+      press_on_bar(d, y, 1, half_at(y.heard, at), false)
+      leave_bar(y)
+    else
+      tell_touch(window, d, y, one, finger_up)
+  else if what == 2
+    let i = touch_with(y, get_int32(y.heard, at + 4))
+    if i < 0
+      return
+    let one = y.touches[i]
+    one.x = heard_place(y, at + 8)
+    one.y = heard_place(y, at + 12)
+    if one.on_bar
+      y.x = one.x
+      y.y = one.y
+      move_on_bar(y)
+    else
+      tell_touch(window, d, y, one, finger_moved)
+  else if what == 4
+    lose_touches(window, d, y)
+
+# The desktop took them for something of its own, such as to move the window.
+fn lose_touches(window: Window, d: Direct, y: Wayland)
+  while length(y.touches) > 0
+    let one = pop(y.touches)
+    if one.on_bar
+      leave_bar(y)
+    else
+      tell_touch(window, d, y, one, finger_lost)
+
+fn touch_with(y: Wayland, id: int) -> int
+  for i, one in y.touches
+    if one.id == id
+      return i
+  return -1
+
+fn tell_touch(window: Window, d: Direct, y: Wayland, one: Touch, kind: int)
+  let place = direct_place(window, d)
+  let scale = number(y.scale) / 120.0
+  let e = add_event(d, kind)
+  put_int32(e, 24, one.id + 1)
+  put_number(e, 32, (one.x * scale - place[0]) / place[2])
+  put_number(e, 36, (one.y * scale - place[1]) / place[2])
+  later(d, e, "")

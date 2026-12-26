@@ -71,7 +71,7 @@ noira build counter.na --window --out counter.exe
 
 Noice runs on Windows 10 and 11 with Intel and AMD processors. It opens its windows through Win32 and draws them with the processor or, when there is much to draw, with the graphics card through Vulkan. A program needs no other file next to it. Shaders and 3D models need a graphics card with Vulkan, which its driver brings along.
 
-On Linux, Noice opens windows too since v0.1.14. It speaks to the desktop itself through Wayland, so a program needs no library besides the usual one of C (glibc, version 2.34 from 2021 or newer), and a font. The mouse, the keyboard with its layout, screens with any scale and several windows work. Copy and paste and input methods, such as those for Vietnamese, work, and files can be dropped on a window. Noice draws the title bar itself on desktops that leave it to the program, such as GNOME. Windows with shaders and 3D draw through Vulkan, and shaders that a program brings as text in HLSL need the library shaderc. Sound goes to PulseAudio or PipeWire, and Noice needs no library for that either. Other programs start, `ask_web` asks websites, and gamepads work. Messages of the system, the icon next to the clock and the choice between light and dark go over D-Bus. Touch is still missing. X11 isn't planned.
+On Linux, Noice opens windows too since v0.1.14. It speaks to the desktop itself through Wayland, so a program needs no library besides the usual one of C (glibc, version 2.34 from 2021 or newer), and a font. The mouse, the keyboard with its layout, screens with any scale and several windows work. Copy and paste and input methods, such as those for Vietnamese, work, and files can be dropped on a window. Noice draws the title bar itself on desktops that leave it to the program, such as GNOME. Windows with shaders and 3D draw through Vulkan, and shaders that a program brings as text in HLSL need the library shaderc. Sound goes to PulseAudio or PipeWire, and Noice needs no library for that either. Other programs start, `ask_web` asks websites, and gamepads work. Messages of the system, the icon next to the clock and the choice between light and dark go over D-Bus. Fingers work as on Windows, but nobody tried them on a real touch screen yet. X11 isn't planned.
 
 Macs are postponed.
 
@@ -84,6 +84,15 @@ noira build tests.na --out build/tests.exe
 ```
 
 Then run `build/tests.exe`. `noira test tests.na` runs the tests of the newer widgets, the `.obj` reader and the shapes. `sound_test.na` plays sounds. `window_test.na` does the same in a real window, `linux_test.na` tries windows on Linux, and `shader_test.na` tests the shaders there. `paths_test.na` tries deleting, moving and copying in a folder that it makes itself, and the trash too with the word `trash` behind its name. `docs_test.na` makes programs of all examples in the docs and compares the list of functions with the code, so that both stay right.
+
+## What isn't written in Noira
+
+Noice is written in Noira. These parts aren't:
+
+- The shaders in `libraries/noice` are HLSL, the language for programs on the graphics card, because Noira makes none for it.
+- `access` is a small helper for screen readers in Rust, because it uses the library AccessKit.
+- `bench/rivals` has the same small apps in C++, to compare Noice with Dear ImGui, Qt, raylib and Win32.
+- Some tools are Python from before: `bench/measure.py`, the ones in `access`, and `pixels.py`, `worm.py`, `hand.py` and `desk.py` in `tools`. No program needs them, and new tools are in Noira.
 
 ## Sponsor
 

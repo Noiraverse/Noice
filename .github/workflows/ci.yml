@@ -95,6 +95,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends sway grim wl-clipboard libvulkan1 mesa-vulkan-drivers libshaderc1 libxkbcommon-tools fonts-dejavu-core pulseaudio dbus python3-gi
       - run: build/noira build linux_test.na --out build/linux_test
+      - run: build/noira build tools/touch.na --out build/touch
       - name: Windows with Wayland
         run: |
           export XDG_RUNTIME_DIR="$PWD/build/desktop"
@@ -107,6 +108,7 @@ jobs:
           export PATH="$PWD/build:$PATH"
           WAYLAND_DISPLAY=wayland-1 dbus-run-session -- build/linux_test
           WAYLAND_DISPLAY=wayland-1 NOICE_BAR=own build/linux_test
+          WAYLAND_DISPLAY=wayland-1 NOICE_BAR=own build/touch "tap 100 23" "wait 300" "down 0 100 400" "move 0 100 390" "move 0 100 350" "move 0 100 270" "move 0 100 270" "wait 300" "up 0" "wait 500" "tap 100 23" "wait 600" "down 0 100 60" "down 3 100 90" "up 0" "up 3" "wait 300" "down 0 100 23" "cancel" "wait 400" "on 1" "tap 978 18" -- build/linux_test touch
           WAYLAND_DISPLAY=wayland-1 NOICE_DIRECT=vulkan NOICE_DIRECT_PROCESSOR=1 build/linux_test
       - run: build/noira build shader_test.na --out build/shader_test
       - name: Shaders with Vulkan
