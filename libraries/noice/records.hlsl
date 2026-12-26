@@ -287,9 +287,5 @@ float4 ps(Dot d) : SV_Target
     color.a = 1;
   else if (read == 1)
     color.rgb /= max(color.a, 0.001);
-  color *= d.color;
-  // Mixing in what can't be seen takes some cards as long as mixing in a soft edge, and round boxes have such corners.
-  if (color.a <= 0)
-    discard;
-  return color;
+  return d.color * color;
 }
