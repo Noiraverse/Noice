@@ -40,7 +40,8 @@ What is missing, in the order in which it should come:
 - Input methods that change a text that is already there, because Noice doesn't tell them what is around the cursor.
 - In the title bar that Noice draws, letters have no kerning, and a title in Arabic or Hebrew isn't turned around.
 - Fingers and pens.
-- Vulkan. The calls need a way to reach a function by its address, which `DispCallFunc` does on Windows.
+- Handing the pictures of the card to the desktop as a dma-buf. Vulkan draws through `card.na`, but each picture is copied into the memory of the processor first. So a window only moves to the card with `NOICE_DIRECT=move`, and those for shaders always use it. It was only tried with a Vulkan that runs on the processor, never on a real card.
+- A compiler for shaders that a program brings as text. Windows has one for HLSL. The shaders of Noice itself and those that are SPIR-V already work.
 - Starting other programs, sound, gamepads, messages of the system, the icon next to the clock, and whether the person likes light or dark apps.
 - Fonts are only found in the usual folders of the large distributions.
 

@@ -2,7 +2,7 @@
 # whose screen can also be one that nobody sees:
 #   WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c /dev/null &
 #   WAYLAND_DISPLAY=wayland-1 build/linux_test
-# With NOICE_BAR=own, it tries the title bar that Noice draws where the desktop has none. For that, sway needs a file
+# With NOICE_DIRECT=vulkan and NOICE_DIRECT_PROCESSOR=1, Vulkan draws. With NOICE_BAR=own, it tries the title bar that Noice draws where the desktop has none. For that, sway needs a file
 # with "output HEADLESS-1 resolution 1000x700" and "default_border none" instead of /dev/null.
 use noice
 
@@ -49,6 +49,8 @@ fn try_window(t: Test)
   same(t, "the letters of a German keyboard", t.value, "Haö@êézA")
   same(t, "the wheel", text(t.wheel), "2")
   same(t, "the names of keys", text(contains(t.keys, "Ö") and contains(t.keys, "Z")), "true")
+  if environment("NOICE_DIRECT") == "vulkan"
+    same(t, "whether the processor draws", text(window.by_processor), "false")
   # The window had its own size before it filled the screen, and no other.
   same(t, "how many sizes", text(length(t.sizes) <= 2), "true")
   noice.close_window(window)

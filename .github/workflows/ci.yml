@@ -93,7 +93,7 @@ jobs:
       - name: Get a desktop
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends sway wl-clipboard libxkbcommon-tools fonts-dejavu-core
+          sudo apt-get install -y --no-install-recommends sway wl-clipboard libvulkan1 mesa-vulkan-drivers libxkbcommon-tools fonts-dejavu-core
       - run: build/noira build linux_test.na --out build/linux_test
       - name: Windows with Wayland
         run: |
@@ -104,6 +104,7 @@ jobs:
           for i in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/wayland-1" ] && break; sleep 0.1; done
           WAYLAND_DISPLAY=wayland-1 build/linux_test
           WAYLAND_DISPLAY=wayland-1 NOICE_BAR=own build/linux_test
+          WAYLAND_DISPLAY=wayland-1 NOICE_DIRECT=vulkan NOICE_DIRECT_PROCESSOR=1 build/linux_test
       - name: Build all examples
         run: |
           for app in shaders main widgets files notes drawing diagram photo editor writer invoices week runner asks viewer paint counter temperature flights timer names circles cells; do

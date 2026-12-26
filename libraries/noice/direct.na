@@ -5,6 +5,7 @@
 # What happens becomes an event of 128 bytes, which window.na, act.na and all widgets read. Noira can't
 # give Windows a function to call. So the window has the usual one of Windows, and what a program has to know comes from the
 # messages, or is asked for in every frame, such as the size and who has the keys.
+use card
 use copies
 use methods
 use dots
@@ -300,9 +301,19 @@ fn open_direct(title: text, w: int, h: int, flags: int, plain: bool, scenes: boo
   if platform() != "windows"
     let made = open_wayland(title, w, h, flags, d)
     if made
-      made.stays = true
-      made.by_processor = true
-      made.glass = Glass()
+      let own = made.direct
+      if own
+        if not plain and environment("NOICE_DIRECT") == "vulkan"
+          start_card(own, made.handle)
+        else if not scenes
+          say_who(own, "the processor")
+        own.tries_move = environment("NOICE_DIRECT") == "move"
+      # shortcut: a window only moves to the card when it is told to, because the picture comes back through the memory of the
+      # processor, which takes longer than drawing most windows.
+      made.stays = environment("NOICE_DIRECT") != "move"
+      if is_painted(made)
+        made.by_processor = true
+        made.glass = Glass()
       set_pace(made, true)
       read_script(made)
     return made
@@ -388,9 +399,10 @@ fn say_who(d: Direct, who: text)
 
 # Whether the window can draw with Vulkan from now on.
 fn start_card(d: Direct, handle: int) -> bool
-  if platform() != "windows"
-    return false
-  let v = start_vulkan(w_program(0), handle, environment("NOICE_DIRECT_PROCESSOR") == "1", d.scenes)
+  let program = 0
+  if platform() == "windows"
+    program = w_program(0)
+  let v = start_vulkan(program, handle, environment("NOICE_DIRECT_PROCESSOR") == "1", d.scenes)
   if not v.ready
     d.why = v.why
     say_who(d, "the processor, because " + v.why)
@@ -399,6 +411,9 @@ fn start_card(d: Direct, handle: int) -> bool
   say_who(d, "Vulkan on " + v.card_name)
   let dot = bytes(4)
   put_int32(dot, 0, 4294967295)
+  if platform() != "windows"
+    v.wide = d.w
+    v.high = d.h
   v.can_wait = environment("NOICE_DIRECT_WAITS") != "chain" and knows_screen(d, handle)
   v.last_texture = d.last_picture
   d.white = made_texture(v, 1, 1, false)
@@ -1981,6 +1996,8 @@ fn show_direct(window: Window)
     start_drawing(v, commands, pick_int(v.began, v.rest_pass, v.pass), v.frames[image], v.w, v.h, back_bits(d.back))
     draw_layers(d, v, commands, v.w, v.h)
     vk(v, cmd_end_pass, [commands])
+    if platform() != "windows"
+      copy_own_image(v, commands, image)
     mark_time(v)
   v.taken = -1
   v.began = false
@@ -1992,11 +2009,16 @@ fn show_direct(window: Window)
   d.old_spares = take d.spares
   d.spares = []
   let good = true
-  if image >= 0 or v.recorded
+  if platform() != "windows" and image >= 0
+    good = submit(v, -1)
+  else if image >= 0 or v.recorded
     good = submit(v, image)
   else
     forget_commands(v)
-  if good and image >= 0
+  if platform() != "windows" and good and image >= 0
+    if not present_own(window, d, v)
+      image = -1
+  else if good and image >= 0
     present(v, image)
   if v.lost or not good
     lose_vulkan(window, d)

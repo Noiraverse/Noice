@@ -596,6 +596,8 @@ fn resize_wayland(d: Direct, y: Wayland, w: int, h: int)
     d.h = high
     d.skipped = true
     if d.vulkan
+      d.vulkan.wide = wide
+      d.vulkan.high = high
       d.vulkan.stale = true
     note(d, 518)
 
