@@ -36,7 +36,8 @@ What is missing:
 What is missing, in the order in which it should come:
 
 - Pasting with the middle button of the mouse, and moving something out of a window into another program.
-- Input methods, through `zwp_text_input_v3`. Accents that wait for their letter work, but the Compose key doesn't.
+- The Compose key. Input methods work through `methods.na`, which was tried with Unikey in fcitx5 on sway, but not with ibus on GNOME, and no test on GitHub does it.
+- Input methods that change a text that is already there, because Noice doesn't tell them what is around the cursor.
 - In the title bar that Noice draws, letters have no kerning, and a title in Arabic or Hebrew isn't turned around.
 - Fingers and pens.
 - Vulkan. The calls need a way to reach a function by its address, which `DispCallFunc` does on Windows.

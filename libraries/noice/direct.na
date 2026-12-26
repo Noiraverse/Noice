@@ -6,6 +6,7 @@
 # give Windows a function to call. So the window has the usual one of Windows, and what a program has to know comes from the
 # messages, or is asked for in every frame, such as the size and who has the keys.
 use copies
+use methods
 use dots
 use gpu
 use fingers
@@ -1182,6 +1183,7 @@ fn tell_direct_typing(window: Window, now: int)
     return
   window.typing = now
   if platform() != "windows"
+    want_method(window, now == types_text)
     return
   # 16 brings the usual one back.
   w_methods(window.handle, 0, pick_int(now == types_text, 16, 0))
@@ -1189,6 +1191,8 @@ fn tell_direct_typing(window: Window, now: int)
 # Windows shows the word that isn't done itself, at this line.
 fn tell_direct_line(window: Window, d: Direct, ui: Ui)
   if platform() != "windows"
+    let at = direct_place(window, d)
+    place_method(window, ui.line[4] * at[2] + at[0], ui.line[1] * at[2] + at[1], ui.line[3] * at[2])
     return
   let method = w_method(window.handle)
   if method == 0

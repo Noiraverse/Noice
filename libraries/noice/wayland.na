@@ -13,6 +13,7 @@ use fingers
 use gpu
 use keyboard
 use keymap
+use methods
 use noice
 use paths
 use plain
@@ -35,7 +36,7 @@ library "libc.so.6"
   fn c_variable(name: text) -> text = "getenv"
 
 # What a number stands for.
-enum Thing nothing registry answer frame base surface role toplevel shared picture seat pointer keyboard output fraction edges copying offer source other
+enum Thing nothing registry answer frame base surface role toplevel shared picture seat pointer keyboard output fraction edges copying offer source method other
 
 # One picture of the window in memory that the desktop reads too. `stale` has the parts in which it is older than the window's own
 # picture, with four numbers each, and `free` says that the desktop doesn't need it any more.
@@ -81,6 +82,8 @@ record Wayland
   dragged=0
   drag_serial=0
   offered:[Offered]
+  methods=0
+  method:Method
   # The number of the last key or click.
   last_serial=0
   screens:[Screen]
@@ -407,6 +410,8 @@ fn hear(window: Window, d: Direct, y: Wayland, id: int, what: int, at: int, size
         hear_offer(y, id, heard_text(y, at))
     Thing.source
       hear_source(y, id, what)
+    Thing.method
+      hear_method(d, y, what, at)
     Thing.shared, Thing.nothing, Thing.other
       return
 
@@ -431,6 +436,8 @@ fn know_part(y: Wayland, name: int, kind: text, version: int)
   else if kind == "wl_data_device_manager"
     y.copies_version = min(version, 3)
     y.copies = take_part(y, name, kind, y.copies_version, Thing.other)
+  else if kind == "zwp_text_input_manager_v3"
+    y.methods = take_part(y, name, kind, 1, Thing.other)
   else if kind == "wp_viewporter"
     y.viewporter = take_part(y, name, kind, 1, Thing.other)
   else if kind == "wp_fractional_scale_manager_v1"
@@ -533,6 +540,9 @@ fn is_surface_made(window: Window, d: Direct, y: Wayland, title: text) -> bool
   if y.copies != 0 and y.seat != 0
     y.copying = new_thing(y, Thing.copying)
     say(y, y.copies, 1, [y.copying, y.seat])
+  if y.methods != 0 and y.seat != 0
+    method_of(y).id = new_thing(y, Thing.method)
+    say(y, y.methods, 1, [method_of(y).id, y.seat])
   y.surface = new_thing(y, Thing.surface)
   say(y, y.compositor, 0, [y.surface])
   if y.viewporter == 0
