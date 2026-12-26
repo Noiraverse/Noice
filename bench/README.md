@@ -30,7 +30,7 @@ All C++ is built with GCC and `-O2`. Nothing waits for the screen in the scenes,
 
 ## The scenes
 
-Every window has 1280 by 720 real dots. Places, colors, texts and counts are the same in all programs. A number is the average time from the start of one frame to the start of the next, after a second of warming up, and then the median of all rounds. `scenes.csv` also has the median and the slowest 1% of the frames.
+Every window has 1280 by 720 real dots. Places, colors, texts and counts are the same in all programs. Letters are DejaVu Sans, 16 dots large in Noice and Qt. Dear ImGui and raylib count the height of a line instead, so they get 18.625 and 19 for letters of that size. raylib takes only whole numbers, which makes its letters 2% larger. A number is the average time from the start of one frame to the start of the next, after a second of warming up, and then the median of all rounds. `scenes.csv` also has the median and the slowest 1% of the frames.
 
 - Drawing: `pictures` of 32 by 32 dots, `boxes` of 12 by 12, `round` boxes of 48 by 24, `circles`, `lines` 2 dots thick, `letters` in lines of 40 that change in each frame, `mixed` with pictures, boxes and texts in turn, `boxtext` with a text on each box, and `chart`, one line through 10,000 points.
 - Widgets: `list` and `table` scroll by three rows a frame, `text` scrolls through 10,000 lines, `type` adds a letter to them, `buttons` are 300 whose names all change, `few` changes only those in 2 of 20 rows, `still` changes none, and `form` has 24 rows of a button, a text box and a slider. `board` is 1,000 notes with arrows, for Noice and Qt only.

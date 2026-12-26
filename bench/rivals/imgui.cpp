@@ -3,7 +3,9 @@
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 int main(int n,char**v){
-  arguments(n,v);open_window("imgui",W,H,false);auto&io=ImGui::GetIO();io.Fonts->AddFontFromFileTTF("font.ttf",16);
+  arguments(n,v);open_window("imgui",W,H,false);auto&io=ImGui::GetIO();
+  // Its size is the height of a line. 18.625 draws DejaVu Sans as large as the others do at 16.
+  io.Fonts->AddFontFromFileTTF("font.ttf",18.625f);
   int a,b,c;auto*p=stbi_load("cat.png",&a,&b,&c,4);auto cat=picture(p,a,b);std::string who="imgui-"+way;
   std::string text;if(kind=="text"||kind=="type"){for(int i=0;i<N;i++)text+="Line "+std::to_string(i)+" of a longer text with some words\n";text.resize(text.size()+100000);}
   std::vector<ImVec2> pts(N);float slide=0.3f;char name[64]="A name";
