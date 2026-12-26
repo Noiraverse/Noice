@@ -18,6 +18,8 @@ use rounds
 use strips
 use stuck
 use sheet
+use layouts
+use keymap
 use moves
 use secret
 use settings
@@ -3437,6 +3439,31 @@ fn size_sheet(window: Window, w: int, h: int, scale: number)
 # ARGB8888 for Wayland. False when `block` hasn't exactly `w * h * 4` bytes.
 fn take_sheet(window: Window, block: bytes) -> bool
   return do_take_sheet(window, block)
+
+# A keyboard for a program that gets the numbers of keys from Linux itself, such as a window manager. `layout_text` is the whole
+# layout for the programs in it, in the format "xkb_v1". `pressed`, `latched`, `locked` and `group` are the four numbers that Wayland
+# tells them after each key.
+record Keyboard layout_text="" pressed=0 latched=0 locked=0 group=0 map:Keymap down:{int: int} unlocks:{int: int}
+
+# Reads a layout and its variant, or "", from the files of the system, such as "us", or "de" and "nodeadkeys". Only on Linux.
+#
+#   let keys = noice.keyboard("us", "") else noice.Keyboard()
+#   noice.key_moved(keys, 30, true)
+#   let letters = noice.key_text(keys, 30)
+fn keyboard(layout: text, variant: text) -> Keyboard or mistake
+  return try do_keyboard(layout, variant)
+
+# Says that a key went down or up. `code` is its number in Linux, as in /dev/input and in Wayland, where 30 is A on a US keyboard.
+fn key_moved(keys: Keyboard, code: int, down: bool)
+  do_key_moved(keys, code, down)
+
+# What a key types that just went down, or "". Call it once for each time, because an accent waits for its letter.
+fn key_text(keys: Keyboard, code: int) -> text
+  return do_key_text(keys, code)
+
+# The name of a key for shortcuts, as `input.key` has it, such as "A", "Return" or "F1".
+fn key_label(keys: Keyboard, code: int) -> text
+  return do_key_label(keys, code)
 
 # Ends the waiting of `next_frame` and `next_input` also when there is something to read from this file or socket, which is its number
 # in the system. The program reads it itself in the frame that comes then. Until it did, and also when the other side is gone, no

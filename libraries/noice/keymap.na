@@ -219,6 +219,10 @@ fn read_keymap(map: Keymap)
         read_keys(r, map)
       else
         skip_past(r, "}")
+  for code, one in map.keys
+    for i in 0..length(one.groups)
+      if one.kinds[i] == ""
+        one.kinds[i] = usual_kind(one.groups[i])
 
 # A name, a name in <>, a text with its quote in front, or a single sign. "" at the end.
 fn map_word(r: Reader) -> text
@@ -359,7 +363,9 @@ fn read_keys(r: Reader, map: Keymap)
       map_word(r)
       let one = read_key(r)
       let code = get(map.codes, name, 0)
-      if code > 0 and length(one.groups) > 0
+      if code > 0 and contains(map.keys, code)
+        merge_key(map.keys[code], one)
+      else if code > 0 and length(one.groups) > 0
         map.keys[code] = one
       skip_past(r, ";")
     else if word != ";"
@@ -408,9 +414,19 @@ fn read_key(r: Reader) -> SignKey
   for i in 0..length(out.groups)
     if out.kinds[i] == ""
       out.kinds[i] = copy(every)
-      if every == ""
-        out.kinds[i] = usual_kind(out.groups[i])
   return out
+
+# A layout can say more about a key later on, and what it says then wins. A desktop has each key once.
+fn merge_key(one: SignKey, more: SignKey)
+  grow_key(one, length(more.groups))
+  for i in 0..length(more.groups)
+    if more.kinds[i] != ""
+      one.kinds[i] = more.kinds[i]
+    for k, name in more.groups[i]
+      if k >= length(one.groups[i])
+        push(one.groups[i], name)
+      else if lower(name) != "nosymbol"
+        one.groups[i][k] = name
 
 fn grow_key(one: SignKey, count: int)
   while length(one.groups) < min(count, 32)

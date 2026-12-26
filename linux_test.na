@@ -15,6 +15,7 @@ record Test failed=0 clicks=0 value="" wheel=0.0 keys:[text] sizes:[text]
 fn main()
   let t = Test()
   try_sheet(t)
+  try_keyboard(t)
   if length(args()) > 0
     try_touch(t)
   else if environment("NOICE_BAR") == "own"
@@ -361,6 +362,38 @@ fn try_sheet(t: Test)
     same(t, f"letters on a sheet, which are {whites} dots", text(whites > 20), "true")
   same(t, "a block with a wrong size", text(noice.take_sheet(sheet, bytes(16))), "false")
   noice.close_window(sheet)
+
+# Layouts that come from the files of the system.
+fn try_keyboard(t: Test)
+  let us = noice.keyboard("us", "") else noice.Keyboard()
+  # H, Shift and I, then Caps Lock and A.
+  same(t, "typing with a US keyboard", typed_on(us, "35 +42 23 -42 58 30 58 30"), "hIAa")
+  noice.key_moved(us, 42, true)
+  noice.key_moved(us, 58, true)
+  same(t, "what is held and what is on", f"{us.pressed} {us.latched} {us.locked} {us.group}", "3 0 2 0")
+  same(t, "the names of keys", f"{noice.key_label(us, 30)} {noice.key_label(us, 28)} {noice.key_label(us, 59)}", "A Return F1")
+  same(t, "that the layout names no other file", text(contains(us.layout_text, "include")), "false")
+  let german = noice.keyboard("de", "") else noice.Keyboard()
+  # Ö, @ with the right Alt key, ´ and E, and Z, which is where Y is in the US.
+  same(t, "typing with a German keyboard", typed_on(german, "+42 39 -42 +100 16 -100 13 18 21"), "Ö@éz")
+  let kept = noice.keyboard("nobody-has-this", "") else noice.Keyboard(layout_text="none")
+  same(t, "a layout that isn't there", kept.layout_text, "none")
+
+# Such as "+42 30 -42", where + holds a key and - lets it go.
+fn typed_on(keys: noice.Keyboard, steps: text) -> text
+  let out = ""
+  for step in split(steps, " ")
+    let code = 0
+    if starts_with(step, "+") or starts_with(step, "-")
+      code = int(slice(step, 1, length(step))) else 0
+    else
+      code = int(step) else 0
+    if not starts_with(step, "-")
+      noice.key_moved(keys, code, true)
+      out += noice.key_text(keys, code)
+    if not starts_with(step, "+")
+      noice.key_moved(keys, code, false)
+  return out
 
 fn same(t: Test, what: text, got: text, wanted: text)
   if got != wanted

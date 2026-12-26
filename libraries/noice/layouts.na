@@ -1,0 +1,274 @@
+# The keyboard without a desktop, for a program that is the desktop itself. It makes the whole layout from the files of XKB, which
+# every Linux with a desktop has, and programs get it as a text in which nothing refers to other files.
+#
+# A file has sections, and a section names others that count before or after its own lines. Here, all of it becomes one list of lines,
+# in which a later one wins over an earlier one.
+use files
+use keymap
+use noice
+use tools
+use wayland
+
+# One line of a section, in words.
+record Told words:[text]
+
+# What a section says about all lines of a kind that come after it, such as "key.type": the kind and the rest.
+record Usual kind="" field="" words:[text]
+
+# So many sections can name each other in a row.
+const most_deep = 20
+
+fn do_keyboard(layout: text, variant: text) -> Keyboard or mistake
+  let aliases = "qwerty"
+  if contains(["be", "fr"], layout)
+    aliases = "azerty"
+  else if contains(["al", "ch", "cz", "de", "hr", "hu", "ro", "si", "sk"], layout)
+    aliases = "qwertz"
+  let signs = copy(layout)
+  if variant != ""
+    signs += "(" + variant + ")"
+  # A few layouts have keys that do more than type.
+  let compat = "complete"
+  if layout == "jp"
+    compat += "+japan"
+  else if layout == "de" and starts_with(variant, "neo")
+    compat += "+caps(caps_lock)+level5(level5_lock)"
+  let out = "xkb_keymap {\n"
+  for part in [["keycodes", "evdev+aliases(" + aliases + ")"], ["types", "complete"], ["compat", compat], ["symbols", "pc+" + signs + "+inet(evdev)"]]
+    let lines = try lines_named(part[0], part[1], 0, [])
+    out += "xkb_" + part[0]
+    if part[0] == "compat"
+      out += "ibility"
+    out += " \"" + part[1] + "\" {\n" + told_text(lines) + "};\n"
+  out += "};\n"
+  let keys = Keyboard(layout_text=out)
+  let source = bytes(length(out))
+  for i in 0..length(out)
+    put_byte(source, i, out[i])
+  let map = Keymap(source=source)
+  read_keymap(map)
+  if length(map.keys) == 0
+    fail f"the layout \"{layout}\" has no keys"
+  keys.map = map
+  return keys
+
+fn told_text(lines: [Told]) -> text
+  let out: [text] = []
+  # The names of modifiers have to be known before a line uses them.
+  for first in [true, false]
+    for line in lines
+      if (line.words[0] == "virtual_modifiers") == first
+        push(out, join(line.words, " ") + "\n")
+  return join(out, "")
+
+# Such as "pc+us(intl)|level3". A part after | only counts where nothing else says something.
+fn lines_named(folder: text, all: text, deep: int, before: [Usual]) -> [Told] or mistake
+  if deep > most_deep
+    fail "the layout names itself"
+  let out: [Told] = []
+  for some in split(all, "+")
+    for i, each in split(some, "|")
+      # shortcut: what is only for another group, such as ":2", goes to the first one.
+      let name = split(each, ":")[0]
+      let section = ""
+      let at = find(name, "(")
+      if at >= 0
+        section = slice(name, at + 1, max(length(name) - 1, at + 1))
+        name = slice(name, 0, at)
+      let lines = try lines_of_section(folder, name, section, deep, before)
+      if i == 0
+        add_told(out, lines)
+      else
+        out = both_told(lines, out)
+  return out
+
+fn both_told(first: [Told], second: [Told]) -> [Told]
+  let out = copy(first)
+  add_told(out, second)
+  return out
+
+fn add_told(to: [Told], more: [Told])
+  for each in more
+    push(to, copy(each))
+
+fn xkb_folder() -> text
+  let out = environment("XKB_CONFIG_ROOT")
+  if out == ""
+    return "/usr/share/X11/xkb"
+  return out
+
+fn lines_of_section(folder: text, name: text, section: text, deep: int, before: [Usual]) -> [Told] or mistake
+  if name == "" or contains(name, "..")
+    fail f"there is no layout \"{name}\""
+  let file = f"{xkb_folder()}/{folder}/{name}"
+  let said = read_file(file) else problem
+    fail f"there is no layout \"{name}\": {problem.message}"
+  # Without a name it is the section with the word `default`, or the first one.
+  let first = -1
+  let usual = -1
+  let r = Reader(said=said)
+  while true
+    let is_usual = false
+    let own = ""
+    let word = map_word(r)
+    while word != "{" and word != ""
+      if word == "default"
+        is_usual = true
+      if word[0] == 34
+        own = slice(word, 1, length(word))
+      word = map_word(r)
+    if word == ""
+      break
+    if section != "" and own == section
+      return try lines_inside(folder, r, deep, before)
+    if first < 0
+      first = r.at
+    if is_usual and usual < 0
+      usual = r.at
+    skip_past(r, "}")
+    skip_past(r, ";")
+  if section != "" or first < 0
+    fail f"the layout \"{name}\" has no variant \"{section}\""
+  r.at = first
+  if usual >= 0
+    r.at = usual
+  return try lines_inside(folder, r, deep, before)
+
+fn lines_inside(folder: text, r: Reader, deep: int, before: [Usual]) -> [Told] or mistake
+  let out: [Told] = []
+  # What a section says about actions counts in those that it names too.
+  let usual: [Usual] = []
+  for one in before
+    if one.kind != "key" and one.kind != "interpret"
+      push(usual, copy(one))
+  while true
+    let word = map_word(r)
+    if word == "}" or word == ""
+      return out
+    if word == ";"
+      continue
+    let how = "override"
+    if contains(["include", "augment", "override", "replace", "alternate"], word)
+      how = word
+      word = map_word(r)
+      if word != "" and word[0] == 34
+        let lines = try lines_named(folder, slice(word, 1, length(word)), deep + 1, usual)
+        if how == "augment"
+          out = both_told(lines, out)
+        else
+          add_told(out, lines)
+        continue
+    let line = Told()
+    let inside = 0
+    while word != "" and (word != ";" or inside > 0)
+      if word == "{"
+        inside += 1
+      else if word == "}"
+        inside -= 1
+      if word[0] == 34
+        word += "\""
+      push(line.words, word)
+      word = map_word(r)
+    push(line.words, ";")
+    let dot = find(line.words[0], ".")
+    if dot > 0
+      push(usual, Usual(kind=lower(slice(line.words[0], 0, dot)), field=slice(line.words[0], dot + 1, length(line.words[0])), words=slice(line.words, 1, length(line.words) - 1)))
+      continue
+    line = with_usual(line, usual)
+    if how == "augment"
+      insert(out, 0, line)
+      continue
+    if how == "replace" and length(line.words) > 1
+      let i = 0
+      while i < length(out)
+        if length(out[i].words) > 1 and out[i].words[0] == line.words[0] and out[i].words[1] == line.words[1]
+          remove(out, i)
+        else
+          i += 1
+    push(out, line)
+  return out
+
+# Writes into the line itself what the section says about all lines like it. Inside of { }, a line about a key has commas and others
+# have semicolons, and an action such as SetMods( ) has commas.
+fn with_usual(line: Told, usual: [Usual]) -> Told
+  if length(usual) == 0
+    return copy(line)
+  let out = Told()
+  let kind = lower(line.words[0])
+  let opened = false
+  for i, word in line.words
+    push(out.words, copy(word))
+    if word == "{" and not opened
+      opened = true
+      add_usual(out, usual, kind, line.words[i + 1] == "}", pick_int(kind == "key", 1, 0) == 1)
+    else if word == "(" and i > 0
+      add_usual(out, usual, lower(line.words[i - 1]), line.words[i + 1] == ")", true)
+  return out
+
+fn add_usual(out: Told, usual: [Usual], kind: text, is_empty: bool, commas: bool)
+  let count = 0
+  for one in usual
+    if one.kind == kind
+      if commas and count > 0
+        push(out.words, ",")
+      push(out.words, copy(one.field))
+      push_all(out.words, one.words)
+      if not commas
+        push(out.words, ";")
+      count += 1
+  if commas and count > 0 and not is_empty
+    push(out.words, ",")
+
+# Which bits of XKB a key holds down, by its sign now: Shift, Lock, Ctrl, Alt, Num Lock and the others.
+fn bits_of_sign(name: text) -> int
+  let names = split("Shift_L Shift_R Caps_Lock Shift_Lock Control_L Control_R Alt_L Alt_R Meta_L Meta_R Num_Lock Super_L Super_R ISO_Level3_Shift ISO_Level5_Shift", " ")
+  let at = find(names, name)
+  if at < 0
+    return 0
+  return [1, 1, 2, 1, 4, 4, 8, 8, 8, 8, 16, 64, 64, 128, 32][at]
+
+fn do_key_moved(keys: Keyboard, code: int, down: bool)
+  if down == contains(keys.down, code)
+    return
+  if down
+    let bits = 0
+    if keys.map
+      let name = sign_name(keys.map, code, held_bits(keys), keys.group)
+      bits = bits_of_sign(name)
+      if contains(["Caps_Lock", "Shift_Lock", "Num_Lock"], name)
+        # It stays on until the same key comes up the next time.
+        if bit_and(keys.locked, bits) != 0
+          keys.unlocks[code] = bits
+        else
+          keys.locked = bit_or(keys.locked, bits)
+    keys.down[code] = bits
+  else
+    remove(keys.down, code)
+    if contains(keys.unlocks, code)
+      keys.locked = bit_and(keys.locked, 255 - keys.unlocks[code])
+      remove(keys.unlocks, code)
+  keys.pressed = 0
+  for each, bits in keys.down
+    keys.pressed = bit_or(keys.pressed, bits)
+
+fn held_bits(keys: Keyboard) -> int
+  return bit_or(bit_or(keys.pressed, keys.latched), keys.locked)
+
+fn do_key_text(keys: Keyboard, code: int) -> text
+  # With Ctrl, Alt or the Windows key, it is a shortcut and no letter.
+  if bit_and(held_bits(keys), 76) != 0
+    return ""
+  if keys.map
+    return typed_by(keys.map, code, held_bits(keys), keys.group)
+  return ""
+
+fn do_key_label(keys: Keyboard, code: int) -> text
+  let place = place_of_key(code)
+  let out = place_name(place)
+  if out != ""
+    return out
+  if keys.map
+    let said = upper(letter_on(keys.map, code, keys.group))
+    if said != "" and not is_other_script(said)
+      return said
+  return name_of_place(place)

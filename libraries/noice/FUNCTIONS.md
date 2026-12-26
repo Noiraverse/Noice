@@ -568,6 +568,8 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `change_strip(window, strip: Strip)`: another size, place or level, or the keyboard
 - `open_sheet(w: int, h: int, scale) -> Window?`, `size_sheet(window, w: int, h: int, scale)`: a window without a desktop on Linux, whose picture goes into memory
 - `take_sheet(window, block: bytes) -> bool`: puts its picture into `block` after `draw_boxes`, as blue, green, red and alpha
+- `keyboard(layout: text, variant: text) -> Keyboard or mistake`: a layout from the files of the system on Linux, for a program that gets the numbers of keys itself. `layout_text` in it is the whole layout for other programs
+- `key_moved(keys: Keyboard, code: int, down: bool)`, `key_text(keys: Keyboard, code: int) -> text`, `key_label(keys: Keyboard, code: int) -> text`: that a key went down or up, what it types, and its name for shortcuts
 - `also_wait(window, file: int) -> bool`, `stop_waiting(window, file: int)`: `next_frame` and `next_input` also come back when there is something to read from this file or socket, on Linux
 - `set_pointer(window, pointer: Pointer)`: the mouse pointer, one of `arrow`, `text`, `wait`, `cross`, `hand`, `move`, `wide`, `high` and `refused`. `next_frame` does it
 - `save_window(window, file: text) or mistake`, `close_window(window)`: as a PNG, before `show`
