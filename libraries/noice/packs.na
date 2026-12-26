@@ -138,10 +138,8 @@ fn pack_box(ui: Ui, left: number, top: number, w: number, h: number, color: int)
 
 # A whole picture is an entry of its own in the lists. Right after other records it gets one here too, which only the card reads. So text,
 # boxes and pictures in turn are one draw, and not one each. `at` is its place in `ui.pictures`. `is_picture_next` finds it again.
+# `do_picture` asks whether it comes right after other records, because it draws thousands of pictures without any.
 fn pack_picture(ui: Ui, at: int, left: number, top: number, w: number, h: number)
-  let n = length(ui.colors)
-  if n == 0 or ui.packing != n and ui.after_picture != n
-    return
   grow_records(ui, 1)
   let from = ui.packed_end
   let to = ui.packed
@@ -156,7 +154,7 @@ fn pack_picture(ui: Ui, at: int, left: number, top: number, w: number, h: number
   # The records before it end here.
   push(ui.pack_starts, from // 32)
   ui.packed_end = from + 32
-  ui.after_picture = n + 1
+  ui.after_picture = length(ui.colors) + 1
 
 # Whether record `n` is the picture of entry `i`.
 fn is_picture_next(ui: Ui, n: int, i: int) -> bool
