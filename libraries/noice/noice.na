@@ -2511,6 +2511,12 @@ fn owner_says(locked: text, paused: text) -> bool
 fn ask_java(question: text) -> bytes
   return own_java(question)
 
+# A picture that the Java part of an Android app has in the memory of the graphics card, without copying it. `number` is what `lend` gave there.
+# None when that isn't possible, such as when the processor draws, and then the program has to ask for the dots. It has no dots that the
+# program can read or change. Free it with `free_painting`. After `window.was_reset` it is gone, and Java has to lend it again.
+fn lent_picture(window: Window, number: int) -> Painting?
+  return borrowed_picture(window, number)
+
 # A kind of widget that another app of the phone brings. `w` and `h` are how large it wants to be and `least_w` and `least_h` how small it can
 # be, in dots of the window. `columns` and `rows` are how many places for icons it wants to have, or 0 when it doesn't say that. `wider` and
 # `higher` say whether a person may change its size.
@@ -3875,7 +3881,7 @@ fn dot_at(painting: Painting, x: int, y: int) -> int
 
 # Shows the dots that changed. Call it once after all of them, before `start_shaders` and before what draws the picture.
 fn update_painting(window: Window, painting: Painting)
-  if window.lost or painting.picture == 0
+  if window.lost or painting.picture == 0 or length(painting.dots) == 0
     return
   before_change(window, painting.picture)
   hand_painting(window, painting, [0, 0, painting.w, painting.h])

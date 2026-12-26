@@ -158,7 +158,7 @@ record PictureSet textures:[int] set=0 pool=0
 # `frame` is only for one that a program draws into. In a window with shaders, that has `fine` and `depth` too, and `fresh` says that nothing
 # is in `fine` yet. `whole` is a view of all levels together, for shaders. `light` is a view to draw into it with light, which
 # the card turns into colors.
-record Texture image=0 memory=0 view=0 w=0 h=0 how=0 levels=1 hard=0 soft=0 pool=0 steps:[int] of=0 stale=false form=plain_colors frame=0 whole=0 light=0 fine:[int] depth:[int] fresh=false
+record Texture image=0 memory=0 view=0 w=0 h=0 how=0 levels=1 hard=0 soft=0 pool=0 steps:[int] of=0 stale=false form=plain_colors solid=false frame=0 whole=0 light=0 fine:[int] depth:[int] fresh=false
 
 # Something that the card may still use: what frees it, its number, and the turn in which it was given back. `pool` is only for
 # sets of a pool.
@@ -282,6 +282,11 @@ record Vulkan
   # Whether pictures can say which forms they are seen as, whether the card measures each pass, how many billionths of a second its clock takes for a step, and the times of the last frame that is
   # done, in thousandths of a second.
   lists_forms=false
+  # On Android: whether pictures that the system has in the memory of the card can be shown, the function that says more about them, and the
+  # version of Vulkan that the card knows.
+  borrows=false
+  about_lent=0
+  version=0
   # The form of the window's pictures for a pass that draws light into them, or 0, and a view with it for each. `taken` is the picture that such
   # a pass drew into, or -1, `began` says that it did, and `rest_pass` is for the boxes on top of it.
   window_light=0
@@ -430,12 +435,25 @@ fn start_vulkan(program: int, window: int, processor: bool, scenes: bool) -> Vul
     v.surface = place_at(v, out)
   if not is_card_found(v, processor) or not is_device_made(v)
     return v
+  if v.borrows
+    let find_more = ask_place(v, find_function, [v.instance, letters_at(v, "vkGetDeviceProcAddr")])
+    if find_more != 0
+      v.about_lent = ask_place(v, find_more, [v.device, letters_at(v, "vkGetAndroidHardwareBufferPropertiesANDROID")])
+    v.borrows = v.about_lent != 0
   v.ready = are_parts_made(v)
   return v
 
 fn is_instance_made(v: Vulkan) -> bool
+  # So do pictures that Android has already. Its oldest phones only know the first version.
+  if platform() == "android" and is_instance_of(v, 4198400)
+    v.borrows = true
+    return true
+  return is_instance_of(v, pick_int(v.scenes, 4198400, 4194304))
+
+# `version` is the one of Vulkan that the program knows.
+fn is_instance_of(v: Vulkan, version: int) -> bool
   # Shaders need Vulkan 1.1, which can draw with the top at the bottom, as Direct3D counts.
-  let app = block_of(v, 48, [0, 0, 16, letters_at(v, "Noice"), 32, letters_at(v, "Noice"), 44, pick_int(v.scenes, 4198400, 4194304)])
+  let app = block_of(v, 48, [0, 0, 16, letters_at(v, "Noice"), 32, letters_at(v, "Noice"), 44, version])
   let about = 0
   if platform() != "windows" and platform() != "android"
     about = block_of(v, 64, [0, 1, 24, app])
@@ -488,6 +506,7 @@ fn is_card_found(v: Vulkan, processor: bool) -> bool
           v.clock_step = get_number(v.scratch, about - v.base + 720)
         v.card = card
         v.family = k
+        v.version = number_at(v, about)
         let letters: [int] = []
         let at = about - v.base + 20
         while get_byte(v.scratch, at) != 0 and length(letters) < 255
@@ -515,6 +534,17 @@ fn is_device_made(v: Vulkan) -> bool
     known = pick_int(v.scenes, 1, 0)
     least = 0
   let result = -7
+  if v.borrows and v.version >= 4198400
+    let some = [letters_at(v, "VK_ANDROID_external_memory_android_hardware_buffer"), letters_at(v, "VK_EXT_queue_family_foreign")]
+    for i in 0..known
+      push(some, place_at(v, names + i * 8))
+    let more = space(v, 40)
+    for i, one in some
+      put_address(v.scratch, more - v.base + i * 8, one)
+    result = vk(v, create_device, [v.card, block_of(v, 72, [0, 3, 20, 1, 24, queue, 48, length(some), 56, more]), 0, out])
+  v.borrows = result == 0
+  if result != 0
+    result = -7
   while result == -7 and known >= least
     result = vk(v, create_device, [v.card, block_of(v, 72, [0, 3, 20, 1, 24, queue, 48, known, 56, names]), 0, out])
     if result == -7
@@ -999,7 +1029,7 @@ fn two_times(n: int) -> int
 
 # Gives a picture, or one level of it, its view and its two sets.
 fn numbered_texture(v: Vulkan, take one: Texture, level: int) -> int
-  one.view = make(v, create_view, block_of(v, 80, [0, 15, 24, one.image, 32, 1, 36, one.form, 56, 1, 60, level, 64, 1, 68, 0, 72, 1]))
+  one.view = make(v, create_view, block_of(v, 80, [0, 15, 24, one.image, 32, 1, 36, one.form, 52, pick_int(one.solid, 2, 0), 56, 1, 60, level, 64, 1, 68, 0, 72, 1]))
   if one.view == 0
     return 0
   let layouts = block_of(v, 16, [0, v.picture_layout, 8, v.picture_layout])
@@ -1025,6 +1055,40 @@ fn numbered_texture(v: Vulkan, take one: Texture, level: int) -> int
   v.last_texture += 1
   v.textures[v.last_texture] = one
   return v.last_texture
+
+# A picture that Android has in the memory of the card, without copying it, or 0. `lent` is the address of its `AHardwareBuffer`. The colors have
+# their alpha in them already, as everywhere in Android.
+# https://registry.khronos.org/vulkan/specs/latest/man/html/VK_ANDROID_external_memory_android_hardware_buffer.html
+fn lent_texture(v: Vulkan, lent: int, w: int, h: int, solid: bool) -> int
+  if not v.borrows or lent == 0 or w < 1 or h < 1
+    return 0
+  let form = block_of(v, 72, [0, 1000129002])
+  let about = block_of(v, 32, [0, 1000129001, 8, form])
+  if bit_and(ask_place(v, v.about_lent, [v.device, lent, about]), 4294967295) != 0
+    return 0
+  let out = Texture(w=w, h=h, form=number_at(v, form + 16), solid=solid, how=multiplied)
+  let size = place_at(v, about + 16)
+  let kinds = number_at(v, about + 24)
+  if out.form == 0
+    # Only the maker of the card knows this one, such as for films.
+    return 0
+  let more = block_of(v, 24, [0, 1000072001, 16, 1024])
+  out.image = make(v, create_image, block_of(v, 88, [0, 14, 8, more, 20, 1, 24, out.form, 28, w, 32, h, 36, 1, 40, 1, 44, 1, 48, 1, 52, 0, 56, 4]))
+  if out.image == 0
+    return 0
+  let whose = block_of(v, 32, [0, 1000127001, 16, out.image])
+  let from = block_of(v, 24, [0, 1000129003, 8, whose, 16, lent])
+  for i in 0..length(v.memory_kinds)
+    if out.memory == 0 and bit_and(shift_right(kinds, i), 1) == 1
+      out.memory = make(v, allocate_memory, block_of(v, 32, [0, 5, 8, from, 16, size, 24, i]))
+  if out.memory == 0 or vk(v, bind_image, [v.device, out.image, out.memory, 0]) != 0
+    let_go_later(v, destroy_image, out.image)
+    let_go_later(v, free_memory, out.memory)
+    return 0
+  # It comes from outside of Vulkan, which VK_QUEUE_FAMILY_FOREIGN_EXT stands for.
+  let what = block_of(v, 72, [0, 45, 16, 0, 20, 32, 24, for_anything, 28, for_shaders, 32, no_family - 2, 36, v.family, 40, out.image, 48, 1, 52, 0, 56, 1, 60, 0, 64, 1])
+  vk(v, cmd_barrier, [commands_of(v), 1, 128, 0, 0, 0, 0, 0, 1, what])
+  return numbered_texture(v, out, 0)
 
 # Puts dots into a part of a picture. `from` is the address of the first one, and a new row comes every `row` bytes there.
 fn put_dots_in(v: Vulkan, which: int, x: int, y: int, w: int, h: int, from: int, row: int) -> bool

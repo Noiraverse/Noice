@@ -44,6 +44,10 @@ library "libandroid.so"
   fn a_end_facts(facts: int) = "AConfiguration_delete"
   fn a_density(facts: int) -> int32 = "AConfiguration_getDensity"
   fn a_night(facts: int) -> int32 = "AConfiguration_getUiModeNight"
+  fn a_buffer(java: int, thing: int) -> int = "AHardwareBuffer_fromHardwareBuffer"
+  fn a_keep_buffer(buffer: int) = "AHardwareBuffer_acquire"
+  fn a_drop_buffer(buffer: int) = "AHardwareBuffer_release"
+  fn a_about_buffer(buffer: int, out: bytes) = "AHardwareBuffer_describe"
   fn a_language(facts: int, out: bytes) = "AConfiguration_getLanguage"
   fn a_country(facts: int, out: bytes) = "AConfiguration_getCountry"
   fn a_wide(screen: int) -> int32 = "ANativeWindow_getWidth"
@@ -185,8 +189,9 @@ record Phone
 
 # A widget of another app, how large the program wants it in dots of the screen, and whether Android has a new picture of it. `lost` is
 # true when the card forgot the last one, and `touched` while a finger is on it. The answer to
-# that finger may cost a frame, so for a while after `touched_at` its pictures come at once.
-record ShownWidget number=0 w=0 h=0 fresh=false lost=false touched=false touched_at=-1000000000 painting:Painting?
+# that finger may cost a frame, so for a while after `touched_at` its pictures come at once. `lent` is
+# the number of a picture that Java lends, and `copies` says that this didn't work.
+record ShownWidget number=0 w=0 h=0 fresh=false lost=false touched=false touched_at=-1000000000 lent=0 copies=false painting:Painting?
 
 fn number_at_place(place: int) -> int
   let out = bytes(8)
@@ -620,10 +625,11 @@ fn take_keys(d: Direct, y: Wayland, phone: Phone, what: int, at: int, size: int)
       else
         later(d, key_event(d, y, key_up, place_of_key(key)), "")
 
-  else if what == widget_changed and size == 4
+  else if what == widget_changed and size == 8
     let one = widget_with(phone, said_number(phone, at))
     if one
       one.fresh = true
+      one.lent = said_number(phone, at + 4)
       note(d, 518)
   else if what == own_words and size > 0
     later(d, add_event(d, java_came), from_bytes(slice(phone.said, at, at + size)))
@@ -917,6 +923,52 @@ const largest_copy = 16777216
 fn asked_copies(ask: int, what: text) -> text
   return all_letters(asked_java("NOIRA_COPIES", ask, what))
 
+# The picture that Java keeps under this number in `lent`, or none. Java gives away its address only to native code, so this calls Java the
+# way a library in C does, from its table of functions.
+# https://docs.oracle.com/javase/8/docs/technotes/guides/jni/spec/functions.html
+fn borrowed_picture(window: Window, number: int) -> Painting?
+  if platform() != "android" or window.lost or is_painted(window)
+    return none
+  let v = vulkan_of(window)
+  let phone = wayland_of(window).phone
+  if not phone or not v.borrows
+    return none
+  let machine = number_at_place(phone.activity + 8)
+  let calls = number_at_place(machine)
+  let place = space(v, 8)
+  # `AttachCurrentThread`. Java wants to know each thread that calls it.
+  if bit_and(ask_place(v, number_at_place(calls + 32), [machine, place, 0]), 4294967295) != 0
+    return none
+  let java = place_at(v, place)
+  let all = number_at_place(java)
+  let whom = number_at_place(phone.activity + 24)
+  # `GetObjectClass`, `GetMethodID` and `CallObjectMethodA`.
+  let kind = ask_place(v, number_at_place(all + 31 * 8), [java, whom])
+  let method = ask_place(v, number_at_place(all + 33 * 8), [java, kind, letters_at(v, "lent"), letters_at(v, "(I)Ljava/lang/Object;")])
+  let buffer = 0
+  if method != 0
+    let thing = ask_place(v, number_at_place(all + 36 * 8), [java, whom, method, block_of(v, 8, [0, number])])
+    if thing != 0
+      buffer = a_buffer(java, thing)
+      if buffer != 0
+        a_keep_buffer(buffer)
+  # `ExceptionClear`, and `DetachCurrentThread`, which also gives back what Java handed over.
+  ask_place(v, number_at_place(all + 17 * 8), [java])
+  ask_place(v, number_at_place(calls + 40), [machine])
+  if buffer == 0
+    return none
+  let about = bytes(40)
+  a_about_buffer(buffer, about)
+  let out = Painting(w=get_int32(about, 0), h=get_int32(about, 4))
+  # 2 has no alpha, and its fourth byte can be anything.
+  let texture = lent_texture(v, buffer, out.w, out.h, get_int32(about, 12) == 2)
+  # Vulkan keeps it by itself now.
+  a_drop_buffer(buffer)
+  if texture == 0
+    return none
+  out.picture = numbered(window, texture, Source())
+  return out
+
 fn own_java(question: text) -> bytes
   return asked_java("NOIRA_APPS", own_question, question)
 
@@ -1090,7 +1142,7 @@ fn picture_of_app_widget(window: Window, number: int, w: number, h: number) -> i
     one.h = high
     # The old picture has another shape, so the new one shouldn't wait either.
     one.touched_at = clock()
-    ask_keys(phone, show_widget, [number, wide, high])
+    ask_widget(window, phone, one)
   # Taking a picture can cost a frame, so it waits while a finger moves something else, and until what it moved has come to rest.
   let now = clock()
   if length(y.touches) > 0
@@ -1107,6 +1159,18 @@ fn picture_of_app_widget(window: Window, number: int, w: number, h: number) -> i
       window.soon = left
   if one.fresh and (calm or answers or not has_look(one))
     one.fresh = false
+    if one.lent != 0
+      let new = borrowed_picture(window, one.lent)
+      one.lent = 0
+      if new
+        if one.painting
+          free_painting(window, one.painting)
+        one.painting = new
+        return new.picture
+      # This picture can't come without a copy.
+      one.copies = true
+      ask_widget(window, phone, one)
+      return shown_already(one)
     let about = bytes(4)
     put_int32(about, 0, number)
     let looks = asked_with("NOIRA_APPS", picture_of_widget, about)
@@ -1114,13 +1178,27 @@ fn picture_of_app_widget(window: Window, number: int, w: number, h: number) -> i
       one.painting = Painting()
     if one.painting
       put_look(window, looks, one.painting)
-  let painting = one.painting
-  if painting
-    if painting.picture != 0 and (one.lost or window.was_reset)
-      one.lost = false
-      update_painting(window, painting)
-    return painting.picture
+  if one.lost or window.was_reset
+    one.lost = false
+    if one.painting
+      if length(one.painting.dots) > 0
+        update_painting(window, one.painting)
+      else
+        # A borrowed one is gone with the card.
+        ask_widget(window, phone, one)
+  return shown_already(one)
+
+fn shown_already(one: ShownWidget) -> int
+  if one.painting
+    return one.painting.picture
   return 0
+
+# The last number is 1 when Java should lend the pictures of this widget, and 0 when it should send them.
+fn ask_widget(window: Window, phone: Phone, one: ShownWidget)
+  let lends = 0
+  if not is_painted(window) and not one.copies
+    lends = pick_int(vulkan_of(window).borrows, 1, 0)
+  ask_keys(phone, show_widget, [one.number, one.w, one.h, lends])
 
 # After the card lost all pictures: those of the widgets that weren't in that frame come again when they are shown.
 fn lose_widgets(window: Window)

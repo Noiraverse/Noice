@@ -355,7 +355,7 @@ The wallpaper of the phone shows through the window when `app.txt` has the line 
 
 `noice.set_wallpaper(painting, "home")` makes a `Painting` the wallpaper, "locked" does it for the locked screen, and "both" for the two. Only call it when the person asks for it. It needs the line `sets_wallpaper`, and the program waits until Android has the picture, which can take a second. Both need Noira 0.3.63 or newer.
 
-A home screen can show the widgets of other apps too. `app.txt` needs the line `shows_widgets` for that, and it needs Noira 0.3.93 or newer. `noice.phone_widget_kinds(window)` lists them, and `noice.add_phone_widget(window, kind.id)` adds one. Android can ask the person whether that is fine, and the widget can have settings, so the answer comes later:
+A home screen can show the widgets of other apps too. `app.txt` needs the line `shows_widgets` for that, and it needs Noira 0.3.100 or newer. `noice.phone_widget_kinds(window)` lists them, and `noice.add_phone_widget(window, kind.id)` adds one. Android can ask the person whether that is fine, and the widget can have settings, so the answer comes later:
 
 ```
 if window.new_phone_widget > 0
@@ -370,6 +370,8 @@ An app that needs a part in Java can talk to it. [Noira's docs](https://github.c
 for line in window.java_says
   print(line)
 ```
+
+Java can also lend the program a picture that is in the memory of the graphics card, such as one of the screen of another app. With `HardwareBuffer` pictures, nothing is copied, so even large ones don't hold up a frame. `lend(buffer)` gives a number there, and `noice.lent_picture(window, number)` a `Painting` for it, once for each number. Without Vulkan or on old phones it gives `none`, and Java has to send the dots in an answer. It needs Noira 0.3.100 or newer.
 
 An app can also control the whole phone, for a mode that leaves only a few apps. `app.txt` needs the line `owner` for that, and someone with a computer has to make the app the owner of the phone once, as [Noira's docs](https://github.com/Noiraverse/Noira/blob/main/FEATURES.md#apps-for-android) say. `noice.owns_phone()` is true from then on. It needs Noira 0.3.64 or newer.
 

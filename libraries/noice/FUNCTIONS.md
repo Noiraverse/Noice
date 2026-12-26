@@ -572,6 +572,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `icon_places(window, ids: [text], places: [number])`: where the icons of a home screen are, with 4 numbers for each app: left, top, width and height. The system can then let an app shrink into its icon when the person swipes up
 - `set_wallpaper(picture: Painting, screens: text) -> bool`: makes a picture the wallpaper of an Android phone, on the "home" screen, the "locked" one or "both". False when it didn't work
 - `ask_java(question: text) -> bytes`: asks the Java part that an Android app brings itself. `window.java_says` has what that part says by itself
+- `lent_picture(window, number: int) -> Painting?`: a picture that this Java part has in the memory of the graphics card, without copying it
 - `phone_widget_kinds(window) -> [PhoneWidget]`: the widgets that other apps of an Android phone bring, with `shows_widgets` in `app.txt`
 - `phone_widget_preview(window, id: text, size: int) -> Painting?`: what one looks like
 - `add_phone_widget(window, id: text)`: adds one. Its number comes later in `window.new_phone_widget`, or -1
