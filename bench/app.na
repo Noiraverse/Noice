@@ -44,7 +44,9 @@ fn main()
         first = since_start()
       else
         count_now(count)
-        push(typed, text(number(whole(count)) * 1000.0 / number(whole(each_second))))
+        # In whole microseconds, because a number has 32 bits and is some ms off after a few hours of the computer's clock.
+        let now = whole(count) * 1000000 // whole(each_second)
+        push(typed, f"{now // 1000}.{slice(text(now % 1000 + 1000), 1, 4)}")
       shows = false
       window.wait = 500
     noice.words(ui, f"Clicked {clicks} times", ui.front)

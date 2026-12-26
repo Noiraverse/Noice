@@ -17,7 +17,7 @@ fetch vulkan.tar.gz https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/
 fetch stb_image.h https://raw.githubusercontent.com/nothings/stb/master/stb_image.h dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020
 # DejaVu Sans, for all of them.
 fetch font.zip https://github.com/dejavu-fonts/dejavu-fonts/releases/download/version_2_37/dejavu-sans-ttf-2.37.zip 5c6e497a2f36552cb5ffb112c413a6af39c0f3c47653662b90b4fa6499822fd7
-[ -f font.ttf ] || { unzip -qoj font.zip "*/DejaVuSans.ttf"; mv DejaVuSans.ttf font.ttf; }
+[ -f font.ttf ] || { unzip -qoj font.zip dejavu-sans-ttf-2.37/ttf/DejaVuSans.ttf; mv DejaVuSans.ttf font.ttf; }
 # Packages of MSYS2: Qt with what it needs, and on Windows also a compiler.
 package() { fetch "$1.tar.zst" "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-$1-any.pkg.tar.zst" "$2"; }
 package qt6-base-6.12.1-3 78eef8bc53a20ef17911e64dc968558acbf6c9eb7c5d8f6e2b618cf39e08940f
