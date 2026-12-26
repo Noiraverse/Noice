@@ -45,6 +45,8 @@ fn address_in(from: bytes, at: int) -> int
 # What an object of D3DCompile holds. Its functions are 8 bytes each: 1 is AddRef, 2 is Release, 3 is GetBufferPointer and 4 is
 # GetBufferSize. In the call, 4 is the usual way to call functions in Windows, and 21 is a whole number with 64 bits.
 fn ask_object(object: int, which: int) -> int
+  if platform() != "windows"
+    return 0
   let out = bytes(24)
   must(disp_call_func(object, which * 8, 4, 21, 0, 0, 0, out) == 0)
   return address_in(out, 8)
@@ -54,6 +56,8 @@ fn ask_object(object: int, which: int) -> int
 record Part code=0 size=0 start="" mistakes=""
 
 fn compiled(window: Window, source: text, start: text, form: text) -> Part
+  if platform() != "windows"
+    return own_part(source, start, form)
   let own = own_part(source, start, form)
   if own.size > 0
     return own

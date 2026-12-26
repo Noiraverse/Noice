@@ -4,7 +4,7 @@
 
 An open-source, AI-first graphics and GUI framework for games and apps, made for [Noira](https://github.com/Noiraverse/Noira) and inspired by Qt. Designed for less code and fast drawing.
 
-**Status:** early, and names can still change. Noice is for Windows for now, and everything here works and has tests there. Linux and Macs come later. The first real program is [NoirEngine's project manager](https://github.com/Noiraverse/NoirEngine/tree/main/manager). Noice needs Noira 0.3.14 or later.
+**Status:** early, and names can still change. Everything here works on Windows and has tests there. Windows on Linux are new and still miss a lot, as [Systems](#systems) says. Macs come later. The first real program is [NoirEngine's project manager](https://github.com/Noiraverse/NoirEngine/tree/main/manager). Noice needs Noira 0.3.14 or later.
 
 ## A small app
 
@@ -71,7 +71,9 @@ noira build counter.na --window --out counter.exe
 
 Noice runs on Windows 10 and 11 with Intel and AMD processors. It opens its windows through Win32 and draws them with the processor or, when there is much to draw, with the graphics card through Vulkan. A program needs no other file next to it. Shaders and 3D models need a graphics card with Vulkan, which its driver brings along.
 
-Linux and Macs are postponed. On Linux, the parts that need no window still work and are tested, such as reading models, pictures and JSON, and laying out widgets. A program that opens a window doesn't build there.
+On Linux, Noice opens windows too since v0.1.14. It speaks to the desktop itself through Wayland, so a program needs no library besides the usual one of C (glibc), and a font. The mouse, the keyboard with its layout, screens with any scale and several windows work. These are still missing: a title bar on desktops that leave it to the program, such as GNOME, copy and paste, input methods, touch, the graphics card with shaders and 3D, sound, gamepads, starting other programs, and the icon next to the clock. X11 isn't planned.
+
+Macs are postponed.
 
 ## Tests
 
@@ -81,7 +83,7 @@ With [Noira](https://github.com/Noiraverse/Noira) 0.3.14 or later:
 noira build tests.na --out build/tests.exe
 ```
 
-Then run `build/tests.exe`. `noira test tests.na` runs the tests of the newer widgets, the `.obj` reader and the shapes. `sound_test.na` plays sounds. `window_test.na` does the same in a real window, and `shader_test.na` tests the shaders there. `paths_test.na` tries deleting, moving and copying in a folder that it makes itself, and the trash too with the word `trash` behind its name. `docs_test.na` makes programs of all examples in the docs and compares the list of functions with the code, so that both stay right.
+Then run `build/tests.exe`. `noira test tests.na` runs the tests of the newer widgets, the `.obj` reader and the shapes. `sound_test.na` plays sounds. `window_test.na` does the same in a real window, `linux_test.na` tries windows on Linux, and `shader_test.na` tests the shaders there. `paths_test.na` tries deleting, moving and copying in a folder that it makes itself, and the trash too with the word `trash` behind its name. `docs_test.na` makes programs of all examples in the docs and compares the list of functions with the code, so that both stay right.
 
 ## Sponsor
 

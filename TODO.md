@@ -11,7 +11,7 @@ This is the state after v0.1.5. The first two parts come before anything new.
 
 ## Windows through Win32 and Vulkan
 
-Noice needs no SDL any more. It is for Windows for now, and Linux and Macs come later. On Linux, only what needs no window works, through the C library, in `system.na`, `files.na`, `folders.na` and `paths.na`.
+Noice needs no SDL any more. Linux has a part of its own below, and Macs come later.
 
 A window begins with the processor, in `plain.na` and `dots.na`, and Windows copies the picture onto the screen. When drawing takes the processor more than 3 ms in many frames, or a tenth of the time, the window moves to Vulkan, called through its C interface from `direct.na` and `vulkan.na`. Windows of `open_quick` never move, and neither does one without a card for Vulkan. `NOICE_DIRECT=vulkan` begins with the card, `NOICE_DIRECT=processor` never takes it, and `NOICE_DIRECT=move` is for tests and moves after the second frame. `NOICE_DIRECT_WAITS=chain` leaves the wait for the screen to the driver, to compare the two. `NOICE_DIRECT_SAYS=1` prints who draws, and why it isn't the card. `NOICE_DIRECT_PROCESSOR=1` also takes a Vulkan that runs on the processor, which is for tests.
 
@@ -27,7 +27,24 @@ What is missing:
 - At 150%, a small copy of a picture and the edges of a slanted line look a little different after a window moves to the card. It is hardly visible. `window_test.na part moves` with `NOICE_DIRECT=move` shows it, also in Wine.
 - Passes of a program's own, from v0.1.1, passed their test on an Intel UHD 770 and an RTX 4070 Ti SUPER, and Vulkan's validation layer found no mistake. No card from AMD has drawn them yet.
 - All tests on the RTX ran on a hidden desktop. The speed of a window on the shown screen was not measured.
-- Windows on Linux and Macs.
+- Windows on Macs.
+
+## Windows on Linux
+
+`wayland.na` speaks to the desktop through its socket, without a library for it, and `keymap.na` reads the layout of the keyboard. The processor draws, and the picture goes over in shared memory. Each window has a connection of its own. A window that only a script sees needs no desktop at all. `linux_test.na` works a window in sway with the mouse and the keyboard of `tools/hand.py`. It was only tried in the cloud so far, in sway and Weston without a screen, and never on a real one.
+
+What is missing, in the order in which it should come:
+
+- A title bar and edges to pull where the desktop leaves them to the program, as GNOME and Weston do. There, a window can't be moved with the mouse yet.
+- A pointer of its own where the desktop doesn't know `wp_cursor_shape_manager_v1`.
+- Copy and paste, for texts and pictures, and files that are dropped.
+- Input methods, through `zwp_text_input_v3`. Accents that wait for their letter work, but the Compose key doesn't.
+- Fingers and pens.
+- Vulkan. The calls need a way to reach a function by its address, which `DispCallFunc` does on Windows.
+- Starting other programs, sound, gamepads, messages of the system, the icon next to the clock, and whether the person likes light or dark apps.
+- Fonts are only found in the usual folders of the large distributions.
+
+The records for Linux make every program for Windows 1 to 1.5 KB larger, because Noira keeps the code that frees a record which no line there makes.
 
 ## To decide
 

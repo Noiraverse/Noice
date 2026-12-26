@@ -1,4 +1,4 @@
-# Runs the tests on Windows, also in a real window, and builds all examples. On Linux, it runs those that need no window.
+# Runs the tests on Windows, also in a real window, and builds all examples. On Linux, it works a window on a desktop that nobody sees.
 name: CI
 
 on:
@@ -87,7 +87,24 @@ jobs:
           curl -fsSL -o build/noira "$NOIRA/noira"
           echo "8cc212e38edeab0c325d29ea191a7e000fc7d3405efc2ba983b8bbd14b044292  build/noira" | sha256sum -c -
           chmod +x build/noira
-      # Noice opens no windows on Linux for now, so the tests with one do nothing here.
       - run: build/noira build tests.na --out build/tests
       - run: build/tests
       - run: build/noira test tests.na
+      - name: Get a desktop
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends sway libxkbcommon-tools fonts-dejavu-core
+      - run: build/noira build linux_test.na --out build/linux_test
+      - name: Windows with Wayland
+        run: |
+          export XDG_RUNTIME_DIR="$PWD/build/desktop"
+          mkdir -m 700 "$XDG_RUNTIME_DIR"
+          echo "output HEADLESS-1 resolution 1000x700" > build/sway.txt
+          WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c build/sway.txt &
+          for i in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/wayland-1" ] && break; sleep 0.1; done
+          WAYLAND_DISPLAY=wayland-1 build/linux_test
+      - name: Build all examples
+        run: |
+          for app in shaders main widgets files notes drawing diagram photo editor writer invoices week runner asks viewer paint counter temperature flights timer names circles cells; do
+            build/noira build $app.na --out build/$app
+          done

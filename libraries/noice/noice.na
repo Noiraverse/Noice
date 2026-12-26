@@ -26,6 +26,7 @@ use pixel
 use panels
 use paper
 use turned
+use wayland
 use window
 use cells
 use shrink
@@ -2611,7 +2612,10 @@ fn follow_screen(window: Window, on: bool)
 # Makes the inside of the window exactly this large, in dots of the screen.
 fn resize_window(window: Window, w: int, h: int)
   if window.handle != 0
-    resize_client(window.handle, max(w, 1), max(h, 1))
+    if platform() == "windows"
+      resize_client(window.handle, max(w, 1), max(h, 1))
+    else
+      size_wayland(window, max(w, 1), max(h, 1))
 
 # The name of the graphics card that draws the window, or "" while the processor does.
 fn card_of(window: Window) -> text

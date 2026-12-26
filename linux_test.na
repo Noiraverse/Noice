@@ -1,0 +1,50 @@
+# Opens real windows on a desktop with Wayland, and works them with the mouse and the keyboard of tools/hand.py. It needs sway,
+# whose screen can also be one that nobody sees:
+#   WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c /dev/null &
+#   WAYLAND_DISPLAY=wayland-1 build/linux_test
+use noice
+
+record Test failed=0 clicks=0 value="" wheel=0.0 keys:[text] sizes:[text]
+
+fn main()
+  let t = Test()
+  let window = noice.open_app("First", 400, 200)
+  # So that the places in the window are those on the screen.
+  noice.set_full(window, true)
+  let ui = noice.Ui(tells=true)
+  let begun = clock()
+  let hand = 0
+  while noice.next_frame(window, ui, [])
+    if noice.button(ui, "Add")
+      t.clicks += 1
+    t.value = noice.edit(ui, t.value, "")
+    let input = window.input
+    if input
+      t.wheel += input.wheel
+      if input.key != ""
+        push(t.keys, copy(input.key))
+    noice.every(window, 0.05)
+    let size = f"{window.w}x{window.h}"
+    if not contains(t.sizes, size)
+      push(t.sizes, size)
+    if hand == 0 and clock() - begun > 500000
+      # H, a, ö, @ with the right Alt key, ^ and e, ´ and e, z, and A with Caps Lock. Ctrl and A marks all of it, which types nothing.
+      hand = start("python3", split("tools/hand.py|de|move 100 23|click|click|wheel -2|move 100 60|click|down 42|key 35|up 42|key 30|key 39|down 100|key 16|up 100|key 41|key 18|key 13|key 18|key 21|caps on|key 30|caps off|down 29|key 30|up 29", "|"), "", "")
+    if hand != 0 and finished(hand) or clock() - begun > 20000000
+      break
+  print(noice.describe(ui))
+  same(t, "two clicks on the button", text(t.clicks), "2")
+  same(t, "the letters of a German keyboard", t.value, "Haö@êézA")
+  same(t, "the wheel", text(t.wheel), "2")
+  same(t, "the names of keys", text(contains(t.keys, "Ö") and contains(t.keys, "Z")), "true")
+  # The window had its own size before it filled the screen, and no other.
+  same(t, "how many sizes", text(length(t.sizes) <= 2), "true")
+  noice.close_window(window)
+  if t.failed > 0
+    exit(1)
+  print("windows work on Linux")
+
+fn same(t: Test, what: text, got: text, wanted: text)
+  if got != wanted
+    print_error(f"{what}: expected {wanted}, but got {got}")
+    t.failed += 1
