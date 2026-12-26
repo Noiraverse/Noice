@@ -2475,6 +2475,11 @@ fn start_app(id: text) -> bool
 fn start_app_from(window: Window, id: text, x: number, y: number, w: number, h: number, how: text) -> bool
   return open_from(window, id, x, y, w, h, how)
 
+# Says where the icons of a home screen are: the `id` of each app, and its left, top, width and height in the window. When a person swipes
+# up to leave one of these apps, the system can let it shrink into its icon. Say it again when the icons are somewhere else.
+fn icon_places(window: Window, ids: [text], places: [number])
+  tell_icon_places(window, ids, places)
+
 # A window that draws what a `Ui` wants, and tells it what the mouse, the keys and gamepads did. The widgets know
 # nothing of it.
 
