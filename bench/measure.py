@@ -143,7 +143,8 @@ def run_scene(name, scene, count, more={}):
     c = line[0].split(",")
     if c[6] != "1280x720":
         return None, f"drew {c[6]} dots and not 1280x720"
-    return (float(c[3]), float(c[4]), int(c[5]), memory_of(p)[2], c[7]), line[0]
+    # The average is what counts: a driver that takes several frames at once and then waits has a median that is far too good.
+    return (float(re.search(r",average ([\d.]+)", line[0])[1]), float(c[4]), int(c[5]), memory_of(p)[2], c[7], float(c[3])), line[0]
 
 
 each_window = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
@@ -330,7 +331,7 @@ def main():
         found, problems = collections.defaultdict(list), {}
         with open(os.path.join(out_dir, "runs.csv"), "w", newline="", encoding="utf-8") as f:
             log = csv.writer(f)
-            log.writerow("round scene count program ms p99 frames peak_mb drawn_by said".split())
+            log.writerow("round scene count program ms p99 frames peak_mb drawn_by median said".split())
             for r in range(rounds):
                 order = list(programs) if r % 2 == 0 else list(programs)[::-1]
                 for scene, count in scenes:
@@ -339,7 +340,7 @@ def main():
                         if scene in cannot or count > most and scene != "table" or (scene, count, name) in problems:
                             continue
                         got, said = run_scene(name, scene, count)
-                        log.writerow([r, scene, count, name, *(got or [""] * 5), said])
+                        log.writerow([r, scene, count, name, *(got or [""] * 6), said])
                         f.flush()
                         if got:
                             found[scene, count, name].append(got)
@@ -351,10 +352,10 @@ def main():
         table("ms for a frame", list(programs), lines)
         with open(os.path.join(out_dir, "scenes.csv"), "w", newline="", encoding="utf-8") as f:
             out = csv.writer(f)
-            out.writerow("scene count program ms lowest highest p99 peak_mb drawn_by runs".split())
+            out.writerow("scene count program ms lowest highest median p99 peak_mb drawn_by runs".split())
             for (s, c, n), v in sorted(found.items(), key=lambda x: (scenes.index(x[0][:2]), list(programs).index(x[0][2]))):
                 ms = [x[0] for x in v]
-                out.writerow([s, c, n, middle(ms), min(ms), max(ms), middle([x[1] for x in v]), middle([x[3] for x in v]), v[0][4], len(v)])
+                out.writerow([s, c, n, middle(ms), min(ms), max(ms), middle([x[5] for x in v]), middle([x[1] for x in v]), middle([x[3] for x in v]), v[0][4], len(v)])
     print(f"\ndone after {(time.time() - began) / 60:.1f} minutes")
 
 

@@ -63,7 +63,7 @@ fn main()
         let card = noice.card_of(window)
         if card == ""
           card = "the processor"
-        print(f"noice,{kind},{count},{number(frames[n // 2]) / 1000.0},{number(frames[n * 99 // 100]) / 1000.0},{n},{window.w}x{window.h},{card},build {number(build[n // 2]) / 1000.0}")
+        print(f"noice,{kind},{count},{number(frames[n // 2]) / 1000.0},{number(frames[n * 99 // 100]) / 1000.0},{n},{window.w}x{window.h},{card},average {number(now - began) / 1000.0 / number(n)},build {number(build[n // 2]) / 1000.0}")
         return
     last = now
     let step = frame % 60

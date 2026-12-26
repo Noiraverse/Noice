@@ -13,7 +13,7 @@ python build/bench/measure.py
 
 The first line gets the rivals and a compiler from their own pages, checks them, and builds everything into `build/bench`. The second takes about 40 minutes. Its windows open on a desktop of their own that nobody sees. Leave the PC alone meanwhile, because other work makes the times worse. `python build/bench/measure.py 1 0.2 boxes noice imgui-dx11` is a quick look at one scene in two programs.
 
-The numbers end up in `build/bench/results`: `scenes.csv` and `apps.csv` have the medians, and `runs.csv` and `app-runs.csv` every single run.
+The numbers end up in `build/bench/results`: `scenes.csv` and `apps.csv` have the medians of all rounds, and `runs.csv` and `app-runs.csv` every single run.
 
 ## Who takes part
 
@@ -30,7 +30,7 @@ All C++ is built with GCC and `-O2`. Nothing waits for the screen in the scenes,
 
 ## The scenes
 
-Every window has 1280 by 720 real dots. Places, colors, texts and counts are the same in all programs. A number is the median time from the start of one frame to the start of the next, after a second of warming up, and then the median of all rounds.
+Every window has 1280 by 720 real dots. Places, colors, texts and counts are the same in all programs. A number is the average time from the start of one frame to the start of the next, after a second of warming up, and then the median of all rounds. `scenes.csv` also has the median and the slowest 1% of the frames.
 
 - Drawing: `pictures` of 32 by 32 dots, `boxes` of 12 by 12, `round` boxes of 48 by 24, `circles`, `lines` 2 dots thick, `letters` in lines of 40 that change in each frame, `mixed` with pictures, boxes and texts in turn, `boxtext` with a text on each box, and `chart`, one line through 10,000 points.
 - Widgets: `list` and `table` scroll by three rows a frame, `text` scrolls through 10,000 lines, `type` adds a letter to them, `buttons` are 300 whose names all change, `few` changes only those in 2 of 20 rows, `still` changes none, and `form` has 24 rows of a button, a text box and a slider. `board` is 1,000 notes with arrows, for Noice and Qt only.

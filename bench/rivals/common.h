@@ -32,7 +32,7 @@ static bool measured(const char*who){
   frames.push_back(t-last);last=t;
   if(t-began<limit_ms||(frames.size()<8&&t-began<limit_ms*4))return false;
   std::sort(frames.begin(),frames.end());
-  printf("\n%s,%s,%d,%.4f,%.4f,%d,%s,%s\n",who,kind.c_str(),N,frames[frames.size()/2],frames[size_t(frames.size()*0.99)],(int)frames.size(),real.c_str(),card.c_str());fflush(stdout);return true;}
+  printf("\n%s,%s,%d,%.4f,%.4f,%d,%s,%s,average %.4f\n",who,kind.c_str(),N,frames[frames.size()/2],frames[size_t(frames.size()*0.99)],(int)frames.size(),real.c_str(),card.c_str(),(t-began)/frames.size());fflush(stdout);return true;}
 static int step(){return frame_no%60;}
 static float px(int i,int w){return float(i*7919LL%(W-w-60)+step());}
 static float py(int i,int h){return float(i*104729LL%(H-h));}
