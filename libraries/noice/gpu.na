@@ -56,11 +56,11 @@ fn ask_object(object: int, which: int) -> int
 record Part code=0 size=0 start="" mistakes=""
 
 fn compiled(window: Window, source: text, start: text, form: text) -> Part
-  if platform() != "windows"
-    return own_part(source, start, form)
   let own = own_part(source, start, form)
   if own.size > 0
     return own
+  if platform() != "windows"
+    return compiled_on_linux(vulkan_of(window), source, start, form)
   vulkan_of(window).by_compiler += 1
   let code = bytes(8)
   let mistakes = bytes(8)

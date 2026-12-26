@@ -7,6 +7,8 @@
 # card draws into a picture of its own, and copies it to memory that the desktop reads.
 use direct
 use dots
+use gpu
+use tools
 use system
 use vulkan
 use wayland
@@ -136,3 +138,78 @@ fn present_own(window: Window, d: Direct, v: Vulkan) -> bool
   show_wayland(window, d, glass)
   d.parts = []
   return not d.skipped
+
+# The compiler for shaders that a program brings as text in HLSL. Windows has one, and on Linux it is a library that not everyone has:
+# shaderc, from the people who make Vulkan.
+fn compiled_on_linux(v: Vulkan, source: text, start: text, form: text) -> Part
+  if not has_function(source, start)
+    # It says nothing about that and makes an empty shader. This is what Windows says.
+    return Part(mistakes="error X3501: '" + start + "': entrypoint not found")
+  let place = c_open_library("libshaderc_shared.so.1", 2)
+  if place == 0
+    place = c_open_library("libshaderc.so.1", 2)
+  if place == 0
+    return Part(mistakes="Shaders as text need the library shaderc on Linux, and it isn't installed. Shaders as SPIR-V work without it.")
+  let compiler = ask_shaderc(v, place, "compiler_initialize", [])
+  let how = ask_shaderc(v, place, "compile_options_initialize", [])
+  # 1 is HLSL.
+  ask_shaderc(v, place, "compile_options_set_source_language", [how, 1])
+  ask_shaderc(v, place, "compile_options_set_auto_combined_image_sampler", [how, 1])
+  ask_shaderc(v, place, "compile_options_set_suppress_warnings", [how])
+  let all = bytes(length(source) + 1)
+  for i in 0..length(source)
+    put_byte(all, i, source[i])
+  # 0 is for corners and 1 for dots.
+  let kind = pick_int(starts_with(form, "vs"), 0, 1)
+  let made = ask_shaderc(v, place, "compile_into_spv", [compiler, vk_address(all, all, 0), length(source), kind, letters_at(v, "shader"), letters_at(v, start), how])
+  let out = Part(start=start)
+  let size = ask_shaderc(v, place, "result_get_length", [made])
+  if made == 0
+    out.mistakes = "The shader can't be compiled."
+  else if ask_shaderc(v, place, "result_get_compilation_status", [made]) != 0 or size == 0
+    out.mistakes = shaderc_mistakes(text_at(ask_shaderc(v, place, "result_get_error_message", [made])))
+  else
+    let code = bytes(size)
+    vk_copy_out(code, ask_shaderc(v, place, "result_get_bytes", [made]), size)
+    out.code = keep(code)
+    out.size = size
+  if made != 0
+    ask_shaderc(v, place, "result_release", [made])
+  ask_shaderc(v, place, "compile_options_release", [how])
+  ask_shaderc(v, place, "compiler_release", [compiler])
+  return out
+
+fn ask_shaderc(v: Vulkan, place: int, name: text, values: [int]) -> int
+  let function = c_function_in(place, "shaderc_" + name)
+  if function == 0
+    return 0
+  call_on_linux(v, function, values)
+  return address_in(v.result, 8)
+
+# From "shader:3: error: 'x' : unknown variable" to the words that `readable` in gpu.na gives on Windows.
+fn shaderc_mistakes(said: text) -> text
+  let out: [text] = []
+  for line in lines(said)
+    let end = find(line, ": error: ")
+    if end < 0
+      continue
+    let what = slice(line, end + 9, length(line))
+    let parts = split(slice(line, 0, end), ":")
+    if length(parts) > 1
+      push(out, "Line " + parts[length(parts) - 1] + ": " + what)
+    else
+      push(out, what)
+  if length(out) == 0
+    return trim(said)
+  return join(out, "\n")
+
+# Whether the name stands before a bracket somewhere, and isn't the end of a longer one.
+fn has_function(source: text, name: text) -> bool
+  let parts = split(source, name)
+  for i in 1..length(parts)
+    let before = 32
+    if parts[i - 1] != ""
+      before = parts[i - 1][length(parts[i - 1]) - 1]
+    if starts_with(trim(parts[i]), "(") and (before == 32 or before == 10 or before == 9 or before == 13)
+      return true
+  return false

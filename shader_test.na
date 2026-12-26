@@ -838,6 +838,10 @@ fn square(out: [number], half: number, z: number, color: [number])
 # In the size that the program draws in. The window has two dots for each.
 # The tests count on 2 dots of the screen for each of the program's, also where the person set a larger scale.
 fn make_double(window: noice.Window)
+  if platform() != "windows"
+    # A window that nobody sees has that size there.
+    noice.show(window)
+    return
   # What it shows has the size that is asked for, and its edges come on top. 22 leaves it where it is.
   let sides = bytes(16)
   noice.must(adjust_sides(sides, get_style(window.handle, -16), 0, 0) != 0)
