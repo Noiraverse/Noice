@@ -493,6 +493,19 @@ theme.main = noice.rgb(47, 91, 208)
 noice.set_theme(ui, theme)
 ```
 
+`theme.corner` is how round buttons, boxes and lists are. It is 0.0 by itself, which is square, and 9.0 looks soft.
+
+A desktop can choose the look of all programs. When `NOICE_THEME` has the path of such a file, `dark_theme`, `system_letters` and `code_letters` follow it, and so does a program that never calls `set_theme`:
+
+```
+back 0d0a18
+main ffdca8
+corner 9
+font /usr/share/fonts/opentype/inter/Inter-Regular.otf
+```
+
+The colors have the names of the fields of `Theme`. What the file leaves out stays as it is. `code_font` is for `code_letters`, and of several lines with a font, the first one that is there counts. `noice.theme_of` reads such lines too, for a program that lets people choose its look.
+
 Write with these colors too, so that the text fits every theme: `ui.back` is behind everything, `ui.front` is for text and `ui.quiet` for text that matters less. There are also `ui.panel`, `ui.raised`, `ui.edge`, `ui.rim` for the frame of what can be changed, `ui.main` and `ui.on_main`.
 
 They can also be changed for a single widget and put back after it, for a text box on a yellow note, for example. `ui.edge` is behind letters that are marked there:

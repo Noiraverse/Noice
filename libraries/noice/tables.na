@@ -6,6 +6,7 @@ use cells
 use keys
 use layout
 use lists
+use look
 use moves
 use noice
 use paper
@@ -213,7 +214,7 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
   if around == ui.rim
     around = ui.edge
   frame(ui, left, top, w, h, around, ui.panel)
-  box(ui, left + 2.0, top + 2.0, w - 4.0, names_high, ui.raised)
+  head_box(ui, left, top, w, names_high, ui.raised)
   # The names over the columns.
   if not ui.down and not ui.click
     table.drag = -1
@@ -395,9 +396,9 @@ fn open_table(ui: Ui, font: Shapes, table: Table, names: [text], rows: [[text]],
       if which == table.chosen
         frame(ui, left + 2.0 + column_left(table, table.column), line, table.widths[table.column], each_high, line_color(ui, me), ui.raised)
     else if which == table.chosen and not table.several or is_marked(table, which)
-      box(ui, left + 2.0, line, w - 12.0, each_high, ui.edge)
+      row_box(ui, left + 2.0, line, w - 12.0, each_high, ui.edge)
     else if i == under
-      box(ui, left + 2.0, line, w - 12.0, each_high, ui.raised)
+      row_box(ui, left + 2.0, line, w - 12.0, each_high, ui.raised)
   if table.edits and still > 0.0
     box(ui, left + 2.0, y, still - 1.0, high, ui.panel)
   end_clip(ui)

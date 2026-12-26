@@ -1,6 +1,7 @@
 # Boxes for a date and for a time of day. A date is always the text "2026-12-24" for the program, and a time "14:30" or
 # "14:30:05", whatever the person sees and types. An empty text is no date. What was typed counts only when it is a whole
 # date in the order that the program asked for, so "03/04" or "3/4/26" is never taken for something.
+use look
 use noice
 use edit
 use act
@@ -527,7 +528,7 @@ fn draw_calendar(ui: Ui, font: Shapes, me: int, value: text, dates: Dates, left:
     else if n == chosen
       color = ui.main
     if n == pick
-      box(ui, x + 1.0, line + 1.0, m.cell - 2.0, m.row - 2.0, ui.raised)
+      row_box(ui, x + 1.0, line + 1.0, m.cell - 2.0, m.row - 2.0, ui.raised)
     let name = text(day)
     put_text(ui, font, name, x + floor((m.cell - width_of(font, name)) / 2.0), line + 4.0, 1.0, color)
     if n == today
@@ -766,7 +767,7 @@ fn draw_dial(ui: Ui, font: Shapes, me: int, times: Times, left: number, top: num
       name = "Minutes"
       now = digits(n // 60 % 60, 2)
     if i == ui.date_part
-      box(ui, x + 1.0, y + d.row, d.cell - 2.0, d.row, ui.raised)
+      row_box(ui, x + 1.0, y + d.row, d.cell - 2.0, d.row, ui.raised)
     let size = 4.0 + floor(taller(font) / 6.0)
     let middle = x + floor(d.cell / 2.0)
     for k in 0..int(size)

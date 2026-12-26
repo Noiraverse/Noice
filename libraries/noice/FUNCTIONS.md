@@ -425,6 +425,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `mixed(a: int, b: int, way) -> int`: between two colors. 0.0 is the first
 - `dark_theme() -> Theme`: the colors that widgets have by themselves
 - `light_theme() -> Theme`: the other ones
+- `theme_of(lines: text) -> Theme`: from lines such as `back 0d0a18` and `corner 9`
 - `system_is_light() -> bool`: what the person chose in the system
 - `set_theme(ui, theme: Theme)`: puts them on
 - `night() -> int`: dark theme: behind everything

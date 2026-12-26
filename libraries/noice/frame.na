@@ -5,6 +5,7 @@ use asked
 use glide
 use keys
 use letters
+use look
 use moves
 use noice
 use notices
@@ -15,6 +16,10 @@ use who
 use windows
 
 fn do_begin(ui: Ui, input: Input)
+  if not ui.dressed
+    ui.dressed = true
+    if environment("NOICE_THEME") != ""
+      take_theme(ui, dark_theme())
   let seen = input.x
   let y = input.y
   if input.outside and not input.down
@@ -372,6 +377,11 @@ record Awake
   depth=0
 
 fn do_set_theme(ui: Ui, theme: Theme)
+  take_theme(ui, theme)
+  ui.themed = true
+
+fn take_theme(ui: Ui, theme: Theme)
+  ui.dressed = true
   ui.back = theme.back
   ui.panel = theme.panel
   ui.raised = theme.raised
@@ -381,4 +391,4 @@ fn do_set_theme(ui: Ui, theme: Theme)
   ui.front = theme.front
   ui.main = theme.main
   ui.on_main = theme.on_main
-  ui.themed = true
+  ui.corner = theme.corner

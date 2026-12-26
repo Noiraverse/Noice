@@ -1,0 +1,103 @@
+# The look that a desktop gives to all programs: a file with colors and round corners, whose path is in NOICE_THEME. Norizon Desktop
+# does that, so programs fit there without knowing it. Each line has a name of `Theme` and a color such as 2a2142, and `corner 9`
+# is how round the corners are. Lines with `font` and `code_font` have the path of a font, and the first one that is there counts.
+use noice
+
+fn desktop_theme(otherwise: Theme) -> Theme
+  let out = copy(otherwise)
+  let path = environment("NOICE_THEME")
+  if path == ""
+    return out
+  # A desktop that lost its file isn't a reason to stop the program.
+  let source = read_file(path) else ""
+  change_theme(out, source)
+  return out
+
+fn change_theme(theme: Theme, source: text)
+  for line in lines(source)
+    let words = split(trim(line), " ")
+    if length(words) != 2
+      continue
+    if words[0] == "corner"
+      let corner = number(words[1]) else theme.corner
+      theme.corner = clamp(corner, 0.0, 32.0)
+      continue
+    let color = color_named(words[1])
+    if color < 0
+      continue
+    if words[0] == "back"
+      theme.back = color
+    else if words[0] == "panel"
+      theme.panel = color
+    else if words[0] == "raised"
+      theme.raised = color
+    else if words[0] == "edge"
+      theme.edge = color
+    else if words[0] == "rim"
+      theme.rim = color
+    else if words[0] == "quiet"
+      theme.quiet = color
+    else if words[0] == "front"
+      theme.front = color
+    else if words[0] == "main"
+      theme.main = color
+    else if words[0] == "on_main"
+      theme.on_main = color
+
+# The first font of the desktop that is there, or "". `kind` is "font", or "code_font" for letters that are all equally wide.
+fn desktop_font(kind: text) -> text
+  let path = environment("NOICE_THEME")
+  if path == ""
+    return ""
+  let source = read_file(path) else ""
+  for line in lines(source)
+    if starts_with(line, kind + " ")
+      let file = trim(slice(line, length(kind) + 1, length(line)))
+      if exists(file)
+        return file
+  return ""
+
+# The color of six digits, or -1.
+fn color_named(digits: text) -> int
+  if length(digits) != 6
+    return -1
+  let out = 0
+  for i in 0..6
+    let n = find("0123456789abcdef", lower(slice(digits, i, i + 1)))
+    if n < 0
+      return -1
+    out = out * 16 + n
+  return out
+
+# The corners of something in a frame, less round when it is small.
+fn round_of(ui: Ui, w: number, h: number) -> number
+  return min(ui.corner, max(min(w, h), 0.0) / 3.0)
+
+fn round_look(ui: Ui, left: number, top: number, w: number, h: number, color: int, inside: int)
+  let corner = round_of(ui, w, h)
+  if inside >= 0
+    round_box(ui, left, top, w, h, corner, inside)
+  if color != inside
+    round_frame(ui, left, top, w, h, corner, 1.0, color)
+
+# What is behind the row of a list or a menu that is chosen, or under the mouse.
+fn row_box(ui: Ui, left: number, top: number, w: number, h: number, color: int)
+  if ui.corner <= 0.0
+    box(ui, left, top, w, h, color)
+  else
+    round_box(ui, left + 2.0, top + 1.0, w - 4.0, h - 2.0, min(ui.corner, h / 3.0), color)
+
+# How far the line of a slider stays away from the sides, so that it doesn't cross a round corner.
+fn slider_side(ui: Ui) -> number
+  if ui.corner > 6.0
+    return 10.0
+  return 4.0
+
+# The lighter part at the top of a list, with the names of its columns.
+fn head_box(ui: Ui, left: number, top: number, w: number, h: number, color: int)
+  if ui.corner <= 0.0
+    box(ui, left + 2.0, top + 2.0, w - 4.0, h, color)
+    return
+  let corner = min(ui.corner, h / 2.0)
+  round_box(ui, left + 1.0, top + 1.0, w - 2.0, h + 1.0, corner, color)
+  box(ui, left + 1.0, top + 1.0 + corner, w - 2.0, h + 1.0 - corner, color)

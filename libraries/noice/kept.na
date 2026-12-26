@@ -47,7 +47,7 @@ fn whole_facts(ui: Ui) -> [int]
   if font.smooth
     picture = font.smooth.texture
     renewed = font.smooth.renewed * 2 + pick_int(font.smooth.full, 1, 0)
-  return [ui.count, ui.room, ui.w, ui.h, ui.scope, ui.lefts, length(ui.levels), ui.in_lists, ui.areas, length(ui.offs), length(ui.clip), length(ui.around), ui.glyph_turns, font.made, picture, renewed, pick_int(ui.themed, 1, 0), ui.back, ui.panel, ui.raised, ui.edge, ui.rim, ui.quiet, ui.front, ui.main, ui.on_main, pick_int(ui.secret, 1, 0), ui.number_id, pick_int(ui.packs, 1, 0)]
+  return [ui.count, ui.room, ui.w, ui.h, ui.scope, ui.lefts, length(ui.levels), ui.in_lists, ui.areas, length(ui.offs), length(ui.clip), length(ui.around), ui.glyph_turns, font.made, picture, renewed, pick_int(ui.themed, 1, 0), ui.back, ui.panel, ui.raised, ui.edge, ui.rim, ui.quiet, ui.front, ui.main, ui.on_main, int(ui.corner * 100.0), pick_int(ui.secret, 1, 0), ui.number_id, pick_int(ui.packs, 1, 0)]
 
 const fact_gap = 1
 const fact_x = 2

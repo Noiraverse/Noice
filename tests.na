@@ -9122,3 +9122,24 @@ fn test_a_finger_presses_only_what_it_came_down_on()
   expect(tapped_after(four, ["Anna", "Ben", "Cleo"]) == "<Cleo>")
   expect(tapped_after(["a 1%", "b 2%", "c 3%"], ["a 2%", "b 3%", "c 4%"]) == "<c 4%>")
   expect(tapped_after(["x", "x", "x", "x"], ["x", "x", "x"]) == "")
+
+fn test_the_look_of_a_desktop()
+  let theme = noice.theme_of("back 0D0a18\nmain ffdca8\ncorner 9\nfront blue\nedge 12345\n\nnothing 000000\nfont /no such font.ttf\n")
+  expect([theme.back, theme.main, theme.front, theme.edge] == [854552, 16768168, 16052452, 3817293])
+  expect(theme.corner == 9.0)
+  # Round corners change how widgets look, but not where they are.
+  let places: [[number]] = []
+  for corner in [0.0, 9.0]
+    let ui = noice.Ui()
+    ui.font = noice.pixel_letters("")
+    theme.corner = corner
+    noice.set_theme(ui, theme)
+    noice.begin(ui, noice.Input(w=300, h=300, x=-1.0, y=-1.0))
+    noice.start_layout(ui, [10.0, 10.0, 200.0, 200.0], [])
+    noice.button(ui, "Save")
+    noice.check(ui, "Sound", true)
+    noice.slider(ui, "Volume", 0.5, 0.0, 1.0)
+    noice.end_layout(ui)
+    noice.finish(ui)
+    push(places, copy(ui.last))
+  expect(places[0] == places[1] and length(places[0]) > 0)

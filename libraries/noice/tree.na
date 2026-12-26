@@ -1,5 +1,6 @@
 # What a tree does behind the scenes: which entry is in which, and which of them stand under each other on the screen.
 use fingers
+use look
 use noice
 use tools
 use lists
@@ -449,9 +450,9 @@ fn entry_left(tree: Tree, which: int, w: number) -> number
 fn draw_entry(ui: Ui, font: Shapes, tree: Tree, which: int, under: bool, left: number, top: number, w: number)
   let marked = tree.chosen == which and not tree.several or has_sorted(tree.marked, which)
   if marked
-    box(ui, left + 2.0, top, w - 12.0, row_high(font), ui.edge)
+    row_box(ui, left + 2.0, top, w - 12.0, row_high(font), ui.edge)
   else if under
-    box(ui, left + 2.0, top, w - 12.0, row_high(font), ui.raised)
+    row_box(ui, left + 2.0, top, w - 12.0, row_high(font), ui.raised)
   if tree.several and which == tree.chosen and ui.focus == ui.count - 1
     # With several marks, or none, this is where the arrows go on.
     frame(ui, left + 2.0, top, w - 12.0, row_high(font), ui.quiet, -1)

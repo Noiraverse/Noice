@@ -1,5 +1,6 @@
 # What menus and tables do behind the scenes.
 use fingers
+use look
 use noice
 use keys
 use tools
@@ -136,7 +137,7 @@ fn menu_items(ui: Ui, font: Shapes, items: [text], left: number, top: number) ->
       let parts = split(item, "\t")
       let color = ui.quiet
       if i == ui.pick
-        box(ui, x + 2.0, line, w - 4.0, row_high(font), ui.raised)
+        row_box(ui, x + 2.0, line, w - 4.0, row_high(font), ui.raised)
         color = ui.front
       put_text(ui, font, parts[0], x + 12.0, line + 4.0, 1.0, color)
       say_listed(ui, parts[0], pick_text(i == ui.pick, "chosen", ""))
