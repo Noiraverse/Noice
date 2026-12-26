@@ -28,6 +28,8 @@ noice.stop_sound(speaker, music)
 
 `noice.free_sound(speaker, beep)` frees one sound, and `noice.close_speaker(speaker)` ends them all.
 
+On Linux, sound goes to PulseAudio or PipeWire, and without one of them there is no speaker. Noice mixes there while the program runs, up to 3 seconds ahead. So sounds go on while a program is busy for a moment, but not when it does something for longer than that without `next_frame`. A program without a window gets 10 seconds, and `is_playing` goes on with it.
+
 ## Music
 
 For a song or anything else that is long, `play_music` takes the file itself. It starts at once, because the song is unpacked while it plays, and a song of 90 minutes needs about 30 MB of memory:
