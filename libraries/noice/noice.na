@@ -954,7 +954,18 @@ fn box(ui: Ui, left: number, top: number, w: number, h: number, color: int)
     cut_box(ui, left, top, w, h, color)
     return
   if ui.packs
-    pack_box(ui, seen_left(ui, left, w), top, w, h, color)
+    # As in `pack_box`, without another call, because a program can have thousands of boxes.
+    let at = ui.packed_end
+    if ui.packing != length(ui.colors) or at + 32 > length(ui.packed)
+      at = room_for_records(ui, 1, 0)
+    let to = ui.packed
+    put_int32(to, at, box_record)
+    put_int32(to, at + 4, color)
+    put_number(to, at + 8, seen_left(ui, left, w))
+    put_number(to, at + 12, top)
+    put_number(to, at + 16, w)
+    put_number(to, at + 20, h)
+    ui.packed_end = at + 32
     return
   push(ui.boxes, seen_left(ui, left, w), top, w, h)
   push(ui.colors, color)
