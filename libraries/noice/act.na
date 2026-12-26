@@ -503,6 +503,18 @@ fn act_on(said: [Said], input: Input, step: text)
     input.wheel = much
     if much == 0.0 and trim(rest) != "0"
       give_up("\"scroll\" needs a number, such as \"scroll -3\" to go down.", said)
+  else if what == "turn"
+    let parts = split(rest, ",")
+    if length(parts) != 2
+      give_up("\"turn\" needs how far to the right and down, such as \"turn 30,-5\".", said)
+    for i in 0..2
+      let far = number(trim(parts[i])) else problem
+        give_up("\"turn\" needs how far to the right and down, such as \"turn 30,-5\".", said)
+        return
+      if i == 0
+        input.turn_x = far
+      else
+        input.turn_y = far
   else if what == "key" or what == "down"
     let held = 0
     if input.ctrl
@@ -539,7 +551,7 @@ fn act_on(said: [Said], input: Input, step: text)
     let_up(input, key_number(rest, said))
     note_down(input)
   else
-    give_up(f"\"{what}\" isn't a step. There are click, double, right, press, move, release, type, key, down, up and scroll, and in a script also drag, drop, wait, skip, show, save, expect, missing, size, tray, window and close.", said)
+    give_up(f"\"{what}\" isn't a step. There are click, double, right, press, move, release, type, key, down, up, scroll and turn, and in a script also drag, drop, wait, skip, show, save, expect, missing, size, tray, window and close.", said)
 
 fn pick_text(yes: bool, a: text, b: text) -> text
   if yes

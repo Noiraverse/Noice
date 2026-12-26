@@ -554,6 +554,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `set_icon(window, file: text) or mistake`: from a picture or a .svg
 - `set_smallest(window, w: int, h: int)`: how small the person can make it, which is 160 by 120 without this
 - `set_full(window, full: bool) -> bool`: covers the screen
+- `hold_mouse(window, holds: bool) -> bool`: hides the mouse and keeps it in the window, and `input.turn_x` and `input.turn_y` say how far it moved
 - `tray_menu(window, file: text, tip: text, items: [text]) -> int`: an icon next to the clock with a menu. Gives which item was chosen, or -1
 - `hide_window(window) -> bool`, `show_window(window)`: the app goes on without its window, and brings it back
 - `set_pointer(window, pointer: Pointer)`: the mouse pointer, one of `arrow`, `text`, `wait`, `cross`, `hand`, `move`, `wide`, `high` and `refused`. `next_frame` does it

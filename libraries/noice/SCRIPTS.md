@@ -18,6 +18,7 @@ A script does what a person would do. The environment variable `NOICE_SCRIPT` na
 | `key Enter`, `key Ctrl+S` | Presses a key. An app's first button only takes Enter or Space after `key Tab`, unless it is the main one |
 | `down W`, `up W` | Holds a key, for games. Between `down Left Ctrl` and `up Left Ctrl`, a click has Ctrl with it, and the same goes for `Left Shift` and `Left Alt` |
 | `scroll -3` | Turns the wheel where the mouse is, below 0 to go down |
+| `turn 30,-5` | Moves the mouse 30 steps to the right and 5 up while the program holds it with `noice.hold_mouse` |
 | `wait 500` | Lets milliseconds go by, for something that loads or moves, or for a program that saves by itself |
 | `skip 60000` | Moves the clock of `noice.every` and `noice.frame_seconds` ahead by so many milliseconds, without waiting. `clock()` stays as it is |
 | `size 800 600` | Makes the window another size, in the dots that the program counts with. In a loop of your own, `window.w` and `ui.w` follow it only after `noice.fit_window`, as when a person does it |

@@ -63,6 +63,8 @@ fn do_forget_input(input: Input)
   input.right_click = false
   input.middle_click = false
   input.wheel_x = 0.0
+  input.turn_x = 0.0
+  input.turn_y = 0.0
   input.slide_x = 0.0
   input.slide_y = 0.0
   input.pinch = 1.0
@@ -414,6 +416,16 @@ fn do_set_icon(window: Window, file: text) or mistake
 fn do_set_pointer(window: Window, pointer: Pointer)
   if window.direct
     set_direct_pointer(window.direct, pointer)
+
+fn do_hold_mouse(window: Window, holds: bool) -> bool
+  if window.script
+    return holds
+  if window.direct
+    let d = window.direct
+    if holds
+      return hold_direct_mouse(window, d)
+    free_direct_mouse(d)
+  return false
 
 fn do_open_file(file: text) -> bool
   let all = file

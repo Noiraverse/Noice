@@ -75,6 +75,11 @@ library "user32.dll"
   fn w_choose(menu: int, how: int32, x: int32, y: int32, zero: int32, window: int, area: int) -> int32 = "TrackPopupMenu"
   fn w_double() -> int32 = "GetDoubleClickTime"
   fn w_mouse(spot: bytes) -> int32 = "GetCursorPos"
+  fn w_put_mouse(x: int32, y: int32) -> bool = "SetCursorPos"
+  fn w_keep_mouse(area: bytes) -> bool = "ClipCursor"
+  fn w_free_mouse(area: int) -> bool = "ClipCursor"
+  fn w_hear_devices(which: bytes, count: int32, size: int32) -> bool = "RegisterRawInputDevices"
+  fn w_device_said(which: int, what: int32, out: bytes, size: bytes, head: int32) -> int32 = "GetRawInputData"
   fn w_pointer(program: int, which: int) -> int = "LoadCursorW"
   fn w_set_pointer(pointer: int) -> int = "SetCursor"
   fn w_icon(program: int, which: int) -> int = "LoadIconW"
@@ -219,6 +224,11 @@ record Direct
   clock_there=false
   # For tests: the window moves to the card after its second frame.
   tries_move=false
+  # Where the mouse was before the window held it, or empty while it doesn't, and whether Windows tells how the hand moves.
+  held_from:[int]
+  hears_mouse=false
+  # The last place that a mouse gave which only knows places, as over a remote connection.
+  last_place:[int]
 
 # With two bytes for each letter, as Windows takes texts.
 fn wide(what: text) -> bytes
@@ -667,6 +677,8 @@ fn look_around(window: Window, d: Direct)
   let focused = w_front_now() == handle
   if focused != d.focused
     d.focused = focused
+    if not focused
+      free_direct_mouse(d)
     note(d, pick_int(focused, keys_came, keys_left))
   if d.inside and d.buttons == 0 and d.edge == 0 and not is_mouse_inside(handle)
     d.inside = false
@@ -831,6 +843,11 @@ fn look_at_message(window: Window, d: Direct)
   if kind >= 512 and kind <= 525 and bit_and(w_made_by(), 4294967168) == 4283520896
     # Windows makes a mouse of a finger too, for programs that don't ask for fingers.
     return
+  if length(d.held_from) > 0 and kind >= 513 and kind <= 525
+    # For the program, the mouse is still where it was.
+    let from = client_spot(window.handle)
+    x = d.held_from[0] - from[0]
+    y = d.held_from[1] - from[1]
   if kind == own_message
     own_event(d, what, where)
   else if kind == 576
@@ -839,7 +856,15 @@ fn look_at_message(window: Window, d: Direct)
     if d.edge != 0
       pull_edge(window, d)
       return
+    if length(d.held_from) > 0
+      # It only stands still in the middle, and `mouse_turns` has where the hand goes.
+      w_set_pointer(0)
+      return
     mouse_moves(window, d, x, y)
+  else if kind == 255
+    mouse_turns(d, where)
+    # Windows cleans up after it there.
+    w_dispatch(m)
   else if kind >= 513 and kind <= 521 or kind >= 523 and kind <= 525
     mouse_presses(window, d, kind, what, x, y)
   else if kind == 522 or kind == 526
@@ -1173,8 +1198,75 @@ fn set_direct_pointer(d: Direct, pointer: Pointer)
       which = 32649
   if d.pointer != which
     d.pointer = which
-    if d.inside
+    if d.inside and length(d.held_from) == 0
       w_set_pointer(w_pointer(0, which))
+
+# Hides the mouse and keeps it in the middle of the window. Windows forgets that now and then, so it is said again for each frame.
+fn hold_direct_mouse(window: Window, d: Direct) -> bool
+  if w_front_now() != window.handle or w_is_small(window.handle) != 0
+    free_direct_mouse(d)
+    return false
+  if not d.hears_mouse
+    # The kind 2 of the page 1 is the mouse.
+    let about = bytes(16)
+    put_byte(about, 0, 1)
+    put_byte(about, 2, 2)
+    d.hears_mouse = w_hear_devices(about, 1, 16)
+    if not d.hears_mouse
+      return false
+  if length(d.held_from) == 0
+    let spot = bytes(8)
+    w_mouse(spot)
+    d.held_from = [get_int32(spot, 0), get_int32(spot, 4)]
+    d.last_place = []
+    w_set_pointer(0)
+  let from = client_spot(window.handle)
+  let size = client_size(window.handle)
+  let area = bytes(16)
+  put_int32(area, 0, from[0] + size[0] // 2)
+  put_int32(area, 4, from[1] + size[1] // 2)
+  put_int32(area, 8, from[0] + size[0] // 2 + 1)
+  put_int32(area, 12, from[1] + size[1] // 2 + 1)
+  w_keep_mouse(area)
+  return true
+
+fn free_direct_mouse(d: Direct)
+  if length(d.held_from) == 0
+    return
+  let back = take d.held_from
+  d.held_from = []
+  w_free_mouse(0)
+  w_put_mouse(back[0], back[1])
+  w_set_pointer(w_pointer(0, d.pointer))
+
+# What the mouse itself says: 24 bytes about the message, then how it counts at 24, and how far it went at 36 and 40.
+fn mouse_turns(d: Direct, which: int)
+  if length(d.held_from) == 0
+    return
+  let all = bytes(64)
+  let size = bytes(4)
+  put_int32(size, 0, 64)
+  # Below 0 when it is something longer than a mouse says.
+  if w_device_said(which, 268435459, all, size, 24) < 44 or get_int32(all, 0) != 0
+    return
+  let x = get_int32(all, 36)
+  let y = get_int32(all, 40)
+  if bit_and(get_byte(all, 24), 1) == 1
+    # A place on the screen, from 0 to 65535, or on all screens together.
+    let more = pick_int(bit_and(get_byte(all, 24), 2) == 2, 78, 0)
+    let place = [x * w_metric(more) // 65535, y * w_metric(more + 1) // 65535]
+    let last = take d.last_place
+    d.last_place = copy(place)
+    if length(last) == 0
+      return
+    x = place[0] - last[0]
+    y = place[1] - last[1]
+  if x == 0 and y == 0
+    return
+  let e = add_event(d, mouse_turned)
+  put_int32(e, 24, x)
+  put_int32(e, 28, y)
+  later(d, e, "")
 
 fn show_direct_window(window: Window, shows: bool)
   if not shows
@@ -1335,6 +1427,7 @@ fn put_back_direct(window: Window, d: Direct) -> bool
   return true
 
 fn close_direct(window: Window, d: Direct)
+  free_direct_mouse(d)
   if d.vulkan
     end_vulkan(d.vulkan)
   d.vulkan = none

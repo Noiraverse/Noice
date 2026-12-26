@@ -8,6 +8,9 @@ library "user32.dll"
   fn part_inside(window: int, area: bytes) -> bool = "GetClientRect"
   fn whole_part(window: int, area: bytes) -> bool = "GetWindowRect"
   fn place_window(window: int, after: int, x: int32, y: int32, w: int32, h: int32, how: int32) -> bool = "SetWindowPos"
+  fn move_hand(how: int32, x: int32, y: int32, more: int32, extra: int) = "mouse_event"
+  fn corner_there(window: int, spot: bytes) -> int32 = "ClientToScreen"
+  fn mouse_place(spot: bytes) -> int32 = "GetCursorPos"
   fn post(window: int, what: int32, one: int, two: int) -> bool = "PostMessageW"
 
 record Test failed=0 clicks=0 value=""
@@ -54,6 +57,8 @@ fn main()
     sound_after_window(t)
   if part == "" or part == "moves"
     moves_over(t)
+  if part == "" or part == "held"
+    held_mouse(t)
   if t.failed > 0
     exit(1)
   print("the window works")
@@ -856,6 +861,52 @@ fn reset(t: Test)
   noice.close_window(window)
 
 # The processor draws it, and only when something changed.
+# A game that holds the mouse gets how far the hand moved it, and the mouse is back in its old place afterwards. Windows only lets
+# the window in front do that, so there is nothing to see when another one keeps the front.
+fn held_mouse(t: Test)
+  let window = noice.open_quick("Held", 320, 180)
+  let input = noice.Input(x=-1.0, y=-1.0)
+  for turn in 0..10
+    noice.next_input(window, input, 20)
+  let before = bytes(8)
+  mouse_place(before)
+  if not noice.hold_mouse(window, true)
+    print("the window isn't in front, so the mouse wasn't tried")
+    noice.close_window(window)
+    return
+  noice.next_input(window, input, 20)
+  let spots = 0
+  let far = [0.0, 0.0]
+  let clicked: [number] = []
+  for turn in 0..20
+    if turn < 5
+      move_hand(1, 40, -7, 0, 0)
+    noice.next_input(window, input, 20)
+    noice.hold_mouse(window, true)
+    spots += length(input.trail)
+    if turn == 10
+      move_hand(2, 0, 0, 0, 0)
+      move_hand(4, 0, 0, 0, 0)
+    if input.click
+      clicked = [input.x, input.y]
+    far[0] += input.turn_x
+    far[1] += input.turn_y
+  same(t, "how far the hand moved", f"{far[0]} {far[1]}", "200 -35")
+  let scale = noice.scale_of(window)
+  let corner = bytes(8)
+  corner_there(window.handle, corner)
+  let place = [number(get_int32(before, 0) - get_int32(corner, 0)) / scale, number(get_int32(before, 4) - get_int32(corner, 4)) / scale]
+  same(t, "a click while it is held", text(length(clicked) == 2 and abs(clicked[0] - place[0]) < 1.0 and abs(clicked[1] - place[1]) < 1.0), "true")
+  same(t, "the place of the mouse stays", text(spots), "2")
+  let held = noice.hold_mouse(window, false)
+  let after = bytes(8)
+  mouse_place(after)
+  same(t, "the mouse is back", f"{held} {get_int32(after, 0)} {get_int32(after, 4)}", f"false {get_int32(before, 0)} {get_int32(before, 4)}")
+  move_hand(1, 3, 0, 0, 0)
+  noice.next_input(window, input, 50)
+  same(t, "nothing turns without holding it", text(input.turn_x), "0")
+  noice.close_window(window)
+
 fn quick(t: Test)
   let window = noice.open_quick("Quick", 320, 180)
   let ui = noice.Ui()

@@ -41,6 +41,7 @@ A frame that looks like the last one isn't drawn at all. `noice.save_window` bef
 | `escape` | `escape` | Escape was pressed |
 | `typed` | `typed` | The letters that were typed |
 | `w`, `h`, `scale` | `w`, `h`, `scale` | The size that the window draws in, and how many dots of the screen one of its dots is |
+| | `turn_x`, `turn_y` | How far the mouse moved to the right and down while `noice.hold_mouse` holds it |
 | | `stick_x`, `stick_y`, `look_x`, `look_y` | The left and the right stick of a gamepad, from -1 to 1. Below 0 is left and up |
 | | `pull_left`, `pull_right` | Its triggers, from 0 to 1 |
 
@@ -186,6 +187,14 @@ noice.save_window(window, "picture.png") else problem
 ```
 
 When a file or a folder is dropped on the window, its name is in `window.dropped` for one frame, and `ui.mouse_x` and `ui.mouse_y` are where it was dropped. Several files come one after the other, each in a frame of its own. `window.drops` is true while the person still holds them over the window, which is a good moment to show where they can go.
+
+In a game, the mouse can turn the camera. `noice.hold_mouse` hides it then and keeps it in the window. Call it for each frame, and with `false` when the person presses Escape. While another window is in front, it lets go and gives `false`:
+
+```
+let did = window.input
+if noice.hold_mouse(window, app.plays) and did
+  app.x += did.turn_x * 0.1
+```
 
 ## An icon next to the clock
 

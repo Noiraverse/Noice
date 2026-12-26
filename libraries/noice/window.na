@@ -24,6 +24,7 @@ const mouse_moved = 1024
 const mouse_down = 1025
 const mouse_up = 1026
 const wheel_turned = 1027
+const mouse_turned = 1032
 const stick_moved = 1616
 const pad_down = 1617
 const pad_up = 1618
@@ -56,7 +57,7 @@ const any_command = 3520
 fn window_of(e: bytes, kind: int) -> int
   if is_finger(kind)
     return get_int32(e, 52)
-  if kind >= first_of_windows and kind < key_down or kind >= key_down and kind <= letters_typed or kind >= mouse_moved and kind <= wheel_turned or kind >= file_dropped and kind <= drop_moves or kind >= targets_reset and kind <= card_lost or kind == box_ends
+  if kind >= first_of_windows and kind < key_down or kind >= key_down and kind <= letters_typed or kind >= mouse_moved and kind <= mouse_turned or kind >= file_dropped and kind <= drop_moves or kind >= targets_reset and kind <= card_lost or kind == box_ends
     return get_int32(e, 16)
   return 0
 
@@ -217,6 +218,9 @@ fn take(window: Window, input: Input, kind: int, said: text) -> bool
   else if kind == wheel_turned
     input.wheel_x += get_number(e, 24)
     input.wheel += get_number(e, 28)
+  else if kind == mouse_turned
+    input.turn_x += number(get_int32(e, 24))
+    input.turn_y += number(get_int32(e, 28))
   else if kind == stick_moved
     take_stick(input, get_byte(e, 20), get_byte(e, 24) + get_byte(e, 25) * 256)
   else if kind == pad_down

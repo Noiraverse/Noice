@@ -103,6 +103,8 @@ use write
 #   scale                        how many dots of the screen one of its dots is
 #   trail                        every place where the mouse was since the last frame, as x, y, x, y and so on, for drawing
 #                                a line that keeps up with a fast hand. The last one is `x` and `y`. Empty when it didn't move
+#   turn_x, turn_y               how far the hand moved the mouse to the right and down since the last frame while `hold_mouse`
+#                                holds it, in the steps of the mouse. 0 without that
 #   finger                       whether the mouse is a finger on the screen at the moment
 #   slide_x, slide_y, pinch      how far a finger moved what is under it, and how much two of them spread, such as 1.1
 #   composing, composed          the letters that an input method still works on, such as one for Vietnamese or Japanese,
@@ -150,6 +152,8 @@ record Input
   composing=""
   composed=0
   outside=false
+  turn_x=0.0
+  turn_y=0.0
   tells=false
   # How far the clock of a script is ahead, in microseconds.
   skipped=0
@@ -3316,6 +3320,12 @@ fn set_full(window: Window, full: bool) -> bool
 # Call it after `finish` with `ui.pointer`, which the widgets set, or with one of your own.
 fn set_pointer(window: Window, pointer: Pointer)
   do_set_pointer(window, pointer)
+
+# Hides the mouse and keeps it in the window, for a game in which it turns the camera. `input.turn_x` and `input.turn_y` say how far
+# it moved meanwhile, and `input.x` and `input.y` stay. Call it for each frame with whether the game wants that. It lets go by itself
+# when another window comes to the front, and gives whether it holds the mouse now. A game should let go when someone presses Escape.
+fn hold_mouse(window: Window, holds: bool) -> bool
+  return do_hold_mouse(window, holds)
 
 # Opens a page in the browser, or a new mail. The address begins with http://, https:// or mailto:, and with any other one,
 # nothing happens and this is false. So a link in someone else's text can't start a program.
