@@ -808,7 +808,7 @@ fn open_from(window: Window, id: text, x: number, y: number, w: number, h: numbe
   if platform() != "android"
     return start_app(id)
   let phone = wayland_of(window).phone
-  # An app from a Noira before 0.3.47 has no turns, and doesn't know how to open others like this either.
+  # An app from a Noira before 0.3.48 has no turns, and doesn't know how to open others like this either.
   if not phone or phone.turns < 0
     return start_app(id)
   let scale = scale_of(window)
