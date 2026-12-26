@@ -184,8 +184,22 @@ fn is_opened_on_linux(address: text) -> bool
     opener = "/usr/bin/open"
   else if place_on_linux(opener) == ""
     return false
+  return starts_alone(opener + " \"$1\"", [address])
+
+# macOS takes messages only from apps in a folder of their own, so its program for scripts shows them.
+fn tell_on_mac(app: text, title: text, what: text) -> bool
+  let below = " subtitle (item 2 of argv)"
+  if title == app
+    below = ""
+  let script = "-e 'on run argv' -e 'display notification (item 3 of argv) with title (item 1 of argv)" + below + "' -e 'end run'"
+  return starts_alone("/usr/bin/osascript " + script + " \"$1\" \"$2\" \"$3\"", [app, title, what])
+
+# Starts a line of the shell, which gets `words` as $1 and up, and doesn't wait for it.
+fn starts_alone(line: text, words: [text]) -> bool
+  let all = ["sh", "-c", line + " >/dev/null 2>&1 &", "sh"]
+  push_all(all, words)
   let job = Job()
-  start_on_linux(job, "/bin/sh", ["sh", "-c", opener + " \"$1\" >/dev/null 2>&1 &", "sh", address], "", false) else problem
+  start_on_linux(job, "/bin/sh", all, "", false) else problem
     return false
   # Until the shell has ended.
   look_after(job.handle, bytes(128), 4)

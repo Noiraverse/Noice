@@ -42,6 +42,9 @@ use paper
 #   slants                  whether the letters that are written now lean to the right
 #   full                    whether a letter didn't fit any more. The next frame starts over with an empty picture, which is
 #                           `wanted` wide and high, up to `sheet`. `missed` is how many dots didn't fit
+# A picture of an emoji as a .png, and what `picture_in` says of it.
+record DrawnEmoji picture="" shape:[int]
+
 record Font
   data=""
   em=1000
@@ -91,6 +94,8 @@ record Font
   added:[text]
   language=""
   old_pairs=0
+  # The pictures that macOS drew of its emoji.
+  painted:{int: DrawnEmoji}
   kerns=0
   pair_parts:[int]
   close:[number]
@@ -159,7 +164,7 @@ fn read_font(data: text, which: int, gap: [int]) -> Font or mistake
   if head == 0 or across == 0 or most == 0 or out.widths == 0
     fail "this isn't a .ttf or .otf file"
   let steps = part_at(data, start, "CFF ")
-  if (out.outlines == 0 or out.places == 0) and out.strikes == 0
+  if (out.outlines == 0 or out.places == 0) and out.strikes == 0 and part_at(data, start, "sbix") == 0
     if steps == 0
       fail "this font has no outlines that Noice can read"
     out.steps = try read_outlines(data, steps, gap)

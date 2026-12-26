@@ -1,17 +1,18 @@
 # Gamepads: those of the Xbox and all others that Windows knows as one, through XInput. On Linux, sticks.na
-# asks the system in its place.
+# asks the system in its place, and on a Mac, macpads.na does.
 #
 # XInput has no messages, so the program has to ask. It asks often while a gamepad is there and the window has the keys. Otherwise it
 # looks every few seconds for a new one, which takes next to nothing. `xinput1_4.dll` is loaded after the first picture, because most programs
 # never need it.
 use direct
+use macpads
 use noice
 use sticks
 use vulkan
 use window
 
 # `ask` is the address of the function that tells the state, and `next_look` when to look for new ones, in milliseconds.
-# On Linux, `sticks` are the gamepads, and `no_sticks` the names of the devices that are something else.
+# On Linux and Macs, `sticks` are the gamepads, and `no_sticks` the names of the devices that are something else.
 record Pads sticks:[Stick] no_sticks:[text] ask=0 loaded=false first=0 next_look=0 state:bytes all:[Pad]
 
 record Pad there=false buttons=0 axes:[int]
@@ -40,7 +41,9 @@ fn look_at_pads(d: Direct)
   let searches = now >= pads.next_look
   if searches
     pads.next_look = now + pad_search
-    if platform() != "windows"
+    if platform() == "mac"
+      search_mac_pads(pads)
+    else if platform() != "windows"
       search_sticks(pads)
   for i, pad in pads.all
     if not pad.there and not searches
@@ -48,6 +51,8 @@ fn look_at_pads(d: Direct)
     let there = false
     if platform() == "windows"
       there = call_place(pads.ask, [i, vk_address(pads.state, pads.state, 0)]) == 0
+    else if platform() == "mac"
+      there = state_of_mac_pad(pads, i, pads.state)
     else
       there = state_of_stick(pads, i, pads.state)
     if not there
@@ -85,7 +90,7 @@ fn load_pads(pads: Pads)
   if platform() != "windows"
     pads.state = bytes(32)
     # An app for Android may not look there.
-    if platform() != "android" and is_folder("/dev/input")
+    if platform() == "linux" and is_folder("/dev/input") or has_mac_pads()
       pads.ask = 1
       for i in 0..4
         push(pads.all, Pad(axes=filled(6, 0)))

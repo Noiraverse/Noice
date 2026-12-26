@@ -11,6 +11,7 @@ use direct
 use dots
 use gpu
 use lines
+use macdrop
 use mackeys
 use noice
 use plain
@@ -67,6 +68,8 @@ record Mac
   queue=0
   asks=0
   typer=0
+  # What macOS tells of files that are dropped, see macdrop.na.
+  drops=0
   number=0
   beside=false
   shown=false
@@ -229,6 +232,7 @@ fn open_mac(title: text, w: int, h: int, flags: int, take d: Direct) -> Window?
     mac_ask1(mac.view, "setWantsLayer:", 1)
     mac.queue = mac_ask(mac.card, "newCommandQueue")
     make_typer(mac)
+    take_drops_on_mac(mac)
     mac.number = mac_ask(mac.window, "windowNumber")
     y.mac = mac
     y.scale = max(int(mac_number(mac.window, "backingScaleFactor") * 120.0 + 0.5), 120)
@@ -421,6 +425,7 @@ fn look_at_mac(window: Window, d: Direct, y: Wayland, mac: Mac)
     return
   let pool = o_begin()
   hear_mac(window, d, y, mac)
+  look_for_drops(window, d, y, mac)
   look_around_mac(d, y, mac)
   o_end(pool)
 
@@ -680,7 +685,8 @@ fn close_mac(y: Wayland, mac: Mac)
   mac_ask1(all, "removeObjectForKey:", mac_text(f"noice {mac.number}"))
   mac_ask1(mac.window, "orderOut:", 0)
   mac_ask(mac.window, "close")
-  for each in [mac.sheet, mac.queue, mac.typer, mac.layer, mac.window]
+  mac_ask1(mac.window, "setDelegate:", 0)
+  for each in [mac.sheet, mac.queue, mac.typer, mac.layer, mac.window, mac.drops]
     mac_ask(each, "release")
   mac.window = 0
   # So that it's gone from the screen before the program goes on, which can take a while.

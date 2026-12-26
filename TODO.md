@@ -39,7 +39,7 @@ What is missing:
 - At 150%, a small copy of a picture and the edges of a slanted line look a little different after a window moves to the card. It is hardly visible. `window_test.na part moves` with `NOICE_DIRECT=move` shows it, also in Wine.
 - Passes of a program's own, from v0.1.1, passed their test on an Intel UHD 770 and an RTX 4070 Ti SUPER, and Vulkan's validation layer found no mistake. No card from AMD has drawn them yet.
 - All tests on the RTX ran on a hidden desktop. The speed of a window on the shown screen was not measured.
-- For Macs: passes straight into the window (`window_light` is always 0 there), many meshes in one draw, gamepads, notifications, files dropped on a window, emoji in color (they are pictures in the table `sbix`), drawing while somebody pulls an edge, and an app with an icon from `noira build`.
+- For Macs: passes straight into the window (`window_light` is always 0 there), many meshes in one draw, where a file is while somebody drags it over a window, messages in the name of the app, drawing while somebody pulls an edge, and an app with an icon from `noira build`.
 
 ## Windows on Linux
 
@@ -94,6 +94,7 @@ Found in the last reviews. Those with "read" were seen in the code and not tried
 - The box for the folder in the file dialog doesn't understand `..`, and `.` leaves a folder without its path. Up at the top of a network share goes to `//server` (read).
 - In about 10 of 3,000 random layouts, widgets in rows inside rows lie on top of each other.
 - Mouse buttons stay down when the window loses the focus (read, `keys_left` in `window.na`).
+- `macpads.na` was never tried with a real gamepad.
 - Gamepads that were opened are never closed (read, `window.na`).
 - An .ogg with 7 or 8 channels plays on the wrong speakers, and a broken one can ask for up to 16 million code lengths before its size is checked (both read, `vorbis.na`).
 - When the graphics card has no room for all of a mesh or a picture, the parts that it took stay there (read).

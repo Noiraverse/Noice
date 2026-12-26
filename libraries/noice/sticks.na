@@ -2,6 +2,7 @@
 # how they are now. The person at the computer may read those of gamepads, but not those of the keyboard and the mouse.
 use direct
 use files
+use mac
 use noice
 use pads
 use system
@@ -86,7 +87,10 @@ fn as_stick(file: int, name: text) -> Stick?
 
 fn close_sticks(pads: Pads)
   for i, stick in pads.sticks
-    if stick.file >= 0
+    if platform() == "mac"
+      if stick.file != -1
+        mac_ask(stick.file, "release")
+    else if stick.file >= 0
       c_close(stick.file)
   pads.sticks = []
 

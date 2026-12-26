@@ -7,6 +7,7 @@ use font
 use window
 use accents
 use kern
+use macsigns
 use rules
 use laid
 use gpu
@@ -177,6 +178,13 @@ fn sign_with(font: Font, from: int, row: Row) -> Sign
 # Windows makes a family out of its people.
 fn shapes_of(font: Font, codes: [int]) -> Row
   let row = Row()
+  if is_mac_emoji(font) and length(codes) > 1
+    let what = ""
+    for code in codes
+      what += sign_text(code)
+    let whole = shape_of_mac_emoji(what)
+    if whole > 0
+      return one_shape(whole)
   for code in codes
     # What says how a sign looks isn't a part of what is joined, in the fonts of today.
     let which = outline_of(font, code)
@@ -268,7 +276,7 @@ fn fonts_for(font: Font, code: int, emoji: bool) -> [text]
     for name in ["truetype/noto/NotoColorEmoji.ttf", "noto/NotoColorEmoji.ttf", "google-noto-color-emoji-fonts/NotoColorEmoji.ttf", "truetype/ancient-scripts/Symbola_hint.ttf"]
       push(out, linux + name)
     push(out, android_fonts + "NotoColorEmoji.ttf")
-    # shortcut: the emoji of macOS are pictures in a table of its own, which font.na can't read yet. These are plain ones.
+    push(out, mac_emoji)
     push(out, mac + "Apple Symbols.ttf")
   if code >= 4352 and code < 4608 or code >= 11904 and code < 55296 or code >= 63744 and code < 64256 or code >= 65072 and code < 65520 or code >= 131072 and code < 262144
     if font.language == ""
@@ -361,6 +369,8 @@ fn color_in(font: Font, which: int) -> int
 # A picture in the font, from the tables CBLC and CBDT, as Noto Color Emoji for Linux has them. `shape` gets how far it is
 # to the right and up, its width and height, and for which size it is, all in its own dots. Gives back "" when there is none.
 fn picture_in(font: Font, which: int, shape: [int]) -> text
+  if is_mac_emoji(font)
+    return picture_of_mac_emoji(font, which, shape)
   let data = font.data
   let at = font.strikes
   if at == 0 or font.pictures == 0

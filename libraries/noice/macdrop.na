@@ -1,0 +1,65 @@
+# Files that are dropped on a window of a Mac. macOS tells the delegate of the window about them, by calling functions of it. Noira can't give
+# it any, but macOS has some that fit: one that always says 1, which stands for a copy and for yes, and one that keeps what it gets.
+# So Noice makes a class out of those, and looks afterwards whether something was kept.
+use direct
+use mac
+use noice
+use wayland
+use window
+
+library "libobjc.A.dylib"
+  fn o_new_class(from: int, name: text, more: int) -> int = "objc_allocateClassPair"
+  fn o_class_done(what: int) = "objc_registerClassPair"
+  fn o_class_of(what: int) -> int = "object_getClass"
+  fn o_does(what: int, name: int) -> int = "class_getMethodImplementation"
+  fn o_learn(what: int, name: int, does: int, form: text) -> int = "class_addMethod"
+
+const files_on_mac = "public.file-url"
+
+fn drop_class() -> int
+  if platform() != "mac"
+    return 0
+  let had = o_class("NoiceDrop")
+  if had != 0
+    return had
+  let from = o_class("NSMenuItem")
+  # What a class itself does belongs to the class of the class.
+  let yes = o_does(o_class_of(o_class("NSString")), o_name("supportsSecureCoding"))
+  let keeps = o_does(from, o_name("setRepresentedObject:"))
+  let out = o_new_class(from, "NoiceDrop", 0)
+  if out == 0 or yes == 0 or keeps == 0
+    return 0
+  o_learn(out, o_name("draggingEntered:"), yes, "Q@:@")
+  o_learn(out, o_name("prepareForDragOperation:"), yes, "B@:@")
+  o_learn(out, o_name("performDragOperation:"), yes, "B@:@")
+  o_learn(out, o_name("concludeDragOperation:"), keeps, "v@:@")
+  o_class_done(out)
+  return out
+
+fn take_drops_on_mac(mac: Mac)
+  let kind = drop_class()
+  if kind == 0
+    return
+  mac.drops = mac_ask(kind, "new")
+  mac_ask1(mac.window, "setDelegate:", mac.drops)
+  mac_ask1(mac.window, "registerForDraggedTypes:", mac_ask1(mac_class("NSArray"), "arrayWithObject:", mac_text(files_on_mac)))
+
+fn look_for_drops(window: Window, d: Direct, y: Wayland, mac: Mac)
+  if mac.drops == 0 or mac_ask(mac.drops, "representedObject") == 0
+    return
+  mac_ask1(mac.drops, "setRepresentedObject:", 0)
+  let place = mac_numbers(mac.window, "mouseLocationOutsideOfEventStream", 2)
+  y.x = place[0]
+  y.y = number(y.h) - place[1]
+  let all = mac_ask(mac_ask1(mac_class("NSPasteboard"), "pasteboardWithName:", mac_text("Apple CFPasteboard drag")), "pasteboardItems")
+  for i in 0..mac_ask(all, "count")
+    let address = mac_ask1(mac_ask1(all, "objectAtIndex:", i), "stringForType:", mac_text(files_on_mac))
+    if address == 0
+      continue
+    # It can be a number that stands for the file, which this turns into its path.
+    let path = said_by(mac_ask(mac_ask(mac_ask1(mac_class("NSURL"), "URLWithString:", address), "filePathURL"), "path"))
+    if path != ""
+      let e = add_event(d, file_dropped)
+      put_mouse(window, d, y, e, 20)
+      later(d, e, path)
+  note(d, drop_ends)

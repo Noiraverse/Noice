@@ -2,6 +2,7 @@
 #   build/mac_test build/metal.png build/processor.png
 # With the word "telex", it types "ees" and "vieetj nam", while Apple's input method for Vietnamese with Telex is chosen, which has to become
 # "ế" and "việt nam".
+# With the word "emoji", it only draws some, into build/emoji.png.
 # Alone, it opens a window for a few seconds and works it with a mouse and a keyboard that it makes up.
 use noice
 
@@ -11,6 +12,7 @@ library "libobjc.A.dylib"
   fn o_ask(what: int, name: int) -> int = "objc_msgSend"
   fn o_send(what: int, name: int, event: int, first: int) -> int = "objc_msgSend"
   fn o_ask1(what: int, name: int, a: int) -> int = "objc_msgSend"
+  fn o_text(what: int, name: int, a: text) -> int = "objc_msgSend"
   fn o_mouse(what: int, name: int, kind: int, x: number64, y: number64, flags: int, time: number64, window: int, context: int, number: int, clicks: int, pressure: number) -> int = "objc_msgSend"
 
 # Input methods only take keys that come from CoreGraphics, as those of a keyboard do.
@@ -36,6 +38,8 @@ fn main()
   let t = Test()
   if length(args()) == 1 and args()[0] == "telex"
     try_telex(t)
+  else if length(args()) == 1 and args()[0] == "emoji"
+    try_emoji(t)
   else
     try_window(t)
   if t.failed > 0
@@ -107,6 +111,67 @@ fn try_window(t: Test)
   same(t, "what is in the clipboard", noice.copied_text(), "ab")
   noice.copy_text(copied)
   noice.close_window(window)
+  try_emoji(t)
+  try_drop(t)
+
+# Plain ones, and some of several signs: a hand with the color of its skin, a family, a flag and a key.
+fn try_emoji(t: Test)
+  let window = noice.open_app("Emoji", 400, 60)
+  let ui = noice.Ui()
+  let turn = 0
+  while turn < 3 and noice.next_frame(window, ui, [])
+    noice.words(ui, "😀 🍎 👋🏽 👨‍👩‍👧 🇻🇳 1️⃣ a", noice.rgb(128, 128, 128))
+    noice.every(window, 0.01)
+    turn += 1
+  noice.save_window(window, "build/emoji.png") else problem
+    same(t, "the picture of emoji", problem.message, "")
+  let seen = noice.load_painting(window, "build/emoji.png") else noice.Painting()
+  let colored = 0
+  for i in 0..seen.w * seen.h
+    let blue = get_byte(seen.dots, i * 4 + 2)
+    if get_byte(seen.dots, i * 4) - blue > 100
+      colored += 1
+  same(t, "whether emoji have colors", text(colored > 100), "true")
+  noice.close_window(window)
+
+# As when somebody lets go of two files over the window.
+fn try_drop(t: Test)
+  if platform() != "mac"
+    return
+  let window = noice.open_app("Drop", 300, 200)
+  let ui = noice.Ui()
+  let dropped: [text] = []
+  let begun = clock()
+  let sent = false
+  while noice.next_frame(window, ui, []) and clock() - begun < 1500000
+    noice.every(window, 0.03)
+    if window.dropped != ""
+      push(dropped, copy(window.dropped))
+    if not sent and clock() - begun > 500000
+      sent = true
+      drop_two(t, window)
+  same(t, "the files that were dropped", join(dropped, ", "), "/usr/bin, /private/etc/hosts")
+  noice.close_window(window)
+
+fn drop_two(t: Test, window: noice.Window)
+  if platform() != "mac"
+    return
+  let d = window.direct
+  if not d
+    return
+  let own = 0
+  if d.wayland and d.wayland.mac
+    own = d.wayland.mac.window
+  let files = o_ask(o_class("NSMutableArray"), o_name("new"))
+  for path in ["/usr/bin", "/private/etc/hosts"]
+    o_ask1(files, o_name("addObject:"), o_ask1(o_class("NSURL"), o_name("fileURLWithPath:"), o_text(o_class("NSString"), o_name("stringWithUTF8String:"), path)))
+  let board = o_ask1(o_class("NSPasteboard"), o_name("pasteboardWithName:"), o_text(o_class("NSString"), o_name("stringWithUTF8String:"), "Apple CFPasteboard drag"))
+  o_ask(board, o_name("clearContents"))
+  o_ask1(board, o_name("writeObjects:"), files)
+  let told = o_ask(own, o_name("delegate"))
+  same(t, "what the window says to files", text(o_ask1(told, o_name("draggingEntered:"), files)), "1")
+  same(t, "whether it takes them", text(o_ask1(told, o_name("performDragOperation:"), files)), "1")
+  o_ask1(told, o_name("concludeDragOperation:"), files)
 
 fn try_telex(t: Test)
   let window = noice.open_app("Telex", 400, 200)

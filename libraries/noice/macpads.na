@@ -1,0 +1,78 @@
+# Gamepads on a Mac, for pads.na: those of the Xbox, the PlayStation and Nintendo, and what else macOS knows as one.
+use card
+use mac
+use noice
+use pads
+use sticks
+use tools
+
+library "libobjc.A.dylib"
+  fn o_part(what: int, name: int) -> number = "objc_msgSend"
+
+# Only a window that is there for a while loads it. False when macOS doesn't have it.
+fn has_mac_pads() -> bool
+  return platform() == "mac" and c_open_library("/System/Library/Frameworks/GameController.framework/GameController", 2) != 0
+
+# Gives gamepads that are new a free place.
+fn search_mac_pads(pads: Pads)
+  if platform() != "mac"
+    return
+  let pool = o_begin()
+  let all = mac_ask(mac_class("GCController"), "controllers")
+  for i in 0..mac_ask(all, "count")
+    let one = mac_ask1(all, "objectAtIndex:", i)
+    let free = -1
+    let known = false
+    for k, stick in pads.sticks
+      if stick.file == one
+        known = true
+      if stick.file == -1 and free < 0
+        free = k
+    # The remote of a television has no sticks.
+    if not known and free >= 0 and mac_ask(one, "extendedGamepad") != 0
+      pads.sticks[free] = Stick(file=mac_ask(one, "retain"))
+  o_end(pool)
+
+# As `state_of_stick`.
+fn state_of_mac_pad(pads: Pads, which: int, state: bytes) -> bool
+  let one = pads.sticks[which].file
+  if platform() != "mac" or one == -1
+    return false
+  let pool = o_begin()
+  let there = bit_and(mac_ask1(mac_ask(mac_class("GCController"), "controllers"), "containsObject:", one), 255) != 0
+  if there
+    read_mac_pad(one, state)
+  else
+    mac_ask(one, "release")
+    pads.sticks[which] = Stick()
+  o_end(pool)
+  return there
+
+fn read_mac_pad(one: int, state: bytes)
+  let pad = mac_ask(one, "extendedGamepad")
+  let cross = mac_ask(pad, "dpad")
+  let buttons = 0
+  let bits = pad_bits()
+  # In the order of `pad_names`. Some gamepads don't have all of them.
+  for i, name in split("buttonA buttonB buttonX buttonY buttonOptions buttonHome buttonMenu leftThumbstickButton rightThumbstickButton leftShoulder rightShoulder up down left right", " ")
+    let from = pick_int(i < 11, pad, cross)
+    let button = mac_ask(from, name)
+    if button != 0 and is_so(button, "isPressed")
+      buttons = bit_or(buttons, bits[i])
+  put_byte(state, 4, bit_and(buttons, 255))
+  put_byte(state, 5, shift_right(buttons, 8))
+  put_byte(state, 6, int(pad_part(pad, "leftTrigger") * 255.0))
+  put_byte(state, 7, int(pad_part(pad, "rightTrigger") * 255.0))
+  let left = mac_ask(pad, "leftThumbstick")
+  let right = mac_ask(pad, "rightThumbstick")
+  # Up is more, as for XInput.
+  for k, value in [pad_part(left, "xAxis"), pad_part(left, "yAxis"), pad_part(right, "xAxis"), pad_part(right, "yAxis")]
+    let whole = int(value * 32767.0)
+    put_byte(state, 8 + k * 2, bit_and(whole, 255))
+    put_byte(state, 9 + k * 2, bit_and(shift_right(whole, 8), 255))
+
+# How far something is moved, from -1 or 0 to 1.
+fn pad_part(what: int, name: text) -> number
+  if platform() != "mac"
+    return 0.0
+  return clamp(o_part(mac_ask(what, name), o_name("value")), -1.0, 1.0)

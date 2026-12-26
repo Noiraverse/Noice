@@ -1,0 +1,136 @@
+# The emoji of macOS. Their font keeps them as pictures, in forms that change from one macOS to the next, and has a table of Apple's own for
+# those of several signs. So macOS itself says which picture belongs to some signs, and draws it.
+use files
+use font
+use gpu
+use mac
+use noice
+use png
+use rules
+use tools
+use vulkan
+
+library "CoreText.framework"
+  fn x_font(name: int, size: number64, turned: int) -> int = "CTFontCreateWithName"
+  fn x_line(what: int) -> int = "CTLineCreateWithAttributedString"
+  fn x_runs(line: int) -> int = "CTLineGetGlyphRuns"
+  fn x_count(run: int) -> int = "CTRunGetGlyphCount"
+  fn x_shapes(run: int, from: int, count: int, out: bytes) = "CTRunGetGlyphs"
+  fn x_draw(font: int, shapes: bytes, places: bytes, count: int, onto: int) = "CTFontDrawGlyphs"
+
+library "CoreGraphics.framework"
+  fn g_drawing(dots: int, w: int, h: int, bits: int, row: int, colors: int, form: int32) -> int = "CGBitmapContextCreate"
+  fn g_done(drawing: int) = "CGContextRelease"
+  fn g_no_colors(what: int) = "CGColorSpaceRelease"
+
+library "CoreFoundation.framework"
+  fn f_end(what: int) = "CFRelease"
+
+const mac_emoji = "/System/Library/Fonts/Apple Color Emoji.ttc"
+
+# How large macOS draws them, in dots, and how much room is around one. Larger ones are only stretched, as macOS has no finer ones.
+const emoji_size = 160
+const emoji_room = 256
+const emoji_left = 32
+const emoji_down = 64
+
+fn is_mac_emoji(font: Font) -> bool
+  return platform() == "mac" and font.file == mac_emoji
+
+fn emoji_font() -> int
+  if platform() != "mac"
+    return 0
+  return x_font(mac_text("AppleColorEmoji"), number(emoji_size), 0)
+
+# The one shape for an emoji of several signs, or 0 when macOS has none.
+fn shape_of_mac_emoji(what: text) -> int
+  if platform() != "mac"
+    return 0
+  let pool = o_begin()
+  let out = 0
+  let font = emoji_font()
+  let how = mac_ask2(mac_class("NSDictionary"), "dictionaryWithObject:forKey:", font, mac_text("NSFont"))
+  let whole = mac_ask2(mac_ask(mac_class("NSAttributedString"), "alloc"), "initWithString:attributes:", mac_text(what), how)
+  let line = x_line(whole)
+  let runs = x_runs(line)
+  if mac_ask(runs, "count") == 1
+    let run = mac_ask1(runs, "objectAtIndex:", 0)
+    if x_count(run) == 1
+      let shape = bytes(8)
+      x_shapes(run, 0, 1, shape)
+      out = get_byte(shape, 0) + get_byte(shape, 1) * 256
+  f_end(line)
+  mac_ask(whole, "release")
+  f_end(font)
+  o_end(pool)
+  return out
+
+# As `picture_in`.
+fn picture_of_mac_emoji(font: Font, which: int, shape: [int]) -> text
+  if platform() != "mac"
+    return ""
+  if not contains(font.painted, which)
+    font.painted[which] = drawn_by_mac(which)
+  let made = font.painted[which]
+  if made.picture != ""
+    push_all(shape, made.shape)
+  return made.picture
+
+fn drawn_by_mac(which: int) -> DrawnEmoji
+  let out = DrawnEmoji()
+  if platform() != "mac"
+    return out
+  let side = emoji_room
+  let room = new_room(side * side * 4)
+  let dots = bytes(side * side * 4)
+  if room == 0
+    return out
+  vk_copy_in(room, dots, side * side * 4)
+  let pool = o_begin()
+  let colors = g_colors(mac_text("kCGColorSpaceSRGB"))
+  # 1 is red first and alpha last, which the colors are already multiplied with.
+  let drawing = g_drawing(room, side, side, 8, side * 4, colors, 1)
+  let font = emoji_font()
+  if drawing != 0 and font != 0
+    let shapes = bytes(8)
+    put_int32(shapes, 0, which)
+    let place = bytes(16)
+    put_address(place, 0, double_of(emoji_left))
+    put_address(place, 8, double_of(emoji_down))
+    x_draw(font, shapes, place, 1, drawing)
+    vk_copy_out(dots, room, side * side * 4)
+  if font != 0
+    f_end(font)
+  if drawing != 0
+    g_done(drawing)
+  g_no_colors(colors)
+  o_end(pool)
+  end_room(room)
+  # Only the part with something in it.
+  let area = [side, side, -1, -1]
+  for y in 0..side
+    for x in 0..side
+      if get_byte(dots, (y * side + x) * 4 + 3) > 0
+        area = [min(area[0], x), min(area[1], y), max(area[2], x), max(area[3], y)]
+  if area[2] < 0
+    return out
+  let w = area[2] - area[0] + 1
+  let h = area[3] - area[1] + 1
+  let image = Image(w=w, h=h, dots=bytes(w * h * 4))
+  for y in 0..h
+    for x in 0..w
+      let from = ((y + area[1]) * side + x + area[0]) * 4
+      let much = get_byte(dots, from + 3)
+      for k in 0..3
+        if much > 0
+          put_byte(image.dots, (y * w + x) * 4 + k, min((get_byte(dots, from + k) * 255 + much // 2) // much, 255))
+      put_byte(image.dots, (y * w + x) * 4 + 3, much)
+  out.picture = png_of(image)
+  out.shape = [area[0] - emoji_left, side - emoji_down - area[1], w, h, emoji_size]
+  return out
+
+# The 64 bits of a small whole number above 0 as a number with a point.
+fn double_of(n: int) -> int
+  let out = bytes(4)
+  put_number(out, 0, number(n))
+  return double_bits(get_int32(out, 0))
