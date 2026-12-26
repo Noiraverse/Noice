@@ -84,7 +84,8 @@ fn load_pads(pads: Pads)
   pads.loaded = true
   if platform() != "windows"
     pads.state = bytes(32)
-    if is_folder("/dev/input")
+    # An app for Android may not look there.
+    if platform() != "android" and is_folder("/dev/input")
       pads.ask = 1
       for i in 0..4
         push(pads.all, Pad(axes=filled(6, 0)))
