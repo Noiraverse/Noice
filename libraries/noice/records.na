@@ -26,7 +26,8 @@ record Stream dots:bytes
 
 # Some records in a row with the same picture.
 # `packed` says that they are in `ui.packed`. Those can have `whole` too, for whole pictures between the letters of `texture`, and then
-# `how` is about that one. `shapes` is how many of them there are up to the last one that is a frame, a round box or a whole picture.
+# `how` is about that one. `shapes` is how many of them there are up to the last one that is a round box or a whole picture. Of those that
+# are not packed, only round boxes count.
 record Draw first=0 count=0 texture=0 whole=0 how=0 packed=false corners=6 shapes=0
 
 # How it is read: its colors have their alpha in them, it has no alpha, or its dots are mixed with those beside them.
@@ -83,6 +84,8 @@ fn fill_stream(window: Window, ui: Ui, stream: Stream, batch: Batch, white: int)
         put_int32(to, at + n * 16 + 4, paint)
       batch.at += count * 16
       batch.count += count
+      if ui.wholes > 0
+        batch.draws[length(batch.draws) - 1].shapes = 1
     else if color == striped
       let texture = letters_on_card(window, ui, batch, i)
       if texture == 0

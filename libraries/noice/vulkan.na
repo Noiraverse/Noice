@@ -628,7 +628,7 @@ fn made_shader(v: Vulkan, code: text) -> int
   return make(v, create_shader, block_of(v, 40, [0, 16, 24, length(code), 32, vk_address(all, all, 0)]))
 
 fn is_pipeline_made(v: Vulkan) -> bool
-  v.pipelines = filled(6, 0)
+  v.pipelines = filled(kinds_of_boxes * 2, 0)
   v.has_alpha = is_window_clear()
   return box_pipeline(v, light_records) != 0
 
@@ -645,10 +645,12 @@ fn record_input(v: Vulkan) -> int
 const all_records = 0
 const light_records = 1
 const plain_records = 2
+const light_plain = 3
+const kinds_of_boxes = 4
 
 # These are made when they are needed, because that takes some milliseconds each. It is 0 when the card doesn't take it.
 fn box_pipeline(v: Vulkan, which: int) -> int
-  let at = which + pick_int(v.has_alpha, 3, 0)
+  let at = which + pick_int(v.has_alpha, kinds_of_boxes, 0)
   if v.pipelines[at] == 0
     if which == all_records
       v.pipelines[at] = shape_pipeline(v, [embed("records-packed.spv"), embed("records-ps.spv")], ["packed", "ps"], record_input(v))
@@ -656,7 +658,11 @@ fn box_pipeline(v: Vulkan, which: int) -> int
       v.pipelines[at] = shape_pipeline(v, [embed("records-light.spv"), embed("records-light-ps.spv")], ["light", "light_dot"], record_input(v))
     else
       # No corners come from a list.
-      v.pipelines[at] = shape_pipeline(v, [embed("records-vs.spv"), embed("records-ps.spv")], ["vs", "ps"], block_of(v, 48, [0, 19]))
+      let empty = block_of(v, 48, [0, 19])
+      if which == light_plain
+        v.pipelines[at] = shape_pipeline(v, [embed("records-plain.spv"), embed("records-light-ps.spv")], ["plain", "light_dot"], empty)
+      else
+        v.pipelines[at] = shape_pipeline(v, [embed("records-vs.spv"), embed("records-ps.spv")], ["vs", "ps"], empty)
   return v.pipelines[at]
 
 fn shape_pipeline(v: Vulkan, code: [text], begins: [text], input: int) -> int
