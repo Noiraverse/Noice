@@ -84,6 +84,12 @@ fn as_stick(file: int, name: text) -> Stick?
   out.by_place = who == 1356 or who == 1406
   return out
 
+fn close_sticks(pads: Pads)
+  for i, stick in pads.sticks
+    if stick.file >= 0
+      c_close(stick.file)
+  pads.sticks = []
+
 # How a gamepad is now, in the form of XInput. False when it is gone.
 fn state_of_stick(pads: Pads, which: int, state: bytes) -> bool
   let stick = pads.sticks[which]

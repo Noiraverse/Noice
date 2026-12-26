@@ -807,8 +807,12 @@ fn is_slot_free(v: Vulkan, slot: Slot, longest: int) -> bool
     return true
   let fence = block_of(v, 8, [0, slot.fence])
   # 2 says that the time is over.
-  if vk(v, wait_fences, [v.device, 1, fence, 1, longest]) == 2
+  let result = vk(v, wait_fences, [v.device, 1, fence, 1, longest])
+  if result == 2
     return false
+  if result < 0
+    # Nobody knows what the card has done.
+    v.lost = true
   vk(v, reset_fences, [v.device, 1, fence])
   slot.waits = false
   if clock() - slot.since < 100000

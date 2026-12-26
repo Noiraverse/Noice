@@ -58,6 +58,8 @@ record Wayland
   asked=0
   heard:bytes
   heard_to=0
+  # Where the message that it reads now ends.
+  heard_end=0
   files:[int]
   # The next new number, those that can be used again, and what each stands for.
   next=2
@@ -85,6 +87,7 @@ record Wayland
   dragged=0
   drag_serial=0
   offered:[Offered]
+  handing:[Handing]
   methods=0
   method:Method
   # For a window that sticks to the edges of the screen, in stuck.na.
@@ -167,6 +170,8 @@ record Wayland
   again_next=40000
   # The connections of the other windows, for the first one, which waits for all.
   others:[int]
+  # When a key that is held in one of them comes again, or 0.
+  beside_at=0
 
 fn wayland_of(window: Window) -> Wayland
   if window.direct
@@ -258,7 +263,12 @@ fn is_ready(socket: int, how: int, time: int) -> bool
   let which = bytes(8)
   put_int32(which, 0, socket)
   put_byte(which, 4, how)
-  return c_poll(which, 1, time) > 0
+  let until = clock() + time * 1000
+  let out = c_poll(which, 1, time)
+  while out < 0 and error_number() == 4
+    # Only a signal came.
+    out = c_poll(which, 1, max((until - clock()) // 1000, 0))
+  return out > 0
 
 # What the desktop says.
 
@@ -278,6 +288,7 @@ fn hear_desktop(window: Window, d: Direct, y: Wayland)
         break
       if y.heard_to - at < size
         break
+      y.heard_end = at + size
       hear(window, d, y, half_at(y.heard, at), bit_and(get_int32(y.heard, at + 4), 65535), at + 8, size - 8)
       at += size
     if at > 0
@@ -289,10 +300,13 @@ fn hear_desktop(window: Window, d: Direct, y: Wayland)
     d.closed = true
     note(d, quit_event)
 
+# So many bytes stay free behind what came, because a message that is too short is read behind its end. No fixed part is longer.
+const spare_room = 64
+
 fn read_socket(y: Wayland) -> bool
   let part = bytes(16)
   put_address(part, 0, vk_address(y.heard, y.heard, 0) + y.heard_to)
-  put_address(part, 8, length(y.heard) - y.heard_to)
+  put_address(part, 8, length(y.heard) - spare_room - y.heard_to)
   let more = bytes(256)
   let message = bytes(56)
   put_address(message, 16, vk_address(part, part, 0))
@@ -327,7 +341,7 @@ fn wait_for_desktop(window: Window, d: Direct, y: Wayland) -> bool
 # A text in a message, with its size and a zero at its end.
 fn heard_text(y: Wayland, at: int) -> text
   let count = half_at(y.heard, at)
-  if count <= 1 or at + 4 + count > y.heard_to
+  if count <= 1 or at + 4 + count > y.heard_end
     return ""
   let out: [int] = []
   for i in 0..count - 1
@@ -382,7 +396,7 @@ fn hear(window: Window, d: Direct, y: Wayland, id: int, what: int, at: int, size
         y.large = false
         y.full = false
         y.active = false
-        for i in 0..half_at(y.heard, at + 8) // 4
+        for i in 0..min(half_at(y.heard, at + 8), max(size - 12, 0)) // 4
           let state = get_int32(y.heard, at + 12 + i * 4)
           y.large = y.large or state == 1
           y.full = y.full or state == 2
@@ -492,11 +506,20 @@ fn desktop_socket() -> text
     return ""
   return folder + "/" + name
 
+# The same file with a number above 2. A program that was started without input or output can get 0 to 2, and 0 stands for no window.
+fn above_usual(file: int) -> int
+  if file < 0 or file > 2
+    return file
+  # 1030 makes another number, not for programs that this one starts.
+  let out = c_change_open(file, 1030, 3)
+  c_close(file)
+  return out
+
 fn connected(path: text) -> int
   if path == "" or length(path) > 107
     return -1
   # 1 and 1 are a socket of this computer that is read like a file, and programs that this one starts don't get it.
-  let socket = c_socket(1, 524289, 0)
+  let socket = above_usual(c_socket(1, 524289, 0))
   let address = bytes(110)
   put_byte(address, 0, 1)
   for i in 0..length(path)
@@ -510,10 +533,10 @@ fn connected(path: text) -> int
 fn open_wayland(title: text, w: int, h: int, flags: int, take d: Direct, strip: Strip?) -> Window?
   d.stays_hidden = environment("NOICE_SCRIPT") != "" or flags != to_fit and bit_and(flags, 8) != 0
   d.resizes = flags == to_fit or bit_and(flags, resizable) != 0
-  let y = Wayland(hidden=d.stays_hidden, asks=bytes(4096), heard=bytes(65536))
+  let y = Wayland(hidden=d.stays_hidden, asks=bytes(4096), heard=bytes(65536 + spare_room))
   if y.hidden
     # No desktop is needed for a window that nobody sees. The number has to be one that no other window has.
-    y.socket = c_new_signal(0, 524288)
+    y.socket = above_usual(c_new_signal(0, 524288))
   else
     y.socket = connected(desktop_socket())
   if y.socket < 0
@@ -937,6 +960,7 @@ fn is_desktop_gone(window: Window) -> bool
 fn look_at_wayland(window: Window, d: Direct)
   let y = wayland_of(window)
   offer_copy(d, y)
+  hand_over_copies(y)
   hear_desktop(window, d, y)
   if y.again_key != 0 and clock() >= y.again_at and length(d.waiting) == 0
     # Only one at a time, so that a slow program doesn't get many at once.
@@ -948,35 +972,65 @@ fn wait_wayland(window: Window, d: Direct, longest: int) -> bool
   let y = wayland_of(window)
   offer_copy(d, y)
   send_said(y, -1)
-  let time = longest
-  if y.again_key != 0
-    let left = max((y.again_at - clock() + 999) // 1000, 0)
-    if time < 0 or left < time
-      time = left
-  let count = 1 + length(y.others)
-  let which = bytes(count * 8 + 8)
-  put_int32(which, 0, y.socket)
-  put_byte(which, 4, 1)
-  for i, other in y.others
-    put_int32(which, 8 + i * 8, other)
-    put_byte(which, 12 + i * 8, 1)
-  # What the bar with the icons says, for corner.na.
-  let icon = pick_int(d.tray != 0, 1, 0)
-  put_int32(which, count * 8, d.tray)
-  put_byte(which, count * 8 + 4, 1)
+  let until = clock() + longest * 1000
   y.woken = false
-  if c_poll(which, count + icon, time) <= 0
-    return false
-  let out = get_byte(which, count * 8 + 6) != 0
-  for i in 0..length(y.others)
-    let k = length(y.others) - 1 - i
-    let how = get_byte(which, 14 + k * 8)
-    y.woken = y.woken or how != 0
-    out = out or how != 0
-    if bit_and(how, 32) != 0
-      # It is closed.
-      remove(y.others, k)
-  return out
+  while true
+    let time = longest
+    if longest >= 0
+      time = max((until - clock() + 999) // 1000, 0)
+    if y.again_key != 0
+      let left = max((y.again_at - clock() + 999) // 1000, 0)
+      if time < 0 or left < time
+        time = left
+    if y.beside_at != 0
+      # A key that is held in a window beside this one comes again.
+      let left = max((y.beside_at - clock() + 999) // 1000, 0)
+      if left == 0
+        y.beside_at = 0
+        y.woken = true
+        return true
+      if time < 0 or left < time
+        time = left
+    let count = 1 + length(y.others)
+    let all = count + 1 + length(y.handing)
+    let which = bytes(all * 8)
+    put_int32(which, 0, y.socket)
+    put_byte(which, 4, 1)
+    for i, other in y.others
+      put_int32(which, 8 + i * 8, other)
+      put_byte(which, 12 + i * 8, 1)
+    # What the bar with the icons says, for corner.na. Below 0, nobody looks at it.
+    put_int32(which, count * 8, pick_int(d.tray != 0, d.tray, -1))
+    put_byte(which, count * 8 + 4, 1)
+    # Programs that take a copy, with 4 for when they want more.
+    for i, each in y.handing
+      put_int32(which, (count + 1 + i) * 8, each.to)
+      put_byte(which, (count + 1 + i) * 8 + 4, 4)
+    let there = c_poll(which, all, time)
+    if there <= 0
+      if y.beside_at != 0 and clock() >= y.beside_at
+        continue
+      return false
+    let taken = 0
+    for i in count + 1..all
+      if get_byte(which, i * 8 + 6) != 0
+        taken += 1
+    if taken > 0
+      hand_over_copies(y)
+      if taken == there
+        # Nothing for the program itself.
+        continue
+    let out = get_byte(which, count * 8 + 6) != 0
+    for i in 0..length(y.others)
+      let k = length(y.others) - 1 - i
+      let how = get_byte(which, 14 + k * 8)
+      y.woken = y.woken or how != 0
+      out = out or how != 0
+      if bit_and(how, 32) != 0
+        # It is closed.
+        remove(y.others, k)
+    return out
+  return false
 
 # For `also_wait` and `stop_waiting`. The numbers go to the same list as those of other windows.
 fn wait_for_file(window: Window, file: int, waits: bool) -> bool
@@ -993,29 +1047,42 @@ fn wait_for_file(window: Window, file: int, waits: bool) -> bool
 # For the first window, which waits for all of them. What happens in this one goes to where the first one keeps it.
 fn tell_wayland(first: Window, window: Window)
   let y = wayland_of(first)
-  if not wayland_of(window).hidden and not contains(y.others, window.handle)
-    push(y.others, window.handle)
+  let own = wayland_of(window)
   let d = window.direct
   if d
     look_at_wayland(window, d)
+    while length(own.handing) > 0
+      push(y.handing, remove(own.handing, 0))
+    if own.again_key != 0 and (y.beside_at == 0 or own.again_at < y.beside_at)
+      y.beside_at = own.again_at
+    let at = find(y.others, window.handle)
+    if at < 0 and not own.hidden and not own.gone
+      push(y.others, window.handle)
+    else if at >= 0 and own.gone
+      # There is always something to read from a lost connection, so nobody would wait any more.
+      remove(y.others, at)
     while length(d.waiting) > 0
+      if get_int32(d.waiting[0], 0) == quit_event
+        # Only this window is lost.
+        put_int32(d.waiting[0], 0, close_event)
+        put_int32(d.waiting[0], 16, d.number)
       push(first.later, remove(d.waiting, 0))
       push(first.later_said, remove(d.waiting_said, 0))
 
 # No window knows the record of another, so the variables of the program keep how soon the first one should draw again.
 fn wish_wayland(first: int, soon: int)
   let name = f"NOICE_SOON_{first}"
-  let known = int(c_variable(name)) else 0
+  let known = int(text_of_note(name)) else 0
   if known == 0 or soon < known
-    set_variable(name, text(soon))
+    set_note(name, text(soon))
 
 fn take_wayland_wish(window: Window) -> int
   if length(wayland_of(window).others) == 0
     return 0
   let name = f"NOICE_SOON_{window.handle}"
-  let out = int(c_variable(name)) else 0
+  let out = int(text_of_note(name)) else 0
   if out != 0
-    set_variable(name, "0")
+    set_note(name, "0")
   return out
 
 # The mouse.
@@ -1025,6 +1092,7 @@ fn take_devices(window: Window, d: Direct, y: Wayland, has: int)
     y.touch = new_thing(y, Thing.touch)
     say(y, y.seat, 2, [y.touch])
   else if bit_and(has, 4) == 0 and y.touch != 0
+    let_go_of(y, y.touch, 0)
     y.touch = 0
     lose_touches(window, d, y)
   if bit_and(has, 1) != 0 and y.pointer == 0
@@ -1033,15 +1101,26 @@ fn take_devices(window: Window, d: Direct, y: Wayland, has: int)
     if y.shapes != 0
       y.shape = new_thing(y, Thing.other)
       say(y, y.shapes, 1, [y.shape, y.pointer])
-  else if bit_and(has, 1) == 0
+  else if bit_and(has, 1) == 0 and y.pointer != 0
+    if y.shape != 0
+      say(y, y.shape, 0, [])
+      y.things[y.shape] = Thing.nothing
+    let_go_of(y, y.pointer, 1)
     y.pointer = 0
     y.shape = 0
   if bit_and(has, 2) != 0 and y.keyboard == 0
     y.keyboard = new_thing(y, Thing.keyboard)
     say(y, y.seat, 1, [y.keyboard])
-  else if bit_and(has, 2) == 0
+  else if bit_and(has, 2) == 0 and y.keyboard != 0
+    let_go_of(y, y.keyboard, 0)
     y.keyboard = 0
     y.again_key = 0
+
+# Tells the desktop that a mouse, a keyboard or a touch screen isn't needed any more. Very old ones have no word for that.
+fn let_go_of(y: Wayland, id: int, what: int)
+  if y.seat_version >= 3
+    say(y, id, what, [])
+    y.things[id] = Thing.nothing
 
 fn put_mouse(window: Window, d: Direct, y: Wayland, e: bytes, at: int)
   let place = direct_place(window, d)
@@ -1165,6 +1244,8 @@ fn show_shape(y: Wayland, which: int)
 
 # The keyboard.
 
+const largest_layout = 16777216
+
 fn hear_keyboard(window: Window, d: Direct, y: Wayland, what: int, at: int)
   if what == 0
     let size = half_at(y.heard, at + 4)
@@ -1172,7 +1253,8 @@ fn hear_keyboard(window: Window, d: Direct, y: Wayland, what: int, at: int)
       return
     let file = remove(y.files, 0)
     # 1 is a layout as text. It is only read when somebody types.
-    if get_int32(y.heard, at) == 1 and size > 0
+    # Reading behind the end of the file would end the program.
+    if get_int32(y.heard, at) == 1 and size > 0 and size <= largest_layout and c_size(file, 0, 2) >= size
       let place = c_map(0, size, 1, 2, file, 0)
       if place != -1
         let all = bytes(size)

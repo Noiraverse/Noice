@@ -18,8 +18,9 @@ use windows
 # `picked` is the entry that was chosen since the program asked the last time, or -1. `failed` is true where the system has no
 # place for such icons. `held` counts the frames for which a choice waits while somebody types into a cell or a number box, and
 # `asks` whether the next frame should come at once for it. On Linux, `bus` is the way to the bar with the icons, `dots` is the picture, and
-# `revision` counts how often the menu changed.
-record Tray handle=0 menu=0 icon=0 looked=0 items:[text] file="" tip="" picked=-1 failed=false held=0 asks=false bus:Bus dots:bytes revision=0
+# `revision` counts how often the menu changed. The bar can start later than the program: `there` is whether it has the icon, and `asked`
+# is the number of the question for that.
+record Tray handle=0 menu=0 icon=0 looked=0 items:[text] file="" tip="" picked=-1 failed=false held=0 asks=false there=false asked=0 bus:Bus dots:bytes revision=0
 
 const can_check = 2
 
@@ -103,6 +104,8 @@ fn has_tray(window: Window) -> bool
   let tray = window.tray
   if not tray
     return false
+  if platform() != "windows"
+    return window.script or tray.there
   return window.script or tray.handle != 0
 
 fn do_hide_window(window: Window) -> bool

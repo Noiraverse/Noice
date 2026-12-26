@@ -42,7 +42,10 @@ fn hear_method(d: Direct, y: Wayland, what: int, at: int)
     m.shown = ""
   else if what == 2
     m.word = heard_text(y, at)
-    m.word_at = get_int32(y.heard, at + 4 + (half_at(y.heard, at) + 3) // 4 * 4)
+    let place = at + 4 + (half_at(y.heard, at) + 3) // 4 * 4
+    m.word_at = -1
+    if place + 4 <= y.heard_end
+      m.word_at = get_int32(y.heard, place)
   else if what == 3
     m.letters = heard_text(y, at)
   else if what == 5

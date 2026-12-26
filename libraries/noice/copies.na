@@ -1,7 +1,7 @@
 # Copy and paste on Linux, and files that are dropped on a window.
 #
 # On Wayland, a copy stays in the program that made it, which hands it over each time that somebody pastes. What the program copied is
-# in a file in memory. The functions for it know no window, so two variables of the program say what there is:
+# in a file in memory. The functions for it know no window, so two notes of the program, as in lines.na, say what there is:
 #   NOICE_COPY    what can be pasted: "own", the file and its kind, or the socket of a window, the number of the offer and the names
 #                 of the text and of the picture in it, with | between them
 #   NOICE_COPIES  what the window with the keyboard has to tell the desktop: the file and its kind
@@ -10,6 +10,7 @@ use direct
 use draw
 use files
 use gpu
+use lines
 use noice
 use paths
 use png
@@ -32,6 +33,13 @@ record Offer id=0 kinds:[text]
 
 # What this program offers: its number for the desktop, or 0, and the file that has it.
 record Offered source=0 file=-1 picture=false
+
+# A copy on its way to another program: its own number for the file, the pipe, how far it is, and when something was taken last.
+record Handing file=-1 to=-1 at:bytes since=0
+
+# The most that is pasted, in bytes, and the longest that it may take, in microseconds.
+const most_pasted = 268435456
+const longest_paste = 10000000
 
 const text_kinds = "text/plain;charset=utf-8 UTF8_STRING text/plain TEXT STRING"
 const picture_kinds = "image/png image/bmp image/jpeg image/webp image/gif"
@@ -69,21 +77,21 @@ fn keep_copy(what: text, picture: bool) -> bool
   let kind = "text"
   if picture
     kind = "picture"
-  let waits = split(c_variable("NOICE_COPIES"), "|")
+  let waits = split(text_of_note("NOICE_COPIES"), "|")
   if length(waits) == 2
     c_close(file_number(waits[0]))
-  set_variable("NOICE_COPIES", f"{file}|{kind}")
-  set_variable("NOICE_COPY", f"own|{file}|{kind}")
+  set_note("NOICE_COPIES", f"{file}|{kind}")
+  set_note("NOICE_COPY", f"own|{file}|{kind}")
   return true
 
 # The desktop only takes a copy from the window that has the keyboard, with the number of the last key or click.
 fn offer_copy(d: Direct, y: Wayland)
   if y.copying == 0 or y.last_serial == 0 or not d.focused
     return
-  let waits = split(c_variable("NOICE_COPIES"), "|")
+  let waits = split(text_of_note("NOICE_COPIES"), "|")
   if length(waits) != 2
     return
-  set_variable("NOICE_COPIES", "")
+  set_note("NOICE_COPIES", "")
   let source = new_thing(y, Thing.source)
   let out = Offered(source=source, file=file_number(waits[0]), picture=waits[1] == "picture")
   say(y, y.copies, 0, [source])
@@ -100,10 +108,19 @@ fn offer_copy(d: Direct, y: Wayland)
 fn hear_source(y: Wayland, id: int, what: int)
   if what == 1 and length(y.files) > 0
     let to = remove(y.files, 0)
+    let file = -1
     for out in y.offered
-      if out.source == id
-        hand_over_copy(out.file, to)
-    c_close(to)
+      if out.source == id and file < 0
+        # A number of its own, because something else can be copied before the other program has all. 1030 makes it, not for programs that
+        # this one starts.
+        file = c_change_open(out.file, 1030, 3)
+    if file < 0
+      c_close(to)
+      return
+    # 4 and 2048 are to go on when the pipe is full.
+    c_change_open(to, 4, 2048)
+    push(y.handing, Handing(file=file, to=to, at=bytes(8), since=clock()))
+    hand_over_copies(y)
   else if what == 2
     # Something else was copied since.
     for i, out in y.offered
@@ -116,27 +133,49 @@ fn hear_source(y: Wayland, id: int, what: int)
 
 fn forget_copy(file: int)
   c_close(file)
-  if starts_with(c_variable("NOICE_COPY"), f"own|{file}|")
-    set_variable("NOICE_COPY", "")
+  if starts_with(text_of_note("NOICE_COPY"), f"own|{file}|")
+    set_note("NOICE_COPY", "")
 
-# shortcut: the window stands still while the other program takes a long copy, for two seconds at most when that one doesn't read.
-fn hand_over_copy(file: int, to: int)
+# Gives the other programs as much as they take now. The rest goes when they have read that, or never when one reads nothing for
+# half a minute.
+fn hand_over_copies(y: Wayland)
+  if length(y.handing) == 0
+    return
   # Or the program would end when the other one stops reading. 13 is that signal, and 1 leaves it out.
   let was = c_on_signal(13, 1)
-  let at = bytes(8)
-  while is_ready(to, 4, 2000)
-    # A pipe that is ready takes at least so many bytes.
-    if c_send_file(to, file, at, 4096) <= 0
-      break
+  let i = 0
+  while i < length(y.handing)
+    let to = y.handing[i].to
+    let count = c_send_file(to, y.handing[i].file, y.handing[i].at, 65536)
+    let goes_on = count > 0
+    if goes_on
+      y.handing[i].since = clock()
+    else if count < 0
+      goes_on = contains([4, 11], error_number()) and clock() - y.handing[i].since < 30000000
+    if goes_on
+      i += 1
+    else
+      c_close(to)
+      c_close(y.handing[i].file)
+      remove(y.handing, i)
   c_on_signal(13, was)
 
 # When a window closes, what it offered goes with it.
 fn close_copies(y: Wayland)
+  # What is on its way gets two more seconds.
+  let until = clock() + 2000000
+  while length(y.handing) > 0 and clock() < until
+    is_ready(y.handing[0].to, 4, 50)
+    hand_over_copies(y)
+  for each in y.handing
+    c_close(each.to)
+    c_close(each.file)
+  y.handing = []
   for out in y.offered
     forget_copy(out.file)
   y.offered = []
-  if starts_with(c_variable("NOICE_COPY"), f"{y.socket}|")
-    set_variable("NOICE_COPY", "")
+  if starts_with(text_of_note("NOICE_COPY"), f"{y.socket}|")
+    set_note("NOICE_COPY", "")
 
 # Pasting.
 
@@ -246,10 +285,10 @@ fn note_offer(y: Wayland)
         # `keep_copy` said it already, and the desktop would only send it around.
         return
       said = f"{y.socket}|{offer.id}|{first_kind(offer, text_kinds)}|{first_kind(offer, picture_kinds)}"
-  if said != "" or not starts_with(c_variable("NOICE_COPY"), "own|")
-    set_variable("NOICE_COPY", said)
+  if said != "" or not starts_with(text_of_note("NOICE_COPY"), "own|")
+    set_note("NOICE_COPY", said)
 
-# What another program hands over. Only the socket is needed, so the function for the text doesn't have to know the window.
+# What another program hands over, or "" when it doesn't get done, because half of a text would look like all of it. Only the socket is needed, so the function for the text doesn't have to know the window.
 fn received(socket: int, offer: int, kind: text) -> text
   let ends = bytes(8)
   # So that programs that this one starts don't keep it open.
@@ -263,12 +302,21 @@ fn received(socket: int, offer: int, kind: text) -> text
   c_close(to)
   let parts: [text] = []
   let some = bytes(65536)
-  while is_ready(from, 1, 3000)
-    let count = c_read_some(from, some, 65536)
-    if count <= 0
-      break
-    push(parts, text_in_bytes(some, count))
+  let size = 0
+  let until = clock() + longest_paste
+  let count = 1
+  while count > 0
+    count = -1
+    let left = (until - clock()) // 1000
+    if left > 0 and size < most_pasted and is_ready(from, 1, min(left, 3000))
+      count = c_read_some(from, some, 65536)
+    if count > 0
+      push(parts, text_in_bytes(some, count))
+      size += count
   c_close(from)
+  if count < 0
+    print_error("The other program didn't hand over all of what it copied, so nothing was pasted.")
+    return ""
   return join(parts, "")
 
 fn own_copy(file: int) -> text
@@ -286,7 +334,7 @@ fn own_copy(file: int) -> text
 
 # The text that can be pasted, or the file of the picture.
 fn what_was_copied(picture: bool) -> text
-  let parts = split(c_variable("NOICE_COPY"), "|")
+  let parts = split(text_of_note("NOICE_COPY"), "|")
   if length(parts) == 3
     if (parts[2] == "picture") != picture
       return ""
@@ -299,7 +347,7 @@ fn what_was_copied(picture: bool) -> text
   return received(file_number(parts[0]), file_number(parts[1]), kind)
 
 fn is_picture_there() -> bool
-  let parts = split(c_variable("NOICE_COPY"), "|")
+  let parts = split(text_of_note("NOICE_COPY"), "|")
   if length(parts) == 3
     return parts[2] == "picture"
   return length(parts) == 4 and parts[3] != ""

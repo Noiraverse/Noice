@@ -353,7 +353,9 @@ fn mix_on(device: int, ahead: int, longest: int) -> bool
       return true
     line_set(device, dev_shift, next_turn(device))
     if not start_server(device)
-      line_set(device, dev_left_at, clock())
+      # One that doesn't answer holds up the window, so it isn't asked again soon.
+      let waits = pick_int(clock() - begun > 500000, 30000000, 0)
+      line_set(device, dev_left_at, clock() + waits)
       return true
     line_set(device, dev_mixed, 0)
     line_set(device, dev_sent, line_get(device, dev_shift))

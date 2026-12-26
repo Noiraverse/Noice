@@ -2,6 +2,7 @@
 # line: a voice of XAudio2 with the pieces of its sound that wait there.
 # A step in the loudness or a jump would crack. So the old line ends there, a short one that fades out takes its place, and a new line
 # fades in from the same moment. XAudio2 does all of that between two of its turns, which last 10 milliseconds.
+use copies
 use direct
 use mixer
 use music
@@ -394,13 +395,13 @@ fn push_tape(tape: int)
 # program is in the name.
 fn set_note(name: text, value: text)
   if platform() != "windows"
-    set_variable(name, value)
+    set_variable(f"{name}.{c_own_number()}", value)
     return
   set_note_of_process(f"{name}.{w_program_number()}", value)
 
 fn text_of_note(name: text) -> text
   if platform() != "windows"
-    return c_variable(name)
+    return c_variable(f"{name}.{c_own_number()}")
   let real = f"{name}.{w_program_number()}"
   let size = note_of_process(real, bytes(1), 0)
   if size <= 1

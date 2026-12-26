@@ -66,7 +66,8 @@ fn tell_on_linux(window: Window, title: text, what: text) -> bool
       d.bus = none
     return false
   let end = whole_in(can) + 4
-  while can.at < end
+  # Behind the end of the letter, there is nothing more to read.
+  while can.at < min(end, length(can.body))
     if word_in(can) == "body-markup"
       # These signs would mean something there.
       said = replace(replace(replace(said, "&", "&amp;"), "<", "&lt;"), ">", "&gt;")

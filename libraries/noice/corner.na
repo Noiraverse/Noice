@@ -43,41 +43,37 @@ fn update_corner(window: Window, d: Direct, tray: Tray, file: text, tip: text, i
     tell_bar(tray, "/MenuBar", menu_face, "LayoutUpdated", "ui", body)
   if is_new
     tray.bus = open_bus()
-    if not is_in_corner(tray)
+    if not tray.bus
       tray.failed = true
-      end_corner(d, tray)
       return
-    if tray.bus
-      tray.handle = tray.bus.socket
-      d.tray = tray.handle
+    tray.handle = tray.bus.socket
+    d.tray = tray.handle
+    ask_bar(tray)
   look_at_corner(d, tray)
 
 fn tell_bar(tray: Tray, path: text, face: text, name: text, signs: text, body: [int])
   if tray.bus
     send_letter(tray.bus, news_letter, 0, "", path, face, name, signs, body)
 
-# Asks the bar to show the icon, and answers its questions meanwhile. It hears when the bar starts again, too.
-fn is_in_corner(tray: Tray) -> bool
+# Asks the bar to show the icon, and answers its questions meanwhile. It hears when the bar starts, which may be later or again, too.
+fn ask_bar(tray: Tray)
   if not tray.bus
-    return false
+    return
   let bus = tray.bus
   let rule: [int] = []
   add_word(rule, "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='" + watcher_name + "'")
   send_letter(bus, asks_letter, 0, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "AddMatch", "s", rule)
-  let number = ask_for_corner(bus)
+  ask_for_corner(tray, bus)
   let until = clock() + 1000000
-  while number != 0 and clock() < until
+  while tray.asked != 0 and bus.socket >= 0 and clock() < until
     let letter = next_letter(bus, max((until - clock()) // 1000, 1))
     if letter
-      if letter.answers == number
-        return letter.kind == answers_letter
       take_letter(tray, bus, letter)
-  return false
 
-fn ask_for_corner(bus: Bus) -> int
+fn ask_for_corner(tray: Tray, bus: Bus)
   let body: [int] = []
   add_word(body, "/StatusNotifierItem")
-  return send_letter(bus, asks_letter, 0, watcher_name, "/StatusNotifierWatcher", watcher_name, "RegisterStatusNotifierItem", "s", body)
+  tray.asked = send_letter(bus, asks_letter, 0, watcher_name, "/StatusNotifierWatcher", watcher_name, "RegisterStatusNotifierItem", "s", body)
 
 # Whether something was chosen.
 fn look_at_corner(d: Direct, tray: Tray) -> bool
@@ -99,14 +95,20 @@ fn end_corner(d: Direct, tray: Tray)
     close_bus(tray.bus)
   tray.bus = none
   tray.handle = 0
+  tray.there = false
   d.tray = 0
 
 fn take_letter(tray: Tray, bus: Bus, letter: Note)
   if letter.kind == news_letter and letter.name == "NameOwnerChanged"
     let name = word_in(letter)
     word_in(letter)
-    if name == watcher_name and word_in(letter) != ""
-      ask_for_corner(bus)
+    if name == watcher_name
+      tray.there = false
+      if word_in(letter) != ""
+        ask_for_corner(tray, bus)
+  if tray.asked != 0 and letter.answers == tray.asked
+    tray.asked = 0
+    tray.there = letter.kind == answers_letter
   if letter.kind != asks_letter
     return
   let out: [int] = []

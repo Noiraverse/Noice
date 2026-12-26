@@ -1,7 +1,20 @@
 # Plays sounds and checks when they end.
 use noice
 
+# Another program with sound, which this one starts. It gets a copy of all variables, and may use nothing of the sound in them.
+fn child()
+  let speaker = noice.open_speaker()
+  let opened = noice.open_sheet(100, 100, 1.0)
+  if opened
+    for turn in 0..5
+      noice.next_input(opened, noice.Input(), 10)
+    noice.close_window(opened)
+  noice.close_speaker(speaker)
+
 fn main()
+  if length(args()) > 0 and args()[0] == "child"
+    child()
+    return
   let speaker = noice.open_speaker()
   if speaker.device == 0
     print("there is no speaker here")
@@ -20,6 +33,14 @@ fn main()
   sleep(600000)
   expect(not noice.is_playing(speaker, once))
   expect(noice.is_playing(speaker, music) and noice.is_playing(speaker, held))
+  if platform() == "linux"
+    let opened = noice.open_sheet(100, 100, 1.0)
+    if opened
+      let job = noice.start_program(opened, ["/proc/self/exe", "child"], "") else 0
+      while noice.is_running(opened, job)
+        noice.next_input(opened, noice.Input(), 50)
+      expect(noice.program_code(opened, job) == 0)
+      noice.close_window(opened)
   noice.pause_sound(speaker, held, false)
   noice.set_volume(speaker, music, 0.1)
   noice.set_pitch(speaker, music, 2.0)

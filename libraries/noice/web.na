@@ -108,7 +108,7 @@ fn do_web_answer(window: Window, which: int) -> Answer
     return large
   let said = window.jobs[i].said
   let out = Answer(done=true)
-  if window.jobs[i].code != 0
+  if window.jobs[i].code != 0 or window.jobs[i].large
     out.problem = "it was stopped"
     # 63 is curl's own number for this.
     if window.jobs[i].part != "" and (window.jobs[i].large or window.jobs[i].code == 63)

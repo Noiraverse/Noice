@@ -116,7 +116,8 @@ fn whole_path(path: text) -> text or mistake
   if last_slash(path) >= 0
     folder = folder_around(path)
   if platform() == "linux"
-    let found = real_path(folder, bytes(4096))
+    let room = bytes(4096)
+    let found = real_path(folder, room)
     if found == 0
       fail "there is no folder " + folder
     folder = text_at(found)
@@ -183,7 +184,8 @@ fn real_name(path: text, through: bool) -> text or mistake
   if not through
     return try whole_path(path)
   if platform() == "linux"
-    let found = real_path(path, bytes(4096))
+    let room = bytes(4096)
+    let found = real_path(path, room)
     if found == 0
       fail "there is no folder " + path
     return text_at(found)
@@ -255,7 +257,8 @@ fn is_top_there(whole: text) -> bool
 fn folders_above(folder: text) -> [text] or mistake
   let out: [text] = []
   if platform() == "linux"
-    let found = real_path(folder, bytes(4096))
+    let room = bytes(4096)
+    let found = real_path(folder, room)
     if found == 0
       fail "there is no folder " + folder
     let at = text_at(found)
@@ -350,13 +353,22 @@ fn delete_whole(path: text) or mistake
     fail "can't delete " + path + ": " + problem.message
 
 fn delete_it(path: text) or mistake
+  try delete_moved(path, "")
+
+# The same after `path` was copied to `copied`, or "". What came into a folder after that isn't in the copy, so it stays.
+fn delete_moved(path: text, copied: text) or mistake
   if platform() == "windows"
-    try delete_there(path)
+    try delete_there(path, copied)
   else if platform() == "linux"
-    try delete_at(from_here, path)
+    try delete_at(from_here, path, copied)
 
 # `path` is a name in the open folder `at`.
-fn delete_at(at: int, path: text) or mistake
+fn delete_at(at: int, path: text, copied: text) or mistake
+  if copied != ""
+    let own = bytes(256)
+    # A file that grew since is more than its copy.
+    if kind_at(at, path, own) == 8 and kind_at(from_here, copied, bytes(256)) == 8 and size_in(own) != size_there(copied)
+      fail last_name(path) + " was changed meanwhile"
   # This takes away a file or a link, and never a folder.
   if c_unlinkat(at, path, 0) == 0
     return
@@ -377,18 +389,30 @@ fn delete_at(at: int, path: text) or mistake
   let folder = c_openat(at, path, as_folder, 0)
   if folder < 0
     fail last_name(path) + ": " + c_strerror(error_number())
-  empty_out(folder) else problem
+  empty_out(folder, copied) else problem
     c_close(folder)
     fail problem.message
   c_close(folder)
   if c_unlinkat(at, path, 512) != 0 and error_number() != 2
     fail last_name(path) + ": " + c_strerror(error_number())
 
-fn empty_out(folder: int) or mistake
+fn empty_out(folder: int, copied: text) or mistake
   for name in try list_folder(f"/proc/self/fd/{folder}")
-    try delete_at(folder, name)
+    if copied == ""
+      try delete_at(folder, name, "")
+    else if is_present(in_folder(copied, name))
+      try delete_at(folder, name, in_folder(copied, name))
 
-fn delete_there(path: text) or mistake
+# How large a file is, from what `kind_at` found out.
+fn size_in(about: bytes) -> int
+  return address_in(about, 40)
+
+fn size_there(path: text) -> int
+  let about = bytes(256)
+  kind_at(from_here, path, about)
+  return size_in(about)
+
+fn delete_there(path: text, copied: text) or mistake
   let wide = wide_path(path)
   let about = attributes_of(wide)
   if about == -1
@@ -402,7 +426,7 @@ fn delete_there(path: text) or mistake
       fail last_name(path) + " can't be opened. Another program may use it"
     if not held_is_link(held)
       # Nobody can put a link in its place as long as it's held.
-      empty_there(path) else problem
+      empty_there(path, copied) else problem
         close_handle(held)
         fail problem.message
     close_handle(held)
@@ -423,9 +447,12 @@ fn delete_there(path: text) or mistake
     set_attributes(wide, about)
   fail last_name(path) + " can't be deleted. Another program may have it open, or this person may not do it"
 
-fn empty_there(path: text) or mistake
+fn empty_there(path: text, copied: text) or mistake
   for name in try list_folder(path)
-    try delete_there(in_folder(path, name))
+    if copied == ""
+      try delete_there(in_folder(path, name), "")
+    else if is_present(in_folder(copied, name))
+      try delete_there(in_folder(path, name), in_folder(copied, name))
 
 # Where something may go: a name that is free, in a folder that is there.
 fn may_come(path: text) -> text or mistake
@@ -472,19 +499,38 @@ fn move_it(from: text, to: text) or mistake
       fail is_taken
     if wrong == 22 or wrong == 38
       # Some disks don't know the 1. It also comes for a folder that would go into itself, which fails again here.
-      if is_present(to)
-        fail is_taken
-      if rename_path(from, to)
+      wrong = rename_to_new(from, to)
+      if wrong == 0
         return
-      wrong = error_number()
+      if wrong == 17
+        fail is_taken
       if wrong == 22
         fail "a folder can't go into itself"
     if wrong != 18
       fail c_strerror(wrong)
   # It's another disk.
   try copy_it(from, to)
-  delete_it(from) else problem
+  delete_moved(from, to) else problem
     fail "it was copied, but the old one is still there, at least a part of it: " + problem.message
+
+# For disks that can't rename without replacing. An empty file or folder takes the name first, which fails when it is there already, and only
+# that is replaced. 0, or the number of what went wrong, with 17 for a name that is taken.
+fn rename_to_new(from: text, to: text) -> int
+  let folder = kind_at(from_here, from, bytes(256)) == 4
+  if folder
+    if c_mkdir(to, 448) != 0
+      return error_number()
+  else
+    let new = c_open(to, as_new, 384)
+    if new < 0
+      return error_number()
+    c_close(new)
+  if rename_path(from, to)
+    return 0
+  let wrong = error_number()
+  # 512 is for a folder.
+  c_unlinkat(from_here, to, pick_int(folder, 512, 0))
+  return wrong
 
 # Some versions of Windows only say "not allowed" when a folder should go to another disk.
 fn is_other_disk(from: text, to: text) -> bool
@@ -571,7 +617,7 @@ fn fill_folder(folder: int, to: text, about: bytes) or mistake
     fail last_name(to) + ": " + c_strerror(error_number())
   for name in names
     copy_at(folder, name, to + "/" + name) else problem
-      delete_at(from_here, to) else more
+      delete_at(from_here, to, "") else more
         fail problem.message + ". A part of the copy is still there: " + more.message
       fail problem.message
   c_chmod(to, rights_in(about))
@@ -651,7 +697,7 @@ fn copy_held(from: text, to: text, folder: bool, held: int) or mistake
     fail last_name(to) + " can't be made"
   for name in names
     copy_there(in_folder(from, name), in_folder(to, name)) else problem
-      delete_there(to) else more
+      delete_there(to, "") else more
         fail problem.message + ". A part of the copy is still there: " + more.message
       fail problem.message
 
@@ -703,7 +749,8 @@ fn disk_near(path: text) -> int
   let folder = copy(path)
   while not is_folder(folder) and not is_top(folder)
     folder = folder_around(folder)
-  let found = real_path(folder, bytes(4096))
+  let room = bytes(4096)
+  let found = real_path(folder, room)
   if found != 0
     folder = text_at(found)
   return disk_of(folder)
@@ -743,12 +790,9 @@ fn trash_into(trash: text, path: text, was: text) or mistake
     let wrong = error_number()
     if wrong == 22 or wrong == 38
       # A disk that doesn't know "replace nothing".
-      if is_present(f"{trash}/files/{new}")
-        wrong = 17
-      else if rename_path(path, f"{trash}/files/{new}")
+      wrong = rename_to_new(path, f"{trash}/files/{new}")
+      if wrong == 0
         return
-      else
-        wrong = error_number()
     c_unlinkat(from_here, info, 0)
     if wrong == 18
       fail "it's on another disk than the trash"

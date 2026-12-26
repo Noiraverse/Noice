@@ -1555,7 +1555,16 @@ fn put_back_direct(window: Window, d: Direct) -> bool
 
 fn close_direct(window: Window, d: Direct)
   if platform() != "windows"
+    if d.vulkan
+      end_vulkan(d.vulkan)
+    d.vulkan = none
     window.glass = none
+    let pads = d.pads
+    if pads
+      close_sticks(pads)
+    if d.bus
+      close_bus(d.bus)
+    d.bus = none
     close_wayland(wayland_of(window))
     return
   free_direct_mouse(d)
@@ -2026,12 +2035,13 @@ fn show_direct(window: Window)
   window.pass = 0
   if is_painted(window)
     let begun = clock()
+    # On Linux, the desktop may still read all pictures, and then this one is skipped.
+    d.skipped = false
     show_plain(window, d)
     d.spent += clock() - begun
     note_work(window, d)
     show_first(window, d)
     note_paper(window, d)
-    d.skipped = false
     look_again(window, d)
     wait_for_turn(window)
     return

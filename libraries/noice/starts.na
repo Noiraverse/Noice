@@ -165,6 +165,14 @@ fn end_on_linux(job: Job)
   if job.input != 0
     c_close(job.input)
   if job.handle != 0
+    # One that was asked to end gets a second for it.
+    let begun = clock()
+    let now = false
+    while not has_ended_on_linux(job, bytes(4)) and clock() - begun < 2000000
+      if not now and clock() - begun > 1000000
+        now = true
+        stop_on_linux(job, true)
+      sleep(2000)
     # Now its number is free, if it has ended.
     c_look_after(1, job.handle, bytes(128), 5)
 

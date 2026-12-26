@@ -47,9 +47,15 @@ fn open_bus() -> Bus?
   if not send_on_bus(bus, bytes_of(from_bytes([0]) + "AUTH EXTERNAL " + who + "\r\n")) or not is_ready(bus.socket, 1, 1000)
     close_bus(bus)
     return none
+  # The answer is one line, which can come in pieces.
   let said = bytes(1024)
-  let count = c_take(bus.socket, vk_address(said, said, 0), 1024, 64)
-  if count < 2 or not starts_with(text_in_bytes(said, count), "OK") or not send_on_bus(bus, bytes_of("BEGIN\r\n"))
+  let count = 0
+  while count < 1024 and not contains(text_in_bytes(said, count), "\n") and is_ready(bus.socket, 1, 1000)
+    let more = c_take(bus.socket, vk_address(said, said, 0) + count, 1024 - count, 64)
+    if more <= 0
+      break
+    count += more
+  if not starts_with(text_in_bytes(said, count), "OK") or not contains(text_in_bytes(said, count), "\n") or not send_on_bus(bus, bytes_of("BEGIN\r\n"))
     close_bus(bus)
     return none
   if not ask_bus(bus, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "Hello", "", [], 1000)

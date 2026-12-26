@@ -285,9 +285,10 @@ fn hear_job(job: Job) -> bool
     ended = wait_for_one(job.process, 0) == 0
   else
     ended = has_ended_on_linux(job, code)
-  if not ended and not job.large and too_much_saved(job)
+  if not job.large and too_much_saved(job)
     job.large = true
-    kill_job(job, true)
+    if not ended
+      kill_job(job, true)
   let parts: [text] = []
   let room = min(most_waiting - length(job.said), job_most)
   let count = 1

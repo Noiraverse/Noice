@@ -37,6 +37,7 @@ fn do_size_sheet(window: Window, w: int, h: int, scale: number)
 fn do_take_sheet(window: Window, block: bytes) -> bool
   if platform() == "windows"
     return false
+  direct_waiting(window)
   if window.back >= 0
     # Nothing was drawn since `clear`.
     draw_own(window, Ui())

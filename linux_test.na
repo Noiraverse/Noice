@@ -25,6 +25,8 @@ fn main()
   else
     try_window(t)
     try_copies(t)
+    try try_many(t)
+    try try_moving(t)
     try_strip(t)
     try try_programs(t)
     if environment("DBUS_SESSION_BUS_ADDRESS") != ""
@@ -118,6 +120,9 @@ fn try_programs(t: Test) or mistake
   sleep(1500000)
   same(t, "a file of a website", try asked_for(window, "http://127.0.0.1:8765/song.ogg"), "200 true ")
   same(t, "a page that isn't there", try asked_for(window, "http://127.0.0.1:8765/none"), "404 true ")
+  # One that doesn't want to end.
+  let stubborn = try noice.start_program(window, ["sh", "-c", "trap '' 15; while true; do sleep 0.1; done; echo noice-stubborn"], "")
+  same(t, "a program that ignores the end", text(noice.is_running(window, stubborn)), "true")
   same(t, "that the server still runs", text(noice.is_running(window, server)), "true")
   # The way to the browser, with a program of the test in its place.
   if exists("build/xdg-open")
@@ -127,6 +132,7 @@ fn try_programs(t: Test) or mistake
   noice.close_window(window)
   sleep(300000)
   let after = noice.open_window("After", 200, 100, 0)
+  same(t, "the program that ignored the end", said_by(after, ["pgrep", "-f", "while true; do sleep 0.1; done; echo noice-[s]tubborn"]), "1")
   same(t, "a website that is gone", try asked_for(after, "http://127.0.0.1:8765/song.ogg"), "0 false problem")
   noice.close_window(after)
 
@@ -146,6 +152,10 @@ fn asked_for(window: noice.Window, address: text) -> text or mistake
 fn try_desk(t: Test) or mistake
   let window = noice.open_app("Desk", 400, 200)
   let ui = noice.Ui()
+  # The program is there before the bar with the icons.
+  if noice.next_frame(window, ui, [])
+    same(t, "an icon without a bar", text(noice.tray_menu(window, "samples/cat.png", "My clock", ["Open", "-", "Sound_off", "Quit"])), "-1")
+    same(t, "hiding a window without a bar", text(noice.hide_window(window)), "false")
   let desk = try noice.start_program(window, ["python3", "tools/desk.py"], "")
   let said = ""
   let begun = clock()
@@ -163,13 +173,12 @@ fn try_desk(t: Test) or mistake
       same(t, "that the person likes dark apps", text(noice.system_is_light()), "false")
       same(t, "a message", text(noice.tell_person(window, "Export", "1 < 2 & more")), "true")
       same(t, "another message", text(noice.tell_person(window, "", "đỏ")), "true")
-      same(t, "hiding a window without an icon", text(noice.hide_window(window)), "false")
     let now = noice.tray_menu(window, "samples/cat.png", "My clock", ["Open", "-", "Sound_off", "Quit"])
     if now >= 0 and chosen < 0
       chosen = now
       hides = noice.hide_window(window)
       noice.show_window(window)
-    if chosen >= 0 and contains(said, "chosen")
+    if chosen >= 0 and contains(said, "chosen") and contains(said, "message Desk 7")
       break
   same(t, "the entry of the menu", text(chosen), "2")
   same(t, "hiding a window", text(hides), "true")
@@ -201,7 +210,65 @@ fn try_copies(t: Test)
   same(t, "what another program copied", value, "ä copya")
   let back = read_file(pasted) else ""
   same(t, "what another program pasted", back, "ä copya")
+  # A long copy goes to a program that reads nothing for two seconds, and the window goes on meanwhile.
+  let long = "0123456789abcdef"
+  while length(long) < 4000000
+    long += long
+  same(t, "a long copy", text(noice.copy_text(long)), "true")
+  begun = clock()
+  let last = clock()
+  let longest = 0
+  other = 0
+  while noice.next_frame(window, ui, [])
+    longest = max(longest, clock() - last)
+    last = clock()
+    noice.every(window, 0.05)
+    if other == 0 and clock() - begun > 500000
+      other = start("sh", ["-c", f"wl-paste -n | (sleep 2; wc -c) > {pasted}"], "", "")
+      last = clock()
+    if other != 0 and finished(other) or clock() - begun > 20000000
+      break
+  back = read_file(pasted) else ""
+  same(t, "how much of a long copy arrived", trim(back), text(length(long)))
+  same(t, f"the longest frame meanwhile, which was {longest // 1000} ms", text(longest < 1000000), "true")
   noice.close_window(window)
+
+# Windows that come and go leave no files open.
+fn try_many(t: Test) or mistake
+  let count = 0
+  for i in 0..8
+    let window = noice.open_app("Many", 200, 100)
+    let ui = noice.Ui()
+    for turn in 0..3
+      if noice.next_frame(window, ui, [])
+        noice.label(ui, "Many", 1.0)
+        noice.every(window, 0.01)
+    noice.close_window(window)
+    if i == 1
+      count = length(try noice.read_folder("/proc/self/fd"))
+  same(t, "the files that are open after many windows", text(length(try noice.read_folder("/proc/self/fd"))), text(count))
+
+# A folder goes to another disk while another program still writes into it. Nothing of that may get lost.
+fn try_moving(t: Test) or mistake
+  let from = "build/moves"
+  let to = f"/dev/shm/noice-moves-{clock()}"
+  try create_folder(from)
+  for i in 0..2000
+    try write_file(f"{from}/old{i}", "old")
+  let writer = start("sh", ["-c", f"i=0; while [ $i -lt 3000 ] && [ -d {from} ]; do echo new > {from}/new$i && i=$((i+1)); done; echo $i > build/written.txt"], "", "")
+  sleep(20000)
+  noice.move_file(from, to) else problem
+    # The old folder stays when something came into it.
+    same(t, "why a folder is still there", text(contains(problem.message, "is still there")), "true")
+  finish_all(writer)
+  let said = try read_file("build/written.txt")
+  let written = int(trim(said)) else 0
+  let count = length(try noice.read_folder(to))
+  if exists(from)
+    count += length(try noice.read_folder(from))
+    try noice.delete_all(from)
+  try noice.delete_all(to)
+  same(t, "the files after a folder was moved", text(count), text(2000 + written))
 
 # A window whose title bar Noice draws itself. It fills the screen of sway, with the bar above its own part.
 fn try_bar(t: Test)
