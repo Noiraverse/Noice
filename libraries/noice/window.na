@@ -1,4 +1,5 @@
 # What happens to a window, and what the program gets of it.
+use android
 use direct
 use act
 use noice
@@ -375,6 +376,8 @@ fn is_late(window: Window, said: text) -> bool
 
 # Where the system puts the window of an input method: below the line with the cursor.
 fn tell_line(window: Window, ui: Ui)
+  if platform() == "android"
+    tell_around(window, ui)
   if length(ui.line) == 0
     return
   if window.direct

@@ -54,6 +54,7 @@ On a touch screen, widgets work with fingers without a change to the program. A 
 | The finger | What happens |
 |---|---|
 | Taps | A click where it was, when it comes up. Sliding off a button first leaves the button alone |
+| Rests on a text box or a text that can be selected | It selects the word, or leaves what is selected already |
 | Moves over something that scrolls | It scrolls, and rolls on when the finger leaves it moving. A tap stops that |
 | Stays for half a second | The menu of `context` opens, or the tip of `hint` comes. Neither presses the widget |
 | Stays for half a second and moves then | What can be dragged goes along: rows with `movable` or `drags_next`, cells and text that get marked, and drawings in a list |

@@ -1,10 +1,11 @@
-# The graphics card on Linux, for vulkan.na.
+# The graphics card on Linux and Android, for vulkan.na.
 #
 # A program has to start without Vulkan too, so nothing is linked to it. Linux gives the address of each function, and a few lines of
 # machine code call it, because Noira can't. They run as the comparison of `bsearch`, a function of C that calls what it is given.
 #
 # Vulkan can't show a picture in a window that wayland.na opened itself, because it only knows windows of the library for Wayland. So the
-# card draws into a picture of its own, and copies it to memory that the desktop reads.
+# card draws into a picture of its own, and copies it to memory that the desktop reads. Android's screen is one that Vulkan knows, so
+# there it works as on Windows, and only the calls are from here.
 use direct
 use dots
 use gpu
@@ -34,11 +35,15 @@ fn arm_code() -> [int]
 fn made_caller() -> int
   # Byte 18 of a program says which processor it is for: 62 for PCs, and 183 for ARM with 64 bits.
   let head = bytes(24)
-  let own = c_open("/proc/self/exe", 524288, 0)
-  if own < 0
-    return 0
-  c_read_at(own, head, 20, 0)
-  c_close(own)
+  if platform() == "android"
+    # Noira only makes apps for this one, and the program that runs them isn't for apps to read.
+    put_byte(head, 18, 183)
+  else
+    let own = c_open("/proc/self/exe", 524288, 0)
+    if own < 0
+      return 0
+    c_read_at(own, head, 20, 0)
+    c_close(own)
   let code = pc_code()
   if get_byte(head, 18) == 183
     code = arm_code()
@@ -79,13 +84,16 @@ fn first_function(v: Vulkan) -> int
     v.why = "Linux didn't let the program call the graphics card"
     return 0
   # 2 finds everything at once.
-  let library_place = c_open_library("libvulkan.so.1", 2)
+  let name = "libvulkan.so.1"
+  if platform() == "android"
+    name = "libvulkan.so"
+  let library_place = c_open_library(name, 2)
   if library_place == 0
-    v.why = "there is no libvulkan.so.1"
+    v.why = "there is no " + name
     return 0
   let out = c_function_in(library_place, "vkGetInstanceProcAddr")
   if out == 0
-    v.why = "libvulkan.so.1 has no vkGetInstanceProcAddr"
+    v.why = name + " has no vkGetInstanceProcAddr"
   return out
 
 # As `has_images`, for a window of this size.

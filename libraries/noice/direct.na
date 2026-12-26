@@ -375,7 +375,9 @@ fn open_on_linux(title: text, w: int, h: int, flags: int, plain: bool, scenes: b
   if made
     let own = made.direct
     if own
-      if not plain and environment("NOICE_DIRECT") == "vulkan"
+      # A screen of Android that the processor drew on can't go to the card any more, and a phone has many dots. So the card has it from
+      # the start.
+      if not plain and (variable("NOICE_DIRECT") == "vulkan" or platform() == "android" and variable("NOICE_DIRECT") != "processor")
         start_card(own, made.handle)
       else if not scenes
         say_who(own, "the processor")
@@ -405,7 +407,7 @@ fn no_window() -> Window
   return Window()
 
 fn say_who(d: Direct, who: text)
-  if environment("NOICE_DIRECT_SAYS") == "1"
+  if variable("NOICE_DIRECT_SAYS") == "1"
     print_error("Noice draws \"" + d.title + "\" with " + who)
 
 # Whether the window can draw with Vulkan from now on.
@@ -413,7 +415,7 @@ fn start_card(d: Direct, handle: int) -> bool
   let program = 0
   if platform() == "windows"
     program = w_program(0)
-  let v = start_vulkan(program, handle, environment("NOICE_DIRECT_PROCESSOR") == "1", d.scenes)
+  let v = start_vulkan(program, handle, variable("NOICE_DIRECT_PROCESSOR") == "1", d.scenes)
   if not v.ready
     d.why = v.why
     say_who(d, "the processor, because " + v.why)
@@ -425,6 +427,8 @@ fn start_card(d: Direct, handle: int) -> bool
   if platform() != "windows"
     v.wide = d.w
     v.high = d.h
+  if platform() == "android" and d.wayland and d.wayland.phone
+    v.screen = d.wayland.phone.screen
   v.can_wait = environment("NOICE_DIRECT_WAITS") != "chain" and knows_screen(d, handle)
   v.last_texture = d.last_picture
   d.white = made_texture(v, 1, 1, false)
@@ -1812,20 +1816,23 @@ fn add_layer(window: Window, ui: Ui)
       vk_copy_in(to + batch.at + ui.packed_end + 32, ui.glyphs, ui.glyphs_end)
   let place = direct_place(window, d)
   let known = bytes(length(batch.draws) * 256)
+  let area = around_window(window, d)
+  let wide = number(area[2])
+  let high = number(area[3])
   for i, draw in batch.draws
     let k = i * 256
     # Vulkan counts from the top, from -1 to 1.
-    put_number(known, k, place[2] * 2.0 / number(d.w))
-    put_number(known, k + 4, place[2] * 2.0 / number(d.h))
-    put_number(known, k + 8, place[0] * 2.0 / number(d.w) - 1.0)
-    put_number(known, k + 12, place[1] * 2.0 / number(d.h) - 1.0)
+    put_number(known, k, place[2] * 2.0 / wide)
+    put_number(known, k + 4, place[2] * 2.0 / high)
+    put_number(known, k + 8, (place[0] + number(area[0])) * 2.0 / wide - 1.0)
+    put_number(known, k + 12, (place[1] + number(area[1])) * 2.0 / high - 1.0)
     # The card counts packed records itself.
     put_int32(known, k + 16, pick_int(draw.packed, 0, draw.first))
     put_int32(known, k + 20, pick_int(draw.packed, batch.packed, start))
     put_int32(known, k + 24, bit_and(draw.how, 3))
     put_int32(known, k + 28, batch.glyphs)
-    put_number(known, k + 32, number(d.w) / 2.0)
-    put_number(known, k + 36, number(d.h) / 2.0)
+    put_number(known, k + 32, wide / 2.0)
+    put_number(known, k + 36, high / 2.0)
     put_number(known, k + 40, number(pick_int(v.samples > 1, 1, 0)))
   vk_copy_in(to + values, known, length(known))
   # Each letter has four corners, and its two triangles share two of them.
@@ -1893,12 +1900,12 @@ fn draw_layers(d: Direct, v: Vulkan, commands: int, w: int, h: int)
       shaders = true
       continue
     if shaders
-      use_boxes(v, commands, w, h)
+      use_boxes(v, commands, w + v.more_w, h + v.more_h)
       used = v.pipeline
       shaders = false
     let x = clamp(layer.inside[0], 0, w)
     let y = clamp(layer.inside[1], 0, h)
-    let inside = block_of(v, 16, [0, x, 4, y, 8, max(min(layer.inside[2], w) - x, 0), 12, max(min(layer.inside[3], h) - y, 0)])
+    let inside = block_of(v, 16, [0, x + v.left, 4, y + v.top, 8, max(min(layer.inside[2], w) - x, 0), 12, max(min(layer.inside[3], h) - y, 0)])
     vk(v, cmd_scissor, [commands, 0, 1, inside])
     vk(v, cmd_order, [commands, layer.order[0], layer.order[1], 0])
     vk(v, cmd_corners, [commands, 0, 1, block_of(v, 8, [0, layer.order[0]]), block_of(v, 8, [0, layer.order[2]])])
@@ -2069,13 +2076,13 @@ fn show_direct(window: Window)
     image = next_picture(v)
   if image >= 0
     let back = back_bits(d.back)
-    if platform() != "windows"
+    if not is_lent()
       # The desktop shows through this one, as through a canvas.
       back = canvas_bits(d.back)
     start_drawing(v, commands, pick_int(v.began, v.rest_pass, v.pass), v.frames[image], v.w, v.h, back)
-    draw_layers(d, v, commands, v.w, v.h)
+    draw_window(window, d, v, commands, v.w, v.h)
     vk(v, cmd_end_pass, [commands])
-    if platform() != "windows"
+    if not is_lent()
       copy_own_image(v, commands, image)
     mark_time(v)
   v.taken = -1
@@ -2088,13 +2095,13 @@ fn show_direct(window: Window)
   d.old_spares = take d.spares
   d.spares = []
   let good = true
-  if platform() != "windows" and image >= 0
+  if not is_lent() and image >= 0
     good = submit(v, -1)
   else if image >= 0 or v.recorded
     good = submit(v, image)
   else
     forget_commands(v)
-  if platform() != "windows" and good and image >= 0
+  if not is_lent() and good and image >= 0
     if not present_own(window, d, v)
       image = -1
   else if good and image >= 0
@@ -2116,6 +2123,29 @@ fn show_direct(window: Window)
   if image < 0 and v.paced
     # Nobody sees the window, so nothing holds the program back.
     sleep_exactly(15000000)
+
+# The layers of the window, into a picture of this size. On Android the picture has the whole screen, also what is under the clock of the
+# phone and the like, and that keeps the color of the window.
+fn draw_window(window: Window, d: Direct, v: Vulkan, commands: int, w: int, h: int)
+  if platform() != "android"
+    draw_layers(d, v, commands, w, h)
+    return
+  let area = around_window(window, d)
+  v.left = area[0]
+  v.top = area[1]
+  v.more_w = w - d.w
+  v.more_h = h - d.h
+  draw_layers(d, v, commands, d.w, d.h)
+  v.left = 0
+  v.top = 0
+  v.more_w = 0
+  v.more_h = 0
+
+# Where what is drawn now begins in its picture, and the size of that.
+fn around_window(window: Window, d: Direct) -> [int]
+  if platform() == "android" and d.canvas == 0
+    return phone_around(window, d)
+  return [0, 0, d.w, d.h]
 
 # The window may have another size by now than the picture that it just got. Then the next frame comes at once.
 fn look_again(window: Window, d: Direct)
@@ -2232,8 +2262,9 @@ fn read_direct(window: Window) -> Image
     d.shown_layers = []
   let v = vulkan_of(window)
   let commands = commands_of(v)
-  let w = d.w
-  let h = d.h
+  let area = around_window(window, d)
+  let w = area[2]
+  let h = area[3]
   let image = make(v, create_image, block_of(v, 88, [0, 14, 20, 1, 24, v.form, 28, w, 32, h, 36, 1, 40, 1, 44, 1, 48, 1, 52, 0, 56, 17]))
   let needs = space(v, 24)
   vk(v, image_needs, [v.device, image, needs])
@@ -2250,7 +2281,7 @@ fn read_direct(window: Window) -> Image
   if frame == 0 or not made_room(v, room, w * h * 4, 2, [14, 6])
     return Image()
   start_drawing(v, commands, v.read_pass, frame, w, h, back_bits(d.back))
-  draw_layers(d, v, commands, w, h)
+  draw_window(window, d, v, commands, w, h)
   vk(v, cmd_end_pass, [commands])
   let out = read_image(v, commands, image, room, w, h, v.form != plain_colors, true)
   drop_room(v, room)
@@ -2260,6 +2291,8 @@ fn read_direct(window: Window) -> Image
   let_go_later(v, destroy_view, view)
   let_go_later(v, destroy_image, image)
   let_go_later(v, free_memory, memory)
+  if platform() == "android"
+    return without_edges(out, area[0], area[1], d.w, d.h)
   return out
 
 # What a canvas has, or one without dots. The colors have their alpha in them.

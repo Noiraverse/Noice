@@ -15,7 +15,8 @@ This is the state after v0.1.5. The first two parts come before anything new.
 
 - A program with a fixed size, such as `widgets.na` with `fill_window`, gets very small when the phone is turned and the keyboard is open, because all of it has to fit above the keyboard. It should keep its size and move up instead. Programs with `next_frame` scroll.
 - Pictures and files on the clipboard. Only text goes through.
-- Vulkan, so shaders and 3D too. The processor draws everything.
+- Shaders and 3D. The card draws through Vulkan, but shaders that a program brings as HLSL need shaderc, which phones don't have, and `start_window_plates` draws for the whole screen and not for the part of the window.
+- A window that the processor began to draw can't move to the card, because Android gives a screen to only one of them. So `open_quick` stays with the processor.
 - Sound.
 - The button for going back always leaves the app, also when a menu is open.
 - A program that is in the background can be ended by Android at any time, and it hears nothing of that. So it should save when something changes.

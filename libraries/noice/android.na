@@ -6,6 +6,7 @@
 # is asked for anything, and `phone` in it has what is here.
 use direct
 use dots
+use edit
 use fingers
 use gpu
 use noice
@@ -87,6 +88,7 @@ const ask_for_secret = 2
 const ask_to_close = 3
 const ask_for_menu = 4
 const ask_for_no_menu = 5
+const tell_text = 6
 
 # `screen` is what the program draws on and `queue` where fingers come from, or 0 while Android has none for it. The rest is the
 # part of the screen that nothing of the system covers, in its dots, and `known` says that Android told it. `waits_for` is the time
@@ -123,6 +125,16 @@ record Phone
   tap_at=0
   menu=false
   holds=false
+  # How many times the program waited for something after its window was closed.
+  lonely=0
+  # What is around the cursor, as `tell_text` sends it, and how many messages of the keyboard it knows. Then what went out last.
+  around=""
+  before=0
+  picked=0
+  ends=0
+  taken=0
+  told_around=""
+  told_at:[int]
 
 fn number_at_place(place: int) -> int
   let out = bytes(8)
@@ -217,6 +229,8 @@ fn fit_phone(d: Direct, y: Wayland, phone: Phone)
   phone.top = top
   phone.whole = true
   d.skipped = true
+  if d.vulkan and (d.vulkan.w != wide or d.vulkan.h != high)
+    d.vulkan.stale = true
   # In dots of the screen, and not in what Linux counts in, so that no dot is lost when it is rounded.
   y.w = max((right - left) * 120 // y.scale, 1)
   y.h = max((bottom - top) * 120 // y.scale, 1)
@@ -258,6 +272,9 @@ fn hear_android(window: Window, d: Direct, y: Wayland, phone: Phone, what: int, 
     phone.screen = about
     phone.whole = true
     phone.waits_for = clock() + 300000
+    d.small = false
+    if d.vulkan
+      d.vulkan.screen = about
     # Red, green, blue and one byte for nothing, and the size stays that of the screen.
     a_shape(about, 0, 0, 2)
     fit_phone(d, y, phone)
@@ -267,6 +284,9 @@ fn hear_android(window: Window, d: Direct, y: Wayland, phone: Phone, what: int, 
     note(d, 518)
   else if what == screen_gone
     phone.screen = 0
+    d.small = true
+    if d.vulkan
+      leave_screen(d.vulkan)
   else if what == fingers_there
     phone.queue = about
     a_attach(about, phone.looper, from_fingers, 0, 0)
@@ -368,6 +388,42 @@ fn want_keys(window: Window, now: int)
   if y.phone
     y.phone.wants = now
 
+# Keyboards ask what is around the cursor. Without that, some delete nothing, and none can go on with a word that is there already.
+const most_before = 2000
+const most_after = 500
+const most_picked = 100000
+
+fn tell_around(window: Window, ui: Ui)
+  let y = wayland_of(window)
+  if y.phone
+    let phone = y.phone
+    # A word that isn't done isn't in the text yet.
+    if ui.secret or ui.composing != "" or ui.typing < 0 or length(ui.parked) > 0
+      phone.ends = -1
+      return
+    let all = length(ui.wrote)
+    let low = min(min(ui.cursor, ui.mark), all)
+    let high = min(max(ui.cursor, ui.mark), all)
+    let from = letter_start(ui.wrote, max(low - most_before, 0))
+    let until = letter_start(ui.wrote, min(min(high, low + most_picked) + most_after, all))
+    high = letter_start(ui.wrote, min(high, low + most_picked))
+    phone.around = slice(ui.wrote, from, until)
+    phone.before = low - from
+    phone.picked = high - low
+    # 1 when it begins with the text, and 2 when it ends with it.
+    phone.ends = pick_int(from == 0, 1, 0) + pick_int(until == all, 2, 0)
+
+# Only what is new, and only when no message of the keyboard waits. `taken` says to the other side how much the program knew by then.
+fn send_around(d: Direct, phone: Phone)
+  if phone.ends < 0 or phone.wants != types_text or length(d.waiting) > 0
+    return
+  let now = [phone.taken, phone.before, phone.picked, phone.ends]
+  if now == phone.told_at and phone.around == phone.told_around
+    return
+  phone.told_at = copy(now)
+  phone.told_around = copy(phone.around)
+  ask_with(phone, tell_text, now, phone.around)
+
 fn tell_keys(phone: Phone)
   if platform() != "android" or phone.keys < 0 or phone.wants == phone.told
     return
@@ -380,13 +436,20 @@ fn tell_keys(phone: Phone)
     ask_keys(phone, ask_to_close, [])
 
 fn ask_keys(phone: Phone, what: int, more: [int])
+  ask_with(phone, what, more, "")
+
+# Some numbers, and then a text.
+fn ask_with(phone: Phone, what: int, more: [int], said: text)
   if platform() != "android" or phone.keys < 0
     return
-  let ask = bytes(8 + length(more) * 4)
+  let at = 8 + length(more) * 4
+  let ask = bytes(at + length(said))
   put_int32(ask, 0, what)
-  put_int32(ask, 4, length(more) * 4)
+  put_int32(ask, 4, length(ask) - 8)
   for i, n in more
     put_int32(ask, 8 + i * 4, n)
+  for i in 0..length(said)
+    put_byte(ask, at + i, said[i])
   a_write(phone.keys, ask, length(ask))
 
 fn hear_keys(d: Direct, y: Wayland, phone: Phone)
@@ -405,6 +468,7 @@ fn hear_keys(d: Direct, y: Wayland, phone: Phone)
     let size = said_number(phone, at + 4)
     if length(phone.said) - at - 8 < size
       break
+    phone.taken += 1
     take_keys(d, y, phone, said_number(phone, at), at + 8, size)
     at += 8 + size
   phone.said = slice(phone.said, at, length(phone.said))
@@ -487,9 +551,16 @@ fn wait_phone(window: Window, d: Direct, y: Wayland, phone: Phone, longest: int)
   if platform() != "android"
     return false
   y.woken = false
+  if y.gone
+    # Android closed the window, and nobody can answer a question in it any more, such as whether to save. A program that still waits
+    # would stay without a window for good.
+    phone.lonely += 1
+    if phone.lonely > 3
+      exit(0)
   # The frame after a tap is done, so the text boxes know by now whether it was for one of them.
   if phone.tapped and phone.wants != no_typing
     phone.told = no_typing
+  send_around(d, phone)
   tell_keys(phone)
   if phone.tapped and phone.holds and phone.wants != no_typing
     let much = number(y.scale) / 120.0
@@ -505,6 +576,24 @@ fn wait_phone(window: Window, d: Direct, y: Wayland, phone: Phone, longest: int)
     a_listen(phone.looper, file, from_others, 1, 0, 0)
   hear_phone(window, d, y, phone, longest)
   return y.woken
+
+# Where the window begins on the screen, and the size of that.
+fn phone_around(window: Window, d: Direct) -> [int]
+  let y = wayland_of(window)
+  if platform() == "android" and y.phone
+    let phone = y.phone
+    if phone.screen != 0
+      return [phone.left, phone.top, a_wide(phone.screen), a_high(phone.screen)]
+  return [0, 0, d.w, d.h]
+
+fn without_edges(image: Image, left: int, top: int, w: int, h: int) -> Image
+  if left < 0 or top < 0 or left + w > image.w or top + h > image.h
+    return Image()
+  let out = bytes(w * h * 4)
+  for row in 0..h
+    for x in 0..w
+      put_int32(out, (row * w + x) * 4, get_int32(image.dots, ((top + row) * image.w + left + x) * 4))
+  return Image(w=w, h=h, dots=out)
 
 # Copies what changed. Android can ask for more than that, because its memory has an older picture.
 fn show_phone(d: Direct, y: Wayland, phone: Phone, glass: Glass)

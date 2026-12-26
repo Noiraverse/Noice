@@ -462,10 +462,10 @@ fn draw_calls(v: Vulkan, commands: int, calls: [Call])
       h = call.h
       # Upside down, because Direct3D counts from the bottom to the top there, and shaders are written for that.
       let area = space(v, 24)
-      for i, n in [left, top + h, w, -h, 0.0, 1.0]
+      for i, n in [left + number(v.left), top + h + number(v.top), w, -h, 0.0, 1.0]
         put_number(v.scratch, area - v.base + i * 4, n)
       vk(v, cmd_viewport, [commands, 0, 1, area])
-      vk(v, cmd_scissor, [commands, 0, 1, block_of(v, 16, [0, int(left), 4, int(top), 8, int(w), 12, int(h)])])
+      vk(v, cmd_scissor, [commands, 0, 1, block_of(v, 16, [0, int(left) + v.left, 4, int(top) + v.top, 8, int(w), 12, int(h)])])
     if call.many != 0 and call.run >= v.many_from
       let many = many_pipeline(v, call.pipeline)
       if many > 0

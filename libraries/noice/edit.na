@@ -436,6 +436,9 @@ fn point_at(ui: Ui, me: int, value: text, at: int)
   if length(ui.parked) > 0
     return
   if ui.click and ui.over == me
+    if ui.clicks == 2 and ui.finger and ui.typing == me and at >= min(ui.cursor, ui.mark) and at <= max(ui.cursor, ui.mark) and ui.cursor != ui.mark
+      # A finger that rests on what is selected leaves it, so that it can be copied.
+      return
     if ui.clicks == 2
       ui.mark = at
       while ui.mark > 0 and in_word(value[ui.mark - 1])

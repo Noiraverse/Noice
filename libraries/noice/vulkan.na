@@ -221,6 +221,13 @@ record Vulkan
   high=0
   image_memory=0
   image_rooms:[Memory]
+  # On Android: the screen, or 0 while there is none.
+  screen=0
+  # While the window is drawn: where it begins in its picture, and how much wider and higher that is. All 0 but on Android.
+  left=0
+  top=0
+  more_w=0
+  more_h=0
   views:[int]
   frames:[int]
   done:[int]
@@ -281,6 +288,10 @@ record Vulkan
   measures=false
   clock_step=0.0
   pass_times:[number]
+
+# Whether the system lends the pictures that the window shows. On Linux it has one of its own, as card.na says.
+fn is_lent() -> bool
+  return platform() == "windows" or platform() == "android"
 
 # Calls one of Vulkan's functions. Each value takes 8 bytes, which is right for whole numbers of 32 bits too, and none of the
 # functions here takes any other. What comes back is the result of Vulkan: 0 is for success, and mistakes are below 0.
@@ -398,9 +409,12 @@ fn start_vulkan(program: int, window: int, processor: bool, scenes: bool) -> Vul
     return v
   for i, name in vulkan_names()
     if i > 0
-      let place = ask_place(v, find_function, [v.instance, letters_at(v, name)])
-      if place == 0 and (platform() == "windows" or not ends_with(name, "KHR"))
-        v.why = "Vulkan has no " + name
+      let asked = copy(name)
+      if platform() == "android" and i == create_surface
+        asked = "vkCreateAndroidSurfaceKHR"
+      let place = ask_place(v, find_function, [v.instance, letters_at(v, asked)])
+      if place == 0 and (is_lent() or not ends_with(name, "KHR"))
+        v.why = "Vulkan has no " + asked
         return v
       push(v.functions, place)
   if platform() == "windows"
@@ -419,10 +433,13 @@ fn is_instance_made(v: Vulkan) -> bool
   # Shaders need Vulkan 1.1, which can draw with the top at the bottom, as Direct3D counts.
   let app = block_of(v, 48, [0, 0, 16, letters_at(v, "Noice"), 32, letters_at(v, "Noice"), 44, pick_int(v.scenes, 4198400, 4194304)])
   let about = 0
-  if platform() != "windows"
+  if not is_lent()
     about = block_of(v, 64, [0, 1, 24, app])
   else
-    let names = block_of(v, 16, [0, letters_at(v, "VK_KHR_surface"), 8, letters_at(v, "VK_KHR_win32_surface")])
+    let kind = "VK_KHR_win32_surface"
+    if platform() == "android"
+      kind = "VK_KHR_android_surface"
+    let names = block_of(v, 16, [0, letters_at(v, "VK_KHR_surface"), 8, letters_at(v, kind)])
     about = block_of(v, 64, [0, 1, 24, app, 48, 2, 56, names])
   let out = space(v, 8)
   let result = vk(v, create_instance, [about, 0, out])
@@ -481,7 +498,7 @@ fn is_card_found(v: Vulkan, processor: bool) -> bool
 fn is_device_made(v: Vulkan) -> bool
   let queue = block_of(v, 40, [0, 2, 20, v.family, 24, 1, 32, block_of(v, 4, [0, one_as_bits])])
   let names = 0
-  if platform() == "windows"
+  if is_lent()
     names = block_of(v, 24, [0, letters_at(v, "VK_KHR_swapchain"), 8, letters_at(v, "VK_KHR_image_format_list"), 16, letters_at(v, "VK_KHR_swapchain_mutable_format")])
   else
     names = block_of(v, 8, [0, letters_at(v, "VK_KHR_image_format_list")])
@@ -490,7 +507,7 @@ fn is_device_made(v: Vulkan) -> bool
   let known = pick_int(v.scenes, 3, 1)
   # The one that a window can't do without.
   let least = 1
-  if platform() != "windows"
+  if not is_lent()
     known = pick_int(v.scenes, 1, 0)
     least = 0
   let result = -7
@@ -516,6 +533,10 @@ fn is_device_made(v: Vulkan) -> bool
     v.form = window_colors
     if v.lists_forms
       v.window_light = window_light_colors
+    if platform() == "android"
+      # Every phone can show these.
+      v.form = plain_colors
+      v.window_light = pick_int(known == 3, light_colors, 0)
     return true
   # Blue, green, red and alpha with a byte each, as they are. Every card on Windows has it, or else the other order.
   let count = block_of(v, 4, [0, 64])
@@ -558,9 +579,9 @@ fn are_passes_made(v: Vulkan) -> bool
     v.rest_pass = made_scene_pass(v, true, after_window())
   return v.pass != 0 and v.read_pass != 0 and v.canvas_pass != 0 and is_pipeline_made(v)
 
-# What the picture of the window is for once it is drawn. Windows shows it, and on Linux it is copied.
+# What the picture of the window is for once it is drawn. Windows and Android show it, and on Linux it is copied.
 fn after_window() -> int
-  if platform() != "windows"
+  if not is_lent()
     return for_copies
   return 1000001002
 
@@ -1067,8 +1088,15 @@ fn drop_texture(v: Vulkan, which: int)
 
 # Pictures for a window of this size. False while it has none, as when it is hidden in the taskbar.
 fn has_images(v: Vulkan) -> bool
-  if platform() != "windows"
+  if not is_lent()
     return has_own_image(v)
+  if platform() == "android" and v.surface == 0
+    if v.screen == 0
+      return false
+    let place = space(v, 8)
+    if vk(v, create_surface, [v.instance, block_of(v, 32, [0, 1000008000, 24, v.screen]), 0, place]) != 0
+      return false
+    v.surface = place_at(v, place)
   if not v.stale and v.swapchain != 0
     return true
   let about = space(v, 52)
@@ -1087,7 +1115,7 @@ fn has_images(v: Vulkan) -> bool
   # Showing each picture when the screen is ready for it is what every card can do. For `hurry`, it doesn't wait.
   let pace = 2
   v.waits = false
-  if not v.paced or v.swapchain == 0 or v.can_wait
+  if not v.paced or platform() != "android" and (v.swapchain == 0 or v.can_wait)
     let pace_count = block_of(v, 4, [0, 16])
     let paces = space(v, 64)
     vk(v, surface_paces, [v.card, v.surface, pace_count, paces])
@@ -1103,7 +1131,16 @@ fn has_images(v: Vulkan) -> bool
   if v.window_light != 0
     forms = block_of(v, 32, [0, 1000147000, 16, 2, 24, block_of(v, 8, [0, v.form, 4, v.window_light])])
   # 4 allows views of another form.
-  let about_chain = [0, 1000001000, 8, forms, 16, pick_int(forms != 0, 4, 0), 24, v.surface, 32, count, 36, v.form, 40, v.form_space, 44, w, 48, h, 52, 1, 56, 16, 60, 0, 80, number_at(v, about + 40), 84, 1]
+  # As it is on the screen, and with an alpha that means nothing.
+  let turn = number_at(v, about + 40)
+  let through = 1
+  if platform() == "android"
+    # The size is already that of the turned window, and Android turns the picture. An alpha that the system decides is for those that
+    # know no other.
+    turn = 1
+    if bit_and(number_at(v, about + 44), 1) == 0
+      through = 8
+  let about_chain = [0, 1000001000, 8, forms, 16, pick_int(forms != 0, 4, 0), 24, v.surface, 32, count, 36, v.form, 40, v.form_space, 44, w, 48, h, 52, 1, 56, 16, 60, 0, 80, turn, 84, through]
   renew_swapchain(v, about_chain, pace)
   if v.paced and not v.waits and pace != 2
     # When the first one of a window waits for the screen, NVIDIA's driver loads all of Direct3D 12 for it, which takes 80 MB. It doesn't
@@ -1167,7 +1204,7 @@ fn drop_images(v: Vulkan)
     vk(v, destroy_view, [v.device, each, 0])
   for each in v.done
     vk(v, destroy_semaphore, [v.device, each, 0])
-  if platform() != "windows"
+  if not is_lent()
     drop_own_image(v)
   drop_plane(v, v.fine)
   drop_plane(v, v.depth)
@@ -1188,7 +1225,7 @@ fn next_picture(v: Vulkan) -> int
   for i in 0..2
     if not has_images(v)
       return -1
-    if platform() != "windows"
+    if not is_lent()
       # There is only one, and `present_own` waited until it was copied.
       return 0
     let which = space(v, 4)
@@ -1205,6 +1242,20 @@ fn next_picture(v: Vulkan) -> int
     # The window has another size.
     v.stale = true
   return -1
+
+# Before Android takes the screen away. The pictures of the program stay on the card.
+fn leave_screen(v: Vulkan)
+  v.screen = 0
+  if v.surface == 0
+    return
+  vk(v, device_idle, [v.device])
+  drop_images(v)
+  if v.swapchain != 0
+    vk(v, destroy_swapchain, [v.device, v.swapchain, 0])
+  vk(v, destroy_surface, [v.instance, v.surface, 0])
+  v.swapchain = 0
+  v.surface = 0
+  v.stale = true
 
 # Gives all dots of a canvas one color, whose parts are bits of numbers.
 fn copy_picture(v: Vulkan, from: int, to: int)
@@ -1246,7 +1297,8 @@ fn present(v: Vulkan, image: int)
   let what = block_of(v, 64, [0, 1000001001, 16, 1, 24, block_of(v, 8, [0, v.done[image]]), 32, 1, 40, block_of(v, 8, [0, v.swapchain]), 48, block_of(v, 4, [0, image])])
   let result = vk(v, queue_present, [v.queue, what])
   v.missed = result == -1000001004
-  if v.missed or result == 1000001003
+  # The second says that another size or direction would be better. Android always says so of a phone on its side.
+  if v.missed or result == 1000001003 and platform() != "android"
     v.stale = true
 
 # A set for the lists that begin at `at` in the memory of this frame, and one for the values, which `vkCmdBindDescriptorSets` finds by how
