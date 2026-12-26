@@ -1521,7 +1521,7 @@ fn is_in_layers(layers: [Layer], picture: int) -> bool
     if length(layer.calls) > 0
       return true
     for draw in layer.draws
-      if draw.texture == picture
+      if draw.texture == picture or draw.whole == picture
         return true
   return false
 
@@ -1559,6 +1559,8 @@ fn draw_instead(v: Vulkan, layer: Layer, picture: int, other: int)
   for draw in layer.draws
     if draw.texture == picture
       draw.texture = other
+    if draw.whole == picture
+      draw.whole = other
   if length(layer.calls) > 0
     calls_instead(v, layer.calls, picture, other)
 
@@ -1731,20 +1733,39 @@ fn draw_layers(d: Direct, v: Vulkan, commands: int, w: int, h: int)
     let inside = block_of(v, 16, [0, x, 4, y, 8, max(min(layer.inside[2], w) - x, 0), 12, max(min(layer.inside[3], h) - y, 0)])
     vk(v, cmd_scissor, [commands, 0, 1, inside])
     let seen = 0
+    let seen_whole = 0
     for i, draw in layer.draws
-      let texture = draw.texture
-      if not contains(v.textures, texture)
-        texture = d.white
-      let one = v.textures[texture]
-      let set = one.hard
-      if bit_and(draw.how, soft_dots) != 0
-        set = one.soft
-      if i == 0
-        vk(v, cmd_sets, [commands, 0, v.layout, 0, 3, block_of(v, 24, [0, layer.sets[0], 8, layer.sets[1], 16, set]), 1, block_of(v, 4, [0, layer.values])])
+      let set = 0
+      let whole = 0
+      if draw.packed
+        set = picture_set(d, v, draw.texture, false)
+        # What stays from before is as good as any for a draw without one.
+        whole = seen_whole
+        if draw.whole != 0 or i == 0
+          whole = picture_set(d, v, draw.whole, bit_and(draw.how, soft_dots) != 0)
       else
-        vk(v, cmd_sets, [commands, 0, v.layout, 1, pick_int(set == seen, 1, 2), block_of(v, 16, [0, layer.sets[1], 8, set]), 1, block_of(v, 4, [0, layer.values + i * 256])])
+        set = picture_set(d, v, draw.texture, bit_and(draw.how, soft_dots) != 0)
+        whole = pick_int(i == 0, set, seen_whole)
+      if i == 0
+        vk(v, cmd_sets, [commands, 0, v.layout, 0, 4, block_of(v, 32, [0, layer.sets[0], 8, layer.sets[1], 16, set, 24, whole]), 1, block_of(v, 4, [0, layer.values])])
+      else
+        let count = 1
+        if whole != seen_whole
+          count = 3
+        else if set != seen
+          count = 2
+        vk(v, cmd_sets, [commands, 0, v.layout, 1, count, block_of(v, 24, [0, layer.sets[1], 8, set, 16, whole]), 1, block_of(v, 4, [0, layer.values + i * 256])])
       seen = set
+      seen_whole = whole
       vk(v, cmd_draw, [commands, draw.corners, draw.count, 0, 0])
+
+fn picture_set(d: Direct, v: Vulkan, which: int, soft: bool) -> int
+  let texture = which
+  if not contains(v.textures, texture)
+    texture = d.white
+  if soft
+    return v.textures[texture].soft
+  return v.textures[texture].hard
 
 fn back_bits(color: int) -> [int]
   let one = bytes(12)

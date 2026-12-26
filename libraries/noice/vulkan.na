@@ -487,12 +487,12 @@ fn is_device_made(v: Vulkan) -> bool
 
 # The passes, the pipeline and what else stays until the end.
 fn are_parts_made(v: Vulkan) -> bool
-  # What records.hlsl reads: its lists, its values and a picture, in a set each.
+  # What records.hlsl reads: its lists, its values and two pictures, in a set each.
   v.list_layout = set_layout(v, 7, 1)
   v.value_layout = set_layout(v, 8, 1)
   v.picture_layout = set_layout(v, 1, 16)
-  let layouts = block_of(v, 24, [0, v.list_layout, 8, v.value_layout, 16, v.picture_layout])
-  v.layout = make(v, create_layout, block_of(v, 48, [0, 30, 20, 3, 24, layouts]))
+  let layouts = block_of(v, 32, [0, v.list_layout, 8, v.value_layout, 16, v.picture_layout, 24, v.picture_layout])
+  v.layout = make(v, create_layout, block_of(v, 48, [0, 30, 20, 4, 24, layouts]))
   # Every dot as it is, or mixed with those beside it, and only up to the edge of the picture.
   v.hard = make(v, create_sampler, block_of(v, 80, [0, 31, 32, 2, 36, 2, 40, 2]))
   v.soft = make(v, create_sampler, block_of(v, 80, [0, 31, 20, 1, 24, 1, 32, 2, 36, 2, 40, 2]))

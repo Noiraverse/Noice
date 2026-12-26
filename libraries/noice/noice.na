@@ -361,6 +361,7 @@ record Ui
   packed_end=0
   pack_starts:[int]
   packing=-1
+  after_picture=-1
   packed_picture=0
   # What the card has to know about each letter of the fonts and sizes in this window: 128 letters with 32 bytes each, one font
   # after the other. `glyph_places` says where each begins, and `glyph_key` and `glyph_at` where the last one that was asked for does.

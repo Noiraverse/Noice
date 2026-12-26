@@ -471,6 +471,13 @@ fn moves_over(t: Test)
     noice.write(ui, font, "Những chữ này", 10.0, 80.0, 1.0, noice.rgb(255, 255, 255))
     noice.round_box(ui, 10.0, 110.0, 90.0, 30.0, 8.0, noice.rgb(200, 90, 30))
     noice.line(ui, 120.0, 110.0, 300.0, 140.0, 2.5, noice.rgb(255, 255, 0))
+    # Text, boxes and pictures in turn go to the card in one draw. Each has to stay over the one before.
+    for i in 0..9
+      let x = 270.0 + number(i % 3) * 40.0
+      let y = 10.0 + number(i // 3) * 30.0
+      noice.write(ui, font, f"Nr {i}", x, y, 1.0, noice.rgb(255, 255, 255))
+      noice.picture(ui, [photo, painting.picture, canvas.picture][i % 3], x + 10.0, y + 6.0, 20.0, 20.0)
+      noice.box(ui, x + 16.0, y + 12.0, 6.0, 6.0, noice.rgb(200, 0, 0))
     noice.finish(ui)
     noice.draw_boxes(window, ui)
     # Not the first frame, because a photo comes back in its full size after it.
