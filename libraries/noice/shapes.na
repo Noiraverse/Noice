@@ -447,10 +447,7 @@ fn cut_box(ui: Ui, left: number, top: number, w: number, h: number, color: int)
   if ui.packs
     pack_box(ui, seen_left(ui, from_x, wide), from_y, wide, high, color)
     return
-  push(ui.boxes, seen_left(ui, from_x, wide))
-  push(ui.boxes, from_y)
-  push(ui.boxes, wide)
-  push(ui.boxes, high)
+  push(ui.boxes, seen_left(ui, from_x, wide), from_y, wide, high)
   push(ui.colors, color)
 
 fn swap_top(ui: Ui)

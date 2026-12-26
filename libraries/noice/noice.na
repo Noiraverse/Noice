@@ -956,13 +956,7 @@ fn box(ui: Ui, left: number, top: number, w: number, h: number, color: int)
   if ui.packs
     pack_box(ui, seen_left(ui, left, w), top, w, h, color)
     return
-  if ui.mirror > 0.0
-    push(ui.boxes, ui.mirror - left - w)
-  else
-    push(ui.boxes, left)
-  push(ui.boxes, top)
-  push(ui.boxes, w)
-  push(ui.boxes, h)
+  push(ui.boxes, seen_left(ui, left, w), top, w, h)
   push(ui.colors, color)
 
 # For thousands of boxes, a program can write into `ui.packed` itself. This makes room there for `most` of them and gives back where the
