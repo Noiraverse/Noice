@@ -2,12 +2,23 @@
 # whose screen can also be one that nobody sees:
 #   WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c /dev/null &
 #   WAYLAND_DISPLAY=wayland-1 build/linux_test
+# With NOICE_BAR=own, it tries the title bar that Noice draws where the desktop has none. For that, sway needs a file
+# with "output HEADLESS-1 resolution 1000x700" and "default_border none" instead of /dev/null.
 use noice
 
 record Test failed=0 clicks=0 value="" wheel=0.0 keys:[text] sizes:[text]
 
 fn main()
   let t = Test()
+  if environment("NOICE_BAR") == "own"
+    try_bar(t)
+  else
+    try_window(t)
+  if t.failed > 0
+    exit(1)
+  print("windows work on Linux")
+
+fn try_window(t: Test)
   let window = noice.open_app("First", 400, 200)
   # So that the places in the window are those on the screen.
   noice.set_full(window, true)
@@ -40,9 +51,30 @@ fn main()
   # The window had its own size before it filled the screen, and no other.
   same(t, "how many sizes", text(length(t.sizes) <= 2), "true")
   noice.close_window(window)
-  if t.failed > 0
-    exit(1)
-  print("windows work on Linux")
+
+# A window whose title bar Noice draws itself. It fills the screen of sway, with the bar above its own part.
+fn try_bar(t: Test)
+  let window = noice.open_app("Second", 400, 200)
+  let ui = noice.Ui()
+  let begun = clock()
+  let hand = 0
+  let clicks = 0
+  let closed = true
+  let size = ""
+  while noice.next_frame(window, ui, [])
+    if noice.button(ui, "Add")
+      clicks += 1
+    noice.every(window, 0.05)
+    size = f"{window.w}x{window.h}"
+    if hand == 0 and clock() - begun > 500000
+      hand = start("python3", split("tools/hand.py|de|move 100 59|click|move 978 18|click|wait 1", "|"), "", "")
+    if clock() - begun > 20000000
+      closed = false
+      break
+  same(t, "the size below a title bar", size, "1000x664")
+  same(t, "a click below a title bar", text(clicks), "1")
+  same(t, "the button that closes", text(closed), "true")
+  noice.close_window(window)
 
 fn same(t: Test, what: text, got: text, wanted: text)
   if got != wanted

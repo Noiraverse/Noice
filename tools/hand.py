@@ -84,6 +84,9 @@ for step in sys.argv[2:]:
             ask(mouse, 2, ints(now(), 272, down))
             ask(mouse, 4)
             time.sleep(0.03)
+    elif what in ("hold", "release"):
+        ask(mouse, 2, ints(now(), 272, int(what == "hold")))
+        ask(mouse, 4)
     elif what == "wheel":
         ask(mouse, 7, ints(now(), 0, int(more[0]) * 15 * 256, int(more[0])))
         ask(mouse, 4)

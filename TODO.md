@@ -31,20 +31,19 @@ What is missing:
 
 ## Windows on Linux
 
-`wayland.na` speaks to the desktop through its socket, without a library for it, and `keymap.na` reads the layout of the keyboard. The processor draws, and the picture goes over in shared memory. Each window has a connection of its own. A window that only a script sees needs no desktop at all. `linux_test.na` works a window in sway with the mouse and the keyboard of `tools/hand.py`. It was only tried in the cloud so far, in sway and Weston without a screen, and never on a real one.
+`wayland.na` speaks to the desktop through its socket, without a library for it, and `keymap.na` reads the layout of the keyboard. Where the desktop leaves them to the program, as GNOME does, `bar.na` draws the title bar and the edges, and `arrows.na` the arrow of the mouse. `NOICE_BAR=own` asks for both anywhere. The processor draws, and the picture goes over in shared memory. Each window has a connection of its own. A window that only a script sees needs no desktop at all. `linux_test.na` works a window in sway with the mouse and the keyboard of `tools/hand.py`. It was only tried in the cloud so far, in sway, Weston and Mutter, the window manager of GNOME, without a screen, and never on a real one.
 
 What is missing, in the order in which it should come:
 
-- A title bar and edges to pull where the desktop leaves them to the program, as GNOME and Weston do. There, a window can't be moved with the mouse yet.
-- A pointer of its own where the desktop doesn't know `wp_cursor_shape_manager_v1`.
 - Copy and paste, for texts and pictures, and files that are dropped.
 - Input methods, through `zwp_text_input_v3`. Accents that wait for their letter work, but the Compose key doesn't.
+- In the title bar that Noice draws, letters have no kerning, and a title in Arabic or Hebrew isn't turned around.
 - Fingers and pens.
 - Vulkan. The calls need a way to reach a function by its address, which `DispCallFunc` does on Windows.
 - Starting other programs, sound, gamepads, messages of the system, the icon next to the clock, and whether the person likes light or dark apps.
 - Fonts are only found in the usual folders of the large distributions.
 
-The records for Linux make every program for Windows 1 to 1.5 KB larger, because Noira keeps the code that frees a record which no line there makes.
+The records for Linux make every program for Windows 1 to 1.5 KB larger with Noira 0.3.14. From 0.3.18 on, Noira leaves the code for them out.
 
 ## To decide
 
