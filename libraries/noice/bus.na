@@ -1,0 +1,269 @@
+# D-Bus, over which the programs of a Linux desktop talk to each other: a socket and letters that go through it. Noice uses it without a
+# library, for messages of the system, for light or dark, and for the icon next to the clock.
+#
+# A letter has a head, which says to whom it goes and what is in it, and a body. Each value lies at a place that is a multiple of its size.
+use files
+use gpu
+use noice
+use paths
+use pulse
+use tools
+use vulkan
+use wayland
+use direct
+use wave
+
+library "libc.so.6"
+  fn c_person() -> int32 = "getuid"
+
+# A connection. What came and isn't read yet is in `heard`, up to `heard_to`.
+record Bus socket=-1 heard:bytes heard_to=0 last=0
+
+# A letter that came. `kind` is 1 for a question, 2 for an answer, 3 for a refusal and 4 for news. `answers` is the number of the question.
+# `at` is where the next value of the body is read.
+record Note kind=0 number=0 answers=0 path="" face="" name="" sender="" signs="" body:bytes at=0
+
+const asks_letter = 1
+const answers_letter = 2
+const refuses_letter = 3
+const news_letter = 4
+
+const largest_letter = 262144
+
+# The way to the programs of this person, or none.
+fn open_bus() -> Bus?
+  let bus = Bus(socket=connected(bus_socket()), heard=bytes(largest_letter))
+  if bus.socket < 0
+    return none
+  # Sending waits half a second at most, as in pulse.na.
+  let time = bytes(16)
+  put_address(time, 8, 500000)
+  c_set_socket(bus.socket, 1, 21, time, 16)
+  # It begins with a 0 and a few lines of text. The number of the person is in it, with two digits for each sign.
+  let who = ""
+  let number = text(c_person())
+  for i in 0..length(number)
+    who += "3" + from_bytes([number[i]])
+  if not send_on_bus(bus, bytes_of(from_bytes([0]) + "AUTH EXTERNAL " + who + "\r\n")) or not is_ready(bus.socket, 1, 1000)
+    close_bus(bus)
+    return none
+  let said = bytes(1024)
+  let count = c_take(bus.socket, vk_address(said, said, 0), 1024, 64)
+  if count < 2 or not starts_with(text_in_bytes(said, count), "OK") or not send_on_bus(bus, bytes_of("BEGIN\r\n"))
+    close_bus(bus)
+    return none
+  if not ask_bus(bus, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "Hello", "", [], 1000)
+    close_bus(bus)
+    return none
+  return bus
+
+fn close_bus(bus: Bus)
+  if bus.socket >= 0
+    c_close(bus.socket)
+  bus.socket = -1
+
+# shortcut: only the kind with a path. Some old systems have one without a file.
+fn bus_socket() -> text
+  for address in split(environment("DBUS_SESSION_BUS_ADDRESS"), ";")
+    if starts_with(address, "unix:path=")
+      return copy(split(slice(address, 10, length(address)), ",")[0])
+  if environment("XDG_RUNTIME_DIR") == "" or environment("DBUS_SESSION_BUS_ADDRESS") != ""
+    return ""
+  return environment("XDG_RUNTIME_DIR") + "/bus"
+
+fn bytes_of(what: text) -> bytes
+  let out = bytes(length(what))
+  for i in 0..length(what)
+    put_byte(out, i, what[i])
+  return out
+
+fn send_on_bus(bus: Bus, what: bytes) -> bool
+  let left = copy(what)
+  while bus.socket >= 0
+    let done = c_give(bus.socket, left, length(left), 16384)
+    if done == length(left)
+      return true
+    if done > 0
+      left = slice_bytes(left, done, length(left) - done)
+    else if done == 0 or error_number() != 4
+      close_bus(bus)
+  return false
+
+# Writing values. `out` begins where a multiple of 8 is.
+
+fn fill_up(out: [int], size: int)
+  while length(out) % size != 0
+    push(out, 0)
+
+fn add_whole_of_bus(out: [int], n: int)
+  fill_up(out, 4)
+  for i in 0..4
+    push(out, bit_and(shift_right(n, i * 8), 255))
+
+fn add_word(out: [int], what: text)
+  add_whole_of_bus(out, length(what))
+  for i in 0..length(what)
+    push(out, what[i])
+  push(out, 0)
+
+# What kinds of values follow, such as "su".
+fn add_signs(out: [int], signs: text)
+  push(out, length(signs))
+  for i in 0..length(signs)
+    push(out, signs[i])
+  push(out, 0)
+
+# A list, whose values lie at multiples of `size`. `end_row_of` gets the number that this gives back.
+fn begin_row_of(out: [int], size: int) -> int
+  add_whole_of_bus(out, 0)
+  let at = length(out) - 4
+  fill_up(out, size)
+  return at
+
+fn end_row_of(out: [int], at: int, size: int)
+  let start = (at + 4 + size - 1) // size * size
+  for i in 0..4
+    out[at + i] = bit_and(shift_right(length(out) - start, i * 8), 255)
+
+# Sends a letter and gives back its number, or 0.
+fn send_letter(bus: Bus, kind: int, answers: int, to: text, path: text, face: text, name: text, signs: text, body: [int]) -> int
+  bus.last += 1
+  let out = [108, kind, 0, 1]
+  add_whole_of_bus(out, length(body))
+  add_whole_of_bus(out, bus.last)
+  let list = begin_row_of(out, 8)
+  for i, what in [path, face, name]
+    if what != ""
+      fill_up(out, 8)
+      push(out, i + 1)
+      add_signs(out, pick_text(i == 0, "o", "s"))
+      add_word(out, what)
+  if kind == refuses_letter
+    fill_up(out, 8)
+    push(out, 4)
+    add_signs(out, "s")
+    add_word(out, "org.freedesktop.DBus.Error.UnknownMethod")
+  if answers != 0
+    fill_up(out, 8)
+    push(out, 5)
+    add_signs(out, "u")
+    add_whole_of_bus(out, answers)
+  if to != ""
+    fill_up(out, 8)
+    push(out, 6)
+    add_signs(out, "s")
+    add_word(out, to)
+  if signs != ""
+    fill_up(out, 8)
+    push(out, 8)
+    add_signs(out, "g")
+    add_signs(out, signs)
+  end_row_of(out, list, 8)
+  fill_up(out, 8)
+  let all = bytes(length(out) + length(body))
+  for i, each in out
+    put_byte(all, i, each)
+  for i, each in body
+    put_byte(all, length(out) + i, each)
+  if not send_on_bus(bus, all)
+    return 0
+  return bus.last
+
+# Asks and waits for the answer, for so many milliseconds at most. None when it was refused or didn't come.
+fn ask_bus(bus: Bus, to: text, path: text, face: text, name: text, signs: text, body: [int], time: int) -> Note?
+  let number = send_letter(bus, asks_letter, 0, to, path, face, name, signs, body)
+  let until = clock() + time * 1000
+  while number != 0 and clock() < until
+    let letter = next_letter(bus, max((until - clock()) // 1000, 1))
+    if letter and letter.answers == number
+      if letter.kind == answers_letter
+        return letter
+      return none
+  return none
+
+# The next letter, or none when nothing came within so many milliseconds.
+fn next_letter(bus: Bus, time: int) -> Note?
+  while bus.socket >= 0
+    if bus.heard_to >= 16
+      let rows = get_int32(bus.heard, 12)
+      let body = get_int32(bus.heard, 4)
+      let head = 16 + (rows + 7) // 8 * 8
+      if get_byte(bus.heard, 0) != 108 or rows < 0 or body < 0 or head + body > largest_letter
+        # Nothing that Noice asks for is so large.
+        close_bus(bus)
+        return none
+      if bus.heard_to >= head + body
+        let out = read_letter(bus.heard, rows, head, body)
+        bus.heard_to -= head + body
+        let start = vk_address(bus.heard, bus.heard, 0)
+        vk_copy(start, start + head + body, bus.heard_to)
+        return out
+    if time > 0 and not is_ready(bus.socket, 1, time)
+      return none
+    let more = c_take(bus.socket, vk_address(bus.heard, bus.heard, 0) + bus.heard_to, largest_letter - bus.heard_to, 64)
+    if more <= 0
+      if more == 0 or not contains([4, 11], error_number())
+        close_bus(bus)
+      return none
+    bus.heard_to += more
+  return none
+
+fn read_letter(from: bytes, rows: int, head: int, size: int) -> Note
+  let out = Note(kind=get_byte(from, 1), number=get_int32(from, 8))
+  let facts = Note(body=slice_bytes(from, 0, 16 + rows), at=16)
+  while facts.at < 16 + rows
+    facts.at = (facts.at + 7) // 8 * 8
+    let which = byte_in(facts)
+    let kind = signs_in(facts)
+    if kind == "u"
+      let n = whole_in(facts)
+      if which == 5
+        out.answers = n
+      continue
+    let word = ""
+    if kind == "g"
+      word = signs_in(facts)
+    else
+      word = word_in(facts)
+    if which == 1
+      out.path = word
+    else if which == 2
+      out.face = word
+    else if which == 3
+      out.name = word
+    else if which == 7
+      out.sender = word
+    else if which == 8
+      out.signs = word
+  out.body = slice_bytes(from, head, size)
+  if size == 0
+    out.body = bytes(0)
+  return out
+
+# Reading values. Behind the end of a letter there are only zeros and "".
+
+fn byte_in(letter: Note) -> int
+  letter.at += 1
+  if letter.at > length(letter.body)
+    return 0
+  return get_byte(letter.body, letter.at - 1)
+
+fn whole_in(letter: Note) -> int
+  letter.at = (letter.at + 3) // 4 * 4 + 4
+  if letter.at > length(letter.body)
+    return 0
+  return get_int32(letter.body, letter.at - 4)
+
+fn word_in(letter: Note) -> text
+  return word_at(letter, whole_in(letter))
+
+fn signs_in(letter: Note) -> text
+  return word_at(letter, byte_in(letter))
+
+fn word_at(letter: Note, count: int) -> text
+  let at = letter.at
+  if count < 0 or at + count >= length(letter.body)
+    letter.at = length(letter.body)
+    return ""
+  letter.at = at + count + 1
+  return text_in_bytes(slice_bytes(letter.body, at, count), count)

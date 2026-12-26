@@ -288,7 +288,7 @@ let body = "{\"name\": " + noice.json_quoted(app.name) + f", \"page\": {app.page
 
 `noice.copy_text` and `noice.copied_text` use the clipboard, and `noice.open_link` opens a page in the browser or a new mail. It does nothing with other addresses. `noice.open_file("report.pdf")` opens a file or a folder with the program that the system has for it. That starts programs too, so don't give it a name that came from someone else.
 
-A picture can go to another program and come from one. On Linux, copying one needs `wl-copy` or `xclip` on the computer, and without them `copy_painting` is false:
+A picture can go to another program and come from one. `copy_painting` is false when the system didn't take it:
 
 ```
 let art = noice.load_painting(window, "cat.png") else noice.Painting()

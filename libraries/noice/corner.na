@@ -1,0 +1,289 @@
+# The icon next to the clock on Linux, for tray.na. The bar of the desktop finds out about it over D-Bus. From then on, the bar asks for
+# the picture and for the menu, shows both itself and says what was chosen. KDE and most bars have this, and GNOME needs an
+# extension for it.
+use bus
+use direct
+use gpu
+use noice
+use reset
+use tools
+use tray
+use wayland
+use window
+
+const item_face = "org.kde.StatusNotifierItem"
+const menu_face = "com.canonical.dbusmenu"
+const watcher_name = "org.kde.StatusNotifierWatcher"
+const corner_side = 32
+
+fn update_corner(window: Window, d: Direct, tray: Tray, file: text, tip: text, items: [text])
+  if tray.failed
+    return
+  let is_new = tray.handle == 0
+  if is_new or tray.file != file
+    tray.file = copy(file)
+    tray.dots = bytes(0)
+    if file != ""
+      let image = image_of_size(window, file, corner_side, corner_side) else Image()
+      if image.w == corner_side
+        tray.dots = copy(image.dots)
+    tell_bar(tray, "/StatusNotifierItem", item_face, "NewIcon", "", [])
+  if is_new or tray.tip != tip
+    tray.tip = copy(tip)
+    tell_bar(tray, "/StatusNotifierItem", item_face, "NewToolTip", "", [])
+    tell_bar(tray, "/StatusNotifierItem", item_face, "NewTitle", "", [])
+  if is_new or tray.items != items
+    if tray.picked >= 0
+      tray.picked = find(items, tray.items[tray.picked])
+    tray.items = copy(items)
+    tray.revision += 1
+    let body: [int] = []
+    add_whole_of_bus(body, tray.revision)
+    add_whole_of_bus(body, 0)
+    tell_bar(tray, "/MenuBar", menu_face, "LayoutUpdated", "ui", body)
+  if is_new
+    tray.bus = open_bus()
+    if not is_in_corner(tray)
+      tray.failed = true
+      end_corner(d, tray)
+      return
+    if tray.bus
+      tray.handle = tray.bus.socket
+      d.tray = tray.handle
+  look_at_corner(d, tray)
+
+fn tell_bar(tray: Tray, path: text, face: text, name: text, signs: text, body: [int])
+  if tray.bus
+    send_letter(tray.bus, news_letter, 0, "", path, face, name, signs, body)
+
+# Asks the bar to show the icon, and answers its questions meanwhile. It hears when the bar starts again, too.
+fn is_in_corner(tray: Tray) -> bool
+  if not tray.bus
+    return false
+  let bus = tray.bus
+  let rule: [int] = []
+  add_word(rule, "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='" + watcher_name + "'")
+  send_letter(bus, asks_letter, 0, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "AddMatch", "s", rule)
+  let number = ask_for_corner(bus)
+  let until = clock() + 1000000
+  while number != 0 and clock() < until
+    let letter = next_letter(bus, max((until - clock()) // 1000, 1))
+    if letter
+      if letter.answers == number
+        return letter.kind == answers_letter
+      take_letter(tray, bus, letter)
+  return false
+
+fn ask_for_corner(bus: Bus) -> int
+  let body: [int] = []
+  add_word(body, "/StatusNotifierItem")
+  return send_letter(bus, asks_letter, 0, watcher_name, "/StatusNotifierWatcher", watcher_name, "RegisterStatusNotifierItem", "s", body)
+
+# Whether something was chosen.
+fn look_at_corner(d: Direct, tray: Tray) -> bool
+  if tray.bus
+    let bus = tray.bus
+    while true
+      let letter = next_letter(bus, 0)
+      if not letter
+        break
+      take_letter(tray, bus, letter)
+    if bus.socket < 0
+      # The person logs out.
+      tray.failed = true
+      end_corner(d, tray)
+  return tray.picked >= 0
+
+fn end_corner(d: Direct, tray: Tray)
+  if tray.bus
+    close_bus(tray.bus)
+  tray.bus = none
+  tray.handle = 0
+  d.tray = 0
+
+fn take_letter(tray: Tray, bus: Bus, letter: Note)
+  if letter.kind == news_letter and letter.name == "NameOwnerChanged"
+    let name = word_in(letter)
+    word_in(letter)
+    if name == watcher_name and word_in(letter) != ""
+      ask_for_corner(bus)
+  if letter.kind != asks_letter
+    return
+  let out: [int] = []
+  let signs = answer_for(tray, letter, out)
+  if signs == "?"
+    send_letter(bus, refuses_letter, letter.number, letter.sender, "", "", "", "", [])
+  else
+    send_letter(bus, answers_letter, letter.number, letter.sender, "", "", "", signs, out)
+
+# Puts the answer into `out` and gives back what kinds of values it has, or "?" for a question that Noice doesn't know.
+fn answer_for(tray: Tray, letter: Note, out: [int]) -> text
+  let what = letter.name
+  if letter.face == "org.freedesktop.DBus.Properties"
+    let face = word_in(letter)
+    if what == "Get"
+      if add_fact(tray, face, word_in(letter), out)
+        return "v"
+    if what == "GetAll"
+      let list = begin_row_of(out, 8)
+      for name in facts_of(face)
+        fill_up(out, 8)
+        add_word(out, name)
+        add_fact(tray, face, name, out)
+      end_row_of(out, list, 8)
+      return "a{sv}"
+    return "?"
+  if letter.face == "org.freedesktop.DBus.Introspectable" and what == "Introspect"
+    add_word(out, "<node><interface name=\"" + item_face + "\"/><interface name=\"" + menu_face + "\"/></node>")
+    return "s"
+  if letter.face == "org.freedesktop.DBus.Peer" and what == "Ping"
+    return ""
+  if contains(["Activate", "SecondaryActivate", "ContextMenu", "Scroll"], what)
+    # The bar opens the menu itself.
+    return ""
+  if what == "GetLayout"
+    let parent = whole_in(letter)
+    let deep = whole_in(letter)
+    add_whole_of_bus(out, tray.revision)
+    add_corner_entry(tray, parent, deep != 0, out)
+    return "u(ia{sv}av)"
+  if what == "GetGroupProperties"
+    let end = whole_in(letter) + 4
+    let list = begin_row_of(out, 8)
+    while letter.at < end and letter.at < length(letter.body)
+      let which = whole_in(letter)
+      fill_up(out, 8)
+      add_whole_of_bus(out, which)
+      add_entry_facts(tray, which, out)
+    end_row_of(out, list, 8)
+    return "a(ia{sv})"
+  if what == "Event"
+    let which = whole_in(letter)
+    choose_in_corner(tray, which, word_in(letter))
+    return ""
+  if what == "EventGroup"
+    let end = whole_in(letter) + 8
+    while letter.at < end and letter.at < length(letter.body)
+      letter.at = (letter.at + 7) // 8 * 8
+      let which = whole_in(letter)
+      choose_in_corner(tray, which, word_in(letter))
+      # What comes with it is a number or a text, and then there is the time.
+      if signs_in(letter) == "s"
+        word_in(letter)
+      else
+        whole_in(letter)
+      whole_in(letter)
+    end_row_of(out, begin_row_of(out, 4), 4)
+    return "ai"
+  if what == "AboutToShow"
+    # The menu isn't newer than what the bar has.
+    add_whole_of_bus(out, 0)
+    return "b"
+  if what == "AboutToShowGroup"
+    end_row_of(out, begin_row_of(out, 4), 4)
+    end_row_of(out, begin_row_of(out, 4), 4)
+    return "aiai"
+  return "?"
+
+fn choose_in_corner(tray: Tray, which: int, what: text)
+  if what == "clicked" and which >= 1 and which <= length(tray.items)
+    tray.picked = which - 1
+
+fn facts_of(face: text) -> [text]
+  if face == item_face
+    return ["Category", "Id", "Title", "Status", "WindowId", "IconName", "IconPixmap", "OverlayIconName", "AttentionIconName", "ToolTip", "ItemIsMenu", "Menu"]
+  if face == menu_face
+    return ["Version", "TextDirection", "Status", "IconThemePath"]
+  return []
+
+# One of them, with its kind before it.
+fn add_fact(tray: Tray, face: text, name: text, out: [int]) -> bool
+  if not contains(facts_of(face), name)
+    return false
+  if name == "WindowId" or name == "Version"
+    add_signs(out, pick_text(name == "Version", "u", "i"))
+    add_whole_of_bus(out, pick_int(name == "Version", 3, 0))
+  else if name == "ItemIsMenu"
+    add_signs(out, "b")
+    add_whole_of_bus(out, 1)
+  else if name == "Menu"
+    add_signs(out, "o")
+    add_word(out, "/MenuBar")
+  else if name == "IconThemePath"
+    add_signs(out, "as")
+    end_row_of(out, begin_row_of(out, 4), 4)
+  else if name == "IconPixmap"
+    add_signs(out, "a(iiay)")
+    add_corner_icon(tray, out)
+  else if name == "ToolTip"
+    # A picture, which it has none of, the text, and more text.
+    add_signs(out, "(sa(iiay)ss)")
+    fill_up(out, 8)
+    add_word(out, "")
+    end_row_of(out, begin_row_of(out, 8), 8)
+    add_word(out, tray.tip)
+    add_word(out, "")
+  else
+    let word = ""
+    if name == "Category"
+      word = "ApplicationStatus"
+    else if name == "Id"
+      word = name_of_program()
+    else if name == "Title"
+      word = tray.tip
+    else if name == "TextDirection"
+      word = "ltr"
+    else if name == "Status"
+      word = "Active"
+      if face == menu_face
+        word = "normal"
+    else if name == "IconName" and length(tray.dots) == 0
+      word = "application-x-executable"
+    add_signs(out, "s")
+    add_word(out, word)
+  return true
+
+# The dots are red, green, blue and alpha, and the bar wants alpha first.
+fn add_corner_icon(tray: Tray, out: [int])
+  let list = begin_row_of(out, 8)
+  if length(tray.dots) > 0
+    add_whole_of_bus(out, corner_side)
+    add_whole_of_bus(out, corner_side)
+    let dots = begin_row_of(out, 1)
+    for i in 0..corner_side * corner_side
+      push(out, get_byte(tray.dots, i * 4 + 3))
+      for k in 0..3
+        push(out, get_byte(tray.dots, i * 4 + k))
+    end_row_of(out, dots, 1)
+  end_row_of(out, list, 8)
+
+# An entry of the menu. Number 0 is the menu itself, and the others count from 1.
+fn add_corner_entry(tray: Tray, which: int, deep: bool, out: [int])
+  fill_up(out, 8)
+  add_whole_of_bus(out, which)
+  add_entry_facts(tray, which, out)
+  let list = begin_row_of(out, 1)
+  if which == 0 and deep
+    for i in 0..length(tray.items)
+      add_signs(out, "(ia{sv}av)")
+      add_corner_entry(tray, i + 1, false, out)
+  end_row_of(out, list, 1)
+
+fn add_entry_facts(tray: Tray, which: int, out: [int])
+  let list = begin_row_of(out, 8)
+  let name = "label"
+  let value = ""
+  if which == 0
+    name = "children-display"
+    value = "submenu"
+  else if which >= 1 and which <= length(tray.items)
+    # One _ would put a line under the next letter.
+    value = replace(tray.items[which - 1], "_", "__")
+    if value == "-"
+      name = "type"
+      value = "separator"
+  fill_up(out, 8)
+  add_word(out, name)
+  add_signs(out, "s")
+  add_word(out, value)
+  end_row_of(out, list, 8)

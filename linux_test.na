@@ -1,7 +1,7 @@
 # Opens real windows on a desktop with Wayland, and works them with the mouse and the keyboard of tools/hand.py. It needs sway,
 # whose screen can also be one that nobody sees:
 #   WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c /dev/null &
-#   WAYLAND_DISPLAY=wayland-1 build/linux_test
+#   WAYLAND_DISPLAY=wayland-1 dbus-run-session -- build/linux_test
 # With NOICE_DIRECT=vulkan and NOICE_DIRECT_PROCESSOR=1, Vulkan draws. With NOICE_BAR=own, it tries the title bar that Noice draws where the desktop has none. For that, sway needs a file
 # with "output HEADLESS-1 resolution 1000x700" and "default_border none" instead of /dev/null.
 use noice
@@ -16,6 +16,8 @@ fn main()
     try_window(t)
     try_copies(t)
     try try_programs(t)
+    if environment("DBUS_SESSION_BUS_ADDRESS") != ""
+      try try_desk(t)
   if t.failed > 0
     exit(1)
   print("windows work on Linux")
@@ -106,6 +108,11 @@ fn try_programs(t: Test) or mistake
   same(t, "a file of a website", try asked_for(window, "http://127.0.0.1:8765/song.ogg"), "200 true ")
   same(t, "a page that isn't there", try asked_for(window, "http://127.0.0.1:8765/none"), "404 true ")
   same(t, "that the server still runs", text(noice.is_running(window, server)), "true")
+  # The way to the browser, with a program of the test in its place.
+  if exists("build/xdg-open")
+    noice.open_link("https://example.com/?a=1&b=$HOME")
+    sleep(500000)
+    same(t, "a page in the browser", try read_file("build/opened.txt"), "https://example.com/?a=1&b=$HOME\n")
   noice.close_window(window)
   sleep(300000)
   let after = noice.open_window("After", 200, 100, 0)
@@ -123,6 +130,42 @@ fn asked_for(window: noice.Window, address: text) -> text or mistake
   if answer.problem != ""
     problem = "problem"
   return f"{answer.status} {length(answer.body) > 0} {problem}"
+
+# What goes over D-Bus, with tools/desk.py as the desktop: a message, dark apps, and an icon next to the clock.
+fn try_desk(t: Test) or mistake
+  let window = noice.open_app("Desk", 400, 200)
+  let ui = noice.Ui()
+  let desk = try noice.start_program(window, ["python3", "tools/desk.py"], "")
+  let said = ""
+  let begun = clock()
+  let told = false
+  let chosen = -1
+  let hides = false
+  while noice.next_frame(window, ui, []) and clock() - begun < 10000000
+    noice.label(ui, "Desk", 1.0)
+    noice.every(window, 0.05)
+    said += noice.program_text(window, desk)
+    if not contains(said, "ready")
+      continue
+    if not told
+      told = true
+      same(t, "that the person likes dark apps", text(noice.system_is_light()), "false")
+      same(t, "a message", text(noice.tell_person(window, "Export", "1 < 2 & more")), "true")
+      same(t, "another message", text(noice.tell_person(window, "", "đỏ")), "true")
+      same(t, "hiding a window without an icon", text(noice.hide_window(window)), "false")
+    let now = noice.tray_menu(window, "samples/cat.png", "My clock", ["Open", "-", "Sound_off", "Quit"])
+    if now >= 0 and chosen < 0
+      chosen = now
+      hides = noice.hide_window(window)
+      noice.show_window(window)
+    if chosen >= 0 and contains(said, "chosen")
+      break
+  same(t, "the entry of the menu", text(chosen), "2")
+  same(t, "hiding a window", text(hides), "true")
+  for line in ["message Desk 0 Export 1 &lt; 2 &amp; more", "message Desk 7 Desk đỏ", "icon My clock My clock 32 32 4096", "menu ['Open', 'separator', 'Sound__off', 'Quit']"]
+    if not contains(said, line)
+      same(t, "what the desktop got", said, line)
+  noice.close_window(window)
 
 # Pastes what another program copied, and gives that program something to paste. Both are in wl-clipboard.
 fn try_copies(t: Test)

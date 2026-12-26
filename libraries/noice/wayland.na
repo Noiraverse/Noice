@@ -103,6 +103,8 @@ record Wayland
   next_h=0
   serial=0
   ready=false
+  # Whether it is on the screen, and not hidden by the program.
+  maps=true
   # The desktop chose the size, or the window is as large as it can be, or it fills the screen.
   fixed=false
   large=false
@@ -353,7 +355,7 @@ fn hear(window: Window, d: Direct, y: Wayland, id: int, what: int, at: int, size
     Thing.fraction
       take_scale(d, y, half_at(y.heard, at))
     Thing.role
-      take_size(d, y, half_at(y.heard, at))
+      take_size(window, d, y, half_at(y.heard, at))
     Thing.toplevel
       if what == 0
         y.next_w = get_int32(y.heard, at)
@@ -574,6 +576,27 @@ fn name_of_program() -> text
   let parts = split(own_path(), "/")
   return parts[length(parts) - 1]
 
+# Takes the window off the screen or brings it back. The desktop forgets all about it meanwhile.
+fn map_wayland(window: Window, d: Direct, shows: bool)
+  let y = wayland_of(window)
+  if y.hidden or y.gone or shows == y.maps
+    return
+  y.maps = shows
+  if shows
+    title_wayland(y, y.title)
+    say_with(y, y.toplevel, 3, [], name_of_program(), [])
+    limit_size(y)
+    if y.large
+      say(y, y.toplevel, 9, [])
+    if y.full
+      say(y, y.toplevel, 11, [0])
+  else
+    say(y, y.surface, 1, [0, 0, 0])
+    y.ready = false
+    y.shown = false
+  say(y, y.surface, 6, [])
+  send_said(y, -1)
+
 fn title_wayland(y: Wayland, title: text)
   y.title = copy(title)
   renew_bar(y)
@@ -619,7 +642,7 @@ fn take_scale(d: Direct, y: Wayland, scale: int)
   if y.w > 0
     resize_wayland(d, y, y.w, y.h)
 
-fn take_size(d: Direct, y: Wayland, serial: int)
+fn take_size(window: Window, d: Direct, y: Wayland, serial: int)
   say(y, y.role, 4, [serial])
   y.ready = true
   let was = [d.w, d.h]
@@ -640,6 +663,14 @@ fn take_size(d: Direct, y: Wayland, serial: int)
     # Nothing new has to be drawn, and the desktop still waits for a word.
     dress_window(y)
     say(y, y.surface, 6, [])
+  else if not y.shown
+    # It comes back after it was hidden, so all of it has to be drawn again.
+    for image in y.sheets
+      image.stale = [0, 0, image.w, image.h]
+    if window.glass
+      window.glass.known = false
+    d.skipped = true
+    note(d, 516)
 
 fn hold_size(y: Wayland, w: int, h: int)
   y.least_w = w
@@ -872,15 +903,19 @@ fn wait_wayland(window: Window, d: Direct, longest: int) -> bool
     if time < 0 or left < time
       time = left
   let count = 1 + length(y.others)
-  let which = bytes(count * 8)
+  let which = bytes(count * 8 + 8)
   put_int32(which, 0, y.socket)
   put_byte(which, 4, 1)
   for i, other in y.others
     put_int32(which, 8 + i * 8, other)
     put_byte(which, 12 + i * 8, 1)
-  if c_poll(which, count, time) <= 0
+  # What the bar with the icons says, for corner.na.
+  let icon = pick_int(d.tray != 0, 1, 0)
+  put_int32(which, count * 8, d.tray)
+  put_byte(which, count * 8 + 4, 1)
+  if c_poll(which, count + icon, time) <= 0
     return false
-  let out = false
+  let out = get_byte(which, count * 8 + 6) != 0
   for i in 0..length(y.others)
     let k = length(y.others) - 1 - i
     let how = get_byte(which, 14 + k * 8)

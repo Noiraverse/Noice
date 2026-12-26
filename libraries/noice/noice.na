@@ -3326,12 +3326,12 @@ fn copied_painting(window: Window) -> Painting or mistake
 fn picture_copied(window: Window) -> bool
   return do_picture_copied(window)
 
-# Puts a picture on the clipboard, for other programs. Linux needs `wl-copy` or `xclip` for it, and without them this is false.
+# Puts a picture on the clipboard, for other programs.
 fn copy_painting(window: Window, painting: Painting) -> bool
   return do_copy_painting(window, painting)
 
 # A message that the system shows, also while the person uses another program, such as after a long export. False when the system
-# has no place for it. Linux needs `notify-send` for it.
+# has no place for it.
 fn tell_person(window: Window, title: text, what: text) -> bool
   return do_tell_person(window, title, what)
 
@@ -3345,7 +3345,7 @@ fn set_icon(window: Window, file: text) or mistake
 
 # An icon next to the clock, with a menu, for an app that goes on without its window. Call it in every frame. Gives back which of
 # `items` was chosen, counted from 0, or -1. "-" is a line between them. `file` is a picture or a .svg, and `tip` is what shows
-# when the mouse is over it.
+# when the mouse is over it. On Linux, the bar of the desktop has to know such icons. GNOME needs the extension AppIndicator for that.
 #
 #   window.asks = true
 #   let chosen = noice.tray_menu(window, "icon.png", "My app", ["Open", "-", "Quit"])

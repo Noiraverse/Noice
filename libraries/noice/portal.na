@@ -1,0 +1,93 @@
+# What a Linux desktop does for all programs, through bus.na: messages of the system, and whether the person likes light or dark apps.
+use bus
+use direct
+use lines
+use noice
+use system
+use wayland
+use window
+
+# How long an answer about light or dark counts, in microseconds, and how long it takes until Noice asks again when none came.
+const light_counts = 2000000
+const light_waits = 10000000
+
+# Programs ask this in each frame, so the variables of the program keep the last answer.
+fn is_linux_light() -> bool
+  let known = split(c_variable("NOICE_LIGHT"), " ")
+  let light = true
+  let first = length(known) != 2
+  if not first
+    light = known[0] != "dark"
+    let until = int(known[1]) else 0
+    if clock() < until
+      return light
+  let waits = light_waits
+  let bus = open_bus()
+  if bus
+    let body: [int] = []
+    add_word(body, "org.freedesktop.appearance")
+    add_word(body, "color-scheme")
+    let time = 100
+    if first
+      time = 500
+    let answer = ask_bus(bus, "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Settings", "Read", "ss", body, time)
+    if answer
+      # The value is in a box in a box.
+      let kind = signs_in(answer)
+      while kind == "v"
+        kind = signs_in(answer)
+      # 1 is dark, 2 is light, and 0 means that the person didn't say.
+      if kind == "u"
+        light = whole_in(answer) != 1
+        waits = light_counts
+    close_bus(bus)
+  let word = "light"
+  if not light
+    word = "dark"
+  set_variable("NOICE_LIGHT", f"{word} {clock() + waits}")
+  return light
+
+# The connection stays open, because some desktops take the message away when the program is gone.
+fn tell_on_linux(window: Window, title: text, what: text) -> bool
+  let d = window.direct
+  if not d
+    return false
+  if not d.bus
+    d.bus = open_bus()
+  let bus = d.bus
+  if not bus
+    return false
+  let place = "/org/freedesktop/Notifications"
+  let name = "org.freedesktop.Notifications"
+  let said = copy(what)
+  let can = ask_bus(bus, name, place, name, "GetCapabilities", "", [], 2000)
+  if not can
+    if bus.socket < 0
+      d.bus = none
+    return false
+  let end = whole_in(can) + 4
+  while can.at < end
+    if word_in(can) == "body-markup"
+      # These signs would mean something there.
+      said = replace(replace(replace(said, "&", "&amp;"), "<", "&lt;"), ">", "&gt;")
+  let body: [int] = []
+  add_word(body, title_of(window))
+  # A new message takes the place of the one before, as on Windows.
+  add_whole_of_bus(body, d.told)
+  add_word(body, "")
+  add_word(body, title)
+  add_word(body, said)
+  end_row_of(body, begin_row_of(body, 4), 4)
+  let hints = begin_row_of(body, 8)
+  fill_up(body, 8)
+  add_word(body, "desktop-entry")
+  add_signs(body, "s")
+  add_word(body, name_of_program())
+  end_row_of(body, hints, 8)
+  # The desktop decides how long it stays.
+  add_whole_of_bus(body, -1)
+  let answer = ask_bus(bus, name, place, name, "Notify", "susssasa{sv}i", body, 2000)
+  if not answer
+    return false
+  d.told = whole_in(answer)
+  return true

@@ -218,7 +218,7 @@ fn main()
 
 Call `tray_menu` in every frame. It gives the number of the item that was chosen, counted from 0 with the lines `-` among them, or -1. The items, the picture and the tip can change at any time. A menu is made of texts only, so an item that turns something on and off changes its name, such as "Sound off" and "Sound on".
 
-`hide_window` is false when there is no icon, and the program should end then, as above. The program goes on in small steps of up to half a second while its window is hidden, so `noice.every` works as before.
+`hide_window` is false when there is no icon, and the program should end then, as above. That happens on Linux when the bar of the desktop knows no such icons. KDE and most bars do, and GNOME needs the extension AppIndicator for it. The program goes on in small steps of up to half a second while its window is hidden, so `noice.every` works as before.
 
 ## Sizes
 

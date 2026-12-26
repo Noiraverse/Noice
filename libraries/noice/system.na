@@ -8,6 +8,7 @@ use jobs
 use lines
 use noice
 use paths
+use starts
 use vulkan
 use window
 
@@ -484,7 +485,7 @@ fn language_now() -> text
 fn open_outside(address: text) -> bool
   if platform() == "windows"
     return w_open(0, 0, wide_path(address), 0, 0, 1) > 32
-  return false
+  return is_opened_on_linux(address)
 
 # Changes a variable of this program, which `environment` gives from then on.
 fn set_variable(name: text, value: text)

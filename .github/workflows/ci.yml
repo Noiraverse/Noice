@@ -93,7 +93,7 @@ jobs:
       - name: Get a desktop
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends sway wl-clipboard libvulkan1 mesa-vulkan-drivers libshaderc1 libxkbcommon-tools fonts-dejavu-core pulseaudio
+          sudo apt-get install -y --no-install-recommends sway wl-clipboard libvulkan1 mesa-vulkan-drivers libshaderc1 libxkbcommon-tools fonts-dejavu-core pulseaudio dbus python3-gi
       - run: build/noira build linux_test.na --out build/linux_test
       - name: Windows with Wayland
         run: |
@@ -102,7 +102,10 @@ jobs:
           printf "output HEADLESS-1 resolution 1000x700\ndefault_border none\n" > build/sway.txt
           WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c build/sway.txt &
           for i in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/wayland-1" ] && break; sleep 0.1; done
-          WAYLAND_DISPLAY=wayland-1 build/linux_test
+          printf '#!/bin/sh\necho "$1" > build/opened.txt\n' > build/xdg-open
+          chmod +x build/xdg-open
+          export PATH="$PWD/build:$PATH"
+          WAYLAND_DISPLAY=wayland-1 dbus-run-session -- build/linux_test
           WAYLAND_DISPLAY=wayland-1 NOICE_BAR=own build/linux_test
           WAYLAND_DISPLAY=wayland-1 NOICE_DIRECT=vulkan NOICE_DIRECT_PROCESSOR=1 build/linux_test
       - run: build/noira build shader_test.na --out build/shader_test

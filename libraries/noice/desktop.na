@@ -252,7 +252,7 @@ fn letters_in(what: text) -> text
 # Windows takes messages from icons next to the clock, so there is one for as long as the message can be seen.
 fn tell_on_windows(window: Window, title: text, what: text) -> bool
   if platform() != "windows"
-    return false
+    return tell_on_linux(window, title, what)
   let own = own_handle(window)
   if own == 0
     return false

@@ -1,7 +1,9 @@
 # An icon next to the clock, with a menu. The system only tells a function of the program about clicks on the icon. So the icon belongs to a
 # list box that nobody sees, and the message that the system sends is the one to mark an entry. Each kind of click has a number, and
-# marks the entry with that number, where it stays until Noice looks.
+# marks the entry with that number, where it stays until Noice looks. On Linux, corner.na does it in another way.
 use act
+use bus
+use corner
 use desktop
 use direct
 use jobs
@@ -15,8 +17,9 @@ use windows
 
 # `picked` is the entry that was chosen since the program asked the last time, or -1. `failed` is true where the system has no
 # place for such icons. `held` counts the frames for which a choice waits while somebody types into a cell or a number box, and
-# `asks` whether the next frame should come at once for it.
-record Tray handle=0 menu=0 icon=0 looked=0 items:[text] file="" tip="" picked=-1 failed=false held=0 asks=false
+# `asks` whether the next frame should come at once for it. On Linux, `bus` is the way to the bar with the icons, `dots` is the picture, and
+# `revision` counts how often the menu changed.
+record Tray handle=0 menu=0 icon=0 looked=0 items:[text] file="" tip="" picked=-1 failed=false held=0 asks=false bus:Bus dots:bytes revision=0
 
 const can_check = 2
 
@@ -49,6 +52,8 @@ fn do_tray_menu(window: Window, file: text, tip: text, items: [text]) -> int
 # Whether something was chosen.
 fn look_at_tray(window: Window, tray: Tray) -> bool
   if window.direct
+    if platform() != "windows"
+      return look_at_corner(window.direct, tray)
     return look_at_own_tray(tray)
   return false
 
@@ -140,6 +145,7 @@ fn is_tray_clicked(box: int) -> bool
 
 fn update_own_tray(window: Window, d: Direct, tray: Tray, file: text, tip: text, items: [text])
   if platform() != "windows"
+    update_corner(window, d, tray, file, tip, items)
     return
   if tray.failed
     return
@@ -237,6 +243,7 @@ fn choose_in_own_tray(tray: Tray)
 
 fn end_own_tray(d: Direct, tray: Tray)
   if platform() != "windows"
+    end_corner(d, tray)
     return
   if tray.handle == 0
     return

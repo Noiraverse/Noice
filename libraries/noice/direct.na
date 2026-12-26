@@ -15,6 +15,8 @@ use keyboard
 use noice
 use onto
 use pads
+use portal
+use bus
 use plain
 use png
 use records
@@ -186,6 +188,9 @@ record Direct
   menu_time=0
   # The list box that gets the clicks on the icon next to the clock, in tray.na.
   tray=0
+  # On Linux, `bus` is for messages of the system, and `told` the number of the last one.
+  bus:Bus
+  told=0
   # How often the card was lost, and whether the pictures have to be made again after that.
   losses=0
   renews=false
@@ -286,7 +291,7 @@ fn signed_half(n: int) -> int
 # Whether apps should be light, as the person chose in Windows.
 fn is_windows_light() -> bool
   if platform() != "windows"
-    return true
+    return is_linux_light()
   let value = bytes(4)
   let size = bytes(4)
   put_int32(size, 0, 4)
@@ -1360,6 +1365,8 @@ fn mouse_turns(d: Direct, which: int)
 
 fn show_direct_window(window: Window, shows: bool)
   if platform() != "windows"
+    if window.direct
+      map_wayland(window, window.direct, shows)
     return
   if not shows
     w_show(window.handle, 0)

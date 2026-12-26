@@ -167,3 +167,16 @@ fn end_on_linux(job: Job)
   if job.handle != 0
     # Now its number is free, if it has ended.
     c_look_after(1, job.handle, bytes(128), 5)
+
+# Opens a page, a file or a folder with the program that the person chose for it. xdg-open knows that one. A shell starts it and ends at
+# once, so that nothing waits, and what it opens doesn't end with the app.
+fn is_opened_on_linux(address: text) -> bool
+  if place_on_linux("xdg-open") == ""
+    return false
+  let job = Job()
+  start_on_linux(job, "/bin/sh", ["sh", "-c", "xdg-open \"$1\" >/dev/null 2>&1 &", "sh", address], "", false) else problem
+    return false
+  # Until the shell has ended.
+  c_look_after(1, job.handle, bytes(128), 4)
+  c_close(job.output)
+  return true
