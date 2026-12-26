@@ -6,11 +6,13 @@ use fingers
 use gpu
 use noice
 use tools
+use traces
 use wayland
 use window
 
-# A finger on the screen, with its last place in the points of the desktop. `on_bar` is for the title bar and the edges.
-record Touch id=0 x=0.0 y=0.0 on_bar=false
+# A finger on the screen, with its last place in the points of the desktop. `on_bar` is for the title bar and the edges. On Android, `trace` has the places
+# that came, and `x` and `y` are what the program knows.
+record Touch id=0 x=0.0 y=0.0 on_bar=false trace:FingerTrace
 
 fn hear_touch(window: Window, d: Direct, y: Wayland, what: int, at: int)
   if what == 0

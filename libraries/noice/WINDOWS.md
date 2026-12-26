@@ -381,3 +381,5 @@ else
 The settings then show a list, in which the person taps the name of the app. When the app came as a file and not from a store or `adb`, Android 13 and newer may refuse that at first. The person then has to open the page of the app in the settings, tap the three dots and choose "Allow restricted settings". Both need Noira 0.3.66 or newer.
 
 With Noira 0.3.48 or newer, an app runs at the highest rate that the phone allows, often 120 pictures a second. The phone can choose a lower one, and `noice.screen_rate(window)` says which it is now. A frame begins when the screen starts a new picture, and only then are the fingers read. `noice.frame_seconds(window)` goes by the pictures of the screen too, so what moves by it doesn't jitter.
+
+A phone reads the finger at other moments than the ones when it shows a picture. So the place of a finger that moves is where it was 5 milliseconds before the frame, and what follows it goes in even steps. A finger that comes down or goes up is at its real place.

@@ -1,0 +1,110 @@
+# Where a finger is at the moment of a frame. A phone reads its glass at other moments than the ones when its screen shows a picture. With
+# the last place that came, what follows the finger would stand still in one frame and go twice as far in the next. So a frame looks a
+# little back, where there is a place before and one after it on most phones, and goes in between. Android does the same for its own apps.
+
+# Times are in millionths of a second. How far a frame looks back, and how far a finger may go on past its last place.
+const looks_back = 5000
+const most_ahead = 8000
+# Places that are closer together or further apart than this say nothing about how fast the finger is.
+const closest = 4000
+const furthest = 20000
+# After this time without a new place, the finger rests at the last one.
+const rests_after = 20000
+const most_places = 32
+
+# `places` has two numbers for each of the `times`.
+record FingerTrace times:[int] places:[number]
+
+fn add_place(t: FingerTrace, time: int, x: number, y: number)
+  if length(t.times) > 0 and time <= t.times[length(t.times) - 1]
+    # Two at the same moment, and the later one counts.
+    pop(t.places)
+    pop(t.places)
+    pop(t.times)
+  push(t.times, time)
+  push(t.places, x)
+  push(t.places, y)
+  if length(t.times) > most_places
+    remove(t.times, 0)
+    remove(t.places, 0)
+    remove(t.places, 0)
+
+# The place for a frame that begins at `now`. There has to be at least one in `t`.
+fn place_for_frame(t: FingerTrace, now: int) -> [number]
+  let last = length(t.times) - 1
+  let at = now - looks_back
+  if at >= t.times[last]
+    let from = last - 1
+    while from > 0 and t.times[last] - t.times[from] < closest
+      from -= 1
+    if from < 0 or at - t.times[last] >= rests_after
+      return place_between(t, last, last, 0.0)
+    let apart = t.times[last] - t.times[from]
+    if apart < closest or apart > furthest
+      return place_between(t, last, last, 0.0)
+    let ahead = min(at - t.times[last], min(most_ahead, apart // 2))
+    return place_between(t, from, last, 1.0 + number(ahead) / number(apart))
+  let after = last
+  while after > 0 and t.times[after - 1] > at
+    after -= 1
+  if after == 0
+    return place_between(t, 0, 0, 0.0)
+  return place_between(t, after - 1, after, number(at - t.times[after - 1]) / number(t.times[after] - t.times[after - 1]))
+
+fn place_between(t: FingerTrace, a: int, b: int, much: number) -> [number]
+  let x = t.places[a * 2]
+  let y = t.places[a * 2 + 1]
+  return [x + (t.places[b * 2] - x) * much, y + (t.places[b * 2 + 1] - y) * much]
+
+# The largest step from frame to frame and the smallest one, for a finger that goes 1,800 dots in a second.
+fn steps_of(gap: int, shift: int, late: int) -> [number]
+  let t = FingerTrace()
+  let least = 1000.0
+  let most = 0.0
+  let before = 0.0
+  let next = shift
+  for frame in 0..60
+    let now = 1000000 + frame * 8333
+    # What the phone has read by then, which takes it a moment.
+    while 1000000 + next <= now - late
+      add_place(t, 1000000 + next, number(next) * 0.0018, 7.0)
+      next += gap
+    if length(t.times) == 0
+      continue
+    let place = place_for_frame(t, now)
+    expect(place[1] == 7.0)
+    if frame > 5
+      least = min(least, place[0] - before)
+      most = max(most, place[0] - before)
+    before = place[0]
+  return [least, most]
+
+fn test_steps_are_even()
+  for gap in [8333, 8000, 4167, 4000, 2083]
+    for shift in [0, 1000, 3000, 5000, 7000]
+      let steps = steps_of(gap, shift, 1000)
+      # 15 dots in each frame.
+      expect(steps[0] > 14.8)
+      expect(steps[1] < 15.2)
+
+fn test_a_finger_that_rests_stays_where_it_is()
+  let t = FingerTrace()
+  for i in 0..10
+    add_place(t, i * 8000, number(i) * 10.0, number(i))
+  # A little ahead first, and never more than half a step.
+  let soon = place_for_frame(t, 72000 + 5000 + 3000)
+  expect(soon[0] > 93.0 and soon[0] < 94.5)
+  expect(place_for_frame(t, 72000 + 5000 + 15000)[0] <= 95.01)
+  for i in 0..5
+    let rest = place_for_frame(t, 72000 + 25000 + i * 8000)
+    expect(rest[0] == 90.0 and rest[1] == 9.0)
+
+fn test_one_place_is_enough()
+  let t = FingerTrace()
+  add_place(t, 1000, 5.0, 6.0)
+  expect(place_for_frame(t, 0)[0] == 5.0)
+  expect(place_for_frame(t, 9000)[0] == 5.0)
+  expect(place_for_frame(t, 90000)[1] == 6.0)
+  add_place(t, 1000, 8.0, 9.0)
+  expect(length(t.times) == 1)
+  expect(place_for_frame(t, 9000)[0] == 8.0)

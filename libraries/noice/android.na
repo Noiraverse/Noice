@@ -18,6 +18,7 @@ use rows
 use system
 use through
 use touch
+use traces
 use vulkan
 use wayland
 use window
@@ -61,6 +62,12 @@ library "libandroid.so"
   fn a_finger(event: int, which: int) -> int32 = "AMotionEvent_getPointerId"
   fn a_x(event: int, which: int) -> number = "AMotionEvent_getX"
   fn a_y(event: int, which: int) -> number = "AMotionEvent_getY"
+  fn a_moment(event: int) -> int = "AMotionEvent_getEventTime"
+  # An event can have places from before, the oldest first.
+  fn a_older(event: int) -> int = "AMotionEvent_getHistorySize"
+  fn a_older_moment(event: int, before: int) -> int = "AMotionEvent_getHistoricalEventTime"
+  fn a_older_x(event: int, which: int, before: int) -> number = "AMotionEvent_getHistoricalX"
+  fn a_older_y(event: int, which: int, before: int) -> number = "AMotionEvent_getHistoricalY"
 
 # What Android calls the program for.
 const app_shows = 0
@@ -374,7 +381,8 @@ fn hear_motion(window: Window, d: Direct, y: Wayland, phone: Phone, event: int)
   let which = action // 256 % 256
   if what == 0 or what == 5
     let one = Touch(id=a_finger(event, which))
-    put_finger(y, phone, one, event, which)
+    trace_finger(y, phone, one, event, which)
+    put_finger(one)
     if what == 0
       phone.tap_x = one.x
       phone.tap_y = one.y
@@ -389,7 +397,9 @@ fn hear_motion(window: Window, d: Direct, y: Wayland, phone: Phone, event: int)
     let i = touch_with(y, a_finger(event, which))
     if i >= 0
       let one = remove(y.touches, i)
-      put_finger(y, phone, one, event, which)
+      trace_finger(y, phone, one, event, which)
+      if put_finger(one)
+        tell_touch(window, d, y, one, finger_moved)
       tell_touch(window, d, y, one, finger_up)
       if what == 1 and abs(one.x - phone.tap_x) < 12.0 and abs(one.y - phone.tap_y) < 12.0
         phone.tapped = true
@@ -399,22 +409,56 @@ fn hear_motion(window: Window, d: Direct, y: Wayland, phone: Phone, event: int)
     for k in 0..a_fingers(event)
       let i = touch_with(y, a_finger(event, k))
       if i >= 0
-        let one = y.touches[i]
-        let x = one.x
-        let top = one.y
-        put_finger(y, phone, one, event, k)
-        if one.x != x or one.y != top
-          tell_touch(window, d, y, one, finger_moved)
+        # `move_fingers` tells the program.
+        trace_finger(y, phone, y.touches[i], event, k)
   else if what == 3
     lose_touches(window, d, y)
 
-# From dots of the screen to what Linux counts in, which `tell_touch` takes.
-fn put_finger(y: Wayland, phone: Phone, one: Touch, event: int, which: int)
+fn trace_of(one: Touch) -> FingerTrace
+  if one.trace
+    return one.trace
+  let out = FingerTrace()
+  one.trace = out
+  return out
+
+# Keeps where a finger was and when, from dots of the screen to what Linux counts in, which `tell_touch` takes.
+fn trace_finger(y: Wayland, phone: Phone, one: Touch, event: int, which: int)
   if platform() != "android"
     return
   let much = 120.0 / number(y.scale)
-  one.x = (a_x(event, which) - number(phone.left)) * much
-  one.y = (a_y(event, which) - number(phone.top)) * much
+  let left = number(phone.left)
+  let top = number(phone.top)
+  let trace = trace_of(one)
+  for k in 0..a_older(event)
+    add_place(trace, a_older_moment(event, k) // 1000, (a_older_x(event, which, k) - left) * much, (a_older_y(event, which, k) - top) * much)
+  add_place(trace, a_moment(event) // 1000, (a_x(event, which) - left) * much, (a_y(event, which) - top) * much)
+
+# The last place that came. Whether the program doesn't know it yet.
+fn put_finger(one: Touch) -> bool
+  let trace = trace_of(one)
+  let last = length(trace.places) - 2
+  let new = trace.places[last] != one.x or trace.places[last + 1] != one.y
+  one.x = trace.places[last]
+  one.y = trace.places[last + 1]
+  return new
+
+# Tells the program where the fingers are in this frame. True when one of them isn't at its last place there, so that the next picture of
+# the screen moves it again.
+fn move_fingers(window: Window, d: Direct, y: Wayland) -> bool
+  if platform() != "android" or length(y.touches) == 0
+    return false
+  let now = turn_of_screen(window, clock())
+  let goes_on = false
+  for one in y.touches
+    let trace = trace_of(one)
+    let place = place_for_frame(trace, now)
+    if place[0] != one.x or place[1] != one.y
+      one.x = place[0]
+      one.y = place[1]
+      tell_touch(window, d, y, one, finger_moved)
+    let last = length(trace.places) - 2
+    goes_on = goes_on or place[0] != trace.places[last] or place[1] != trace.places[last + 1]
+  return goes_on
 
 # The keyboard. `now` is one of `types_text` and the like.
 fn want_keys(window: Window, now: int)
@@ -595,6 +639,7 @@ fn look_at_phone(window: Window, d: Direct, y: Wayland, phone: Phone)
   window.edges = []
   for under in phone.under
     push(window.edges, number(under) / much)
+  move_fingers(window, d, y)
 
 # As `wait_wayland`.
 # Waits until the screen begins its next picture when this one has a frame already. The fingers are read after that, so what the
@@ -667,7 +712,14 @@ fn wait_phone(window: Window, d: Direct, y: Wayland, phone: Phone, longest: int)
   phone.listened = copy(y.others)
   for file in y.others
     a_listen(phone.looper, file, from_others, 1, 0, 0)
-  hear_phone(window, d, y, phone, longest)
+  let most = longest
+  if move_fingers(window, d, y)
+    # The next place comes with the next picture of the screen, also when the finger rests by then.
+    most = max((turn_of_screen(window, clock()) + 1000000000 // max(phone.rate, 60000) - clock()) // 1000 + 1, 1)
+    if longest >= 0
+      most = min(most, longest)
+  if length(d.waiting) == 0
+    hear_phone(window, d, y, phone, most)
   return y.woken
 
 # Where the window begins on the screen, and the size of that.
