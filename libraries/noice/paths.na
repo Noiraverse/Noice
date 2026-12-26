@@ -46,10 +46,13 @@ library "shell32.dll"
 
 # Paths that begin where the program is.
 const from_here = -100
-# To read a folder, and never through a link: O_DIRECTORY, O_NOFOLLOW and O_CLOEXEC on a 64-bit PC.
+# To read a folder, and never through a link: O_DIRECTORY, O_NOFOLLOW and O_CLOEXEC on a 64-bit PC, and on ARM, where the first two
+# have other numbers.
 const as_folder = 720896
+const as_folder_arm = 573440
 # The same for a file, without waiting for what isn't one: O_NOFOLLOW, O_CLOEXEC and O_NONBLOCK.
 const as_file = 657408
+const as_file_arm = 559104
 # To write a file that isn't there yet: O_WRONLY, O_CREAT, O_EXCL and O_CLOEXEC.
 const as_new = 524481
 
@@ -60,7 +63,7 @@ fn error_number() -> int
   return get_int32(out, 0)
 
 fn unless_known() or mistake
-  if platform() != "linux" and platform() != "windows"
+  if platform() == "mac"
     fail "this only works on Linux and Windows"
 
 # Without slashes at the end, because "link/" is what the link leads to. Not `tidy`, which takes away spaces that belong to
@@ -115,7 +118,7 @@ fn whole_path(path: text) -> text or mistake
   let folder = "."
   if last_slash(path) >= 0
     folder = folder_around(path)
-  if platform() == "linux"
+  if platform() != "windows"
     let room = bytes(4096)
     let found = real_path(folder, room)
     if found == 0
@@ -163,7 +166,7 @@ fn do_why_kept(path: text, own: text) -> text
 fn which_is(path: text) -> text or mistake
   if platform() == "windows"
     return try which_there(path)
-  if platform() == "linux"
+  if platform() != "windows"
     return try which_here(path)
   fail "it can't be found out what this is"
 
@@ -183,7 +186,7 @@ fn real_name(path: text, through: bool) -> text or mistake
     return replace(out, "\\", "/")
   if not through
     return try whole_path(path)
-  if platform() == "linux"
+  if platform() != "windows"
     let room = bytes(4096)
     let found = real_path(path, room)
     if found == 0
@@ -256,7 +259,7 @@ fn is_top_there(whole: text) -> bool
 # are followed first.
 fn folders_above(folder: text) -> [text] or mistake
   let out: [text] = []
-  if platform() == "linux"
+  if platform() != "windows"
     let room = bytes(4096)
     let found = real_path(folder, room)
     if found == 0
@@ -308,7 +311,7 @@ fn kind_at(at: int, path: text, about: bytes) -> int
 
 # Whether something has this name, also a link that leads nowhere.
 fn is_present(path: text) -> bool
-  if platform() == "linux"
+  if platform() != "windows"
     return kind_at(from_here, path, bytes(256)) != 0
   if platform() == "windows"
     return attributes_of(wide_path(path)) != -1
@@ -319,7 +322,7 @@ fn leads_away(path: text) -> bool
   let plain = bare(path) else ""
   if plain == ""
     return false
-  if platform() == "linux"
+  if platform() != "windows"
     return kind_at(from_here, plain, bytes(256)) == 10
   if platform() == "windows"
     let about = attributes_of(wide_path(plain))
@@ -359,7 +362,7 @@ fn delete_it(path: text) or mistake
 fn delete_moved(path: text, copied: text) or mistake
   if platform() == "windows"
     try delete_there(path, copied)
-  else if platform() == "linux"
+  else
     try delete_at(from_here, path, copied)
 
 # `path` is a name in the open folder `at`.
@@ -386,7 +389,7 @@ fn delete_at(at: int, path: text, copied: text) or mistake
   if second != 39 and second != 17
     # Something else than what is in it stops this, such as whose it is. So nothing in it may go either.
     fail last_name(path) + ": " + c_strerror(second)
-  let folder = c_openat(at, path, as_folder, 0)
+  let folder = c_openat(at, path, pick_int(platform() == "android", as_folder_arm, as_folder), 0)
   if folder < 0
     fail last_name(path) + ": " + c_strerror(error_number())
   empty_out(folder, copied) else problem
@@ -490,7 +493,7 @@ fn move_it(from: text, to: text) or mistake
       fail is_taken
     if wrong != 17 and not (wrong == 5 and is_other_disk(from, to))
       fail "Windows doesn't allow it. Another program may have it open"
-  else if platform() == "linux"
+  else
     # 1 is that nothing gets replaced.
     if c_renameat2(from_here, from, from_here, to, 1) == 0
       return
@@ -574,7 +577,7 @@ fn copy_it(from: text, to: text) or mistake
     let old = ""
     if platform() == "windows"
       old = try which_there(from)
-    else if platform() == "linux"
+    else
       let about = bytes(256)
       if kind_at(from_here, from, about) == 0
         fail "it can't be found out what this is"
@@ -585,7 +588,7 @@ fn copy_it(from: text, to: text) or mistake
     fail is_taken
   if platform() == "windows"
     try copy_there(from, to)
-  else if platform() == "linux"
+  else
     try copy_at(from_here, from, to)
 
 # `path` is a name in the open folder `at`. What was made of `to` is gone again when this fails.
@@ -600,7 +603,7 @@ fn copy_at(at: int, path: text, to: text) or mistake
   else if kind == 8
     try copy_file_at(at, path, to)
   else if kind == 4
-    let folder = c_openat(at, path, as_folder, 0)
+    let folder = c_openat(at, path, pick_int(platform() == "android", as_folder_arm, as_folder), 0)
     if folder < 0
       fail last_name(path) + ": " + c_strerror(error_number())
     fill_folder(folder, to, about) else problem
@@ -624,7 +627,7 @@ fn fill_folder(folder: int, to: text, about: bytes) or mistake
   c_utimensat(from_here, to, times_in(about), 256)
 
 fn copy_file_at(at: int, path: text, to: text) or mistake
-  let from = c_openat(at, path, as_file, 0)
+  let from = c_openat(at, path, pick_int(platform() == "android", as_file_arm, as_file), 0)
   if from < 0
     fail last_name(path) + ": " + c_strerror(error_number())
   let about = bytes(256)
@@ -711,7 +714,7 @@ fn trash_it(path: text) or mistake
   let whole = try whole_path(path)
   if platform() == "windows"
     try trash_there(whole)
-  else if platform() == "linux"
+  else
     try trash_here(path, whole)
 
 fn trash_here(path: text, whole: text) or mistake

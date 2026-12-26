@@ -10,6 +10,7 @@ use noice
 use paths
 use starts
 use vulkan
+use wayland
 use window
 
 library "libc.so.6"
@@ -402,7 +403,7 @@ fn own_folder(which: int) -> text
     let names = [[1584170383, 1197477410, 871038618, 1936832023], [-1262498758, 1112333100, -377542224, 1103529882], [-36463920, 1185883023, -2056473427, -949419192], [927851152, 1164251711, -1002871663, 2068209298]]
     return windows_folder(names[which])
   # shortcut: only the usual names, and not those that the desktop has in the language of the person.
-  let home = environment("HOME")
+  let home = variable("HOME")
   if which == 0 or home == ""
     return home
   let out = home + "/" + ["Desktop", "Documents", "Downloads"][which - 1]
@@ -430,9 +431,9 @@ fn folder_of_app(name: text) -> text
     if out == "" or not make_path(out + "/" + name)
       return ""
     return out + "/" + name
-  let all = environment("XDG_DATA_HOME")
+  let all = variable("XDG_DATA_HOME")
   if all == ""
-    all = environment("HOME") + "/.local/share"
+    all = variable("HOME") + "/.local/share"
   if not make_path(all + "/" + name)
     return ""
   return all + "/" + name
@@ -472,7 +473,7 @@ fn language_now() -> text
       end += 1
     return replace(from_wide_text(out, end), "-", "_")
   for name in ["LC_ALL", "LC_MESSAGES", "LANG"]
-    let said = environment(name)
+    let said = variable(name)
     if said != ""
       # Such as vi_VN.UTF-8. The other two are for programs, and not a language.
       let out = split(split(said, ".")[0], "@")[0]
@@ -493,3 +494,9 @@ fn set_variable(name: text, value: text)
     set_note_of_process(name, value)
   else
     c_setenv(name, value, 1)
+
+# A variable of the program. On Android, only the C library knows them.
+fn variable(name: text) -> text
+  if platform() == "android"
+    return c_variable(name)
+  return environment(name)

@@ -62,7 +62,7 @@ fn last_slash(path: text) -> int
 fn home() -> text
   let out = tidy(own_folder(0))
   if out == ""
-    out = tidy(environment("HOME"))
+    out = tidy(variable("HOME"))
   if out == "" or not is_folder(out)
     return "/"
   return out
@@ -96,7 +96,7 @@ fn entries_in(folder: text) -> [FolderEntry] or mistake
   let about = bytes(256)
   for name in try list_folder(folder)
     let entry = FolderEntry(name=name, hidden=starts_with(name, "."))
-    if platform() == "linux"
+    if platform() != "windows"
       entry.link = kind_at(from_here, in_folder(folder, name), about) == 10
     if add_info(entry, in_folder(folder, name), info) or leads_nowhere(entry, in_folder(folder, name), info)
       push(out, entry)

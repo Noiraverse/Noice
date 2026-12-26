@@ -1,5 +1,5 @@
 use system
-# Needs Noira 0.3.14 or newer.
+# Needs Noira 0.3.26 or newer.
 # Noice: buttons, sliders, lists and text boxes, a pixel font, and a window to draw them in. A program says `use noice`
 # and writes `noice.` in front of these names. It can't see the names in the other files.
 # What takes more than a few lines is in one of those: `do_` and a name is what the function with that name here does.
@@ -522,6 +522,8 @@ record Ui
   spots:[number]
   last_spots:[number]
   sought=false
+  # Whether the window has less height than in the last frame, on a phone.
+  shrinks=false
   # The page of `next_frame`: how high it was, how far it is scrolled, and whether it scrolls in this frame. `turns` says that
   # the mouse is on something that takes the wheel for itself, and `turned` that it was in the last frame.
   page_high=0.0
@@ -1157,7 +1159,7 @@ fn system_letters(window: Window, size: number) -> Shapes
 # Letters that are all equally wide, for programs and logs. Without such a font in the system, it's the usual one.
 #   ui.code_font = noice.code_letters(window, 13.0)
 fn code_letters(window: Window, size: number) -> Shapes
-  for file in ["C:/Windows/Fonts/CascadiaMono.ttf", "C:/Windows/Fonts/consola.ttf", "C:/Windows/Fonts/cour.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/usr/share/fonts/truetype/noto/NotoSansMono-Regular.ttf", "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf", "/usr/share/fonts/truetype/ubuntu/UbuntuMono[wght].ttf", "/usr/share/fonts/truetype/freefont/FreeMono.ttf", "/usr/share/fonts/TTF/DejaVuSansMono.ttf"]
+  for file in ["C:/Windows/Fonts/CascadiaMono.ttf", "C:/Windows/Fonts/consola.ttf", "C:/Windows/Fonts/cour.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/usr/share/fonts/truetype/noto/NotoSansMono-Regular.ttf", "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf", "/usr/share/fonts/truetype/ubuntu/UbuntuMono[wght].ttf", "/usr/share/fonts/truetype/freefont/FreeMono.ttf", "/usr/share/fonts/TTF/DejaVuSansMono.ttf", "/system/fonts/DroidSansMono.ttf"]
     if exists(file)
       return smooth_letters(window, file, size, "") else pixel_letters("")
   return system_letters(window, size)
@@ -1165,7 +1167,7 @@ fn code_letters(window: Window, size: number) -> Shapes
 # A .ttf file that comes with the system, or "" when none of the usual ones is there.
 fn system_font() -> text
   # Those of Debian and Ubuntu first, then of Fedora, Arch and openSUSE.
-  for file in ["C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf", "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "/usr/share/fonts/truetype/freefont/FreeSans.ttf", "/usr/share/fonts/google-noto-vf/NotoSans[wght].ttf", "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf", "/usr/share/fonts/noto/NotoSans-Regular.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/liberation-sans-fonts/LiberationSans-Regular.ttf", "/usr/share/fonts/liberation/LiberationSans-Regular.ttf"]
+  for file in ["C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf", "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "/usr/share/fonts/truetype/freefont/FreeSans.ttf", "/usr/share/fonts/google-noto-vf/NotoSans[wght].ttf", "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf", "/usr/share/fonts/noto/NotoSans-Regular.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/liberation-sans-fonts/LiberationSans-Regular.ttf", "/usr/share/fonts/liberation/LiberationSans-Regular.ttf", "/system/fonts/Roboto-Regular.ttf", "/system/fonts/NotoSans-Regular.ttf"]
     if exists(file)
       return file
   return ""

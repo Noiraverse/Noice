@@ -4,6 +4,7 @@
 # Each thing that both sides know has a number, and a message is that number, what to do and some more numbers. What happens becomes
 # the same events as on Windows, in direct.na, so nothing else has to know which system it is.
 # Each window has a connection of its own.
+use android
 use arrows
 use bar
 use copies
@@ -189,6 +190,8 @@ record Wayland
   others:[int]
   # When a key that is held in one of them comes again, or 0.
   beside_at=0
+  # On Android, where the window is the screen of the phone.
+  phone:Phone
 
 fn wayland_of(window: Window) -> Wayland
   if window.direct
@@ -631,6 +634,8 @@ fn connected(path: text) -> int
 
 # As `open_direct`. `d` is new, and the window comes back when the desktop took it.
 fn open_wayland(title: text, w: int, h: int, flags: int, take d: Direct, strip: Strip?) -> Window?
+  if platform() == "android"
+    return open_phone(title, w, h, d)
   d.stays_hidden = environment("NOICE_SCRIPT") != "" or flags != to_fit and bit_and(flags, 8) != 0
   d.resizes = flags == to_fit or bit_and(flags, resizable) != 0
   let y = Wayland(hidden=d.stays_hidden, asks=bytes(4096), heard=bytes(65536 + spare_room))
@@ -860,7 +865,7 @@ fn limit_size(y: Wayland)
 fn fit_wayland(window: Window, d: Direct, w: int, h: int)
   let y = wayland_of(window)
   let scale = number(y.scale) / 120.0
-  if window.scale == 0.0
+  if window.scale == 0.0 and platform() != "android"
     let place = kept_place(window)
     let wide = w
     let high = h
@@ -899,6 +904,10 @@ fn full_wayland(y: Wayland, full: bool) -> bool
 # Brings what changed onto the screen.
 fn show_wayland(window: Window, d: Direct, glass: Glass)
   let y = wayland_of(window)
+  if platform() == "android"
+    if y.phone
+      show_phone(d, y, y.phone, glass)
+    return
   if y.hidden or y.gone or not y.ready or length(d.parts) == 0
     d.parts = []
     return
@@ -1023,6 +1032,9 @@ fn drop_picture(y: Wayland, image: Surface)
 
 # How many pictures the screen shows in a second. With several screens, it is the fastest one.
 fn rate_wayland(window: Window) -> int
+  if platform() == "android"
+    # shortcut: what most phones can do. Android holds back a program that is faster than its screen.
+    return 120
   let out = 0
   for screen in wayland_of(window).screens
     out = max(out, (screen.rate + 500) // 1000)
@@ -1069,6 +1081,10 @@ fn is_desktop_gone(window: Window) -> bool
 # Puts what happened into `d.waiting`.
 fn look_at_wayland(window: Window, d: Direct)
   let y = wayland_of(window)
+  if platform() == "android"
+    if y.phone
+      look_at_phone(window, d, y, y.phone)
+    return
   offer_copy(d, y)
   hand_over_copies(y)
   hear_desktop(window, d, y)
@@ -1080,6 +1096,10 @@ fn look_at_wayland(window: Window, d: Direct)
 # Waits for so many milliseconds at most, or without an end below 0. A window beside this one ends it too.
 fn wait_wayland(window: Window, d: Direct, longest: int) -> bool
   let y = wayland_of(window)
+  if platform() == "android"
+    if y.phone
+      return wait_phone(window, d, y, y.phone, longest)
+    return false
   offer_copy(d, y)
   send_said(y, -1)
   let until = clock() + longest * 1000

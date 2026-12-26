@@ -4,7 +4,7 @@
 
 An open-source, AI-first graphics and GUI framework for games and apps, made for [Noira](https://github.com/Noiraverse/Noira) and inspired by Qt. Designed for less code and fast drawing.
 
-**Status:** early, and names can still change. Everything here works on Windows and has tests there. Windows on Linux are new and still miss a lot, as [Systems](#systems) says. Macs come later. The first real program is [NoirEngine's project manager](https://github.com/Noiraverse/NoirEngine/tree/main/manager). Noice needs Noira 0.3.14 or later.
+**Status:** early, and names can still change. Everything here works on Windows and has tests there. Windows on Linux are new and still miss a lot, as [Systems](#systems) says. Macs come later. The first real program is [NoirEngine's project manager](https://github.com/Noiraverse/NoirEngine/tree/main/manager). Noice needs Noira 0.3.26 or later.
 
 ## A small app
 
@@ -73,11 +73,13 @@ Noice runs on Windows 10 and 11 with Intel and AMD processors. It opens its wind
 
 On Linux, Noice opens windows too since v0.1.14. It speaks to the desktop itself through Wayland, so a program needs no library besides the usual one of C (glibc, version 2.34 from 2021 or newer), and a font. The mouse, the keyboard with its layout, screens with any scale and several windows work. Copy and paste and input methods, such as those for Vietnamese, work, and files can be dropped on a window. Noice draws the title bar itself on desktops that leave it to the program, such as GNOME. Windows with shaders and 3D draw through Vulkan, and shaders that a program brings as text in HLSL need the library shaderc. Sound goes to PulseAudio or PipeWire, and Noice needs no library for that either. Other programs start, `ask_web` asks websites, and gamepads work. Messages of the system, the icon next to the clock and the choice between light and dark go over D-Bus. Fingers work as on Windows, but nobody tried them on a real touch screen yet. X11 isn't planned.
 
+On Android, a program is an app with one window that fills the screen, and `noira build app.na --for android` makes the file to install. Drawing with the processor, taps, scrolling, turning the phone and typing with its keyboard work, tried on a realme GT 8 Pro. Sound, shaders, 3D, and copying to and from other apps don't work there yet. While the app isn't on the screen, the program rests.
+
 Macs are postponed.
 
 ## Tests
 
-With [Noira](https://github.com/Noiraverse/Noira) 0.3.14 or later:
+With [Noira](https://github.com/Noiraverse/Noira) 0.3.26 or later:
 
 ```sh
 noira build tests.na --out build/tests.exe

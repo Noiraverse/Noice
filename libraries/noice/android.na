@@ -1,0 +1,554 @@
+# Windows of Noice on Android, where an app has one that fills the screen. Android calls the program when something happens, and the
+# start that Noira puts into an app hands that over through a pipe, with a number for what it was and one more. The processor draws,
+# as in plain.na, and the picture goes to Android in memory that both can use. Fingers go the same way as on Linux, in touch.na.
+#
+# What the rest of Noice asks of a window on Linux is a `Wayland`, so an app has one too. It is hidden, which means that no desktop
+# is asked for anything, and `phone` in it has what is here.
+use direct
+use dots
+use fingers
+use gpu
+use noice
+use plain
+use system
+use touch
+use vulkan
+use wayland
+use window
+
+# The program itself: the place of what its start shares with it.
+library "libmain.so"
+  fn a_app() -> int = "android_app"
+
+library "libc.so.6"
+  fn a_read(file: int32, to: bytes, size: int) -> int = "read"
+  fn a_write(file: int32, from: bytes, size: int) -> int = "write"
+
+library "libandroid.so"
+  fn a_new_looper(how: int32) -> int = "ALooper_prepare"
+  fn a_listen(looper: int, file: int32, name: int32, what: int32, calls: int, more: int) -> int32 = "ALooper_addFd"
+  fn a_ignore(looper: int, file: int32) -> int32 = "ALooper_removeFd"
+  fn a_wait(time: int32, file: int, what: int, more: int) -> int32 = "ALooper_pollOnce"
+  fn a_finish(activity: int) = "ANativeActivity_finish"
+  fn a_new_facts() -> int = "AConfiguration_new"
+  fn a_read_facts(facts: int, assets: int) = "AConfiguration_fromAssetManager"
+  fn a_end_facts(facts: int) = "AConfiguration_delete"
+  fn a_density(facts: int) -> int32 = "AConfiguration_getDensity"
+  fn a_night(facts: int) -> int32 = "AConfiguration_getUiModeNight"
+  fn a_language(facts: int, out: bytes) = "AConfiguration_getLanguage"
+  fn a_country(facts: int, out: bytes) = "AConfiguration_getCountry"
+  fn a_wide(screen: int) -> int32 = "ANativeWindow_getWidth"
+  fn a_high(screen: int) -> int32 = "ANativeWindow_getHeight"
+  fn a_shape(screen: int, w: int32, h: int32, form: int32) -> int32 = "ANativeWindow_setBuffersGeometry"
+  fn a_begin(screen: int, about: bytes, area: bytes) -> int32 = "ANativeWindow_lock"
+  fn a_show(screen: int) -> int32 = "ANativeWindow_unlockAndPost"
+  fn a_attach(queue: int, looper: int, name: int32, calls: int, more: int) = "AInputQueue_attachLooper"
+  fn a_detach(queue: int) = "AInputQueue_detachLooper"
+  fn a_next(queue: int, out: bytes) -> int32 = "AInputQueue_getEvent"
+  fn a_goes_first(queue: int, event: int) -> int32 = "AInputQueue_preDispatchEvent"
+  fn a_done(queue: int, event: int, used: int32) = "AInputQueue_finishEvent"
+  fn a_kind(event: int) -> int32 = "AInputEvent_getType"
+  fn a_action(event: int) -> int32 = "AMotionEvent_getAction"
+  fn a_fingers(event: int) -> int = "AMotionEvent_getPointerCount"
+  fn a_finger(event: int, which: int) -> int32 = "AMotionEvent_getPointerId"
+  fn a_x(event: int, which: int) -> number = "AMotionEvent_getX"
+  fn a_y(event: int, which: int) -> number = "AMotionEvent_getY"
+
+# What Android calls the program for.
+const app_shows = 0
+const app_pauses = 3
+const app_hides = 4
+const app_ends = 5
+const app_focus = 6
+const screen_there = 7
+const screen_sized = 8
+const screen_empty = 9
+const screen_gone = 10
+const fingers_there = 11
+const fingers_gone = 12
+const area_known = 13
+const facts_changed = 14
+
+# Which of the files woke the program. Those of `also_wait` come after these.
+const from_android = 1
+const from_fingers = 2
+const from_keys = 3
+const from_others = 4
+
+# What the keyboard says, and what it is asked for. `Phone.java` of Noira has the other side.
+const keys_typed = 1
+const keys_word = 2
+const keys_delete = 3
+const keys_pressed = 4
+const ask_for_text = 1
+const ask_for_secret = 2
+const ask_to_close = 3
+
+# `screen` is what the program draws on and `queue` where fingers come from, or 0 while Android has none for it. The rest is the
+# part of the screen that nothing of the system covers, in its dots, and `known` says that Android told it. `waits_for` is the time
+# until which a new screen waits for that.
+record Phone
+  activity=0
+  hears=0
+  answers=0
+  looper=0
+  screen=0
+  queue=0
+  left=0
+  top=0
+  right=0
+  bottom=0
+  known=false
+  waits_for=0
+  # The whole screen has to be drawn, with what is around the window.
+  whole=true
+  listened:[int]
+  row:bytes
+  heard:bytes
+  # The socket to the keyboard, or -1, and what came from it so far. `wants` is what the text boxes want of it, as in
+  # `window.typing`, and `told` what it knows.
+  keys=-1
+  said:[int]
+  wants=1
+  told=1
+  # Where the first finger went down, and whether it was lifted there. Then the person may want the keyboard back.
+  tap_x=0.0
+  tap_y=0.0
+  tapped=false
+
+fn number_at_place(place: int) -> int
+  let out = bytes(8)
+  vk_copy_out(out, place, 8)
+  return address_in(out, 0)
+
+fn two_letters(from: bytes) -> text
+  return from_bytes([get_byte(from, 0), get_byte(from, 1)])
+
+fn small_at_place(place: int) -> int
+  let out = bytes(4)
+  vk_copy_out(out, place, 4)
+  return get_int32(out, 0)
+
+# The first window of an app gets the screen. None for one after it, because Android gives an app only one.
+fn open_phone(title: text, w: int, h: int, take d: Direct) -> Window?
+  if platform() != "android"
+    return none
+  let app = a_app()
+  if c_variable("NOICE_PHONE") != ""
+    return none
+  c_setenv("NOICE_PHONE", "taken", 1)
+  let phone = Phone(activity=number_at_place(app), hears=small_at_place(app + 16), answers=small_at_place(app + 28), looper=a_new_looper(1), heard=bytes(16))
+  a_listen(phone.looper, phone.hears, from_android, 1, 0, 0)
+  # Its own folder is all that an app may write to.
+  let folder = bytes(8)
+  vk_copy_out(folder, phone.activity + 32, 8)
+  if address_in(folder, 0) != 0
+    c_setenv("HOME", get_text(folder, 0), 1)
+  let y = Wayland(hidden=true, asks=bytes(4096), heard=bytes(16), socket=phone.hears, ready=true, title=copy(title), fixed=true)
+  y.phone = phone
+  d.number = phone.hears
+  let window = Window(handle=phone.hears, w=w, h=h, event=bytes(128))
+  d.wayland = y
+  window.direct = d
+  phone.keys = int(c_variable("NOIRA_KEYS")) else -1
+  if phone.keys >= 0
+    a_listen(phone.looper, phone.keys, from_keys, 1, 0, 0)
+  read_phone_facts(d, y, phone)
+  # The first frame needs a size.
+  while not d.closed and (phone.screen == 0 or not has_area(phone))
+    hear_phone(window, d, y, phone, 50)
+  note(d, 518)
+  return window
+
+# The scale of the screen, whether it is dark, and the language of the person.
+fn read_phone_facts(d: Direct, y: Wayland, phone: Phone)
+  if platform() != "android"
+    return
+  let facts = a_new_facts()
+  a_read_facts(facts, number_at_place(phone.activity + 64))
+  let density = a_density(facts)
+  # Above 65000 are names for "any" and "none".
+  if density >= 80 and density < 5000
+    take_scale(d, y, density * 120 // 160)
+  let night = "no"
+  if a_night(facts) == 2
+    night = "yes"
+  c_setenv("NOICE_NIGHT", night, 1)
+  let two = bytes(2)
+  a_language(facts, two)
+  if get_byte(two, 0) != 0
+    let language = two_letters(two)
+    let other = bytes(2)
+    a_country(facts, other)
+    if get_byte(other, 0) != 0
+      language += "_" + two_letters(other)
+    c_setenv("LANG", language, 1)
+  a_end_facts(facts)
+
+# Android says which part is free a moment after the screen is there. Without that, it is the whole screen.
+fn has_area(phone: Phone) -> bool
+  return phone.known or clock() >= phone.waits_for
+
+fn fit_phone(d: Direct, y: Wayland, phone: Phone)
+  if platform() != "android" or phone.screen == 0
+    return
+  let wide = a_wide(phone.screen)
+  let high = a_high(phone.screen)
+  let left = 0
+  let top = 0
+  let right = wide
+  let bottom = high
+  if phone.known
+    left = min(max(phone.left, 0), wide)
+    top = min(max(phone.top, 0), high)
+    right = min(phone.right, wide)
+    bottom = min(phone.bottom, high)
+  if right - left < 1 or bottom - top < 1
+    return
+  phone.left = left
+  phone.top = top
+  phone.whole = true
+  d.skipped = true
+  # In dots of the screen, and not in what Linux counts in, so that no dot is lost when it is rounded.
+  y.w = max((right - left) * 120 // y.scale, 1)
+  y.h = max((bottom - top) * 120 // y.scale, 1)
+  if d.w != right - left or d.h != bottom - top
+    d.w = right - left
+    d.h = bottom - top
+    note(d, 518)
+
+# Waits for so many milliseconds until something happens, or without an end below 0, and takes all of it. True when something did.
+fn hear_phone(window: Window, d: Direct, y: Wayland, phone: Phone, longest: int) -> bool
+  if platform() != "android"
+    return false
+  let heard = false
+  let time = longest
+  while true
+    let which = a_wait(time, 0, 0, 0)
+    if which < from_android
+      return heard
+    heard = true
+    # Only what is there already.
+    time = 0
+    if which == from_android
+      if a_read(phone.hears, phone.heard, 16) == 16
+        hear_android(window, d, y, phone, address_in(phone.heard, 0), address_in(phone.heard, 8))
+    else if which == from_fingers
+      hear_fingers(window, d, y, phone)
+    else if which == from_keys
+      hear_keys(d, y, phone)
+    else
+      # The program reads the file itself, so it stays ready until then.
+      y.woken = true
+      return true
+  return heard
+
+fn hear_android(window: Window, d: Direct, y: Wayland, phone: Phone, what: int, about: int)
+  if platform() != "android"
+    return
+  if what == screen_there
+    phone.screen = about
+    phone.whole = true
+    phone.waits_for = clock() + 300000
+    # Red, green, blue and one byte for nothing, and the size stays that of the screen.
+    a_shape(about, 0, 0, 2)
+    fit_phone(d, y, phone)
+  else if what == screen_sized or what == screen_empty
+    fit_phone(d, y, phone)
+    # Or nothing would be drawn when the program has nothing new.
+    note(d, 518)
+  else if what == screen_gone
+    phone.screen = 0
+  else if what == fingers_there
+    phone.queue = about
+    a_attach(about, phone.looper, from_fingers, 0, 0)
+  else if what == fingers_gone
+    if phone.queue != 0
+      a_detach(phone.queue)
+    phone.queue = 0
+    lose_touches(window, d, y)
+  else if what == area_known
+    phone.left = small_at_place(about)
+    phone.top = small_at_place(about + 4)
+    phone.right = small_at_place(about + 8)
+    phone.bottom = small_at_place(about + 12)
+    phone.known = true
+    fit_phone(d, y, phone)
+  else if what == app_focus
+    note(d, pick_int(about != 0, keys_came, keys_left))
+  else if what == facts_changed
+    read_phone_facts(d, y, phone)
+    fit_phone(d, y, phone)
+  else if what == app_ends
+    if not d.closed
+      d.closed = true
+      note(d, quit_event)
+    y.gone = true
+  if what == app_ends or what == screen_gone or what == fingers_gone or what == area_known
+    # Android waits for the program here, and takes away what the program let go of.
+    a_write(phone.answers, bytes(1), 1)
+
+fn hear_fingers(window: Window, d: Direct, y: Wayland, phone: Phone)
+  if platform() != "android"
+    return
+  let place = bytes(8)
+  while phone.queue != 0 and a_next(phone.queue, place) >= 0
+    let event = address_in(place, 0)
+    # The keyboard on the screen can take it first.
+    if a_goes_first(phone.queue, event) != 0
+      continue
+    let used = 0
+    if a_kind(event) == 2
+      hear_motion(window, d, y, phone, event)
+      used = 1
+    # Keys go on to the Java side, which knows their letters and sends them back. The one for going back leaves the app.
+    a_done(phone.queue, event, used)
+
+fn hear_motion(window: Window, d: Direct, y: Wayland, phone: Phone, event: int)
+  if platform() != "android"
+    return
+  let action = a_action(event)
+  let what = action % 256
+  let which = action // 256 % 256
+  if what == 0 or what == 5
+    let one = Touch(id=a_finger(event, which))
+    put_finger(y, phone, one, event, which)
+    if what == 0
+      phone.tap_x = one.x
+      phone.tap_y = one.y
+    push(y.touches, one)
+    tell_touch(window, d, y, one, finger_down)
+  else if what == 1 or what == 6
+    let i = touch_with(y, a_finger(event, which))
+    if i >= 0
+      let one = remove(y.touches, i)
+      put_finger(y, phone, one, event, which)
+      tell_touch(window, d, y, one, finger_up)
+      phone.tapped = phone.tapped or what == 1 and abs(one.x - phone.tap_x) < 12.0 and abs(one.y - phone.tap_y) < 12.0
+  else if what == 2
+    # One event for all fingers, also for those that rest.
+    for k in 0..a_fingers(event)
+      let i = touch_with(y, a_finger(event, k))
+      if i >= 0
+        let one = y.touches[i]
+        let x = one.x
+        let top = one.y
+        put_finger(y, phone, one, event, k)
+        if one.x != x or one.y != top
+          tell_touch(window, d, y, one, finger_moved)
+  else if what == 3
+    lose_touches(window, d, y)
+
+# From dots of the screen to what Linux counts in, which `tell_touch` takes.
+fn put_finger(y: Wayland, phone: Phone, one: Touch, event: int, which: int)
+  if platform() != "android"
+    return
+  let much = 120.0 / number(y.scale)
+  one.x = (a_x(event, which) - number(phone.left)) * much
+  one.y = (a_y(event, which) - number(phone.top)) * much
+
+# The keyboard. `now` is one of `types_text` and the like.
+fn want_keys(window: Window, now: int)
+  let y = wayland_of(window)
+  if y.phone
+    y.phone.wants = now
+
+fn tell_keys(phone: Phone)
+  if platform() != "android" or phone.keys < 0 or phone.wants == phone.told
+    return
+  phone.told = phone.wants
+  let ask = bytes(8)
+  put_int32(ask, 0, ask_to_close)
+  if phone.wants == types_text
+    put_int32(ask, 0, ask_for_text)
+  else if phone.wants == types_secret
+    put_int32(ask, 0, ask_for_secret)
+  a_write(phone.keys, ask, 8)
+
+fn hear_keys(d: Direct, y: Wayland, phone: Phone)
+  if platform() != "android"
+    return
+  let some = bytes(4096)
+  let count = a_read(phone.keys, some, 4096)
+  if count <= 0
+    a_ignore(phone.looper, phone.keys)
+    phone.keys = -1
+    return
+  for i in 0..count
+    push(phone.said, get_byte(some, i))
+  let at = 0
+  while length(phone.said) - at >= 8
+    let size = said_number(phone, at + 4)
+    if length(phone.said) - at - 8 < size
+      break
+    take_keys(d, y, phone, said_number(phone, at), at + 8, size)
+    at += 8 + size
+  phone.said = slice(phone.said, at, length(phone.said))
+
+fn said_number(phone: Phone, at: int) -> int
+  let s = phone.said
+  let out = bytes(4)
+  for i in 0..4
+    put_byte(out, i, s[at + i])
+  return get_int32(out, 0)
+
+fn take_keys(d: Direct, y: Wayland, phone: Phone, what: int, at: int, size: int)
+  if what == keys_typed
+    let words = split(from_bytes(slice(phone.said, at, at + size)), "\n")
+    for i, word in words
+      if i > 0
+        tap_key(d, y, key_enter, 1)
+      # Also an empty one, because it ends the word that wasn't done.
+      if word != "" or length(words) == 1
+        later(d, add_event(d, letters_typed), word)
+  else if what == keys_word
+    let e = add_event(d, letters_composing)
+    put_int32(e, 32, -1)
+    later(d, e, from_bytes(slice(phone.said, at, at + size)))
+  else if what == keys_delete and size == 8
+    y.held = 0
+    tap_key(d, y, key_back, min(said_number(phone, at), 10000))
+    tap_key(d, y, key_delete, min(said_number(phone, at + 4), 10000))
+  else if what == keys_pressed and size == 8
+    let how = said_number(phone, at + 4)
+    # Shift is 1, Ctrl 4 and Alt 8, as on Linux.
+    y.held = how % 16
+    let key = linux_key(said_number(phone, at))
+    if key != 0
+      if how // 256 % 2 == 1
+        press_key(d, y, key, how // 512 % 2 == 1)
+      else
+        later(d, key_event(d, y, key_up, place_of_key(key)), "")
+
+const key_back = 14
+const key_enter = 28
+const key_delete = 111
+
+fn tap_key(d: Direct, y: Wayland, key: int, times: int)
+  for i in 0..times
+    press_key(d, y, key, false)
+    later(d, key_event(d, y, key_up, place_of_key(key)), "")
+
+# From the numbers of Android to those of Linux, or 0. https://developer.android.com/ndk/reference/group/input
+fn linux_key(key: int) -> int
+  # A to Z.
+  if key >= 29 and key <= 54
+    return [30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24, 25, 16, 19, 31, 20, 22, 47, 17, 45, 21, 44][key - 29]
+  # 0 to 9, and F1 to F12.
+  if key >= 7 and key <= 16
+    return [11, 2, 3, 4, 5, 6, 7, 8, 9, 10][key - 7]
+  if key >= 131 and key <= 140
+    return key - 72
+  if key == 141 or key == 142
+    return key - 54
+  let android = [19, 20, 21, 22, 23, 55, 56, 57, 58, 59, 60, 61, 62, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 92, 93, 111, 112, 113, 114, 122, 123, 124, 160]
+  let linux = [103, 108, 105, 106, 28, 51, 52, 56, 100, 42, 54, 15, 57, 28, 14, 41, 12, 13, 26, 27, 43, 39, 40, 53, 104, 109, 1, 111, 29, 97, 102, 107, 110, 96]
+  let at = find(android, key)
+  if at < 0
+    return 0
+  return linux[at]
+
+# Takes what happened. Without a screen the app isn't seen, so the program rests here until it is.
+fn look_at_phone(window: Window, d: Direct, y: Wayland, phone: Phone)
+  hear_phone(window, d, y, phone, 0)
+  while not d.closed and phone.screen == 0
+    # A file that is ready would end each wait at once.
+    for file in phone.listened
+      a_ignore(phone.looper, file)
+    phone.listened = []
+    hear_phone(window, d, y, phone, -1)
+
+# As `wait_wayland`.
+fn wait_phone(window: Window, d: Direct, y: Wayland, phone: Phone, longest: int) -> bool
+  if platform() != "android"
+    return false
+  y.woken = false
+  # The frame after a tap is done, so the text boxes know by now whether it was for one of them.
+  if phone.tapped and phone.wants != no_typing
+    phone.told = no_typing
+  phone.tapped = false
+  tell_keys(phone)
+  for file in phone.listened
+    if find(y.others, file) < 0
+      a_ignore(phone.looper, file)
+  phone.listened = copy(y.others)
+  for file in y.others
+    a_listen(phone.looper, file, from_others, 1, 0, 0)
+  hear_phone(window, d, y, phone, longest)
+  return y.woken
+
+# Copies what changed. Android can ask for more than that, because its memory has an older picture.
+fn show_phone(d: Direct, y: Wayland, phone: Phone, glass: Glass)
+  if platform() != "android"
+    return
+  if phone.screen == 0 or length(d.parts) == 0 and not phone.whole
+    d.parts = []
+    return
+  let wide = a_wide(phone.screen)
+  let high = a_high(phone.screen)
+  let area = bytes(16)
+  if phone.whole or max(glass.back, 0) % 16777216 != y.back
+    put_int32(area, 8, wide)
+    put_int32(area, 12, high)
+  else
+    let ends = [wide, high, 0, 0]
+    for k in 0..length(d.parts) // 4
+      ends[0] = min(ends[0], phone.left + d.parts[k * 4])
+      ends[1] = min(ends[1], phone.top + d.parts[k * 4 + 1])
+      ends[2] = max(ends[2], phone.left + d.parts[k * 4] + d.parts[k * 4 + 2])
+      ends[3] = max(ends[3], phone.top + d.parts[k * 4 + 1] + d.parts[k * 4 + 3])
+    for i, end in ends
+      put_int32(area, i * 4, end)
+  let about = bytes(48)
+  if a_begin(phone.screen, about, area) != 0
+    # The screen is on its way out, or Android still shows all of its pictures.
+    d.skipped = true
+    return
+  y.back = max(glass.back, 0) % 16777216
+  let room_w = get_int32(about, 0)
+  let left = max(get_int32(area, 0), 0)
+  let top = max(get_int32(area, 4), 0)
+  let right = min(get_int32(area, 8), room_w)
+  let bottom = min(get_int32(area, 12), get_int32(about, 4))
+  let to = address_in(about, 16)
+  let stride = get_int32(about, 8) * 4
+  if length(phone.row) < room_w * 4
+    phone.row = bytes(room_w * 4)
+  let first = max(left, phone.left)
+  let count = min(right, phone.left + glass.w) - first
+  for row in top..bottom
+    let line = row - phone.top
+    let covers = line >= 0 and line < glass.h and count > 0
+    let place = to + row * stride
+    if not covers or count < right - left
+      fill_int32(phone.row, 0, right - left, red_and_blue(y.back))
+      vk_copy_in(place + left * 4, phone.row, (right - left) * 4)
+    if covers
+      vk_copy_out(phone.row, glass.address + (line * glass.w + first - phone.left) * 4, count * 4)
+      swap_row(phone.row, count)
+      vk_copy_in(place + first * 4, phone.row, count * 4)
+  a_show(phone.screen)
+  phone.whole = false
+  y.shown = true
+  d.parts = []
+
+fn red_and_blue(color: int) -> int
+  return bit_or(4278190080, bit_or(bit_and(color, 65280), bit_or(shift_left(bit_and(color, 255), 16), bit_and(shift_right(color, 16), 255))))
+
+# Noice has blue first, and Android red.
+fn swap_row(row: bytes, count: int)
+  for i in 0..count
+    let dot = get_int32(row, i * 4)
+    put_int32(row, i * 4, bit_or(bit_or(bit_and(dot, 65280), 4278190080), bit_or(shift_left(bit_and(dot, 255), 16), bit_and(shift_right(dot, 16), 255))))
+
+# The program is done, so the app goes away. Android wants to hear that the program let go of everything.
+fn close_phone(window: Window, d: Direct, y: Wayland, phone: Phone)
+  if platform() != "android"
+    return
+  if not y.gone
+    a_finish(phone.activity)
+  let until = clock() + 1000000
+  while not y.gone and clock() < until
+    hear_phone(window, d, y, phone, 50)
+  a_ignore(phone.looper, phone.hears)
+  y.gone = true

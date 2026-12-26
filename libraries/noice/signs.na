@@ -249,6 +249,13 @@ fn other_font(font: Font, file: text) -> int
   font.tried[file] = length(font.others) - 1
   return length(font.others) - 1
 
+const android_fonts = "/system/fonts/"
+
+# Android calls some of its fonts otherwise, and has several scripts in fonts that can be more or less bold.
+fn add_android_fonts(out: [text], script: text)
+  for name in ["NotoSans" + script + "-Regular.ttf", "NotoSans" + script + "-VF.ttf", "NotoNaskh" + script + "-Regular.ttf"]
+    push(out, android_fonts + name)
+
 # The fonts that may have a letter: those that the program added, and those of the system for what it is.
 fn fonts_for(font: Font, code: int, emoji: bool) -> [text]
   let out = copy(font.added)
@@ -259,6 +266,7 @@ fn fonts_for(font: Font, code: int, emoji: bool) -> [text]
       push(out, windows + name)
     for name in ["truetype/noto/NotoColorEmoji.ttf", "noto/NotoColorEmoji.ttf", "google-noto-color-emoji-fonts/NotoColorEmoji.ttf", "truetype/ancient-scripts/Symbola_hint.ttf"]
       push(out, linux + name)
+    push(out, android_fonts + "NotoColorEmoji.ttf")
   if code >= 4352 and code < 4608 or code >= 11904 and code < 55296 or code >= 63744 and code < 64256 or code >= 65072 and code < 65520 or code >= 131072 and code < 262144
     if font.language == ""
       font.language = language_now()
@@ -282,6 +290,7 @@ fn fonts_for(font: Font, code: int, emoji: bool) -> [text]
     push(out, windows + "simsunb.ttf")
     for name in ["opentype/noto/NotoSansCJK-Regular.ttc", "noto-cjk/NotoSansCJK-Regular.ttc", "google-noto-sans-cjk-fonts/NotoSansCJK-Regular.ttc"]
       push(out, linux + name + "#" + which)
+    push(out, android_fonts + "NotoSansCJK-Regular.ttc#" + which)
     for name in ["truetype/wqy/wqy-microhei.ttc", "truetype/wqy/wqy-zenhei.ttc", "truetype/droid/DroidSansFallbackFull.ttf", "truetype/nanum/NanumGothic.ttf", "truetype/fonts-japanese-gothic.ttf"]
       push(out, linux + name)
   let script = script_of(code)
@@ -293,10 +302,13 @@ fn fonts_for(font: Font, code: int, emoji: bool) -> [text]
       which = script - indian
     push(out, linux + "truetype/noto/NotoSans" + names[which] + "-Regular.ttf")
     push(out, linux + "noto/NotoSans" + names[which] + "-Regular.ttf")
+    add_android_fonts(out, names[which])
   for name in ["segoeui.ttf", "seguisym.ttf", "LeelawUI.ttf", "Nirmala.ttf", "Nirmala.ttc", "ebrima.ttf", "gadugi.ttf", "arial.ttf", "seguihis.ttf"]
     push(out, windows + name)
   for name in ["truetype/noto/NotoSans-Regular.ttf", "truetype/dejavu/DejaVuSans.ttf", "TTF/DejaVuSans.ttf", "dejavu-sans-fonts/DejaVuSans.ttf", "truetype/noto/NotoSansSymbols2-Regular.ttf", "truetype/noto/NotoSansSymbols-Regular.ttf", "truetype/freefont/FreeSans.ttf", "truetype/freefont/FreeSerif.ttf", "opentype/unifont/unifont.otf"]
     push(out, linux + name)
+  for name in ["Roboto-Regular.ttf", "NotoSans-Regular.ttf", "NotoSansSymbols-Regular-Subsetted.ttf", "NotoSansSymbols-Regular-Subsetted2.ttf"]
+    push(out, android_fonts + name)
   return out
 
 # The colors of an emoji, from the layers in the table COLR, each an outline in one color. Empty when the font has none.

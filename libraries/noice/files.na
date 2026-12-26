@@ -238,7 +238,7 @@ fn check_size(w: int, h: int, most: int) or mistake
 # The file that a link in the file system leads to.
 fn behind_link(name: text) -> text
   let file = copy(name)
-  if platform() != "linux"
+  if platform() == "windows"
     return file
   let real = bytes(4096)
   # A link can lead to a file that isn't there yet, and to another link, and in a circle.
@@ -265,7 +265,7 @@ record Rights kind=0 rights=0 owner=0 group=0
 
 fn rights_of(file: text) -> Rights?
   let about = bytes(256)
-  if platform() == "linux"
+  if platform() != "windows"
     if c_statx(-100, file, 0, 2047, about) != 0
       return none
   let mode = get_byte(about, 28) + get_byte(about, 29) * 256
@@ -280,7 +280,7 @@ fn new_beside(file: text) -> text or mistake
   let folder = slice(file, 0, end)
   if folder != "" and not exists(folder)
     fail "there is no folder " + folder
-  if platform() == "linux"
+  if platform() != "windows"
     return try private_beside(file, folder)
   for i in 1..1000
     let new = f"{folder}.saving{i}"
@@ -298,7 +298,7 @@ fn private_beside(file: text, folder: text) -> text or mistake
   let where = folder
   if where == ""
     where = "."
-  if platform() == "linux"
+  if platform() != "windows"
     let rights = 438
     let old = rights_of(file)
     if old
@@ -337,7 +337,7 @@ fn put_over(new: text, file: text) or mistake
   if platform() == "windows"
     try put_over_there(new, file)
     return
-  if platform() == "linux"
+  if platform() != "windows"
     let old = rights_of(file)
     let own = rights_of(new)
     if old and own

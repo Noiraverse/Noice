@@ -13,6 +13,8 @@ const light_waits = 10000000
 
 # Programs ask this in each frame, so the variables of the program keep the last answer.
 fn is_linux_light() -> bool
+  if platform() == "android"
+    return c_variable("NOICE_NIGHT") != "yes"
   let known = split(c_variable("NOICE_LIGHT"), " ")
   let light = true
   let first = length(known) != 2

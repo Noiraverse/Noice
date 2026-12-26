@@ -9,6 +9,18 @@ This is the state after v0.1.5. The first two parts come before anything new.
 - A window that begins at the right, with an input method or a real screen reader. Nobody who reads Arabic or Hebrew has looked at one yet.
 - The helper for screen readers with a shortcut box. Its kind has the number 24, and `role_of` in `access/src/lib.rs` doesn't know it, so it is read as a group. It should be a button.
 
+## Android
+
+`android.na` has the window, and `touch.na` and `fingers.na` do the rest, as on Linux. What is missing:
+
+- A program with a fixed size, such as `widgets.na` with `fill_window`, gets very small when the phone is turned and the keyboard is open, because all of it has to fit above the keyboard. It should keep its size and move up instead. Programs with `next_frame` scroll.
+- Copying and pasting between apps, which needs Java's side of Android, in `Phone.java` of Noira.
+- Vulkan, so shaders and 3D too. The processor draws everything.
+- Sound.
+- The button for going back always leaves the app, also when a menu is open.
+- A program that is in the background can be ended by Android at any time, and it hears nothing of that. So it should save when something changes.
+- A second window of the same program doesn't open.
+
 ## Windows through Win32 and Vulkan
 
 Noice needs no SDL any more. Linux has a part of its own below, and Macs come later.

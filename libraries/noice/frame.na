@@ -60,6 +60,8 @@ fn do_begin(ui: Ui, input: Input)
   ui.right_down = input.right_down
   ui.middle_click = input.middle_click
   ui.middle_down = input.middle_down
+  # The keyboard of a phone came up.
+  ui.shrinks = platform() == "android" and input.h < ui.h
   ui.w = input.w
   ui.h = input.h
   ui.scale = input.scale
@@ -278,7 +280,7 @@ fn do_finish(ui: Ui)
   if ui.next != 0 and ui.count > low
     ui.focus = low + (ui.focus - low + ui.next) % (ui.count - low)
   # An area that scrolls shows what the keys went to.
-  ui.sought = ui.focus != before and (ui.step != 0 or ui.next != 0)
+  ui.sought = ui.focus != before and (ui.step != 0 or ui.next != 0) or ui.shrinks and ui.focus >= 0 and ui.typing == ui.focus
   if ui.held >= ui.count
     ui.held = -1
   if ui.tells
