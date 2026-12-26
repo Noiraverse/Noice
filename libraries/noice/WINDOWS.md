@@ -355,4 +355,13 @@ The wallpaper of the phone shows through the window when `app.txt` has the line 
 
 `noice.set_wallpaper(painting, "home")` makes a `Painting` the wallpaper, "locked" does it for the locked screen, and "both" for the two. Only call it when the person asks for it. It needs the line `sets_wallpaper`, and the program waits until Android has the picture, which can take a second. Both need Noira 0.3.63 or newer.
 
+An app can also control the whole phone, for a mode that leaves only a few apps. `app.txt` needs the line `owner` for that, and someone with a computer has to make the app the owner of the phone once, as [Noira's docs](https://github.com/Noiraverse/Noira/blob/main/FEATURES.md#apps-for-android) say. `noice.owns_phone()` is true from then on. It needs Noira 0.3.64 or newer.
+
+```
+let refused = noice.pause_apps(ids, true)
+noice.forbid("no_install_apps", true)
+```
+
+Nobody can open a paused app until `noice.pause_apps(ids, false)`. Android doesn't pause some, such as the one for calls, and these come back in `refused`. `paused` in `noice.apps()` says which ones are, also to a home screen that isn't the owner. `noice.forbid` takes the words of Android's [UserManager](https://developer.android.com/reference/android/os/UserManager), such as "no_config_date_time". The phone doesn't let anyone remove its owner, so give the person a button that lets all apps go on, allows everything again and calls `noice.leave_phone()`. Without it, only a reset of the phone helps.
+
 With Noira 0.3.48 or newer, an app runs at the highest rate that the phone allows, often 120 pictures a second. The phone can choose a lower one, and `noice.screen_rate(window)` says which it is now. A frame begins when the screen starts a new picture, and only then are the fingers read. `noice.frame_seconds(window)` goes by the pictures of the screen too, so what moves by it doesn't jitter.

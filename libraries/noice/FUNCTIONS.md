@@ -565,12 +565,16 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `hold_mouse(window, holds: bool) -> bool`: hides the mouse and keeps it in the window, and `input.turn_x` and `input.turn_y` say how far it moved
 - `tray_menu(window, file: text, tip: text, items: [text]) -> int`: an icon next to the clock with a menu. Gives which item was chosen, or -1
 - `hide_window(window) -> bool`, `show_window(window)`: the app goes on without its window, and brings it back
-- `apps() -> [Installed]`: the other apps of an Android phone, each with `name` and `id`, for a home screen. Empty on other systems
+- `apps() -> [Installed]`: the other apps of an Android phone, each with `name`, `id` and `paused`, for a home screen. Empty on other systems
 - `app_icon(window, id: text, size: int) -> Painting?`: the icon of one, `size` dots of the screen wide and high
 - `start_app(id: text) -> bool`: opens one
 - `start_app_from(window, id: text, x, y, w, h, how: text) -> bool`: the same, and the app comes out of this part of the window, such as its icon. `how` is "reveal", "grow" or "still" for no animation
 - `icon_places(window, ids: [text], places: [number])`: where the icons of a home screen are, with 4 numbers for each app: left, top, width and height. The system can then let an app shrink into its icon when the person swipes up
 - `set_wallpaper(picture: Painting, screens: text) -> bool`: makes a picture the wallpaper of an Android phone, on the "home" screen, the "locked" one or "both". False when it didn't work
+- `owns_phone() -> bool`: whether this app is the owner of the phone, which `owner` in `app.txt` allows
+- `pause_apps(ids: [text], on: bool) -> [text]`: as the owner, pauses other apps or lets them go on. Gives back those that Android refuses
+- `forbid(what: text, on: bool) -> bool`: as the owner, forbids something such as "no_install_apps", or allows it again
+- `leave_phone() -> bool`: stops being the owner
 - `open_strip(title: text, strip: Strip) -> Window?`: a window that sticks to the edges of the screen, such as a panel, on Linux. None where the desktop has no such windows. `noice.Strip(level="top", edges="bottom left right", w=0, h=48, keeps=48, margin=0, keys="none", screen="")` says where
 - `open_lock(title: text) -> Window?`: locks the desktop on Linux and gives a window that fills a screen, or none when that isn't possible
 - `unlock(window) -> bool`: shows the desktop again. Closing the window or a crash doesn't

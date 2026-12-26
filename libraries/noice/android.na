@@ -795,6 +795,11 @@ const open_other = 3
 const open_other_from = 5
 const places_of_others = 6
 const new_wallpaper = 7
+const list_others_now = 8
+const owns_all = 9
+const pause_others = 10
+const forbid_there = 11
+const leave_owned = 12
 
 # Longer answers than this don't come.
 const largest_copy = 16777216
@@ -815,10 +820,32 @@ fn all_letters(from: bytes) -> text
 
 fn other_apps() -> [Installed]
   let out: [Installed] = []
-  # Each is an id and a name, with a 0 after both.
-  let parts = split(asked_apps(list_others, ""), from_bytes([0]))
-  for i in 0..length(parts) // 2
-    push(out, Installed(id=copy(parts[i * 2]), name=copy(parts[i * 2 + 1])))
+  # Each is an id, a name, and "1" when it is paused, with a 0 after all three.
+  let each = 3
+  let said = asked_apps(list_others_now, "")
+  if said == ""
+    # An app from a Noira before 0.3.64 doesn't know the third one.
+    each = 2
+    said = asked_apps(list_others, "")
+  let parts = split(said, from_bytes([0]))
+  for i in 0..length(parts) // each
+    push(out, Installed(id=copy(parts[i * each]), name=copy(parts[i * each + 1]), paused=each == 3 and parts[i * each + 2] == "1"))
+  return out
+
+fn yes_or_no(on: bool) -> text
+  return from_bytes([pick_int(on, 1, 0), 0, 0, 0])
+
+fn pause_others_now(ids: [text], on: bool) -> [text]
+  if length(ids) == 0
+    return []
+  let zero = from_bytes([0])
+  let said = asked_apps(pause_others, yes_or_no(on) + join(ids, zero) + zero)
+  if said == ""
+    return copy(ids)
+  let out: [text] = []
+  for id in split(slice(said, 1, length(said)), zero)
+    if id != ""
+      push(out, copy(id))
   return out
 
 # The app comes out of a part of the window.

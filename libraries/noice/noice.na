@@ -2454,7 +2454,7 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
   return do_start_dialog(ui, font, title, wide, high)
 
 # Another app of the phone. `id` tells it apart from all others.
-record Installed name="" id=""
+record Installed name="" id="" paused=false
 
 # The apps of the phone that a person can open, in the order of the system. None on other systems, and only this one when `app.txt`
 # doesn't make the program a home screen.
@@ -2484,6 +2484,25 @@ fn icon_places(window: Window, ids: [text], places: [number])
 # cut or stretched. It can take a second. False when it didn't work, such as without `sets_wallpaper` in `app.txt`.
 fn set_wallpaper(picture: Painting, screens: text) -> bool
   return wallpaper_from(picture, screens)
+
+# Whether this app is the owner of the phone, which can pause other apps. `app.txt` needs the line `owner`, and then someone with a
+# computer makes it the owner once.
+fn owns_phone() -> bool
+  return asked_apps(owns_all, "") != ""
+
+# As the owner of the phone, pauses other apps by their `id`, or lets them go on. Nobody can open a paused app, and Android keeps its messages
+# back. Gives back the ones that Android doesn't take, such as the one for calls, or all when this app isn't the owner.
+fn pause_apps(ids: [text], on: bool) -> [text]
+  return pause_others_now(ids, on)
+
+# As the owner of the phone, forbids something to the person who uses it, such as "no_install_apps", or allows it again. The words are
+# those of the class UserManager of Android. False when it didn't work.
+fn forbid(what: text, on: bool) -> bool
+  return asked_apps(forbid_there, yes_or_no(on) + what) != ""
+
+# From here on, this app isn't the owner of the phone any more. Let all apps go on and allow everything first.
+fn leave_phone() -> bool
+  return asked_apps(leave_owned, "") != ""
 
 # A window that draws what a `Ui` wants, and tells it what the mouse, the keys and gamepads did. The widgets know
 # nothing of it.
