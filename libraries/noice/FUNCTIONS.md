@@ -555,6 +555,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `set_smallest(window, w: int, h: int)`: how small the person can make it, which is 160 by 120 without this
 - `set_full(window, full: bool) -> bool`: covers the screen
 - `follow_screen(window, on: bool)`: whether `show` waits for the screen, as it does at first
+- `start_with_card(window)`: before the first frame, for a program that knows it will draw a lot. The graphics card then draws from the start, which takes a part of a second to open. Without it, a window finds that out by itself
 - `resize_window(window, w: int, h: int)`: the inside of the window, in dots of the screen
 - `card_of(window) -> text`: the name of the graphics card that draws the window, or "" while the processor does
 - `noice.resizable + noice.unseen` as the last value of `open_window` opens a window that never comes to the screen

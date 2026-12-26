@@ -21,7 +21,7 @@ A small program, such as a list of tasks or a form, can use `noice.open_quick` i
 
 On a computer without a graphics card, `open_app` and `open_window` use the processor by themselves. It draws only what changed since the last frame. To see that on a computer with a card, start the app with the environment variable `NOICE_DIRECT=processor`.
 
-A window begins with the processor in any case, so that it opens quickly. When drawing takes much of the processor's time for a while, such as in a large window with many shapes that move, the graphics card takes over, through Vulkan. The window does that by itself, once, and pictures and canvases keep their numbers. `NOICE_DIRECT=vulkan` starts with the card, and `NOICE_DIRECT_SAYS=1` prints who draws, and why it isn't the card. A window of `open_quick` always stays with the processor.
+A window begins with the processor in any case, so that it opens quickly. When drawing takes much of the processor's time for a while, such as in a large window with many shapes that move, the graphics card takes over, through Vulkan. The window does that by itself, once, and pictures and canvases keep their numbers. `noice.start_with_card(window)` before the first frame says that there will be a lot to draw, and then the card draws from the start. `NOICE_DIRECT=vulkan` starts with the card, and `NOICE_DIRECT_SAYS=1` prints who draws, and why it isn't the card. A window of `open_quick` always stays with the processor.
 
 A frame that looks like the last one isn't drawn at all. `noice.save_window` before `show` saves the frame in every way.
 
