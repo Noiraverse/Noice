@@ -364,4 +364,15 @@ noice.forbid("no_install_apps", true)
 
 Nobody can open a paused app until `noice.pause_apps(ids, false)`. Android doesn't pause some, such as the one for calls, and these come back in `refused`. `paused` in `noice.apps()` says which ones are, also to a home screen that isn't the owner. `noice.forbid` takes the words of Android's [UserManager](https://developer.android.com/reference/android/os/UserManager), such as "no_config_date_time". The phone doesn't let anyone remove its owner, so give the person a button that lets all apps go on, allows everything again and calls `noice.leave_phone()`. Without it, only a reset of the phone helps.
 
+`noice.open_notifications()` opens the notifications, and needs only the line `opens_notifications` in `app.txt`. `noice.lock_phone()` locks the phone, from Android 9 on. It needs the line `locks_phone`, and the person has to allow it in the settings for accessibility, because Android has no other way that still lets a finger or a face open the phone. So ask for it only when the person wants to use it:
+
+```
+if noice.may_lock_phone()
+  noice.lock_phone()
+else
+  noice.ask_to_lock_phone()
+```
+
+The settings then show a list, in which the person taps the name of the app. When the app came as a file and not from a store or `adb`, Android 13 and newer may refuse that at first. The person then has to open the page of the app in the settings, tap the three dots and choose "Allow restricted settings". Both need Noira 0.3.66 or newer.
+
 With Noira 0.3.48 or newer, an app runs at the highest rate that the phone allows, often 120 pictures a second. The phone can choose a lower one, and `noice.screen_rate(window)` says which it is now. A frame begins when the screen starts a new picture, and only then are the fingers read. `noice.frame_seconds(window)` goes by the pictures of the screen too, so what moves by it doesn't jitter.

@@ -575,6 +575,10 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `pause_apps(ids: [text], on: bool) -> [text]`: as the owner, pauses other apps or lets them go on. Gives back those that Android refuses
 - `forbid(what: text, on: bool) -> bool`: as the owner, forbids something such as "no_install_apps", or allows it again
 - `leave_phone() -> bool`: stops being the owner
+- `open_notifications() -> bool`: opens the notifications of an Android phone, with `opens_notifications` in `app.txt`
+- `lock_phone() -> bool`: locks it, with `locks_phone` in `app.txt`, when the person has allowed that
+- `may_lock_phone() -> bool`: whether they have
+- `ask_to_lock_phone() -> bool`: opens the page of the settings where they can
 - `open_strip(title: text, strip: Strip) -> Window?`: a window that sticks to the edges of the screen, such as a panel, on Linux. None where the desktop has no such windows. `noice.Strip(level="top", edges="bottom left right", w=0, h=48, keeps=48, margin=0, keys="none", screen="")` says where
 - `open_lock(title: text) -> Window?`: locks the desktop on Linux and gives a window that fills a screen, or none when that isn't possible
 - `unlock(window) -> bool`: shows the desktop again. Closing the window or a crash doesn't

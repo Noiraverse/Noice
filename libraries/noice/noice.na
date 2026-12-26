@@ -2504,6 +2504,23 @@ fn forbid(what: text, on: bool) -> bool
 fn leave_phone() -> bool
   return asked_apps(leave_owned, "") != ""
 
+# Opens the notifications of an Android phone, as a swipe from the top does. It needs `opens_notifications` in `app.txt`. False when it
+# didn't work.
+fn open_notifications() -> bool
+  return asked_apps(show_notifications, "") != ""
+
+# Locks an Android phone, from Android 9 on. False when it didn't work, such as when the person hasn't allowed it. It needs `locks_phone` in `app.txt`.
+fn lock_phone() -> bool
+  return asked_apps(lock_there, "") != ""
+
+# Whether the person allowed this app to lock the phone.
+fn may_lock_phone() -> bool
+  return asked_apps(may_lock_there, "") != ""
+
+# Opens the page of the settings where the person can allow it. Say before what to look for there.
+fn ask_to_lock_phone() -> bool
+  return asked_apps(ask_to_lock_there, "") != ""
+
 # A window that draws what a `Ui` wants, and tells it what the mouse, the keys and gamepads did. The widgets know
 # nothing of it.
 

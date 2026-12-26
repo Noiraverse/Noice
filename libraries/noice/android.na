@@ -800,6 +800,10 @@ const owns_all = 9
 const pause_others = 10
 const forbid_there = 11
 const leave_owned = 12
+const show_notifications = 13
+const lock_there = 14
+const may_lock_there = 15
+const ask_to_lock_there = 16
 
 # Longer answers than this don't come.
 const largest_copy = 16777216
