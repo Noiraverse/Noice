@@ -412,6 +412,8 @@ const long_frame = 3000
 # with a lot in it, so below `some_frame` nothing would be won.
 const some_frame = 700
 const busy_period = 250000
+# In the first second of a window it's shorter, so that a game is on the card before anybody plays. It still needs `first_frames` of onto.na.
+const first_period = 80000
 const very_long_frame = 12000
 
 fn note_work(window: Window, d: Direct)
@@ -427,18 +429,21 @@ fn note_work(window: Window, d: Direct)
     window.stays = true
     move_to_vulkan(window, d)
     return
-  if window.stays or spent < long_frame and not is_busy(d, spent, now)
+  if window.stays or spent < long_frame and not is_busy(window, d, spent, now)
     return
   if spent >= very_long_frame
     window.very_full = true
   note_full_frame(window, now)
 
 # Gives the pictures of the window to the card, each with the number that it has.
-fn is_busy(d: Direct, spent: int, now: int) -> bool
+fn is_busy(window: Window, d: Direct, spent: int, now: int) -> bool
   d.busy += spent
   let time = now - d.busy_since
-  if time >= busy_period
-    d.is_busy = time < busy_period * 4 and d.busy * 10 > time
+  let period = busy_period
+  if now - window.first_drawn < 1000000
+    period = first_period
+  if time >= period
+    d.is_busy = time < period * 4 and d.busy * 10 > time
     d.busy = 0
     d.busy_since = now
   return d.is_busy and spent >= some_frame
