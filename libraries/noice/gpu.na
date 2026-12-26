@@ -102,9 +102,9 @@ fn shader_name(source: text, start: text, form: text) -> text
 # records-light-ps.spv with `light_dot`.
 # It gets the text that `compiled` has as `source`, and the names here become those that `shader_name` gives then.
 fn own_code(name: text) -> text
-  if name == "vs-109408025412409-204699765301375.spv"
+  if name == "vs-165922794592391-84068551349028.spv"
     return embed("records-vs.spv")
-  if name == "ps-156215519910127-156475157894729.spv"
+  if name == "ps-276795922043517-175329127487770.spv"
     return embed("records-ps.spv")
   if name == "vs-69061389239664-20171059399509.spv"
     return embed("model-vs.spv")
