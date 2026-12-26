@@ -1,5 +1,5 @@
 # Draws with shaders in a real window and looks at the colors that came out. It needs a screen, and
-# Direct3D 12 or Vulkan.
+# Direct3D 12 or Vulkan. On Linux, it needs Vulkan and the library shaderc, but no screen.
 use noice
 
 library "user32.dll"
