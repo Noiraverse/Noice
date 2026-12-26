@@ -71,10 +71,17 @@ fn place_among(all: text, word: text, what: text) -> int
 fn is_strip_made(y: Wayland, strip: Strip, title: text) -> bool
   if y.layers == 0
     return false
+  # With 0, the desktop chooses the screen.
+  let screen = 0
+  for each in y.screens
+    if strip.screen != "" and each.said == strip.screen
+      screen = each.id
+  if strip.screen != "" and screen == 0
+    return false
   y.strip = copy(strip)
   y.role = new_thing(y, Thing.strip)
-  # The desktop chooses the screen, and finds its settings for this window by the title.
-  say_with(y, y.layers, 0, [y.role, y.surface, 0, place_among(strip_levels, strip.level, "level")], title, [])
+  # The desktop finds its settings for this window by the title.
+  say_with(y, y.layers, 0, [y.role, y.surface, screen, place_among(strip_levels, strip.level, "level")], title, [])
   tell_strip(y)
   # Only the desktop changes the size from here on.
   y.fixed = true

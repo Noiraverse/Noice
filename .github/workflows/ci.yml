@@ -100,6 +100,7 @@ jobs:
         run: |
           export XDG_RUNTIME_DIR="$PWD/build/desktop"
           mkdir -m 700 "$XDG_RUNTIME_DIR"
+          export SWAYSOCK="$XDG_RUNTIME_DIR/sway"
           printf "output HEADLESS-1 resolution 1000x700\ndefault_border none\n" > build/sway.txt
           WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c build/sway.txt &
           desktop=$!

@@ -239,6 +239,8 @@ fn main()
 
 `edges` are the sides that it touches. Between two sides across from each other, a width or a height of 0 fills all the room. `keeps` is how much room other windows leave free for it, and -1 lets it go below what other panels keep, which a wallpaper wants. `margin` is a gap to the edges. `level` is `"background"`, `"bottom"`, `"top"` or `"overlay"`, from below all windows to above everything. `keys` is `"none"`, `"asked"` for a window that gets the keyboard when someone clicks it, or `"all"` for one that takes it right away, such as a launcher.
 
+With several screens, `screen` in `noice.Strip` is the name of the one that the window goes to, and the desktop chooses when it is empty. `noice.screens(window)` lists them, with their names, places and sizes. When a screen is plugged in or out, the next frame comes at once, so a program can compare the list with the one before. A panel closes with its screen, and `open_strip` gives none when no screen has that name.
+
 A panel often has a connection of its own to the desktop or to another program. `noice.also_wait(window, socket)`, once before the loop, lets the next frame come as soon as there is something to read from it, so the program doesn't have to look again and again. It wants the number that the system has for the socket or the file. Read all of it in that frame, or the frames after it don't wait. Call `noice.stop_waiting(window, socket)` before you close it, and when the other side is gone.
 
 When the desktop itself ends, `next_frame` and `next_input` end like for a closed window. A program that asks first whether to save has two seconds to save by itself, and then it ends.

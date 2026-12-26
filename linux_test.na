@@ -28,6 +28,7 @@ fn main()
     try try_many(t)
     try try_moving(t)
     try_strip(t)
+    try_screens(t)
     try try_programs(t)
     if environment("DBUS_SESSION_BUS_ADDRESS") != ""
       try try_desk(t)
@@ -345,6 +346,59 @@ fn try_strip(t: Test)
   finish_all(hand)
   try_waiting(t, panel)
   noice.close_window(panel)
+
+# A second screen comes and goes. A panel sits on it, and ends with it.
+fn try_screens(t: Test)
+  if environment("SWAYSOCK") == ""
+    print("not tried: several screens, because SWAYSOCK isn't set")
+    return
+  let window = noice.open_app("Screens", 400, 200)
+  let input = noice.Input()
+  same(t, "the only screen", screens_of(window), "HEADLESS-1 0 0 1000x700")
+  order("create_output")
+  same(t, "two screens", screens_after(window, input, 2), "HEADLESS-1 0 0 1000x700, HEADLESS-2 1000 0 1920x1080")
+  order("output HEADLESS-2 resolution 800x600 scale 2")
+  let begun = clock()
+  while screens_of(window) != "HEADLESS-1 0 0 1000x700, HEADLESS-2 1000 0 400x300" and clock() - begun < 5000000
+    noice.must(noice.next_input(window, input, 5000))
+  same(t, "a screen that changes", screens_of(window), "HEADLESS-1 0 0 1000x700, HEADLESS-2 1000 0 400x300")
+  let nowhere = noice.open_strip("panel", noice.Strip(edges="top left right", h=20, screen="nobody-has-this"))
+  same(t, "a panel on a screen that isn't there", text(not nowhere), "true")
+  let panel = noice.open_strip("panel", noice.Strip(edges="top left right", h=20, screen="HEADLESS-2"))
+  if panel
+    let ui = noice.Ui()
+    begun = clock()
+    while clock() - begun < 500000 and noice.next_frame(panel, ui, [])
+      noice.every(panel, 0.05)
+    same(t, "the size of a panel on the second screen", f"{panel.w}x{panel.h}", "400x20")
+    order("output HEADLESS-2 unplug")
+    begun = clock()
+    while clock() - begun < 5000000 and noice.next_frame(panel, ui, [])
+      noice.label(ui, "Panel", 1.0)
+    same(t, "a panel whose screen is gone ends", text(clock() - begun < 4000000), "true")
+    noice.close_window(panel)
+  else
+    same(t, "a panel on the second screen", "none", "one")
+  same(t, "one screen again", screens_after(window, input, 1), "HEADLESS-1 0 0 1000x700")
+  noice.close_window(window)
+
+fn order(what: text)
+  finish_all(start("swaymsg", split("-q " + what, " "), "", ""))
+
+# Each wait may take five seconds, but has to end as soon as the screens change.
+fn screens_after(window: noice.Window, input: noice.Input, count: int) -> text
+  let begun = clock()
+  while length(noice.screens(window)) != count and clock() - begun < 4000000
+    noice.must(noice.next_input(window, input, 5000))
+  if clock() - begun > 4000000
+    return "too late"
+  return screens_of(window)
+
+fn screens_of(window: noice.Window) -> text
+  let out: [text] = []
+  for each in noice.screens(window)
+    push(out, f"{each.name} {each.x} {each.y} {each.w}x{each.h}")
+  return join(out, ", ")
 
 # A pipe into which another program writes after half a second, while the window would wait for five.
 fn try_waiting(t: Test, window: noice.Window)
