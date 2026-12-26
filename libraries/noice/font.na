@@ -624,6 +624,14 @@ fn draw_sign(ui: Ui, font: Font, from: Font, sign: Sign, quarters: int)
   for k, part in lines
     fill_shape(dots, w, h, part, left, top, colors[k], k == 0, false)
   push(ui.fresh, Dots(texture=font.texture, x=sign.x, y=sign.y, w=w, h=h, dots=dots))
+  # The empty ones only keep the letters apart on the picture. Letters are drawn at whole dots, so the card can leave these out, which are a
+  # third of a small letter.
+  sign.x += 1
+  sign.y += 1
+  sign.left += 1
+  sign.top += 1
+  sign.w -= 3
+  sign.h -= 2
 
 # One shape in one color, over those that are there. The first one has nothing under it. With `even`, what is inside twice
 # is a hole.
