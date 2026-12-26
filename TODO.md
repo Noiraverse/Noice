@@ -42,7 +42,7 @@ What is missing, in the order in which it should come:
 - Fingers and pens.
 - Handing the pictures of the card to the desktop as a dma-buf. Vulkan draws through `card.na`, but each picture is copied into the memory of the processor first. So a window only moves to the card with `NOICE_DIRECT=move`, and those for shaders always use it. It was only tried with a Vulkan that runs on the processor, never on a real card.
 - Shaders that a program brings as text need the library shaderc on Linux. The shaders of Noice itself and those that are SPIR-V work without it.
-- Starting other programs, gamepads, messages of the system, the icon next to the clock, and whether the person likes light or dark apps.
+- Gamepads, messages of the system, the icon next to the clock, and whether the person likes light or dark apps.
 - Sound was only recorded from PulseAudio and PipeWire in the cloud, where 60 changes of the loudness made no crack, and never heard from a real speaker. `mixer.na` mixes while the program runs, up to 3 seconds ahead with a window and 10 seconds without one. A program that does something else for longer than that is silent until it goes on. There is no way around the sound server yet, straight to ALSA, which a small system of its own would want.
 - Fonts are only found in the usual folders of the large distributions.
 

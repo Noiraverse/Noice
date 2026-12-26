@@ -15,6 +15,7 @@ fn main()
   else
     try_window(t)
     try_copies(t)
+    try try_programs(t)
   if t.failed > 0
     exit(1)
   print("windows work on Linux")
@@ -54,6 +55,74 @@ fn try_window(t: Test)
   # The window had its own size before it filled the screen, and no other.
   same(t, "how many sizes", text(length(t.sizes) <= 2), "true")
   noice.close_window(window)
+
+# What a program says in the folder "build", and the code that it ends with.
+fn said_by(window: noice.Window, words: [text]) -> text
+  let job = noice.start_program(window, words, "build") else problem
+    return problem.message
+  return heard_from(window, job)
+
+fn heard_from(window: noice.Window, job: int) -> text
+  let out = ""
+  let begun = clock()
+  while noice.is_running(window, job) and clock() - begun < 20000000
+    noice.must(noice.next_input(window, noice.Input(), 1000))
+    out += noice.program_text(window, job)
+  return out + noice.program_text(window, job) + text(noice.program_code(window, job))
+
+# Other programs: what they say, what they read, how they end, and that all they started ends with them.
+fn try_programs(t: Test) or mistake
+  let window = noice.open_window("Programs", 200, 100, 0)
+  same(t, "what a program said", said_by(window, ["sh", "-c", "echo đỏ; echo bad >&2; sleep 0.3; echo end; exit 3"]), "đỏ\nbad\nend\n3")
+  same(t, "odd words", said_by(window, ["printf", "%s|", "a \"b\\", "", "$HOME", "ữ"]), "a \"b\\||$HOME|ữ|0")
+  same(t, "its folder", text(ends_with(said_by(window, ["pwd"]), "/build\n0")), "true")
+  same(t, "that it reads nothing", said_by(window, ["cat"]), "0")
+  same(t, "that it gets no files of the app", said_by(window, ["sh", "-c", "ls /proc/$$/fd | wc -l"]), "3\n0")
+  same(t, "a program that isn't there", said_by(window, ["noice-has-no-such-program"]), "can't start noice-has-no-such-program: there is no program with this name in the PATH")
+  same(t, "a file that is no program", said_by(window, ["./noi.txt"]), "can't start ./noi.txt: Linux doesn't allow it")
+  # Much more than fits into a pipe goes there and back.
+  let talk = try noice.start_talk(window, ["cat"], "")
+  let much = ""
+  for i in 0..15
+    much += "chữ " + much
+  noice.tell_program(window, talk, much)
+  noice.end_telling(window, talk)
+  same(t, "a long text there and back", text(heard_from(window, talk) == much + "0"), "true")
+  # One that reads nothing doesn't end the app.
+  let deaf = try noice.start_talk(window, ["true"], "")
+  noice.next_input(window, noice.Input(), 200)
+  noice.tell_program(window, deaf, much)
+  same(t, "one that doesn't listen", heard_from(window, deaf), "0")
+  let two = try noice.start_program(window, ["sh", "-c", "(sleep 98; echo x) & sleep 98; echo x"], "")
+  for turn in 0..10
+    noice.must(noice.next_input(window, noice.Input(), 20))
+  noice.stop_program(window, two, false)
+  same(t, "a program that was stopped", heard_from(window, two), "-15")
+  sleep(200000)
+  same(t, "what it started itself", said_by(window, ["pgrep", "-x", "-f", "sleep 98"]), "1")
+  # A small website of its own, whose server ends with the window.
+  let server = try noice.start_program(window, ["python3", "-u", "-m", "http.server", "8765", "--bind", "127.0.0.1"], "samples")
+  sleep(1500000)
+  same(t, "a file of a website", try asked_for(window, "http://127.0.0.1:8765/song.ogg"), "200 true ")
+  same(t, "a page that isn't there", try asked_for(window, "http://127.0.0.1:8765/none"), "404 true ")
+  same(t, "that the server still runs", text(noice.is_running(window, server)), "true")
+  noice.close_window(window)
+  sleep(300000)
+  let after = noice.open_window("After", 200, 100, 0)
+  same(t, "a website that is gone", try asked_for(after, "http://127.0.0.1:8765/song.ogg"), "0 false problem")
+  noice.close_window(after)
+
+fn asked_for(window: noice.Window, address: text) -> text or mistake
+  let asked = try noice.ask_web(window, address)
+  let answer = noice.web_answer(window, asked)
+  let begun = clock()
+  while not answer.done and clock() - begun < 20000000
+    noice.must(noice.next_input(window, noice.Input(), 1000))
+    answer = noice.web_answer(window, asked)
+  let problem = ""
+  if answer.problem != ""
+    problem = "problem"
+  return f"{answer.status} {length(answer.body) > 0} {problem}"
 
 # Pastes what another program copied, and gives that program something to paste. Both are in wl-clipboard.
 fn try_copies(t: Test)
