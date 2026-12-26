@@ -208,6 +208,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `next_frame(window, ui, parts: [number]) -> bool`: shows the last frame and starts the next one, until the person closes the window. The numbers are the heights of the parts
 - `every(window, seconds) -> bool`: true once in so many seconds, for a clock or a measurement
 - `frame_seconds(window) -> number`: since the last frame, for what moves
+- `screen_rate(window) -> int`: how many pictures a second the screen shows, such as 60 or 120. 0 when the system doesn't say it
 - `smooth(ui, name: text, to, seconds) -> number`: goes to a new value in so many seconds instead of jumping there
 - `set_name(ui, name: text)`: says which thing the next widgets belong to, for rows that come and go
 - `start_off(ui, off: bool)`, `end_off(ui)`: the widgets up to `end_off` are gray and don't work while `off` is true
@@ -567,6 +568,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `apps() -> [Installed]`: the other apps of an Android phone, each with `name` and `id`, for a home screen. Empty on other systems
 - `app_icon(window, id: text, size: int) -> Painting?`: the icon of one, `size` dots of the screen wide and high
 - `start_app(id: text) -> bool`: opens one
+- `start_app_from(window, id: text, x, y, w, h) -> bool`: the same, and the app grows out of this part of the window, such as its icon
 - `open_strip(title: text, strip: Strip) -> Window?`: a window that sticks to the edges of the screen, such as a panel, on Linux. None where the desktop has no such windows. `noice.Strip(level="top", edges="bottom left right", w=0, h=48, keeps=48, margin=0, keys="none", screen="")` says where
 - `open_lock(title: text) -> Window?`: locks the desktop on Linux and gives a window that fills a screen, or none when that isn't possible
 - `unlock(window) -> bool`: shows the desktop again. Closing the window or a crash doesn't

@@ -107,6 +107,8 @@ fn do_next_input(window: Window, input: Input, longest: int) -> bool
     return true
   if platform() != "windows" and is_desktop_gone(window)
     return false
+  if not window.script
+    wait_for_phone_turn(window, clock())
   let out = wait_for_input(window, input, most)
   if window.direct
     tell_direct_size(window, window.direct, input)
@@ -116,9 +118,9 @@ fn do_next_input(window: Window, input: Input, longest: int) -> bool
   return out
 
 fn note_time(window: Window)
-  let now = clock_of(window)
+  let now = turn_of_screen(window, clock_of(window))
   if window.last_at != 0
-    window.passed = min(number(now - window.last_at) / 1000000.0, 0.1)
+    window.passed = clamp(number(now - window.last_at) / 1000000.0, 0.0, 0.1)
   window.last_at = now
 
 fn wait_for_input(window: Window, input: Input, longest: int) -> bool

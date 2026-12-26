@@ -2470,6 +2470,10 @@ fn app_icon(window: Window, id: text, size: int) -> Painting?
 fn start_app(id: text) -> bool
   return asked_apps(open_other, id) != ""
 
+# The same, and the app grows out of a part of the window, such as its icon.
+fn start_app_from(window: Window, id: text, x: number, y: number, w: number, h: number) -> bool
+  return open_from(window, id, x, y, w, h)
+
 # A window that draws what a `Ui` wants, and tells it what the mouse, the keys and gamepads did. The widgets know
 # nothing of it.
 
@@ -2830,6 +2834,10 @@ fn end_page(ui: Ui)
 # computer. It is 0 in the first frame, and never more than 0.1, so nothing jumps when the program had to wait.
 fn frame_seconds(window: Window) -> number
   return window.passed
+
+# How many pictures a second the screen shows, such as 60 or 120. 0 when the system doesn't say it.
+fn screen_rate(window: Window) -> int
+  return rate_of_screen(window)
 
 # Panels that the person can move, as in an editor: next to each other, below each other, or on top of each other as tabs. They
 # fill the next part of the layout. The person drags a tab to another place, or presses Alt with an arrow while it has the

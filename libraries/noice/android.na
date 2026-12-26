@@ -148,6 +148,12 @@ record Phone
   behind=false
   under:[int]
   told_at:[int]
+  # The socket that tells when the screen takes its next picture, or -1, and whether it was asked. Then when the last one began that
+  # is known, in millionths of a second, and how many there are in 1,000 seconds.
+  turns=-1
+  asked=false
+  turn_at=0
+  rate=0
 
 fn number_at_place(place: int) -> int
   let out = bytes(8)
@@ -187,6 +193,8 @@ fn open_phone(title: text, w: int, h: int, take d: Direct) -> Window?
   if phone.keys >= 0
     a_listen(phone.looper, phone.keys, from_keys, 1, 0, 0)
     ask_keys(phone, hear_back, [])
+  phone.turns = int(c_variable("NOIRA_TURNS")) else -1
+  phone.rate = int(c_variable("NOIRA_RATE")) else 0
   read_phone_facts(d, y, phone)
   # The first frame needs a size.
   while not d.closed and (phone.screen == 0 or not has_area(phone))
@@ -587,6 +595,49 @@ fn look_at_phone(window: Window, d: Direct, y: Wayland, phone: Phone)
     push(window.edges, number(under) / much)
 
 # As `wait_wayland`.
+# Waits until the screen begins its next picture when this one has a frame already. The fingers are read after that, so what the
+# program draws is as new as it can be, and frames are as far from each other as the pictures on the screen.
+fn wait_for_phone_turn(window: Window, now: int)
+  if platform() != "android" or not window.direct
+    return
+  let phone = wayland_of(window).phone
+  if not phone or phone.turns < 0 or phone.screen == 0 or not window.in_step
+    return
+  hear_turn(phone, 0)
+  # Half a turn more, because turns aren't all exactly as long.
+  if phone.turn_at != 0 and turn_of_screen(window, now) < window.last_at + 500000000 // max(phone.rate, 1000)
+    ask_turn(phone)
+    # While the screen is off, it has no turns.
+    hear_turn(phone, 50)
+  # The answer is there when the next frame wants it, also when this one takes longer than a turn.
+  ask_turn(phone)
+
+fn ask_turn(phone: Phone)
+  if platform() == "android" and not phone.asked
+    phone.asked = a_write(phone.turns, bytes(1), 1) == 1
+
+fn hear_turn(phone: Phone, longest: int)
+  if platform() != "android" or not phone.asked or not is_ready(phone.turns, 1, longest)
+    return
+  let answer = read_whole(phone.turns, 12)
+  phone.asked = false
+  if length(answer) != 12
+    phone.turns = -1
+    return
+  phone.turn_at = address_in(answer, 0)
+  phone.rate = get_int32(answer, 8)
+
+# When the picture began that the screen shows at `now`, or `now` itself when nobody knows. What moves goes by this, because the program
+# doesn't come at the same moment of each picture.
+fn turn_of_screen(window: Window, now: int) -> int
+  if platform() != "android" or window.script or not window.direct
+    return now
+  let phone = wayland_of(window).phone
+  if not phone or phone.turns < 0 or phone.turn_at == 0 or phone.rate < 1000 or now < phone.turn_at
+    return now
+  let since = now - phone.turn_at
+  return phone.turn_at + since * phone.rate // 1000000000 * 1000000000 // phone.rate
+
 fn wait_phone(window: Window, d: Direct, y: Wayland, phone: Phone, longest: int) -> bool
   if platform() != "android"
     return false
@@ -725,6 +776,7 @@ const paste_text = 2
 const list_others = 1
 const icon_of_other = 2
 const open_other = 3
+const open_other_from = 4
 
 # Longer answers than this don't come.
 const largest_copy = 16777216
@@ -750,6 +802,24 @@ fn other_apps() -> [Installed]
   for i in 0..length(parts) // 2
     push(out, Installed(id=copy(parts[i * 2]), name=copy(parts[i * 2 + 1])))
   return out
+
+# The app grows out of a part of the window.
+fn open_from(window: Window, id: text, x: number, y: number, w: number, h: number) -> bool
+  if platform() != "android"
+    return start_app(id)
+  let phone = wayland_of(window).phone
+  # An app from a Noira before 0.3.47 has no turns, and doesn't know how to open others like this either.
+  if not phone or phone.turns < 0
+    return start_app(id)
+  let scale = scale_of(window)
+  let about = bytes(16 + length(id))
+  put_int32(about, 0, int(x * scale) + phone.left)
+  put_int32(about, 4, int(y * scale) + phone.top)
+  put_int32(about, 8, max(int(w * scale), 1))
+  put_int32(about, 12, max(int(h * scale), 1))
+  for i in 0..length(id)
+    put_byte(about, 16 + i, id[i])
+  return length(asked_with("NOIRA_APPS", open_other_from, about)) > 0
 
 fn icon_of_app(window: Window, id: text, size: int) -> Painting?
   if platform() != "android" or size < 1 or size > 1024

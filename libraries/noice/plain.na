@@ -314,7 +314,7 @@ fn show_plain(window: Window, d: Direct)
   d.too_many = []
 
 # How many times in a second the screen shows a new picture.
-fn screen_rate(window: Window) -> int
+fn rate_of_screen(window: Window) -> int
   if platform() != "windows"
     return rate_wayland(window)
   let paper = w_paper(window.handle)

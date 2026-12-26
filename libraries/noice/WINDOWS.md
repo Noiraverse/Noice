@@ -347,4 +347,6 @@ for one in noice.apps()
     noice.start_app(one.id)
 ```
 
-`noice.app_icon(window, one.id, 192)` gives the icon as a `Painting`. Get each one once and not in every frame, because Android takes a few milliseconds for it.
+`noice.app_icon(window, one.id, 192)` gives the icon as a `Painting`. Get each one once and not in every frame, because Android takes a few milliseconds for it. `noice.start_app_from(window, one.id, x, y, w, h)` lets the app grow out of a part of the window, such as that icon.
+
+With Noira 0.3.47 or newer, an app runs at the highest rate that the phone allows, often 120 pictures a second. The phone can choose a lower one, and `noice.screen_rate(window)` says which it is now. A frame begins when the screen starts a new picture, and only then are the fingers read. `noice.frame_seconds(window)` goes by the pictures of the screen too, so what moves by it doesn't jitter.

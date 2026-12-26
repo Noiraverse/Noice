@@ -1033,7 +1033,10 @@ fn drop_picture(y: Wayland, image: Surface)
 # How many pictures the screen shows in a second. With several screens, it is the fastest one.
 fn rate_wayland(window: Window) -> int
   if platform() == "android"
-    # shortcut: what most phones can do. Android holds back a program that is faster than its screen.
+    let phone = wayland_of(window).phone
+    if phone and phone.rate >= 1000
+      return (phone.rate + 500) // 1000
+    # What most phones can do. Android holds back a program that is faster than its screen.
     return 120
   let out = 0
   for screen in wayland_of(window).screens

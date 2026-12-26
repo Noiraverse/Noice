@@ -243,7 +243,7 @@ fn set_pace(window: Window, on: bool)
     window.paces = on and window.by_processor
     window.frame_time = 16666667
     if window.paces
-      let times = screen_rate(window)
+      let times = rate_of_screen(window)
       if times >= 20 and times <= 1000
         window.frame_time = 1000000000 // times
 
