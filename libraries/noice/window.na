@@ -254,6 +254,9 @@ fn take(window: Window, input: Input, kind: int, said: text) -> bool
     if kind == file_dropped
       window.dropped = said
       return true
+  else if kind == home_again
+    window.went_home = true
+    return true
   else if kind == drop_begins or kind == drop_ends
     window.drops = kind == drop_begins
   else if kind >= targets_reset and kind <= card_lost

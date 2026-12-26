@@ -1,6 +1,6 @@
 # Windows and frames
 
-[The usual loop](#the-usual-loop) · [what the person did](#what-the-person-did) · [fingers](#fingers) · [things that move](#things-that-move) · [a loop of your own](#a-loop-of-your-own) · [the window](#the-window) · [sizes](#sizes) · [several windows](#several-windows)
+[The usual loop](#the-usual-loop) · [what the person did](#what-the-person-did) · [fingers](#fingers) · [things that move](#things-that-move) · [a loop of your own](#a-loop-of-your-own) · [the window](#the-window) · [sizes](#sizes) · [several windows](#several-windows) · [on a phone](#on-a-phone)
 
 ## The usual loop
 
@@ -330,3 +330,21 @@ else if noice.is_open(tools)
 ```
 
 Things that move, `noice.every(tools, 1.0)` and `noice.frame_seconds(tools)` work in each window. A window that looks the same as before isn't drawn again, so several of them cost little while nobody uses them. All of them take turns in one program, so when one needs long for its frame, the others wait for it.
+
+## On a phone
+
+On Android, a program has one window, which fills the screen between the bar with the clock and the buttons of the phone. These say more about it, and do nothing on other systems:
+
+- `window.behind_bars = true`, before the first `next_frame`, gives the window the whole screen. `window.edges` then says how much of it is under the bars, on the left, at the top, on the right and at the bottom, in the dots of the `Ui`. A picture can go behind them, and buttons should stay out of there.
+- The button for going back closes an open menu or dialog, and otherwise leaves the app, which goes on where it was when the person comes back. While `window.takes_back` is true, it is the key "Escape" for the program instead. Set it while the program shows something that going back should close.
+- `window.went_home` is true for one frame when the program is the home screen and the person goes there while it is already open.
+
+A home screen shows the other apps. `app.txt` next to the program needs the line `home` for that, as [Noira's docs](https://github.com/Noiraverse/Noira/blob/main/FEATURES.md#apps-for-android) say, and Noira 0.3.29 or newer:
+
+```
+for app in noice.apps()
+  if noice.button(ui, app.name)
+    noice.start_app(app.id)
+```
+
+`noice.app_icon(window, app.id, 192)` gives the icon as a `Painting`. Get each one once and not in every frame, because Android takes a few milliseconds for it.

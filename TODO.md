@@ -18,7 +18,6 @@ This is the state after v0.1.5. The first two parts come before anything new.
 - Shaders and 3D. The card draws through Vulkan, but shaders that a program brings as HLSL need shaderc, which phones don't have, and `start_window_plates` draws for the whole screen and not for the part of the window.
 - A window that the processor began to draw can't move to the card, because Android gives a screen to only one of them. So `open_quick` stays with the processor.
 - Sound.
-- The button for going back always leaves the app, also when a menu is open.
 - A program that is in the background can be ended by Android at any time, and it hears nothing of that. So it should save when something changes.
 - A second window of the same program doesn't open.
 

@@ -1,4 +1,5 @@
 # Drawing on a window: boxes, pictures and their corners, canvases, paintings, and saving them.
+use android
 use direct
 use dots
 use files
@@ -40,6 +41,8 @@ fn before_drawing(window: Window, ui: Ui)
     if next > 0 and (window.soon == 0 or next < window.soon)
       window.soon = next
     wish_frame(window, next)
+  if platform() == "android"
+    note_open(window, ui)
   if ui.types
     window.types = true
     tell_line(window, ui)

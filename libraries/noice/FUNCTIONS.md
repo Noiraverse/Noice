@@ -564,6 +564,9 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `hold_mouse(window, holds: bool) -> bool`: hides the mouse and keeps it in the window, and `input.turn_x` and `input.turn_y` say how far it moved
 - `tray_menu(window, file: text, tip: text, items: [text]) -> int`: an icon next to the clock with a menu. Gives which item was chosen, or -1
 - `hide_window(window) -> bool`, `show_window(window)`: the app goes on without its window, and brings it back
+- `apps() -> [Installed]`: the other apps of an Android phone, each with `name` and `id`, for a home screen. Empty on other systems
+- `app_icon(window, id: text, size: int) -> Painting?`: the icon of one, `size` dots of the screen wide and high
+- `start_app(id: text) -> bool`: opens one
 - `open_strip(title: text, strip: Strip) -> Window?`: a window that sticks to the edges of the screen, such as a panel, on Linux. None where the desktop has no such windows. `noice.Strip(level="top", edges="bottom left right", w=0, h=48, keeps=48, margin=0, keys="none", screen="")` says where
 - `open_lock(title: text) -> Window?`: locks the desktop on Linux and gives a window that fills a screen, or none when that isn't possible
 - `unlock(window) -> bool`: shows the desktop again. Closing the window or a crash doesn't

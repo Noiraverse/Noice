@@ -88,6 +88,9 @@ fn do_next_input(window: Window, input: Input, longest: int) -> bool
   input.h = window.h
   input.scale = scale_of(window)
   window.dropped = ""
+  window.went_home = false
+  if length(window.edges) == 0
+    window.edges = [0.0, 0.0, 0.0, 0.0]
   window.woke = false
   window.was_reset = false
   if try_again(window)
@@ -198,6 +201,9 @@ fn do_other_input(first: Window, window: Window, input: Input) -> bool
   input.h = window.h
   input.scale = scale_of(window)
   window.dropped = ""
+  window.went_home = false
+  if length(window.edges) == 0
+    window.edges = [0.0, 0.0, 0.0, 0.0]
   window.woke = false
   window.was_reset = false
   if try_again(window)

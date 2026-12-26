@@ -11,6 +11,7 @@ use fingers
 use gpu
 use noice
 use plain
+use png
 use system
 use touch
 use vulkan
@@ -89,9 +90,14 @@ const ask_to_close = 3
 const ask_for_menu = 4
 const ask_for_no_menu = 5
 const tell_text = 6
+const hear_back = 7
+const leave_app = 8
 
-# `screen` is what the program draws on and `queue` where fingers come from, or 0 while Android has none for it. The rest is the
-# part of the screen that nothing of the system covers, in its dots, and `known` says that Android told it. `waits_for` is the time
+# An event of its own, for `window.went_home`.
+const home_again = 40001
+
+# `screen` is what the program draws on and `queue` where fingers come from, or 0 while Android has none for it. `left` and `top` are
+# where the window begins on the screen. `free` is the part that nothing of the system covers, in dots from the left and the top, and `known` says that Android told it. `waits_for` is the time
 # until which a new screen waits for that.
 record Phone
   activity=0
@@ -102,8 +108,7 @@ record Phone
   queue=0
   left=0
   top=0
-  right=0
-  bottom=0
+  free:[int]
   known=false
   waits_for=0
   # The whole screen has to be drawn, with what is around the window.
@@ -134,6 +139,12 @@ record Phone
   ends=0
   taken=0
   told_around=""
+  # What the button for going back does: whether a menu or a dialog is open, and whether the program wants it.
+  open=false
+  takes_back=false
+  # Whether the window has the whole screen, and what is under the bars of the phone, in its dots.
+  behind=false
+  under:[int]
   told_at:[int]
 
 fn number_at_place(place: int) -> int
@@ -173,6 +184,7 @@ fn open_phone(title: text, w: int, h: int, take d: Direct) -> Window?
   phone.keys = int(c_variable("NOIRA_KEYS")) else -1
   if phone.keys >= 0
     a_listen(phone.looper, phone.keys, from_keys, 1, 0, 0)
+    ask_keys(phone, hear_back, [])
   read_phone_facts(d, y, phone)
   # The first frame needs a size.
   while not d.closed and (phone.screen == 0 or not has_area(phone))
@@ -219,12 +231,24 @@ fn fit_phone(d: Direct, y: Wayland, phone: Phone)
   let right = wide
   let bottom = high
   if phone.known
-    left = min(max(phone.left, 0), wide)
-    top = min(max(phone.top, 0), high)
-    right = min(phone.right, wide)
-    bottom = min(phone.bottom, high)
+    left = min(max(phone.free[0], 0), wide)
+    top = min(max(phone.free[1], 0), high)
+    right = min(phone.free[2], wide)
+    bottom = min(phone.free[3], high)
   if right - left < 1 or bottom - top < 1
     return
+  if phone.behind
+    # A keyboard is much higher than the buttons of the phone, and still makes the window smaller.
+    let all = bottom
+    if (high - bottom) * 6 < high
+      all = high
+    phone.under = [left, top, wide - right, all - bottom]
+    left = 0
+    top = 0
+    right = wide
+    bottom = all
+  else
+    phone.under = [0, 0, 0, 0]
   phone.left = left
   phone.top = top
   phone.whole = true
@@ -296,10 +320,7 @@ fn hear_android(window: Window, d: Direct, y: Wayland, phone: Phone, what: int, 
     phone.queue = 0
     lose_touches(window, d, y)
   else if what == area_known
-    phone.left = small_at_place(about)
-    phone.top = small_at_place(about + 4)
-    phone.right = small_at_place(about + 8)
-    phone.bottom = small_at_place(about + 12)
+    phone.free = [small_at_place(about), small_at_place(about + 4), small_at_place(about + 8), small_at_place(about + 12)]
     phone.known = true
     fit_phone(d, y, phone)
   else if what == app_focus
@@ -501,8 +522,16 @@ fn take_keys(d: Direct, y: Wayland, phone: Phone, what: int, at: int, size: int)
     let how = said_number(phone, at + 4)
     # Shift is 1, Ctrl 4 and Alt 8, as on Linux.
     y.held = how % 16
-    let key = linux_key(said_number(phone, at))
-    if key != 0
+    let which = said_number(phone, at)
+    let key = linux_key(which)
+    if which == 3
+      # The home button, which comes once down and once up.
+      if how // 256 % 2 == 1
+        note(d, home_again)
+    else if which == 4 and not phone.open and not phone.takes_back
+      if how // 256 % 2 == 1
+        ask_keys(phone, leave_app, [])
+    else if key != 0
       if how // 256 % 2 == 1
         press_key(d, y, key, how // 512 % 2 == 1)
       else
@@ -529,8 +558,8 @@ fn linux_key(key: int) -> int
     return key - 72
   if key == 141 or key == 142
     return key - 54
-  let android = [19, 20, 21, 22, 23, 55, 56, 57, 58, 59, 60, 61, 62, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 92, 93, 111, 112, 113, 114, 122, 123, 124, 160]
-  let linux = [103, 108, 105, 106, 28, 51, 52, 56, 100, 42, 54, 15, 57, 28, 14, 41, 12, 13, 26, 27, 43, 39, 40, 53, 104, 109, 1, 111, 29, 97, 102, 107, 110, 96]
+  let android = [4, 19, 20, 21, 22, 23, 55, 56, 57, 58, 59, 60, 61, 62, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 92, 93, 111, 112, 113, 114, 122, 123, 124, 160]
+  let linux = [1, 103, 108, 105, 106, 28, 51, 52, 56, 100, 42, 54, 15, 57, 28, 14, 41, 12, 13, 26, 27, 43, 39, 40, 53, 104, 109, 1, 111, 29, 97, 102, 107, 110, 96]
   let at = find(android, key)
   if at < 0
     return 0
@@ -538,6 +567,10 @@ fn linux_key(key: int) -> int
 
 # Takes what happened. Without a screen the app isn't seen, so the program rests here until it is.
 fn look_at_phone(window: Window, d: Direct, y: Wayland, phone: Phone)
+  phone.takes_back = window.takes_back
+  if phone.behind != window.behind_bars
+    phone.behind = window.behind_bars
+    fit_phone(d, y, phone)
   hear_phone(window, d, y, phone, 0)
   while not d.closed and phone.screen == 0
     # A file that is ready would end each wait at once.
@@ -545,6 +578,10 @@ fn look_at_phone(window: Window, d: Direct, y: Wayland, phone: Phone)
       a_ignore(phone.looper, file)
     phone.listened = []
     hear_phone(window, d, y, phone, -1)
+  let much = direct_place(window, d)[2]
+  window.edges = []
+  for under in phone.under
+    push(window.edges, number(under) / much)
 
 # As `wait_wayland`.
 fn wait_phone(window: Window, d: Direct, y: Wayland, phone: Phone, longest: int) -> bool
@@ -671,22 +708,65 @@ fn close_phone(window: Window, d: Direct, y: Wayland, phone: Phone)
   a_ignore(phone.looper, phone.hears)
   y.gone = true
 
-# Copies.
+# While something is open, the button for going back closes that.
+fn note_open(window: Window, ui: Ui)
+  let y = wayland_of(window)
+  if y.phone
+    y.phone.open = ui.open >= 0 or ui.dialog >= 0 or ui.titled != ""
+
+# Copies, and other apps.
 
 const copy_text_there = 1
 const paste_text = 2
 
-# Longer texts than this don't go through Android anyway.
+const list_others = 1
+const icon_of_other = 2
+const open_other = 3
+
+# Longer answers than this don't come.
 const largest_copy = 16777216
 
 # Asks the Java side to copy `what`, or for the text that was copied. It answers from a thread of its own, so this works while Android
 # waits for the program too. Empty when that didn't work.
 fn asked_copies(ask: int, what: text) -> text
+  return all_letters(asked_java("NOIRA_COPIES", ask, what))
+
+fn asked_apps(ask: int, what: text) -> text
+  return all_letters(asked_java("NOIRA_APPS", ask, what))
+
+fn all_letters(from: bytes) -> text
+  let out: [int] = []
+  for i in 0..length(from)
+    push(out, get_byte(from, i))
+  return from_bytes(out)
+
+fn other_apps() -> [Installed]
+  let out: [Installed] = []
+  # Each is an id and a name, with a 0 after both.
+  let parts = split(asked_apps(list_others, ""), from_bytes([0]))
+  for i in 0..length(parts) // 2
+    push(out, Installed(id=copy(parts[i * 2]), name=copy(parts[i * 2 + 1])))
+  return out
+
+fn icon_of_app(window: Window, id: text, size: int) -> Painting?
+  if platform() != "android" or size < 1 or size > 1024
+    return none
+  let side = from_bytes([size % 256, size // 256, 0, 0])
+  let dots = asked_java("NOIRA_APPS", icon_of_other, side + id)
+  if length(dots) != size * size * 4
+    return none
+  let out = new_painting(window, size, size)
+  out.dots = dots
+  update_painting(window, out)
+  return out
+
+fn asked_java(socket: text, ask: int, what: text) -> bytes
+  let none_yet = bytes(0)
   if platform() != "android"
-    return ""
-  let file = int(c_variable("NOIRA_COPIES")) else -1
+    return none_yet
+  let file = int(c_variable(socket)) else -1
   if file < 0
-    return ""
+    return none_yet
   let all = bytes(8 + length(what))
   put_int32(all, 0, ask)
   put_int32(all, 4, length(what))
@@ -696,19 +776,15 @@ fn asked_copies(ask: int, what: text) -> text
   while sent < length(all)
     let count = a_write_from(file, vk_address(all, all, 0) + sent, length(all) - sent)
     if count <= 0
-      return ""
+      return none_yet
     sent += count
   let start = read_whole(file, 8)
   if length(start) != 8
-    return ""
+    return none_yet
   let size = get_int32(start, 4)
   if size < 0 or size > largest_copy
-    return ""
-  let more = read_whole(file, size)
-  let out: [int] = []
-  for i in 0..length(more)
-    push(out, get_byte(more, i))
-  return from_bytes(out)
+    return none_yet
+  return read_whole(file, size)
 
 # So many bytes from a socket, or none when it was closed.
 fn read_whole(file: int, size: int) -> bytes

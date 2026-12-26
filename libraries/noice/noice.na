@@ -6,6 +6,7 @@ use system
 #
 # A program calls the widgets between `begin` and `finish` in every frame, in the same order. They say what happened, and
 # add what to draw to `ui.boxes` and `ui.colors`. They behave and look like NoirEngine's.
+use android
 use direct
 use gif
 use glide
@@ -2445,6 +2446,23 @@ fn pixel_ask(ui: Ui, font: Shapes, title: text, what: text, buttons: [text]) -> 
 fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -> [number]
   return do_start_dialog(ui, font, title, wide, high)
 
+# Another app of the phone. `id` tells it apart from all others.
+record Installed name="" id=""
+
+# The apps of the phone that a person can open, in the order of the system. None on other systems, and only this one when `app.txt`
+# doesn't make the program a home screen.
+fn apps() -> [Installed]
+  return other_apps()
+
+# The icon of an app, `size` dots of the screen wide and high, up to 1024. None when there is no such app. Free it with
+# `free_painting`.
+fn app_icon(window: Window, id: text, size: int) -> Painting?
+  return icon_of_app(window, id, size)
+
+# Opens an app. False when that didn't work.
+fn start_app(id: text) -> bool
+  return asked_apps(open_other, id) != ""
+
 # A window that draws what a `Ui` wants, and tells it what the mouse, the keys and gamepads did. The widgets know
 # nothing of it.
 
@@ -2466,6 +2484,13 @@ fn start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number) -
 #   input, wait      only for `next_frame`: what the person did, and how many milliseconds a frame waits for something to
 #                    happen. A program that moves by itself needs 15 or so
 #   quits            set it to true to end the loop of `next_frame`
+#   takes_back       on Android: set it to true while the button for going back means something in the program. It is the key
+#                    "Escape" then. Otherwise it leaves the app, but closes an open menu or dialog first
+#   went_home        on Android, for an app that is the home screen: true for one frame when the person goes there while it is
+#                    open already
+#   behind_bars, edges  on Android: with `behind_bars`, the window also has what is under the clock and under the buttons of the
+#                    phone. `edges` says how much that is on the left, at the top, on the right and at the bottom. Elsewhere it
+#                    is always four times 0
 #   asks, closes     set `asks` to true while something isn't saved. The window then stays when the person closes it, and
 #                    `closes` is true for one frame, so that the program can ask first
 record Window
@@ -2490,6 +2515,10 @@ record Window
   quits=false
   asks=false
   closes=false
+  takes_back=false
+  went_home=false
+  behind_bars=false
+  edges:[number]
   hidden=false
   tray: Tray
   # When the last message of `tell_person` came, or 0 when its icon is gone.
