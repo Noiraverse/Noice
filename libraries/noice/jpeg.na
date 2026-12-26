@@ -57,6 +57,7 @@ record Jpeg
   codes:[[int]]
   every=0
   run=0
+  passes=0
   adobe=-1
   way=1
   from=0
@@ -65,6 +66,12 @@ record Jpeg
   low=0
   done=false
   most=0
+
+# Programs write about 10 passes. A file with thousands would take minutes.
+const most_passes = 200
+
+# The first number of a block has 12 bits at most.
+const most_first = 32767
 
 # What comes next: a part of the file, a row of blocks, the last work on a progressive picture, or the colors.
 enum Work marks pass waves colors ready
@@ -121,7 +128,10 @@ fn next_mark(out: Jpeg, s: text) or mistake
     if kind == 217
       break
     let from = out.at + 4
-    let end = min(out.at + 2 + two_at(s, out.at + 2), length(s))
+    let size = two_at(s, out.at + 2)
+    if size < 2
+      fail "this .jpg is broken"
+    let end = min(out.at + 2 + size, length(s))
     out.at = end
     if kind == 192 or kind == 193 or kind == 194
       out.progressive = kind == 194
@@ -348,6 +358,9 @@ fn begin_pass(j: Jpeg, s: text, from: int, end: int) or mistake
     count = s[from]
   if length(j.planes) == 0 or count < 1 or count > 4 or from + 4 + count * 2 > end
     fail "this .jpg is broken"
+  j.passes += 1
+  if j.passes > most_passes
+    fail f"this .jpg has more than {most_passes} passes"
   j.which = []
   for i in 0..count
     let found = -1
@@ -368,7 +381,8 @@ fn begin_pass(j: Jpeg, s: text, from: int, end: int) or mistake
     j.to = 63
     j.high = 0
     j.low = 0
-  if j.from > j.to or j.to > 63 or j.low > 13
+  # Only the first numbers can come for several colors at once.
+  if j.from > j.to or j.to > 63 or j.low > 13 or j.from > 0 and count > 1
     fail "this .jpg is broken"
   for k in j.which
     let plane = j.planes[k]
@@ -437,14 +451,14 @@ fn jpeg_block(j: Jpeg, s: text, plane: Plane, which: int, block: [int], waves: [
         if some_bits(j, s, 1) == 1
           put_int32(plane.parts, at, bit_or(get_int32(plane.parts, at), shift_left(1, j.low)))
         return
-      plane.before += next_signed(j, s, min(next_code(j, s, j.codes[plane.dc]), 16))
+      plane.before = clamp(plane.before + next_signed(j, s, min(next_code(j, s, j.codes[plane.dc]), 16)), -most_first, most_first)
       put_int32(plane.parts, at, plane.before * shift_left(1, j.low))
     else if j.high == 0
       first_part(j, s, plane, which * 256, order)
     else
       finer_part(j, s, plane, which * 256, order)
     return
-  plane.before += next_signed(j, s, min(next_code(j, s, j.codes[plane.dc]), 16))
+  plane.before = clamp(plane.before + next_signed(j, s, min(next_code(j, s, j.codes[plane.dc]), 16)), -most_first, most_first)
   if plane.each < 8
     let last = small_part(j, s, j.codes[plane.ac], j.leaps[plane.ac], plane.each, block, order)
     block[0] = plane.before

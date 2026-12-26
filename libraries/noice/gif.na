@@ -202,7 +202,8 @@ fn gif_row(row: int, h: int) -> int
 # begins in `out`, and how long it is.
 fn unpack_gif(data: text, from: int, out: bytes) -> int
   let total = length(out)
-  if from >= length(data) or data[from] < 1 or data[from] > 11
+  # A picture has no more than 256 colors.
+  if from >= length(data) or data[from] < 1 or data[from] > 8
     return 0
   let small = data[from]
   let clear = shift_left(1, small)

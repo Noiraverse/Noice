@@ -2864,6 +2864,51 @@ fn test_figures()
   try write_file("build/packed.gltf", replace(source, "\"count\":4,\"mode", "\"count\":400,\"mode"))
   expect(model_mistake("build/packed.gltf") == "a packed part of this file is damaged")
 
+# Files that someone damaged, or made to stop the program. Each gives a mistake, or a picture with something missing.
+fn test_damaged_pictures()
+  if platform() != "windows"
+    return
+  let window = noice.open_window("Damaged", 100, 100, 0)
+  for each in ["length.jpg", "sum.jpg", "pass.jpg", "head.webp", "part.webp", "codes.gif"]
+    let file = "samples/damaged/" + each
+    let said = ""
+    for small in [8, 4000]
+      noice.load_picture(window, file, small, small) else problem
+        said = problem.message
+    if contains(["length.jpg", "pass.jpg"], each)
+      expect(said == f"can't read the picture {file}: this .jpg is broken")
+    else if ends_with(each, ".webp")
+      expect(said == f"can't read the picture {file}: the .webp is damaged")
+    else
+      expect(said == "")
+  # A few bytes for each pass, and each takes as long as the picture is large.
+  let photo = try read_file("samples/damaged/sum.jpg")
+  let from = 0
+  while photo[from] != 255 or photo[from + 1] != 218
+    from += 1
+  let pass = slice(photo, from, from + 2 + photo[from + 2] * 256 + photo[from + 3])
+  let parts = filled(201, pass)
+  try create_folder("build")
+  try write_file("build/passes.jpg", slice(photo, 0, from) + join(parts, ""))
+  expect(picture_mistake(window, "build/passes.jpg") == "can't read the picture build/passes.jpg: this .jpg has more than 200 passes")
+  try write_file("build/passes.jpg", slice(photo, 0, from) + join(slice(parts, 0, 200), ""))
+  expect(picture_mistake(window, "build/passes.jpg") == "")
+  noice.close_window(window)
+
+# Runs without a window, on every system.
+fn test_damaged_models()
+  try create_folder("build")
+  let start = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":4,\"uri\":\"data:;base64,AAAAAA==\"}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}}]}],\"bufferViews\":[{\"buffer\":0,"
+  try write_file("build/large.gltf", start + "\"byteOffset\":9000000000000000000,\"byteLength\":9000000000000000000}]}")
+  expect(model_mistake("build/large.gltf") == "this file names data that isn't there")
+  try write_file("build/large.gltf", start + "\"byteLength\":4,\"extensions\":{\"EXT_meshopt_compression\":{\"buffer\":0,\"byteLength\":4,\"count\":9000000000000000000,\"byteStride\":4,\"mode\":\"ATTRIBUTES\"}}}]}")
+  expect(model_mistake("build/large.gltf") == "this model has more than 500 MB in it")
+  # A figure with bones, whose corners don't say on which of them they hang.
+  try write_file("build/loose.glb", replace(try read_file("samples/worm.glb"), "JOINTS_0", "JOINTS_9"))
+  let loose = try noice.read_figure("build/loose.glb")
+  noice.pose_figure(loose, 0, 0.5)
+  expect(highest_corner(loose) > 3.0)
+
 fn highest_corner(figure: noice.Figure) -> number
   let out = -1000.0
   for part in figure.parts

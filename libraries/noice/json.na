@@ -166,10 +166,12 @@ fn text_of(j: Json, at: int) -> text
     return ""
   return j.values[at]
 
+# Never further from 0 than 2147483647, so that two of them can be multiplied. No file has that much of anything in it.
 fn int_of(j: Json, at: int, otherwise: int) -> int
   if at < 0
     return otherwise
-  return int(j.values[at]) else otherwise
+  let out = int(j.values[at]) else otherwise
+  return clamp(out, -2147483647, 2147483647)
 
 fn number_of(j: Json, at: int, otherwise: number) -> number
   if at < 0

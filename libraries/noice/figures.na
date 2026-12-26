@@ -78,7 +78,8 @@ fn pose(figure: Figure, move: int, seconds: number)
   for i, each in model.placed
     let raw = model.raw[each.piece]
     let bones: [number] = []
-    if each.skin >= 0
+    # A piece can lack what says at which bones its corners hang.
+    if each.skin >= 0 and length(raw.hangs) > 0
       for bone in bones_now(model, model.skins[each.skin])
         for n in bone
           push(bones, n)

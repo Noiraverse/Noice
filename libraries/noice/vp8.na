@@ -41,8 +41,12 @@ record Vp8
   skips=-1
   plain=false
 
-fn chances_from(s: text, at: int, end: int) -> Chances
-  return Chances(at=at, end=min(end, length(s)))
+fn chances_from(s: text, at: int, end: int) -> Chances or mistake
+  let last = min(end, length(s))
+  if at < last and s[at] == 255
+    # Nothing that is packed begins like this, and `value` would grow without end.
+    fail "the .webp is damaged"
+  return Chances(at=at, end=last)
 
 fn more_chances(b: Chances, s: text)
   if b.at >= b.end
@@ -108,7 +112,7 @@ fn read_vp8(s: text, from: int, end: int, w: int, h: int) -> bytes or mistake
   if at + first > end
     fail "the .webp ends too early"
   let v = Vp8(w=w, h=h, wide=(w + 15) // 16, high=(h + 15) // 16)
-  let b = chances_from(s, at, at + first)
+  let b = try chances_from(s, at, at + first)
   at += first
   # Two bits about colors, which nobody uses.
   even_bits(b, s, 2)
@@ -241,7 +245,7 @@ fn vp8_parts(b: Chances, s: text, from: int, end: int) -> [Chances] or mistake
     let size = end - at
     if i < count - 1
       size = min(low_first(s, from + i * 3, 3), size)
-    push(out, chances_from(s, at, at + size))
+    push(out, try chances_from(s, at, at + size))
     at += size
   if at - out[count - 1].at < 1
     fail "the .webp ends too early"
