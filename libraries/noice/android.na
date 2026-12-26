@@ -97,6 +97,7 @@ const keys_delete = 3
 const keys_pressed = 4
 const widget_changed = 5
 const widget_added = 6
+const own_words = 7
 const ask_for_text = 1
 const ask_for_secret = 2
 const ask_to_close = 3
@@ -116,6 +117,8 @@ const drop_widget = 14
 const home_again = 40001
 # And one for `window.new_phone_widget`, with the number.
 const widget_came = 40002
+# And one for `window.java_says`, with the text.
+const java_came = 40003
 
 # `screen` is what the program draws on and `queue` where fingers come from, or 0 while Android has none for it. `left` and `top` are
 # where the window begins on the screen. `free` is the part that nothing of the system covers, in dots from the left and the top, and `known` says that Android told it. `waits_for` is the time
@@ -622,6 +625,8 @@ fn take_keys(d: Direct, y: Wayland, phone: Phone, what: int, at: int, size: int)
     if one
       one.fresh = true
       note(d, 518)
+  else if what == own_words and size > 0
+    later(d, add_event(d, java_came), from_bytes(slice(phone.said, at, at + size)))
   else if what == widget_added and size == 4
     let e = add_event(d, widget_came)
     put_int32(e, 24, said_number(phone, at))
@@ -902,6 +907,7 @@ const owner_speaks = 17
 const list_widgets = 18
 const look_of_widget = 19
 const picture_of_widget = 20
+const own_question = 21
 
 # Longer answers than this don't come.
 const largest_copy = 16777216
@@ -910,6 +916,9 @@ const largest_copy = 16777216
 # waits for the program too. Empty when that didn't work.
 fn asked_copies(ask: int, what: text) -> text
   return all_letters(asked_java("NOIRA_COPIES", ask, what))
+
+fn own_java(question: text) -> bytes
+  return asked_java("NOIRA_APPS", own_question, question)
 
 fn asked_apps(ask: int, what: text) -> text
   return all_letters(asked_java("NOIRA_APPS", ask, what))

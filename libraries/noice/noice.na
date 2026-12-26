@@ -2506,6 +2506,11 @@ fn owner_says(locked: text, paused: text) -> bool
   let zero = from_bytes([0])
   return asked_apps(owner_speaks, locked + zero + paused + zero) != ""
 
+# Asks the Java part that an Android app brings itself, and waits for the answer, so the program stands still until it is there. Empty when
+# there is no such part, when something went wrong in it, and on other systems.
+fn ask_java(question: text) -> bytes
+  return own_java(question)
+
 # A kind of widget that another app of the phone brings. `w` and `h` are how large it wants to be and `least_w` and `least_h` how small it can
 # be, in dots of the window. `columns` and `rows` are how many places for icons it wants to have, or 0 when it doesn't say that. `wider` and
 # `higher` say whether a person may change its size.
@@ -2593,6 +2598,7 @@ fn ask_to_lock_phone() -> bool
 #   takes_back       on Android: set it to true while the button for going back means something in the program. It is the key
 #                    "Escape" then. Otherwise it leaves the app, but closes an open menu or dialog first
 #   new_phone_widget  the answer to `add_phone_widget` for one frame: the number of the widget, or -1 when there is none
+#   java_says        what the Java part that an Android app brings itself said since the last frame
 #   lost_finger      whether the system took the finger away in this frame, such as for a gesture of its own. The mouse comes up then,
 #                    but the person didn't choose anything
 #   went_home        on Android, for an app that is the home screen: true for one frame when the person goes there while it is
@@ -2628,6 +2634,7 @@ record Window
   went_home=false
   lost_finger=false
   new_phone_widget=0
+  java_says:[text]
   was_home=false
   has_keys=false
   behind_bars=false
