@@ -14,7 +14,7 @@ use tools
 use window
 
 # What a record is, in the 3 lowest bits of its first number. The others say where its numbers begin. With the kind in the highest bits,
-# the Adreno card of a GT 8 Pro found no numbers: its driver seems to leave out that the shader clears those bits.
+# the Adreno card of a GT 8 Pro found no numbers and drew nothing. Its driver seems to leave out that the shader clears those bits.
 const letter_kind = 1
 const triangle_kind = 2
 const line_kind = 3
