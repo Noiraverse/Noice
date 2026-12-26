@@ -1945,7 +1945,7 @@ fn draw_layers(d: Direct, v: Vulkan, commands: int, w: int, h: int)
         if not draw.packed
           first = 0
           count = pick_int(light, 0, draw.count)
-          which = pick_int(draw.shapes == 0 and bit_and(draw.how, 3) == 0, light_plain, plain_records)
+          which = plain_records
         else if light
           which = light_records
         if count > 0

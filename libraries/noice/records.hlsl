@@ -169,18 +169,14 @@ struct Light
   float4 color : TEXCOORD1;
 };
 
-Light lighter(Dot d)
+Light light(uint i : SV_VertexID, uint n : SV_InstanceID, [[vk::location(0)]] uint4 what : CORNER0, [[vk::location(1)]] uint4 rest : CORNER1)
 {
+  Dot d = ready(i, n, what, rest, false);
   Light out_there;
   out_there.position = d.position;
   out_there.at = float3(d.at.xy, d.what.x == no_picture);
   out_there.color = d.color;
   return out_there;
-}
-
-Light light(uint i : SV_VertexID, uint n : SV_InstanceID, [[vk::location(0)]] uint4 what : CORNER0, [[vk::location(1)]] uint4 rest : CORNER1)
-{
-  return lighter(ready(i, n, what, rest, false));
 }
 
 float4 light_dot(Light d) : SV_Target
@@ -251,12 +247,6 @@ Dot vs(uint i : SV_VertexID, uint n : SV_InstanceID)
   d.at = at;
   d.color = color;
   return d;
-}
-
-// And for those of them that are no round boxes, with a picture that is read as it is.
-Light plain(uint i : SV_VertexID, uint n : SV_InstanceID)
-{
-  return lighter(vs(i, n));
 }
 
 float4 ps(Dot d) : SV_Target
