@@ -285,10 +285,7 @@ fn do_picture(ui: Ui, which: int, left: number, top: number, w: number, h: numbe
   let n = length(ui.colors)
   if ui.packs and n > 0 and (ui.packing == n or ui.after_picture == n)
     pack_picture(ui, at, x, top, w, h)
-  push(ui.boxes, x)
-  push(ui.boxes, top)
-  push(ui.boxes, w)
-  push(ui.boxes, h)
+  push(ui.boxes, x, top, w, h)
   push(ui.colors, pictured + at)
 
 fn do_picture_part(ui: Ui, which: int, area: [number], left: number, top: number, w: number, h: number, turn: number, color: int)
