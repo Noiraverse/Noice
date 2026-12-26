@@ -4859,8 +4859,8 @@ fn test_parts_that_stay()
     expect(quick.texts == usual.texts and quick.soon == usual.soon and quick.tip == usual.tip)
     expect(one.values == two.values and one.level == two.level and one.name == two.name and one.shows == two.shows)
     for i in 0..quick.packed_end // 4
-      # A box has nothing in its last two numbers.
-      if i % 8 < 6 or get_int32(quick.packed, i // 8 * 32) != 0
+      # A box and the edges of a frame have nothing in their last two numbers.
+      if i % 8 < 6 or bit_and(get_int32(quick.packed, i // 8 * 32), -2) != 0
         expect(get_int32(quick.packed, i * 4) == get_int32(usual.packed, i * 4))
   expect(two.built == 21000 and one.built < 14000)
 

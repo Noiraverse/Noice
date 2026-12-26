@@ -18,6 +18,9 @@ const inwards = 0.03125
 # A program that moves the radius and the line all the time. The rest is drawn as triangles.
 const most_rounds = 300
 
+# From so many dots on, a round box goes to the card in pieces, because its middle is quicker to draw without the round corners.
+const large_round = 8192.0
+
 # A box with round corners, or only its line when `thick` is above 0. The outer edge of the line is at the same place then. A
 # circle is a box without straight sides. False when it has to be drawn as triangles.
 fn is_round_drawn(ui: Ui, left: number, top: number, w: number, h: number, radius: number, thick: number, color: int) -> bool
@@ -94,7 +97,7 @@ fn are_pieces_drawn(ui: Ui, font: Font, left: number, top: number, w: number, h:
   let bottom = top + h
   # Only a quarter that is empty at its end can be the middle of a frame.
   let ends_empty = thick <= 0.0 or r - t >= 1.0
-  if ui.whole_rounds and r >= 0.5 and ends_empty and (at < 0 or left - half >= ui.clip[at] and right + half <= ui.clip[at + 2] and top - half >= ui.clip[at + 1] and bottom + half <= ui.clip[at + 3])
+  if ui.whole_rounds and w * h * scale * scale < large_round and r >= 0.5 and ends_empty and (at < 0 or left - half >= ui.clip[at] and right + half <= ui.clip[at + 2] and top - half >= ui.clip[at + 1] and bottom + half <= ui.clip[at + 3])
     # The shader finds the pieces. It takes the middle from the quarter too, which isn't full there in one smaller than a dot.
     let begin = left - half
     if ui.mirror > 0.0

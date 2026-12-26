@@ -1893,7 +1893,7 @@ const few_records = 32
 
 fn draw_layers(d: Direct, v: Vulkan, commands: int, w: int, h: int)
   let shaders = false
-  let used = v.pipeline
+  let used = 0
   for layer in d.layers
     if length(layer.calls) > 0
       draw_calls(v, commands, layer.calls)
@@ -1901,7 +1901,7 @@ fn draw_layers(d: Direct, v: Vulkan, commands: int, w: int, h: int)
       continue
     if shaders
       use_boxes(v, commands, w + v.more_w, h + v.more_h)
-      used = v.pipeline
+      used = 0
       shaders = false
     let x = clamp(layer.inside[0], 0, w)
     let y = clamp(layer.inside[1], 0, h)
@@ -1936,22 +1936,23 @@ fn draw_layers(d: Direct, v: Vulkan, commands: int, w: int, h: int)
       seen_whole = whole
       # Those after the last shape are drawn as light ones, unless that's too few for another call.
       let shapes = draw.shapes
-      if draw.count - shapes < few_records
+      if shapes > 0 and draw.count - shapes < few_records
         shapes = draw.count
       for light in [false, true]
         let first = pick_int(light, draw.first + shapes, draw.first)
         let count = pick_int(light, draw.count - shapes, shapes)
-        let pipeline = v.pipeline
+        let which = all_records
         if not draw.packed
           first = 0
           count = pick_int(light, 0, draw.count)
-          pipeline = plain_pipeline(v)
-        else if light and count > 0
-          pipeline = light_pipeline(v)
-        if pipeline == 0
-          lose_direct(v)
-          return
+          which = plain_records
+        else if light
+          which = light_records
         if count > 0
+          let pipeline = box_pipeline(v, which)
+          if pipeline == 0
+            lose_direct(v)
+            return
           if pipeline != used
             vk(v, cmd_pipeline, [commands, 0, pipeline])
             used = pipeline
@@ -2038,8 +2039,10 @@ fn finish_direct_canvas(window: Window, d: Direct)
       one.fresh = false
     if not washed
       d.canvas_back = [0, 0, 0, 0]
+    v.has_alpha = true
     start_drawing(v, commands, pass, one.frame, d.w, d.h, d.canvas_back)
     draw_layers(d, v, commands, d.w, d.h)
+    v.has_alpha = is_window_clear()
     vk(v, cmd_end_pass, [commands])
   d.layers = take d.kept
   d.kept = []

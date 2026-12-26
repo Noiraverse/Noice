@@ -19,19 +19,18 @@ SamplerState smooth : register(s0, space2);
 Texture2D whole0 : register(t0, space3);
 SamplerState whole_smooth : register(s0, space3);
 
-// What a dot is part of. `read` is how the picture is read, times 8, or of a frame, 8 when its edges may cover a part of a dot.
+// What a dot is part of. `read` is how the picture is read, times 8.
 static const uint a_picture = 0;
 static const uint no_picture = 1;
 static const uint a_round_box = 2;
 // All of `whole0`.
 static const uint a_whole = 3;
-static const uint a_frame = 4;
 
 // Few numbers, because cards take as long for these as for the rest of a small box.
 struct Dot
 {
   float4 position : SV_Position;
-  // The place on the picture. Or how far a dot is from the corner of a round box, and the size of that. Or the color inside of a frame.
+  // The place on the picture. Or how far a dot is from the corner of a round box, and the size of that.
   float4 at : TEXCOORD0;
   float4 color : TEXCOORD1;
   // What it is and `read`. Then where the corner of a round box begins on the picture, with 16 bits each, its size, and how far it reaches
@@ -57,18 +56,9 @@ float2 way_out(uint place)
   return float2(along.y, -along.x) / max(length(along), 0.000001);
 }
 
-// The first dot whose middle isn't before this place, from left and top, with 16 bits each. Cards round the edges of a triangle in the
-// same way. When edges may cover a part of a dot, it's the place itself in eighths of a dot.
-uint in_words(float2 spot)
-{
-  float2 at = floor((spot * area.xy + area.zw + 1) * dots.xy * 256 + 0.5) / 256;
-  uint2 first = uint2(clamp(dots.z ? at * 8 + 0.5 : ceil(at - 0.5), 0, 65535));
-  return first.x + (first.y << 16);
-}
-
 // A record of `ui.packed`, as packs.na writes it. Each four corners are two triangles, and up to four of those are for letters.
-// The card reads the record before it comes here, which is quicker than doing it for each corner. Only with `all` may it be a frame, a
-// round box or a whole picture.
+// The card reads the record before it comes here, which is quicker than doing it for each corner. Only with `all` may it be a round box or
+// a whole picture.
 Dot ready(uint i, uint n, uint4 what, uint4 rest, bool all)
 {
   uint kind = what.x >> 28;
@@ -98,6 +88,21 @@ Dot ready(uint i, uint n, uint4 what, uint4 rest, bool all)
     what.x = 0;
     kind = 1;
   }
+  else if (kind == 0 && what.x)
+  {
+    // The edges of a frame, 2 wide and with open corners: left, right, top and bottom.
+    float4 box = asfloat(uint4(what.zw, rest.xy));
+    uint edge = i / 4;
+    if (edge < 2)
+      box = float4(edge ? box.x + box.z - 2 : box.x, box.y + 2, 2, box.w - 4);
+    else
+      box = float4(box.x + 2, edge == 3 ? box.y + box.w - 2 : box.y, box.z - 4, 2);
+    // One that is smaller than its corners has none.
+    if (box.z <= 0 || box.w <= 0)
+      return (Dot)0;
+    what.zw = asuint(box.xy);
+    rest.xy = asuint(box.zw);
+  }
   else if (i >= 4)
     // The others have only two triangles.
     return (Dot)0;
@@ -111,15 +116,7 @@ Dot ready(uint i, uint n, uint4 what, uint4 rest, bool all)
   d.color = float4((what.y >> uint3(16, 8, 0) & 255) / 255.0, 1 - (what.y >> 24) / 255.0);
   d.at = float4(way, 0, 0);
   if (kind == 0)
-  {
     spot = float2(corner & 1 ? a.x + b.x : a.x, corner >> 1 ? a.y + b.y : a.y);
-    if (all && what.x & 1)
-    {
-      // A frame, 2 wide and with open corners.
-      d.what = uint4(a_frame + 8 * uint(dots.z), in_words(a + 2), in_words(a + b - 2), 0);
-      d.at = float4((rest.z >> uint3(16, 8, 0) & 255) / 255.0, 1 - (rest.z >> 24) / 255.0);
-    }
-  }
   else if (all && kind == 1 && what.x & 1)
     d.what.x = a_whole + 8 * from.z;
   else if (kind == 1)
@@ -258,22 +255,6 @@ float4 ps(Dot d) : SV_Target
   uint read = d.what.x >> 3;
   if (kind == no_picture)
     return d.color;
-  if (kind == a_frame)
-  {
-    uint2 first = uint2(d.what.y & 65535, d.what.y >> 16);
-    uint2 end = uint2(d.what.z & 65535, d.what.z >> 16);
-    if (!read)
-    {
-      bool2 between = uint2(d.position.xy) >= first && uint2(d.position.xy) < end;
-      return all(between) ? d.at : any(between) ? d.color : 0;
-    }
-    // How much of this dot is between the upper and lower edge of what is inside, and between the left and right one.
-    float2 much = min(saturate(d.position.xy - first / 8.0 + 0.5), saturate(end / 8.0 - d.position.xy + 0.5));
-    float inside = much.x * much.y;
-    float edge = (max(much.x, much.y) - inside) * d.color.a;
-    inside *= d.at.a;
-    return float4((d.color.rgb * edge + d.at.rgb * inside) / max(edge + inside, 0.0001), edge + inside);
-  }
   float2 at = d.at.xy;
   if (kind == a_round_box)
     // The four corners are the same, and between them it stays as at their end.

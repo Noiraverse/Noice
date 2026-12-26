@@ -188,11 +188,8 @@ fn fit_samples(v: Vulkan, wanted: int)
   v.samples = wanted
   for each in [v.pass, v.read_pass, v.canvas_pass, v.fresh_pass, v.rest_pass]
     let_go_later(v, destroy_pass, each)
-  let_go_later(v, destroy_pipeline, v.pipeline)
-  let_go_later(v, destroy_pipeline, v.light_pipeline)
-  let_go_later(v, destroy_pipeline, v.plain_pipeline)
-  v.light_pipeline = 0
-  v.plain_pipeline = 0
+  for each in v.pipelines
+    let_go_later(v, destroy_pipeline, each)
   if not are_passes_made(v)
     v.lost = true
     return
@@ -546,7 +543,7 @@ fn made_many(v: Vulkan, pipeline: int) -> int
   let dots = shader_of_words(v, second)
   let out = 0
   if corners != 0 and dots != 0
-    out = made_pipeline(v, [corners, dots], recipe.begins, v.many_layout, corners_as(v, recipe.buffer, recipe.fields, recipe.count), recipe.count > 0, recipe.clear, recipe.cull)
+    out = made_pipeline(v, [corners, dots], recipe.begins, v.many_layout, corners_as(v, recipe.buffer, recipe.fields, recipe.count), recipe.count > 0, recipe.clear, true, recipe.cull)
   for each in [corners, dots]
     if each != 0
       vk(v, destroy_shader, [v.device, each, 0])
@@ -684,7 +681,7 @@ fn scene_pipeline(window: Window, corners: int, dots: int, buffer: bytes, fields
   let v = vulkan_of(window)
   fit_samples(v, scene_samples(window))
   let input = corners_as(v, buffer, fields, count)
-  let out = made_pipeline(v, [corners, dots], [v.begins[corners], v.begins[dots]], v.scene_layout, input, count > 0, clear, cull)
+  let out = made_pipeline(v, [corners, dots], [v.begins[corners], v.begins[dots]], v.scene_layout, input, count > 0, clear, true, cull)
   if out == 0
     scene_of(window).why = v.why
   else

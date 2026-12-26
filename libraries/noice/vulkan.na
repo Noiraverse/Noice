@@ -198,9 +198,10 @@ record Vulkan
   picture_layout=0
   layout=0
   # For all records of packs.na, for those of them that are no frames, round boxes or whole pictures, and for those of records.na.
-  pipeline=0
-  light_pipeline=0
-  plain_pipeline=0
+  # Each for a picture that nothing shows through, and then for one with an alpha that counts.
+  pipelines:[int]
+  # Whether the picture that is drawn into now is one of the second kind.
+  has_alpha=false
   hard=0
   soft=0
   pool=0
@@ -627,8 +628,13 @@ fn made_shader(v: Vulkan, code: text) -> int
   return make(v, create_shader, block_of(v, 40, [0, 16, 24, length(code), 32, vk_address(all, all, 0)]))
 
 fn is_pipeline_made(v: Vulkan) -> bool
-  v.pipeline = shape_pipeline(v, [embed("records-packed.spv"), embed("records-ps.spv")], ["packed", "ps"], record_input(v))
-  return v.pipeline != 0
+  v.pipelines = filled(6, 0)
+  v.has_alpha = is_window_clear()
+  return box_pipeline(v, light_records) != 0
+
+# Whether the desktop shows through the picture of a window.
+fn is_window_clear() -> bool
+  return platform() != "windows" and platform() != "android"
 
 # Each record of packs.na has two times four whole numbers, for all of its corners.
 fn record_input(v: Vulkan) -> int
@@ -636,32 +642,38 @@ fn record_input(v: Vulkan) -> int
   let parts = block_of(v, 32, [8, 107, 16, 1, 24, 107, 28, 16])
   return block_of(v, 48, [0, 19, 20, 1, 24, lists, 32, 2, 40, parts])
 
-# These two are made when they are needed, because that takes some milliseconds each. Both are 0 when the card doesn't take them.
-fn light_pipeline(v: Vulkan) -> int
-  if v.light_pipeline == 0
-    v.light_pipeline = shape_pipeline(v, [embed("records-light.spv"), embed("records-light-ps.spv")], ["light", "light_dot"], record_input(v))
-  return v.light_pipeline
+const all_records = 0
+const light_records = 1
+const plain_records = 2
 
-fn plain_pipeline(v: Vulkan) -> int
-  if v.plain_pipeline == 0
-    # No corners come from a list.
-    v.plain_pipeline = shape_pipeline(v, [embed("records-vs.spv"), embed("records-ps.spv")], ["vs", "ps"], block_of(v, 48, [0, 19]))
-  return v.plain_pipeline
+# These are made when they are needed, because that takes some milliseconds each. It is 0 when the card doesn't take it.
+fn box_pipeline(v: Vulkan, which: int) -> int
+  let at = which + pick_int(v.has_alpha, 3, 0)
+  if v.pipelines[at] == 0
+    if which == all_records
+      v.pipelines[at] = shape_pipeline(v, [embed("records-packed.spv"), embed("records-ps.spv")], ["packed", "ps"], record_input(v))
+    else if which == light_records
+      v.pipelines[at] = shape_pipeline(v, [embed("records-light.spv"), embed("records-light-ps.spv")], ["light", "light_dot"], record_input(v))
+    else
+      # No corners come from a list.
+      v.pipelines[at] = shape_pipeline(v, [embed("records-vs.spv"), embed("records-ps.spv")], ["vs", "ps"], block_of(v, 48, [0, 19]))
+  return v.pipelines[at]
 
 fn shape_pipeline(v: Vulkan, code: [text], begins: [text], input: int) -> int
   let corners = made_shader(v, code[0])
   let dots = made_shader(v, code[1])
   let out = 0
   if corners != 0 and dots != 0
-    out = made_pipeline(v, [corners, dots], begins, v.layout, input, false, true, 0)
+    out = made_pipeline(v, [corners, dots], begins, v.layout, input, false, true, v.has_alpha, 0)
   vk(v, destroy_shader, [v.device, corners, 0])
   vk(v, destroy_shader, [v.device, dots, 0])
   return out
 
 # How shaders are put together: `begins` has the name of the first function of each, and `input` what the corners are. With `hides`, only what is
-# nearer than before is drawn, and with `mixes`, the color of what is behind it shows through. `cull` is 0 for both sides, 1 without those
+# nearer than before is drawn, and with `mixes`, the color of what is behind it shows through. Without `alpha`, that of the picture stays
+# as it is, which some cards draw several times as fast. `cull` is 0 for both sides, 1 without those
 # that are seen from the front, and 2 without the others. Gives back 0 when the card doesn't take it.
-fn made_pipeline(v: Vulkan, both: [int], begins: [text], layout: int, input: int, hides: bool, mixes: bool, cull: int) -> int
+fn made_pipeline(v: Vulkan, both: [int], begins: [text], layout: int, input: int, hides: bool, mixes: bool, alpha: bool, cull: int) -> int
   let stages = space(v, 96)
   let parts = [0, 18, 20, 1, 24, both[0], 32, letters_at(v, begins[0]), 48, 18, 68, 16, 72, both[1], 80, letters_at(v, begins[1])]
   let i = 0
@@ -677,7 +689,7 @@ fn made_pipeline(v: Vulkan, both: [int], begins: [text], layout: int, input: int
   # What light goes through doesn't hide what is behind it.
   let deep = block_of(v, 104, [0, 25, 20, pick_int(hides, 1, 0), 24, pick_int(hides and not mixes, 1, 0), 28, 1])
   # The color as much as its alpha says, and the rest from behind.
-  let mix = block_of(v, 32, [0, pick_int(mixes, 1, 0), 4, 6, 8, 7, 12, 0, 16, 1, 20, 7, 24, 0, 28, 15])
+  let mix = block_of(v, 32, [0, pick_int(mixes, 1, 0), 4, 6, 8, 7, 12, 0, 16, pick_int(alpha, 1, 0), 20, pick_int(alpha, 7, 1), 24, 0, 28, 15])
   let colors = block_of(v, 56, [0, 26, 28, 1, 32, mix])
   let changing = block_of(v, 32, [0, 27, 20, 2, 24, block_of(v, 8, [0, 0, 4, 1])])
   let what = block_of(v, 144, [0, 28, 20, 2, 24, stages, 32, input, 40, shape, 56, area, 64, sides, 72, samples_used, 80, deep, 88, colors, 96, changing, 104, layout, 112, v.pass])
@@ -1279,14 +1291,13 @@ fn start_drawing(v: Vulkan, commands: int, pass: int, frame: int, w: int, h: int
   vk(v, cmd_begin_pass, [commands, block_of(v, 64, [0, 43, 16, pass, 24, frame, 32, 0, 40, w, 44, h, 48, pick_int(v.scenes, 2, 1), 56, start]), 0])
   use_boxes(v, commands, w, h)
 
-# From here on, boxes are drawn, which count from the top.
+# From here on, boxes are drawn, which count from the top. Each draw says itself which pipeline it needs.
 fn use_boxes(v: Vulkan, commands: int, w: int, h: int)
   let area = space(v, 24)
   put_number(v.scratch, area - v.base + 8, number(w))
   put_number(v.scratch, area - v.base + 12, number(h))
   put_number(v.scratch, area - v.base + 20, 1.0)
   vk(v, cmd_viewport, [commands, 0, 1, area])
-  vk(v, cmd_pipeline, [commands, 0, v.pipeline])
 
 # Shows what was drawn into this picture of the window.
 fn present(v: Vulkan, image: int)
@@ -1362,9 +1373,8 @@ fn end_vulkan(v: Vulkan)
     if v.scenes
       end_scenes(v)
     vk(v, destroy_command_pool, [v.device, v.pool, 0])
-    vk(v, destroy_pipeline, [v.device, v.pipeline, 0])
-    vk(v, destroy_pipeline, [v.device, v.light_pipeline, 0])
-    vk(v, destroy_pipeline, [v.device, v.plain_pipeline, 0])
+    for each in v.pipelines
+      vk(v, destroy_pipeline, [v.device, each, 0])
     vk(v, destroy_sampler, [v.device, v.hard, 0])
     vk(v, destroy_sampler, [v.device, v.soft, 0])
     vk(v, destroy_layout, [v.device, v.layout, 0])
