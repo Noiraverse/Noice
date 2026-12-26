@@ -56,6 +56,10 @@ record Stuff
 # and `first_order` there.
 record Piece corners=0 order=0 first_corner=0 first_order=0 count=0 stuff=0 low:[number] high:[number] hangs=false
 
+# The corners of a piece while the program has them, with 44 bytes for each. `hangs` has 8 numbers for each corner, as `hanging` makes them, and a
+# `flat` one has corners that don't say where they look.
+record Raw what:bytes order:[int] hangs:[number] flat=false
+
 # Pieces with corners of the same size that go to the graphics card together, so that a file with thousands of them needs
 # only two buffers.
 record Shelf corner=44 pieces:[int] corners:[bytes] orders:[bytes] size=0
@@ -109,9 +113,10 @@ fn add_model(window: Window, out: Model, file: text, up: int) or mistake
   if ends_with(kind, ".obj")
     try add_obj(window, out, file, up)
   else if ends_with(kind, ".gltf") or ends_with(kind, ".glb")
-    try add_gltf(window, out, file, up)
+    try add_gltf(out, file, up)
   else
     fail "a model needs to be an .obj, .gltf or .glb file"
+  try all_from_file(window, out)
 
 # Pieces with the same pictures come one after the other, because other pictures cost the card more than another place.
 # Those that show what is behind them stay as the file has them. They are drawn last anyway.
@@ -199,7 +204,7 @@ fn add_obj(window: Window, out: Model, file: text, up: int) or mistake
         put_number(what, i * 44 + k * 4, part.corners[i * 8 + k])
       put_int32(what, i * 44 + 40, 4294967295)
       push(order, i)
-    add_piece(window, out, what, order, length(out.stuffs) - 1, 44, false)
+    note_piece(out, what, order, length(out.stuffs) - 1)
     push(out.placed, Placed(piece=length(out.pieces) - 1, matrix=[1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]))
 
 # The other way around than `for_screen`.
@@ -214,31 +219,77 @@ fn as_light(shown: number) -> number
     root = (4.0 * root + square / (root * root * root * root)) / 5.0
   return square * root
 
-# `corner` is how many bytes each has. The first 12 are its place. A piece that takes on other shapes needs buffers for itself.
-fn add_piece(window: Window, out: Model, what: bytes, order: [int], stuff: int, corner: int, by_itself: bool)
+# A piece whose corners are still here, with 44 bytes for each. The first 12 are its place.
+fn note_piece(out: Model, what: bytes, order: [int], stuff: int)
   let piece = Piece(stuff=stuff, count=length(order), low=[0.0, 0.0, 0.0], high=[0.0, 0.0, 0.0])
-  for i in 0..length(what) // corner
+  for i in 0..length(what) // 44
     for k in 0..3
-      let n = get_number(what, i * corner + k * 4)
+      let n = get_number(what, i * 44 + k * 4)
       if i == 0 or n < piece.low[k]
         piece.low[k] = n
       if i == 0 or n > piece.high[k]
         piece.high[k] = n
-  let list = bytes(length(order) * 4)
-  for i, n in order
-    put_int32(list, i * 4, n)
   push(out.pieces, piece)
-  let which = pick_int(corner == 44, 0, 1)
+  push(out.raw, Raw(what=copy(what), order=copy(order)))
+
+# Brings the corners and bones of a file to the graphics card, and its pictures.
+fn all_from_file(window: Window, out: Model) or mistake
+  for i in 0..length(out.raw)
+    let hung = length(out.raw[i].hangs) > 0
+    if hung
+      out.raw[i].what = with_bones(out.raw[i].what, out.raw[i].hangs)
+    let by_itself = false
+    for each in out.shaped
+      if each.piece == i
+        by_itself = true
+        each.what = copy(out.raw[i].what)
+        each.corner = pick_int(hung, 60, 44)
+    put_on_shelf(window, out, i, by_itself)
+  out.raw = []
+  for skin in out.skins
+    skin.buffer = room_for(window, length(skin.nodes) * 48)
+    worked(window, skin.buffer != 0)
+  for where in 0..length(out.pictures)
+    if not contains(out.sources, where)
+      continue
+    let light = where % 2 == 1
+    let file = copy(out.sources[where][0])
+    if file != ""
+      out.pictures[where] = try model_picture(window, try open_image(file, window.most_dots, 0, 0), file, light)
+    else
+      out.pictures[where] = try model_picture(window, try image_in(out.sources[where][1], window.most_dots, 0, 0), "in the model", light)
+  out.sources = {}
+
+# Corners with the bones that they hang on, in 60 bytes.
+fn with_bones(what: bytes, hangs: [number]) -> bytes
+  let count = length(what) // 44
+  let out = bytes(count * 60)
+  for i in 0..count
+    for k in 0..11
+      put_int32(out, i * 60 + k * 4, get_int32(what, i * 44 + k * 4))
+    for k in 0..2
+      let two = i * 8 + k * 2
+      put_int32(out, i * 60 + 44 + k * 4, int(hangs[two]) + int(hangs[two + 1]) * 65536)
+      put_int32(out, i * 60 + 52 + k * 4, int(hangs[two + 4] * 65535.0 + 0.5) + int(hangs[two + 5] * 65535.0 + 0.5) * 65536)
+  return out
+
+# A piece that takes on other shapes needs buffers for itself.
+fn put_on_shelf(window: Window, out: Model, i: int, by_itself: bool)
+  let raw = out.raw[i]
+  let list = bytes(length(raw.order) * 4)
+  for k, n in raw.order
+    put_int32(list, k * 4, n)
+  let which = pick_int(length(raw.hangs) == 0, 0, 1)
   if length(out.shelves) == 0
     push(out.shelves, Shelf())
     push(out.shelves, Shelf(corner=60))
   if by_itself
     empty_shelf(window, out, out.shelves[which])
   let shelf = out.shelves[which]
-  push(shelf.pieces, length(out.pieces) - 1)
-  push(shelf.corners, copy(what))
+  push(shelf.pieces, i)
+  shelf.size += length(raw.what) + length(list)
+  push(shelf.corners, copy(raw.what))
   push(shelf.orders, list)
-  shelf.size += length(what) + length(order) * 4
   if by_itself or shelf.size > 50000000
     empty_shelf(window, out, shelf)
 
@@ -281,7 +332,7 @@ fn all_on_card(window: Window, model: Model)
 # A node of the file that has a mesh, its place in `Model.nodes`, and its bones, or -1.
 record Standing node=0 place=0 mesh=0 skin=-1
 
-fn add_gltf(window: Window, out: Model, file: text, up: int) or mistake
+fn add_gltf(out: Model, file: text, up: int) or mistake
   let model = Gltf()
   let json = try open_gltf(model, file, up)
   let folder = slice(file, 0, last_slash(replace(file, "\\", "/")) + 1)
@@ -301,7 +352,7 @@ fn add_gltf(window: Window, out: Model, file: text, up: int) or mistake
   stand_still(out)
   find_places(out)
   try read_moves(json, model, out, places)
-  try add_stuffs(window, json, model, out, folder, up)
+  try add_stuffs(json, model, out, folder, up)
   # The pieces of each mesh, for those that are in more than one place.
   let known: {int: [int]} = {}
   for each in standing
@@ -324,10 +375,10 @@ fn add_gltf(window: Window, out: Model, file: text, up: int) or mistake
     else
       let bones: [[number]] = []
       if each.skin >= 0
-        skin = try skin_in(window, out, json, model, each.skin, places)
+        skin = try skin_in(out, json, model, each.skin, places)
         bones = bones_now(out, out.skins[skin])
       for part in all_in(json, inside_of(json, model.meshes[each.mesh], "primitives"))
-        if try add_part(window, json, model, out, part, weights, bones, pick_int(changes, each.place, -1))
+        if try add_part(json, model, out, part, weights, bones, pick_int(changes, each.place, -1))
           push(pieces, length(out.pieces) - 1)
       if not single
         known[each.mesh] = copy(pieces)
@@ -416,7 +467,7 @@ fn numbers_named(json: Json, model: Gltf, has: int, name: text, each: int, count
   return out
 
 # One primitive of a mesh. False for points and lines, which aren't drawn. `changes` is the node whose moves give it other shapes, or -1.
-fn add_part(window: Window, json: Json, model: Gltf, out: Model, part: int, weights: [number], bones: [[number]], changes: int) -> bool or mistake
+fn add_part(json: Json, model: Gltf, out: Model, part: int, weights: [number], bones: [[number]], changes: int) -> bool or mistake
   let how = int_of(json, inside_of(json, part, "mode"), 4)
   let has = inside_of(json, part, "attributes")
   if how < 4 or how > 6 or inside_of(json, has, "POSITION") < 0
@@ -455,10 +506,9 @@ fn add_part(window: Window, json: Json, model: Gltf, out: Model, part: int, weig
     if text_of(json, inside_of(json, model.accessors[color], "type")) == "VEC3"
       parts = 3
     colors = try numbers_named(json, model, has, "COLOR_0", parts, count)
-  let corner = pick_int(length(hangs) > 0, 60, 44)
-  let what = bytes(count * corner)
+  let what = bytes(count * 44)
   for i in 0..count
-    let at = i * corner
+    let at = i * 44
     for k in 0..3
       put_number(what, at + k * 4, places[i * 3 + k])
       if length(normals) > 0
@@ -473,11 +523,6 @@ fn add_part(window: Window, json: Json, model: Gltf, out: Model, part: int, weig
       if k < parts and length(colors) > 0
         much = int(clamp(colors[i * parts + k], 0.0, 1.0) * 255.0 + 0.5)
       put_byte(what, at + 40 + k, much)
-    if length(hangs) > 0
-      for k in 0..2
-        let two = i * 8 + k * 2
-        put_int32(what, at + 44 + k * 4, int(hangs[two]) + int(hangs[two + 1]) * 65536)
-        put_int32(what, at + 52 + k * 4, int(hangs[two + 4] * 65535.0 + 0.5) + int(hangs[two + 5] * 65535.0 + 0.5) * 65536)
   let order: [int] = []
   let indices = int_of(json, inside_of(json, part, "indices"), -1)
   if indices >= 0
@@ -491,14 +536,16 @@ fn add_part(window: Window, json: Json, model: Gltf, out: Model, part: int, weig
   let stuff = int_of(json, inside_of(json, part, "material"), -1)
   if stuff < 0 or stuff >= length(out.stuffs)
     stuff = length(out.stuffs) - 1
-  add_piece(window, out, what, three, stuff, corner, changes >= 0)
+  note_piece(out, what, three, stuff)
   let piece = out.pieces[length(out.pieces) - 1]
+  let raw = out.raw[length(out.raw) - 1]
+  raw.hangs = copy(hangs)
+  raw.flat = length(normals) == 0
   if length(hangs) > 0
     piece.hangs = true
     hung_size(piece, places, hangs, bones)
   if changes >= 0
     shaped.piece = length(out.pieces) - 1
-    shaped.corner = corner
     shaped.what = what
     push(out.shaped, shaped)
   return true
@@ -579,7 +626,7 @@ fn hung_size(piece: Piece, places: [number], hangs: [number], bones: [[number]])
         piece.high[row] = sum
 
 # All materials of a file, and one more for what has none.
-fn add_stuffs(window: Window, json: Json, model: Gltf, out: Model, folder: text, up: int) or mistake
+fn add_stuffs(json: Json, model: Gltf, out: Model, folder: text, up: int) or mistake
   let images = all_in(json, inside_of(json, 0, "images"))
   let textures = all_in(json, inside_of(json, 0, "textures"))
   let samplers = all_in(json, inside_of(json, 0, "samplers"))
@@ -650,8 +697,8 @@ fn add_stuffs(window: Window, json: Json, model: Gltf, out: Model, folder: text,
       if light
         where += 1
       stuff.pictures[i] = where
-      if out.pictures[where] == 0
-        out.pictures[where] = try picture_of_model(window, json, model, images[source], folder, up, light)
+      if not contains(out.sources, where)
+        out.sources[where] = try source_of_model(json, model, images[source], folder, up)
       let way = picture_way(json, place, textures[texture], samplers)
       for k in 0..8
         stuff.ways[i * 8 + k] = way[k]
@@ -662,18 +709,15 @@ fn add_stuffs(window: Window, json: Json, model: Gltf, out: Model, folder: text,
     push(out.stuffs, stuff)
   push(out.stuffs, plain_stuff())
 
-fn picture_of_model(window: Window, json: Json, model: Gltf, image: int, folder: text, up: int, light: bool) -> int or mistake
+# The file of a picture and "", or "" and what is in it.
+fn source_of_model(json: Json, model: Gltf, image: int, folder: text, up: int) -> [text] or mistake
   let where = text_of(json, inside_of(json, image, "uri"))
   if where != "" and not starts_with(where, "data:")
-    let file = try file_in(folder, plain_address(where), up)
-    return try model_picture(window, try open_image(file, window.most_dots, 0, 0), file, light)
-  let data = ""
+    return [try file_in(folder, plain_address(where), up), ""]
   if where != ""
-    data = try data_at(folder, up, where)
-  else
-    let from = try view_of(json, model, int_of(json, inside_of(json, image, "bufferView"), -1))
-    data = slice(model.buffers[from[0]], from[1], from[1] + from[2])
-  return try model_picture(window, try image_in(data, window.most_dots, 0, 0), "in the model", light)
+    return ["", try data_at(folder, up, where)]
+  let from = try view_of(json, model, int_of(json, inside_of(json, image, "bufferView"), -1))
+  return ["", slice(model.buffers[from[0]], from[1], from[1] + from[2])]
 
 fn model_picture(window: Window, image: Image, file: text, light: bool) -> int or mistake
   let form = plain_form

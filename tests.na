@@ -2840,6 +2840,37 @@ fn test_gltf_and_jpg()
   try write_file("build/one.gltf", replace(source, "\"count\":3,\"type\":\"SCALAR\"", "\"count\":4,\"type\":\"SCALAR\""))
   expect(model_mistake("build/one.gltf") == "this file has fewer numbers than it says")
 
+# Runs without a window, on every system.
+fn test_figures()
+  let worm = try noice.read_figure("samples/worm.glb")
+  expect(length(worm.parts) == 1 and worm.moves[0].name == "Wave" and worm.moves[0].seconds == 2.0)
+  expect(highest_corner(worm) > 3.0 and highest_corner(worm) < 3.05)
+  noice.pose_figure(worm, 0, 0.5)
+  let bent = highest_corner(worm)
+  expect(bent > 2.3 and bent < 2.4)
+  noice.pose_figure(worm, 0, 2.5)
+  expect(abs(highest_corner(worm) - bent) < 0.0001)
+  noice.pose_figure(worm, -1, 0.0)
+  expect(highest_corner(worm) > 3.0 and highest_corner(worm) < 3.05)
+  # A square that meshoptimizer packed. Its corners don't say where they look, so each triangle has its own.
+  try create_folder("build")
+  let source = "{\"asset\":{\"version\":\"2.0\"},\"extensionsRequired\":[\"EXT_meshopt_compression\"],\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"mesh\":0,\"scale\":[0.01,0.01,0.01]}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":1}]}],\"accessors\":[{\"bufferView\":0,\"componentType\":5122,\"count\":4,\"type\":\"VEC3\"},{\"bufferView\":1,\"componentType\":5123,\"count\":6,\"type\":\"SCALAR\"}],\"bufferViews\":[{\"buffer\":1,\"byteLength\":32,\"byteStride\":8,\"extensions\":{\"EXT_meshopt_compression\":{\"buffer\":0,\"byteLength\":52,\"byteStride\":8,\"count\":4,\"mode\":\"ATTRIBUTES\"}}},{\"buffer\":1,\"byteOffset\":32,\"byteLength\":12,\"extensions\":{\"EXT_meshopt_compression\":{\"buffer\":0,\"byteOffset\":52,\"byteLength\":19,\"byteStride\":2,\"count\":6,\"mode\":\"TRIANGLES\"}}}],\"buffers\":[{\"byteLength\":71,\"uri\":\"data:;base64,oAEzAAAAyMcAAQwAAABvAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOHwAAB2h1ZneKmGZYlomAFpAAA=\"},{\"byteLength\":44,\"extensions\":{\"EXT_meshopt_compression\":{\"fallback\":true}}}]}"
+  try write_file("build/packed.gltf", source)
+  let square = try noice.read_figure("build/packed.gltf")
+  expect(length(square.parts) == 1 and length(square.parts[0].order) == 6 and length(square.moves) == 0)
+  expect(highest_corner(square) == 2.0 and get_number(square.parts[0].corners, 44) == 1.0)
+  for i in 0..6
+    expect(get_number(square.parts[0].corners, i * 44 + 20) == 1.0)
+  try write_file("build/packed.gltf", replace(source, "\"count\":4,\"mode", "\"count\":400,\"mode"))
+  expect(model_mistake("build/packed.gltf") == "a packed part of this file is damaged")
+
+fn highest_corner(figure: noice.Figure) -> number
+  let out = -1000.0
+  for part in figure.parts
+    for i in 0..length(part.corners) // 44
+      out = max(out, get_number(part.corners, i * 44 + 4))
+  return out
+
 fn picture_mistake(window: noice.Window, file: text) -> text
   noice.load_picture(window, file, 8, 8) else problem
     return problem.message

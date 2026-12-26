@@ -60,6 +60,7 @@ use tags
 use gpu
 use models
 use poses
+use figures
 use onto
 use records
 use reset
@@ -3894,6 +3895,47 @@ fn read_model_in(folder: text, file: text) -> [ModelPart] or mistake
 fn fit_model(parts: [ModelPart])
   do_fit_model(parts)
 
+# A model that moves, for stages of your own. The program has its corners, where they are now, and `pose_figure` moves them. `moves`
+# are what it can do, each with a `name` and how many `seconds` it takes.
+record Figure parts:[FigurePart] moves:[ModelMove] model:Model
+
+# The sides of one material. A corner has 44 bytes: its place and where it looks with 3 numbers each, two places on pictures with 2
+# each, and a color with 4 bytes. Each three in `order` are a triangle. What the material says goes over that: `color` is light from
+# 0 to 1 with an alpha, `glow` the light that it gives off, `cut` the alpha below which nothing is there, or -1, and `plain` means
+# that light doesn't matter. The picture for its color is a file, or `data` when it is inside of the model's own file.
+record FigurePart
+  corners:bytes
+  order:[int]
+  color:[number]
+  glow:[number]
+  metal=1.0
+  rough=1.0
+  cut=-1.0
+  blends=false
+  both_sides=false
+  plain=false
+  sharp=false
+  picture=""
+  data=""
+
+# Reads a .gltf or .glb file. It needs no window. The figure stands as the file has it until `pose_figure`.
+fn read_figure(file: text) -> Figure or mistake
+  return try figure_in(file)
+
+# Moves the figure to where it is `seconds` after the start of a move, by its place in `figure.moves`. After its end, it begins again.
+# -1 is how it stands without any.
+#   noice.pose_figure(robot, 0, app.time)
+fn pose_figure(figure: Figure, move: int, seconds: number)
+  pose(figure, move, seconds)
+
+# The picture of a part of a figure, with colors as light, or `Picture()` when it has none.
+fn load_figure_picture(window: Window, part: FigurePart) -> Picture or mistake
+  if part.data != ""
+    return try picture_on_shaders(window, try image_in(part.data, window.most_dots, 0, 0), "in the model", light_form)
+  if part.picture != ""
+    return try picture_on_shaders(window, try open_image(part.picture, window.most_dots, 0, 0), part.picture, light_form)
+  return Picture()
+
 # A model on the graphics card, with all of its materials. Its size in its file is `wide`, `high` and `deep`. `draw_model` moves its middle
 # (`x`, `y`, `z`) into the spot and makes it `fit` times as large, so that it is as large as `cube` where it is longest. For the size and the
 # place that the file says, set `fit` to 1 and the middle to 0.
@@ -3917,6 +3959,8 @@ record Model
   skins:[Skin]
   skin_numbers:[int]
   shaped:[Shaped]
+  raw:[Raw]
+  sources:{int: [text]}
 
 # Loads a .gltf, .glb or .obj file with its pictures, for `draw_model`. A model can only name files in its own folder and those below it.
 # A model stands still until `move_model`.

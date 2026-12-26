@@ -5,10 +5,11 @@ use tools
 use files
 use folders
 use shaders
+use squeezed
 
 # The file while it is read. `buffers` has the numbers, and the lists have what is under these names in the file.
-# `parts` has a part for each material, and the last one is for sides without a material.
-record Gltf buffers:[text] accessors:[int] views:[int] nodes:[int] meshes:[int] parts:[ModelPart] steps=0
+# `parts` has a part for each material, and the last one is for sides without a material. `loose` has the buffer of each view that was packed.
+record Gltf buffers:[text] accessors:[int] views:[int] nodes:[int] meshes:[int] parts:[ModelPart] loose:{int: int} steps=0
 
 # The kinds of numbers in a file.
 const signed_byte = 5120
@@ -48,11 +49,14 @@ fn open_gltf(model: Gltf, file: text, up: int) -> Json or mistake
   let json = try do_read_json(source)
   for name in all_in(json, inside_of(json, 0, "extensionsRequired"))
     let what = text_of(json, name)
-    if contains(what, "draco") or contains(what, "meshopt")
+    if contains(what, "draco")
       fail f"this file is packed with {what}, which Noice can't read. Save it without compression"
   for each in all_in(json, inside_of(json, 0, "buffers"))
     let where = inside_of(json, each, "uri")
-    if where < 0
+    if where < 0 and packing_of(json, each) >= 0
+      # Only the size of what is packed.
+      push(model.buffers, "")
+    else if where < 0
       push(model.buffers, copy(inner))
     else
       push(model.buffers, try data_at(folder, up, text_of(json, where)))
@@ -60,7 +64,31 @@ fn open_gltf(model: Gltf, file: text, up: int) -> Json or mistake
   model.views = all_in(json, inside_of(json, 0, "bufferViews"))
   model.nodes = all_in(json, inside_of(json, 0, "nodes"))
   model.meshes = all_in(json, inside_of(json, 0, "meshes"))
+  let sum = 0
+  for i, view in model.views
+    let packed = packing_of(json, view)
+    if packed < 0
+      continue
+    let count = int_of(json, inside_of(json, packed, "count"), -1)
+    let step = int_of(json, inside_of(json, packed, "byteStride"), -1)
+    let from = try part_of_buffer(json, model, packed)
+    sum += max(count, 0) * max(step, 0)
+    if sum > 500000000
+      fail "this model has more than 500 MB in it"
+    let inside = slice(model.buffers[from[0]], from[1], from[1] + from[2])
+    let mode = text_of(json, inside_of(json, packed, "mode"))
+    let filter = text_of(json, inside_of(json, packed, "filter"))
+    model.loose[i] = length(model.buffers)
+    push(model.buffers, try unsqueezed(inside, mode, filter, count, step))
   return json
+
+# What a buffer or a view says about being packed by meshoptimizer, or -1.
+fn packing_of(json: Json, view: int) -> int
+  let more = inside_of(json, view, "extensions")
+  let old = inside_of(json, more, "EXT_meshopt_compression")
+  if old >= 0
+    return old
+  return inside_of(json, more, "KHR_meshopt_compression")
 
 fn read_gltf(file: text, up: int) -> [ModelPart] or mistake
   let model = Gltf()
@@ -182,6 +210,12 @@ fn view_of(json: Json, model: Gltf, which: int) -> [int] or mistake
   if which < 0 or which >= length(model.views)
     fail "this file names data that isn't there"
   let view = model.views[which]
+  if contains(model.loose, which)
+    let loose = model.loose[which]
+    return [loose, 0, length(model.buffers[loose]), int_of(json, inside_of(json, view, "byteStride"), 0)]
+  return try part_of_buffer(json, model, view)
+
+fn part_of_buffer(json: Json, model: Gltf, view: int) -> [int] or mistake
   let buffer = int_of(json, inside_of(json, view, "buffer"), 0)
   let from = int_of(json, inside_of(json, view, "byteOffset"), 0)
   let size = int_of(json, inside_of(json, view, "byteLength"), 0)

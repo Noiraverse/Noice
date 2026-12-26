@@ -598,6 +598,9 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `load_shader_picture(window, file: text) -> Picture or mistake`: a picture for shaders
 - `read_model(file: text) -> [ModelPart] or mistake`: the parts of a model, for shaders of your own
 - `read_model_in(folder: text, file: text) -> [ModelPart] or mistake`: the same, with pictures from anywhere in `folder`
+- `read_figure(file: text) -> Figure or mistake`: a model that moves, for stages of your own
+- `pose_figure(figure: Figure, move: int, seconds)`: moves its corners to where they are then. `move` is a place in `figure.moves`, or -1
+- `load_figure_picture(window, part: FigurePart) -> Picture or mistake`: the picture of a part of a figure, with colors as light
 - `fit_model(parts: [ModelPart])`: makes them as large as `cube`
 - `load_part_picture(window, part: ModelPart) -> Picture or mistake`, `free_shader(window, shader: Shader)`, `free_mesh(window, mesh: Mesh)`, `free_copies(window, copies: Copies)`, `free_picture(window, picture: Picture)`: the picture of a part
 - `new_plate(window, kind: text, w: int, h: int, layers: int, samples: int) -> Plate`, `free_plate(window, plate: Plate)`: a picture for a pass of your own, as [3D.md](3D.md#passes-of-your-own) shows. `kind` is "color", "light", "bright", "numbers" or "depth"
