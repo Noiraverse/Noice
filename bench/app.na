@@ -1,0 +1,62 @@
+# Noice: a small app with a text, a text box and a button, to measure how long it takes to start, its memory, what it does while
+# nobody uses it, and how long a typed letter takes to get into the window. At its end it prints
+#
+#   first    the time from the start of the process to its first picture, in ms
+#   typed    for each letter when the picture with it was handed to Windows, in ms of the computer's clock
+use noice
+
+library "kernel32.dll"
+  fn own_process() -> int = "GetCurrentProcess"
+  fn times_of(process: int, began: bytes, ended: bytes, inside: bytes, own: bytes) -> int32 = "GetProcessTimes"
+  fn time_now(out: bytes) = "GetSystemTimePreciseAsFileTime"
+  fn count_now(out: bytes) -> int32 = "QueryPerformanceCounter"
+  fn counts_each_second(out: bytes) -> int32 = "QueryPerformanceFrequency"
+
+fn whole(from: bytes) -> int
+  return shift_left(get_int32(from, 4), 32) + bit_and(get_int32(from, 0), 4294967295)
+
+fn since_start() -> number
+  let began = bytes(8)
+  let other = bytes(8)
+  let now = bytes(8)
+  times_of(own_process(), began, other, other, other)
+  time_now(now)
+  return number(whole(now) - whole(began)) / 10000.0
+
+fn main()
+  let window = noice.open_app("App", 480, 320)
+  let ui = noice.Ui()
+  let name = ""
+  let clicks = 0
+  let each_second = bytes(8)
+  let count = bytes(8)
+  counts_each_second(each_second)
+  let first = 0.0
+  let frame = 0
+  # Whether the last frame has something that is measured. Then `next_frame` shows it and comes back at once, and not only when
+  # something happens again. While `unseen` isn't 0, it hasn't shown the frame yet.
+  let shows = true
+  let typed: [text] = []
+  while noice.next_frame(window, ui, [])
+    frame += 1
+    if shows and frame > 1 and window.unseen == 0
+      if first == 0.0
+        first = since_start()
+      else
+        count_now(count)
+        push(typed, text(number(whole(count)) * 1000.0 / number(whole(each_second))))
+      shows = false
+      window.wait = 500
+    noice.words(ui, f"Clicked {clicks} times", ui.front)
+    if frame == 1
+      noice.focus_next(ui)
+    let next = noice.edit(ui, name, "A name")
+    if next != name
+      shows = true
+    name = next
+    if shows
+      window.wait = 0
+    if noice.button(ui, "Click me")
+      clicks += 1
+  print(f"first {first}")
+  print("typed " + join(typed, " "))

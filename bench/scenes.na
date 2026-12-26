@@ -1,0 +1,199 @@
+# Noice: the drawing scenes and the widgets. The places, colors and texts are the same as in rivals/common.h.
+#
+#   scenes.exe SCENE COUNT WIDTH HEIGHT SECONDS
+use noice
+
+fn digits(n: int) -> text
+  let t = text(n % 100000)
+  while length(t) < 5
+    t = "0" + t
+  return t
+
+fn main()
+  let kind = args()[0]
+  let count = int(args()[1]) else 1000
+  let w = int(args()[2]) else 1280
+  let h = int(args()[3]) else 720
+  let limit = number(args()[4]) else 3.0
+  let window = noice.open_window("noice", w, h, 0)
+  # Exactly these dots, whatever the scale of the screen is.
+  noice.resize_window(window, w, h)
+  noice.hurry(window)
+  let ui = noice.Ui()
+  let high = 16.0
+  if kind == "board"
+    high = 13.0
+  let font = noice.smooth_letters(window, "font.ttf", high, "") else problem
+    print(problem.message)
+    return
+  ui.font = font
+  let board = noice.Board()
+  let input = noice.Input()
+  let cat = noice.load_picture(window, "cat.png", 32, 32) else 0
+  let white = noice.rgb(255, 255, 255)
+  let table = noice.Table()
+  let row_parts: [noice.Still] = []
+  let chart_points: [number] = []
+  let long = ""
+  if kind == "text" or kind == "type"
+    let parts: [text] = []
+    for i in 0..count
+      push(parts, f"Line {i} of a longer text with some words")
+    long = join(parts, "\n") + "\n"
+  let name = "A name"
+  let frames: [int] = []
+  let build: [int] = []
+  let look = environment("VERSUS_LOOK")
+  let frame = 0
+  let last = 0
+  let began = 0
+  let wide = w - 60
+  let first = clock()
+  while noice.next_input(window, input, 0)
+    let now = clock()
+    frame += 1
+    if frame <= 20 or now - first < 1000000
+      began = now
+    else
+      push(frames, now - last)
+      let n = length(frames)
+      if now - began > int(limit * 1000000.0) and (n >= 8 or now - began > int(limit * 4000000.0))
+        sort(frames)
+        sort(build)
+        let card = noice.card_of(window)
+        if card == ""
+          card = "the processor"
+        print(f"noice,{kind},{count},{number(frames[n // 2]) / 1000.0},{number(frames[n * 99 // 100]) / 1000.0},{n},{window.w}x{window.h},{card},build {number(build[n // 2]) / 1000.0}")
+        return
+    last = now
+    let step = frame % 60
+    if kind == "text" or kind == "list" or kind == "table"
+      input.x = 640.0
+      input.y = 360.0
+      input.wheel = 0.0 - 1.0
+      if frame % 200 >= 100
+        input.wheel = 1.0
+    if kind == "type" and frame > 3
+      input.typed = "a"
+    noice.begin(ui, input)
+    if kind == "type" and frame == 1
+      noice.focus_next(ui)
+    if kind == "pictures"
+      for i in 0..count
+        noice.picture(ui, cat, number(i * 7919 % (wide - 32) + step), number(i * 104729 % (h - 32)), 32.0, 32.0)
+    else if kind == "boxes"
+      for i in 0..count
+        noice.box(ui, number(i * 7919 % (wide - 12) + step), number(i * 104729 % (h - 12)), 12.0, 12.0, noice.rgb(i * 37 % 256, i * 59 % 256, 120))
+    else if kind == "round"
+      for i in 0..count
+        noice.round_box(ui, number(i * 7919 % (wide - 48) + step), number(i * 104729 % (h - 24)), 48.0, 24.0, 6.0, noice.rgb(i * 37 % 256, i * 59 % 256, 120))
+    else if kind == "circles"
+      for i in 0..count
+        noice.circle(ui, number(i * 7919 % (wide - 16) + step + 8), number(i * 104729 % (h - 16) + 8), 8.0, noice.rgb(i * 37 % 256, i * 59 % 256, 120))
+    else if kind == "lines"
+      for i in 0..count
+        let x = number(i * 7919 % (wide - 80) + step + 40)
+        let y = number(i * 104729 % (h - 30))
+        noice.line(ui, x, y, x + number(40 - i % 80), y + 30.0, 2.0, noice.rgb(i * 37 % 256, i * 59 % 256, 120))
+    else if kind == "letters"
+      for k in 0..count // 40
+        noice.write(ui, font, f"Row {digits(k)} frame {digits(frame)}: the quick brown fox", number(k * 7919 % (wide - 330) + step), number(k * 104729 % (h - 20)), 1.0, white)
+    else if kind == "mixed"
+      for i in 0..count
+        let x = number(i * 7919 % (wide - 80) + step)
+        let y = number(i * 104729 % (h - 32))
+        if i % 3 == 0
+          noice.picture(ui, cat, x, y, 32.0, 32.0)
+        else if i % 3 == 1
+          noice.box(ui, x, y, 12.0, 12.0, noice.rgb(i * 37 % 256, i * 59 % 256, 120))
+        else
+          noice.write(ui, font, f"Item {digits(i + frame)}", x, y, 1.0, white)
+    else if kind == "board"
+      let from = number(step) * 4.0
+      noice.fit_board(board, [from, 0.0, from + 6400.0, 4480.0])
+      noice.start_board(ui, board, 0.0, 0.0, number(w), number(h))
+      for i in 0..count
+        if i % 32 < 31
+          let x = number(i % 32) * 200.0 + 160.0
+          let y = number(i // 32) * 140.0 + 50.0
+          noice.bend(ui, [x, y, x + 30.0, y, x + 10.0, y, x + 33.0, y], 2.0, noice.rgb(140, 140, 150))
+          noice.polygon(ui, [x + 40.0, y, x + 32.0, y - 5.0, x + 32.0, y + 5.0], noice.rgb(140, 140, 150))
+      for i in 0..count
+        let x = number(i % 32) * 200.0
+        let y = number(i // 32) * 140.0
+        noice.round_box(ui, x, y, 160.0, 100.0, 5.0, noice.rgb(250 - i % 4 * 25, 224, 120))
+        noice.start_place(ui, x + 8.0, y + 8.0, 144.0, 84.0, [0.0])
+        noice.words(ui, f"Note number {i} with some words that break into lines", 0)
+        noice.end_place(ui)
+      noice.end_board(ui, board)
+    else if kind == "boxtext"
+      for i in 0..count
+        let x = number(i * 7919 % (wide - 76) + step)
+        let y = number(i * 104729 % (h - 24))
+        noice.box(ui, x, y, 76.0, 24.0, noice.rgb(i * 37 % 256, i * 59 % 256, 120))
+        noice.write(ui, font, f"B {digits(i + frame)}", x + 8.0, y + 4.0, 1.0, white)
+    else if kind == "chart"
+      chart_points = []
+      let tall = number(frame % 50) / 50.0 + 0.5
+      for i in 0..count
+        push(chart_points, number(i) * number(w) / number(count))
+        push(chart_points, number(h // 2) + number(i * 7919 % 1000 - 500) * 0.3 * tall)
+      noice.lines_through(ui, chart_points, false, 1.0, noice.rgb(100, 190, 255))
+    else
+      noice.start_layout(ui, noice.page(ui, 8.0), [0.0])
+      if kind == "buttons" or kind == "form" or kind == "still" or kind == "same" or kind == "few" or kind == "few_built"
+        noice.skip(ui)
+      if kind == "list"
+        for i in noice.start_rows(ui, table, ["Name"], count)
+          noice.table_row(ui, table, [f"Name of row {i}"], false, -1)
+        noice.end_rows(ui, table)
+      else if kind == "table"
+        for i in noice.start_rows(ui, table, ["A", "B", "C", "D", "E"], count)
+          noice.table_row(ui, table, [f"Cell 0 of {i}", f"Cell 1 of {i}", f"Cell 2 of {i}", f"Cell 3 of {i}", f"Cell 4 of {i}"], false, -1)
+        noice.end_rows(ui, table)
+      else if kind == "text" or kind == "type"
+        long = noice.area(ui, long)
+      else if kind == "buttons"
+        for i in 0..count
+          noice.start_place(ui, number(8 + i % 15 * 84), number(8 + i // 15 * 28), 76.0, 24.0, [0.0])
+          noice.button(ui, f"B {i} {frame}")
+          noice.end_place(ui)
+      else if kind == "still" or kind == "same" or kind == "few" or kind == "few_built"
+        # The same buttons, but their names never change, or only those in 2 of 20 rows. "still" and "few" leave out what didn't change,
+        # with a part for each row. "same" and "few_built" build all of it.
+        let skips = kind == "still" or kind == "few"
+        for row in 0..(count + 14) // 15
+          let k = 1000
+          if (kind == "few" or kind == "few_built") and row % 10 == 3
+            k = 1000 + frame % 9000
+          while length(row_parts) <= row
+            push(row_parts, noice.Still())
+          if not skips or noice.start_still(ui, row_parts[row], text(k))
+            for i in row * 15..min(count, row * 15 + 15)
+              noice.start_place(ui, number(8 + i % 15 * 84), number(8 + row * 28), 76.0, 24.0, [0.0])
+              noice.button(ui, f"B {i} {k}")
+              noice.end_place(ui)
+          if skips
+            noice.end_still(ui, row_parts[row])
+      else if kind == "form"
+        for i in 0..count
+          noice.start_place(ui, 8.0, number(8 + i * 28), 1156.0, 24.0, [0.0])
+          noice.start_row(ui, [0.0, 0.0, 0.0])
+          noice.button(ui, f"Button {i} {frame}")
+          noice.edit(ui, name, "")
+          noice.slider(ui, "", number(frame % 10) / 10.0, 0.0, 1.0)
+          noice.end_row(ui)
+          noice.end_place(ui)
+      else
+        print("no")
+        return
+      noice.end_layout(ui)
+    noice.finish(ui)
+    if frame > 20 and now > began
+      push(build, clock() - now)
+    noice.clear(window, noice.rgb(30, 30, 40))
+    noice.draw_boxes(window, ui)
+    # Its own picture, never the screen, to see whether it drew.
+    if frame == 40 and look != ""
+      try noice.save_window(window, look)
+    noice.show(window)
