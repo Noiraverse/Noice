@@ -497,7 +497,7 @@ noice.set_theme(ui, theme)
 
 A desktop can choose the look of all programs. When `NOICE_THEME` has the path of such a file, `dark_theme`, `system_letters` and `code_letters` follow it, and so does a program that never calls `set_theme`:
 
-```
+```text
 back 0d0a18
 main ffdca8
 corner 9
