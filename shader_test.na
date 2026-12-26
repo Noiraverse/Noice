@@ -411,7 +411,8 @@ fn block_with(window: noice.Window, all: [number]) -> noice.Block
 fn light_values(layer: int) -> bytes
   let out = bytes(16032)
   put_number(out, 0, 4.0)
-  put_number(out, 4, 2.0)
+  # The shader divides it by 4, and that makes 128 of 255. With 2.0 it would be 127.5, which each card rounds its own way.
+  put_number(out, 4, 2.0078431)
   put_number(out, 16016, number(layer))
   put_number(out, 16020, 4.0)
   return out
