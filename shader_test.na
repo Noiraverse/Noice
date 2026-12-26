@@ -50,6 +50,7 @@ fn main()
   models(window, t)
   moving_models(t, window)
   same(t, "the shaders for models that need the compiler", text(by_compiler(window) - parts), "0")
+  own_passes(t, window)
   freed_early(t, window)
   thousands(t, window)
   long_picture(t, window)
@@ -315,6 +316,104 @@ fn draw_all(window: noice.Window, shader: noice.Shader, mesh: noice.Mesh, copies
 fn works(t: Test, window: noice.Window, source: text) -> noice.Shader
   let out = noice.load_shader(window, source)
   same(t, "a shader without mistakes", out.mistakes, "")
+  return out
+
+# Passes of the program itself: two squares, each in a layer of a plate for depth, the shadow of one of them in light that is stronger than 1, and
+# that light as colors for the screen. samples/plates/plates.hlsl has the shaders.
+fn own_passes(t: Test, window: noice.Window)
+  let far = noice.new_plate(window, "depth", 64, 64, 2, 1)
+  let fine = noice.new_plate(window, "bright", 64, 64, 1, 4)
+  let fine_depth = noice.new_plate(window, "depth", 64, 64, 1, 4)
+  let first = noice.new_plate(window, "bright", 64, 64, 1, 1)
+  let second = noice.new_plate(window, "bright", 64, 64, 1, 1)
+  let colors = noice.new_plate(window, "color", 64, 64, 1, 1)
+  let others = noice.new_plate(window, "color", 64, 64, 1, 1)
+  let no_plate = noice.Plate()
+  let corners = block_with(window, [-0.4, -0.4, 0.4, -0.4, -0.4, 0.4, 0.4, 0.4])
+  # The first is at the bottom right and the second at the top left.
+  let copies = block_with(window, [0.5, -0.5, 0.5, -0.5, 0.5, 0.5])
+  let order = bytes(24)
+  for i, which in [0, 1, 2, 2, 1, 3]
+    put_int32(order, i * 4, which)
+  let ordered = noice.new_block(window, 24)
+  noice.fill_block(window, ordered, order)
+  let depth_stage = noice.new_stage(window, noice.StagePlan(corners=embed("samples/plates/square.spv"), corners_begin="square", onto="", deep=true, shift=2.0, slope=2.0, lists=[noice.CornerList(size=8, fields=[noice.Field(form="2 numbers")]), noice.CornerList(size=12, by_copy=true, fields=[noice.Field(place=1, form="3 numbers")])]))
+  same(t, "a stage for depth", depth_stage.mistakes, "")
+  let light_stage = noice.new_stage(window, noice.StagePlan(corners=embed("samples/plates/whole.spv"), corners_begin="whole", dots=embed("samples/plates/lit.spv"), dots_begin="lit", reads=["values picture reader"], onto="bright", samples=4, deep=true, always=true, hides=false))
+  same(t, "a stage for light", light_stage.mistakes, "")
+  let show_stage = noice.new_stage(window, noice.StagePlan(corners=embed("samples/plates/whole.spv"), corners_begin="whole", dots=embed("samples/plates/shown.spv"), dots_begin="shown", reads=["picture reader"]))
+  same(t, "a stage for the screen", show_stage.mistakes, "")
+  let values = noice.new_block(window, 16032)
+  let about = noice.Inputs()
+  noice.add_values_of(about, values)
+  noice.add_plate(about, far)
+  noice.add_reader(about, "shadow")
+  let from_first = noice.Inputs()
+  noice.add_plate(from_first, first)
+  noice.add_reader(from_first, "smooth")
+  let from_second = noice.Inputs()
+  noice.add_plate(from_second, second)
+  noice.add_reader(from_second, "smooth")
+  let look = works(t, window, "float4 ps(Dot p) : SV_Target\n{\n  return p.at.x < 0.5 ? picture0.Sample(smooth, p.at * float2(2, 1)) : picture1.Sample(smooth, p.at * float2(2, 1) - float2(1, 0));\n}\n")
+  # Twice, because the second frame finds everything as the first one left it.
+  for round in 0..2
+    for layer in 0..2
+      noice.start_plates(window, no_plate, no_plate, far, layer, [0.0, 0.0, 0.0, 0.0])
+      noice.use_corners(window, 0, corners)
+      noice.use_corners(window, 1, copies)
+      noice.use_order(window, ordered)
+      noice.draw_ordered(window, depth_stage, 6, 0, 1, layer)
+      noice.finish_plates(window)
+    # The same block has other values in the second pass.
+    for layer in 0..2
+      noice.fill_block(window, values, light_values(layer))
+      if layer == 0
+        noice.start_plates(window, fine, first, fine_depth, 0, [0.0, 0.0, 0.0, 1.0])
+      else
+        noice.start_plates(window, fine, second, fine_depth, 0, [0.0, 0.0, 0.0, 1.0])
+      noice.use_inputs(window, 0, about)
+      noice.draw_stage(window, light_stage, 3, 0, 1, 0)
+      noice.finish_plates(window)
+    noice.start_plates(window, colors, no_plate, no_plate, 0, [0.0, 0.0, 0.0, 1.0])
+    noice.use_inputs(window, 0, from_first)
+    noice.draw_stage(window, show_stage, 3, 0, 1, 0)
+    noice.finish_plates(window)
+    noice.start_plates(window, others, no_plate, no_plate, 0, [0.0, 0.0, 0.0, 1.0])
+    noice.use_inputs(window, 0, from_second)
+    noice.draw_stage(window, show_stage, 3, 0, 1, 0)
+    noice.finish_plates(window)
+    draw(window, look, noice.Mesh(), noice.Spot(), [noice.picture_of_plate(colors), noice.picture_of_plate(others)], noice.View())
+    same(t, f"light in the first plate, frame {round}", color_at(window, 40, 45), "255 128 255")
+    same(t, f"a shadow in the first plate, frame {round}", color_at(window, 120, 135), "0 0 255")
+    same(t, f"a shadow in the second plate, frame {round}", color_at(window, 200, 45), "0 0 255")
+    same(t, f"light in the second plate, frame {round}", color_at(window, 280, 135), "255 128 255")
+    noice.show(window)
+  for inputs in [about, from_first, from_second]
+    noice.free_inputs(window, inputs)
+  for block in [corners, copies, ordered, values]
+    noice.free_block(window, block)
+  for stage in [depth_stage, light_stage, show_stage]
+    noice.free_stage(window, stage)
+  # The two that stay go with the window.
+  for plate in [far, fine, fine_depth, first, second]
+    noice.free_plate(window, plate)
+  noice.free_shader(window, look)
+
+fn block_with(window: noice.Window, all: [number]) -> noice.Block
+  let what = bytes(length(all) * 4)
+  for i, n in all
+    put_number(what, i * 4, n)
+  let out = noice.new_block(window, length(what))
+  noice.fill_block(window, out, what)
+  return out
+
+# A lamp four times as strong as the screen, whose shadow comes from this layer. The last values are far behind the first.
+fn light_values(layer: int) -> bytes
+  let out = bytes(16032)
+  put_number(out, 0, 4.0)
+  put_number(out, 4, 2.0)
+  put_number(out, 16016, number(layer))
+  put_number(out, 16020, 4.0)
   return out
 
 # What was drawn into a canvas, kept in it, mixed with what is behind it, and saved.

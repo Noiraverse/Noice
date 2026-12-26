@@ -5,6 +5,7 @@
 use direct
 use gpu
 use noice
+use plates
 use shaders
 use tools
 use translate
@@ -279,7 +280,7 @@ fn drop_sets_with(v: Vulkan, picture: int)
 # A buffer on the card for corners, their order or what shaders read. Gives back its number, or 0.
 fn made_scene_buffer(v: Vulkan, size: int) -> int
   let room = Memory(size=size)
-  room.buffer = make(v, create_buffer, block_of(v, 56, [0, 12, 24, size, 32, 226]))
+  room.buffer = make(v, create_buffer, block_of(v, 56, [0, 12, 24, size, 32, 242]))
   if room.buffer == 0
     return 0
   let needs = space(v, 24)
@@ -551,6 +552,7 @@ fn shader_of_words(v: Vulkan, words: [int]) -> int
   return make(v, create_shader, block_of(v, 40, [0, 16, 24, length(code), 32, vk_address(code, code, 0)]))
 
 fn end_scenes(v: Vulkan)
+  end_plates(v)
   for number, room in v.buffers
     drop_room(v, room)
   v.buffers = {}

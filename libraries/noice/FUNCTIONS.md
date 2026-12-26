@@ -599,6 +599,14 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `read_model_in(folder: text, file: text) -> [ModelPart] or mistake`: the same, with pictures from anywhere in `folder`
 - `fit_model(parts: [ModelPart])`: makes them as large as `cube`
 - `load_part_picture(window, part: ModelPart) -> Picture or mistake`, `free_shader(window, shader: Shader)`, `free_mesh(window, mesh: Mesh)`, `free_copies(window, copies: Copies)`, `free_picture(window, picture: Picture)`: the picture of a part
+- `new_plate(window, kind: text, w: int, h: int, layers: int, samples: int) -> Plate`, `free_plate(window, plate: Plate)`: a picture for a pass of your own, as [3D.md](3D.md#passes-of-your-own) shows. `kind` is "color", "light", "bright", "numbers" or "depth"
+- `picture_of_plate(plate: Plate) -> Picture`: the plate as a picture for `draw_shader`
+- `new_block(window, size: int) -> Block`, `fill_block(window, block: Block, what: bytes)`, `free_block(window, block: Block)`: memory on the card for values, corners and their order
+- `add_values_of(inputs: Inputs, block: Block)`, `add_list(inputs: Inputs, block: Block)`, `add_plate(inputs: Inputs, plate: Plate)`, `add_picture(inputs: Inputs, picture: Picture)`, `add_reader(inputs: Inputs, how: text)`, `free_inputs(window, inputs: Inputs)`: what a shader reads, in the order of its bindings
+- `new_stage(window, plan: StagePlan) -> Stage`, `free_stage(window, stage: Stage)`: a pair of shaders as SPIR-V, with what they read and draw into
+- `start_plates(window, color: Plate, even: Plate, depth: Plate, layer: int, back: [number])`, `finish_plates(window)`: a pass into plates. `back` is the color that it begins with, or empty to keep what is there
+- `use_inputs(window, which: int, inputs: Inputs)`, `use_corners(window, which: int, block: Block)`, `use_order(window, block: Block)`: what the next draws of the pass take
+- `draw_stage(window, stage: Stage, count: int, first: int, copies: int, first_copy: int)`, `draw_ordered(window, stage: Stage, count: int, first: int, copies: int, first_copy: int)`: draws `count` corners, `copies` times. The second takes them in the order of `use_order`
 - `restart_card(window)`: starts again when `window.lost` is true
 - `look(window) -> Painting`: the frame so far, for a test
 

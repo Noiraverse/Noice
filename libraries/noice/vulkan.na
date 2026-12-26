@@ -242,6 +242,9 @@ record Vulkan
   made:{int: int}
   # Goes up when the dots of a picture change, and when a picture or a buffer goes.
   pictures_at=0
+  # Another number for each start of the card, and what plates.na made on it.
+  life=0
+  plates:PlateParts
 
 # Calls one of Vulkan's functions. Each value takes 8 bytes, which is right for whole numbers of 32 bits too, and none of the
 # functions here takes any other. What comes back is the result of Vulkan: 0 is for success, and mistakes are below 0.
@@ -332,7 +335,7 @@ fn ready_for_calls(place: bytes, base: int, count: int)
 # Starts Vulkan for this window. When `ready` is false afterwards, this computer can't do it, and `why` says what was missing.
 # `processor` allows a Vulkan that draws with the processor, which is for tests, and `scenes` is for a window with shaders.
 fn start_vulkan(program: int, window: int, processor: bool, scenes: bool) -> Vulkan
-  let v = Vulkan(scenes=scenes, scratch=bytes(65536), calls=bytes(640), result=bytes(24))
+  let v = Vulkan(scenes=scenes, scratch=bytes(65536), calls=bytes(640), result=bytes(24), life=clock() + 1, plates=PlateParts())
   v.base = vk_address(v.scratch, v.scratch, 0)
   v.calls_base = vk_address(v.calls, v.calls, 0)
   ready_for_calls(v.calls, v.calls_base, 16)

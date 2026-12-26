@@ -1,6 +1,6 @@
 # What is left to do
 
-This is the state after v0.1.0. The first two parts come before anything new.
+This is the state after v0.1.1. The first two parts come before anything new.
 
 ## Not tried yet
 
@@ -25,6 +25,7 @@ What is missing:
 - Noira can't give Windows a function to call. So a window stands still while its title bar is held or the menu of the title bar is open.
 - With Vulkan, the new part of a window that jumps to a larger size was black for up to 0.05 s in 3 of 12 tries. It didn't happen again in the next 12.
 - At 150%, a small copy of a picture and the edges of a slanted line look a little different after a window moves to the card. It is hardly visible. `window_test.na part moves` with `NOICE_DIRECT=move` shows it, also in Wine.
+- Passes of a program's own, from v0.1.1, passed their test on an Intel UHD 770, and Vulkan's validation layer reported nothing. No card from NVIDIA or AMD has drawn them yet.
 - All tests on the RTX ran on a hidden desktop. The speed of a window on the shown screen was not measured.
 - Windows on Linux and Macs.
 

@@ -11,6 +11,7 @@ use gif
 use glide
 use icons
 use lines
+use plates
 use png
 use rich
 use rounds
@@ -3370,6 +3371,128 @@ fn save_canvas(window: Window, canvas: Canvas, file: text) or mistake
 fn free_canvas(window: Window, canvas: Canvas)
   draw_waiting(window)
   do_free_canvas(window, canvas)
+
+# A picture that a pass of `start_plates` draws into, and that shaders can read afterwards. `new_plate` makes it. An empty `Plate()` is for none.
+record Plate w=0 h=0 layers=1 samples=1 form=0 picture=0 number=0 parts:[int] life=0
+
+# Memory on the graphics card for values, lists, corners or their order.
+record Block size=0 number=0 life=0
+
+# What a shader reads, in the order of its bindings.
+record Inputs kinds:[int] what:[int] views:[int] how:[text] set=0 pool=0 life=0
+
+# How corners lie in a block: each takes `size` bytes. With `by_copy`, there is one for each copy and not for each corner.
+record CornerList size=0 by_copy=false fields:[Field]
+
+# One value of a corner: its number in the shader, how many bytes after the start of the corner it is, and `form`, which is "number", "2 numbers",
+# "3 numbers", "4 numbers", "int", "2 ints", "4 ints" or "color" for 4 bytes from 0 to 1.
+record Field place=0 at=0 form="number"
+
+# What `new_stage` makes a stage of. `corners` and `dots` are shaders as SPIR-V, such as `embed("sun.spv")`, and `corners_begin` and `dots_begin` the names of
+# their functions. Without `dots`, only the depth is drawn.
+record StagePlan
+  corners=""
+  dots=""
+  corners_begin="vs"
+  dots_begin="ps"
+  # What the shaders read, with a text for each set, such as "values picture reader".
+  reads:[text]
+  lists:[CornerList]
+  # The kind of plate for colors, or "" for none, and how many samples the plates have.
+  onto="color"
+  samples=1
+  # Whether there is a plate for depth, whether what is drawn hides what is behind it, and whether all of it is drawn, however far away.
+  deep=false
+  hides=true
+  always=false
+  # Whether colors mix with those behind them, by their alpha.
+  mixes=false
+  # Which sides are left out: 0 is none, 1 the front and 2 the back.
+  cull=0
+  # Whether each corner after the second makes a triangle with the two before it.
+  strip=false
+  # Pushes the depth back a little, so that a side throws no shadow on itself: by a fixed amount, and by more on steep sides.
+  shift=0.0
+  slope=0.0
+
+record Stage pipeline=0 layout=0 sets=0 form=0 samples=1 deep=false life=0 mistakes=""
+
+# `kind` is "color", "light" for colors that shaders get as light, "bright" for light that can be stronger than 1, "numbers" for exact ones, or "depth".
+# A plate has 1 or 4 samples for each dot. Only one for depth can have several layers. Shaders read a plate with 1 sample, and one for depth is a
+# `Texture2DArray` there.
+fn new_plate(window: Window, kind: text, w: int, h: int, layers: int, samples: int) -> Plate
+  return do_new_plate(window, kind, w, h, layers, samples)
+
+fn free_plate(window: Window, plate: Plate)
+  do_free_plate(window, plate)
+
+# A plate for colors as a picture for `draw_shader`. `free_plate` frees it, and not `free_picture`.
+fn picture_of_plate(plate: Plate) -> Picture
+  return Picture(texture=plate.picture)
+
+fn new_block(window: Window, size: int) -> Block
+  return do_new_block(window, size)
+
+# Puts new bytes at the start of a block. All draws of this pass and of later ones get them, and passes that ended before get the old ones.
+fn fill_block(window: Window, block: Block, what: bytes)
+  do_fill_block(window, block, what)
+
+fn free_block(window: Window, block: Block)
+  do_free_block(window, block)
+
+# These add one more binding to what a shader reads: `add_values_of` a block as a `cbuffer`, `add_list` one as a `StructuredBuffer`.
+fn add_values_of(inputs: Inputs, block: Block)
+  add_read(inputs, block.life, 6, block.number, 0, "")
+
+fn add_list(inputs: Inputs, block: Block)
+  add_read(inputs, block.life, 7, block.number, 0, "")
+
+fn add_plate(inputs: Inputs, plate: Plate)
+  add_read_plate(inputs, plate)
+
+fn add_picture(inputs: Inputs, picture: Picture)
+  add_read(inputs, 0, 2, picture.texture, 0, "")
+
+# How pictures are read between their dots: "smooth" mixes them, "round" too and begins again at the edges, "around" begins again only from left to
+# right, "sharp" takes the nearest dot, and "shadow" is for `SampleCmp`: it says how much of a dot is nearer than what the plate holds there.
+fn add_reader(inputs: Inputs, how: text)
+  add_read(inputs, 0, 0, 0, 0, how)
+
+fn free_inputs(window: Window, inputs: Inputs)
+  do_free_inputs(window, inputs)
+
+# When something is wrong with the shaders, `mistakes` of the stage says so.
+fn new_stage(window: Window, plan: StagePlan) -> Stage
+  return do_new_stage(window, plan)
+
+fn free_stage(window: Window, stage: Stage)
+  do_free_stage(window, stage)
+
+# Begins a pass that draws into `color`, into the layer `layer` of `depth`, or both. `even` gets `color` with 4 samples as one with 1. `back` has the red,
+# green, blue and alpha that it begins with. When it is empty, the pass keeps what the plates have. Call it before `start_shaders`.
+fn start_plates(window: Window, color: Plate, even: Plate, depth: Plate, layer: int, back: [number])
+  do_start_plates(window, color, even, depth, layer, back)
+
+# What the next draws of the pass read as set number `which`, as list of corners number `which`, and as the order of the corners, with 4 bytes for each.
+fn use_inputs(window: Window, which: int, inputs: Inputs)
+  do_use_inputs(window, which, inputs)
+
+fn use_corners(window: Window, which: int, block: Block)
+  do_use_corners(window, which, block)
+
+fn use_order(window: Window, block: Block)
+  do_use_order(window, block)
+
+# Draws `count` corners from `first` on, `copies` times, where the first copy has the number `first_copy`.
+fn draw_stage(window: Window, stage: Stage, count: int, first: int, copies: int, first_copy: int)
+  do_draw_stage(window, stage, count, first, copies, first_copy, false)
+
+# The same in the order of `use_order`.
+fn draw_ordered(window: Window, stage: Stage, count: int, first: int, copies: int, first_copy: int)
+  do_draw_stage(window, stage, count, first, copies, first_copy, true)
+
+fn finish_plates(window: Window)
+  do_finish_plates(window)
 
 # A picture whose dots the program sets one by one. `picture` is for `picture`, `picture_part` and `draw_picture`. The dots are
 # in the memory of the program, with 4 bytes for each: red, green, blue and alpha.
