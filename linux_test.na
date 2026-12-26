@@ -223,16 +223,20 @@ fn try_strip(t: Test)
   if not panel
     same(t, "a window at the edge of the screen", "none", "one")
     return
+  let ui = noice.Ui()
+  # Half white on the gray that sway has where nothing is.
+  ui.back = noice.faded(16777215, 0.5)
+  let begun = clock()
+  # Other windows only leave room for a panel that has shown something.
+  while clock() - begun < 500000 and noice.next_frame(panel, ui, [])
+    noice.every(panel, 0.05)
   let window = noice.open_app("Beside", 400, 200)
   let beside = noice.Ui()
-  let begun = clock()
+  begun = clock()
   while clock() - begun < 1000000 and noice.next_frame(window, beside, [])
     noice.every(window, 0.05)
   same(t, "the room beside a panel", f"{window.w}x{window.h}", "1000x652")
   noice.close_window(window)
-  let ui = noice.Ui()
-  # Half white on the gray that sway has where nothing is.
-  ui.back = noice.faded(16777215, 0.5)
   let dot = "build/dot.ppm"
   let hand = 0
   let clicks = 0
