@@ -109,6 +109,11 @@ fn mac_ask3(what: int, name: text, a: int, b: int, c: int) -> int
     return 0
   return o_ask3(what, o_name(name), a, b, c)
 
+fn mac_ask4(what: int, name: text, a: int, b: int, c: int, d: int) -> int
+  if platform() != "mac"
+    return 0
+  return o_ask4(what, o_name(name), a, b, c, d)
+
 # Yes or no is one byte, and what is above it means nothing.
 fn is_so(what: int, name: text) -> bool
   return bit_and(mac_ask(what, name), 255) != 0

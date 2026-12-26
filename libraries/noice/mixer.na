@@ -1,4 +1,4 @@
-# Sound on Linux and Android: this mixes all lines of a speaker into one stream for the sound server, which pulse.na talks to.
+# Sound on Linux, Android and Macs: this mixes all lines of a speaker into one stream for the sound server, which pulse.na talks to.
 #
 # A program has no thread for it, so it mixes ahead, and next_input goes on with that. When something starts, stops or changes, what
 # waits at the server is written over from a few milliseconds later on. So a sound is heard at once, and it goes on while
@@ -332,8 +332,16 @@ fn mix_for_window(longest: int) -> int
     line_set(device, dev_kept, 0)
     line_set(device, dev_kept_to, 0)
     if mix_on(device, window_ahead, 2000)
-      if line_get(device, dev_line) != 0 and (out < 0 or out > 1000)
-        out = 1000
+      # A Mac's speaker also needs a look, until it is given back.
+      let looks = line_get(device, dev_line) != 0
+      let most = 1000
+      if platform() == "mac"
+        looks = not sleeps_on_mac(device)
+        if line_get(device, dev_socket) < 0
+          # It tries the next speaker soon.
+          most = 100
+      if looks and (out < 0 or out > most)
+        out = most
     else if out < 0 or out > 5
       out = 5
   return out
@@ -354,6 +362,8 @@ fn mix_alone(device: int)
 # over.
 fn mix_on(device: int, ahead: int, longest: int) -> bool
   let begun = clock()
+  if platform() == "mac" and sleeps_on_mac(device)
+    return true
   if line_get(device, dev_socket) < 0
     # The server went away. Maybe it started again.
     if begun - line_get(device, dev_left_at) < 2000000
@@ -408,6 +418,23 @@ fn mix_on(device: int, ahead: int, longest: int) -> bool
       line_set(device, dev_kept_to, 0)
     line_set(device, dev_sent, max(sent, at + count))
     line_set(device, dev_mixed, at + count)
+  return true
+
+# A Mac doesn't go to sleep while something has its speaker, so Noice gives it back after 10 seconds without a sound. The next one gets
+# it again.
+fn sleeps_on_mac(device: int) -> bool
+  let now = frame_now(device)
+  let line = line_get(device, dev_line)
+  while line != 0
+    if line_get(line, line_begun) >= 0 and end_of_line(line) > now
+      return false
+    line = line_get(line, line_next)
+  if line_get(device, dev_socket) < 0
+    return true
+  if max(line_get(device, dev_loud), line_get(device, dev_turn)) + 10 * out_rate > now
+    return false
+  leave_server(device)
+  line_set(device, dev_left_at, 0)
   return true
 
 # Adds all lines for `count` frames from `at` on. False when there is nothing to hear.

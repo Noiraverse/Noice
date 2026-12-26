@@ -1,0 +1,208 @@
+# The way to the speaker of a Mac, in place of the sound server that pulse.na talks to. mixer.na makes the sound.
+#
+# Macs ask a program for sound by calling a function of it, which Noira can't give them. So a player of theirs gets the sound in pieces
+# of up to a second, each with the frame at which it begins. It reads a piece only when it plays, so a piece can come while it is
+# still silent, and what waits in it can be written over.
+use apple
+use card
+use files
+use mac
+use mixer
+use music
+use noice
+use system
+use tools
+use vulkan
+
+library "libobjc.A.dylib"
+  fn o_form(what: int, name: int, kind: int, rate: number64, channels: int32, mixed: int32) -> int = "objc_msgSend"
+  fn o_time(what: int, name: int, at: int, rate: number64) -> int = "objc_msgSend"
+
+library "AudioToolbox.framework"
+  fn u_about(unit: int, what: int32, scope: int32, element: int32, out: bytes, size: bytes) -> int32 = "AudioUnitGetProperty"
+
+# What is known about a player: how many frames it takes at once, and its pieces. Each has the frames where it begins and ends, the
+# object, and the places of its left and its right side. One without an object is free.
+const player_engine = 0
+const player_node = 8
+const player_form = 16
+const player_takes = 24
+const player_pieces = 32
+const most_sound_pieces = 64
+const player_long = 2592
+
+# A player that runs, or 0.
+fn start_mac_sound() -> int
+  if platform() != "mac"
+    return 0
+  # Only programs with sound load it.
+  if c_open_library("/System/Library/Frameworks/AVFAudio.framework/AVFAudio", 2) == 0 and c_open_library("/System/Library/Frameworks/AVFoundation.framework/AVFoundation", 2) == 0
+    return 0
+  let pool = o_begin()
+  let out = made_player()
+  o_end(pool)
+  return out
+
+fn made_player() -> int
+  if platform() != "mac"
+    return 0
+  let engine = new_object("AVAudioEngine")
+  if engine == 0
+    return 0
+  # 1 is floats, with each side on its own.
+  let form = o_form(mac_ask(mac_class("AVAudioFormat"), "alloc"), o_name("initWithCommonFormat:sampleRate:channels:interleaved:"), 1, number(out_rate), 2, 0)
+  let takes = 512
+  let speaker = mac_ask(engine, "outputNode")
+  let rate = int(mac_number(mac_ask1(speaker, "outputFormatForBus:", 0), "sampleRate"))
+  if rate < 1000
+    # There is no speaker, and connecting to none ends the program.
+    drop_object(form)
+    drop_object(engine)
+    return 0
+  # "fsiz" is how many frames the speaker takes at once.
+  let size = bytes(4)
+  let count = bytes(4)
+  put_int32(size, 0, 4)
+  if u_about(mac_ask(speaker, "audioUnit"), 1718839674, 0, 0, count, size) == 0
+    takes = clamp(get_int32(count, 0) * out_rate // rate, 64, 8192)
+  let node = new_object("AVAudioPlayerNode")
+  mac_ask1(engine, "attachNode:", node)
+  mac_ask3(engine, "connect:to:format:", node, mac_ask(engine, "mainMixerNode"), form)
+  mac_ask1(engine, "startAndReturnError:", 0)
+  let out = new_room(player_long)
+  if out == 0 or not is_so(engine, "isRunning")
+    end_room(out)
+    drop_object(node)
+    drop_object(form)
+    drop_object(engine)
+    return 0
+  for i in 0..player_long // 8
+    line_set(out, i * 8, 0)
+  line_set(out, player_engine, engine)
+  line_set(out, player_node, node)
+  line_set(out, player_form, form)
+  # Changing the rate for the speaker takes a few more.
+  line_set(out, player_takes, takes + 64)
+  mac_ask(node, "play")
+  # Its first frames come late, and the time counts from them.
+  let begun = clock()
+  while frames_played(out) <= 0 and clock() - begun < 1000000
+    sleep(2000)
+  return out
+
+fn drop_object(what: int)
+  if what != 0
+    mac_ask(what, "release")
+
+fn end_mac_sound(player: int)
+  if platform() != "mac" or player <= 0
+    return
+  let pool = o_begin()
+  mac_ask(line_get(player, player_node), "stop")
+  mac_ask(line_get(player, player_engine), "stop")
+  for i in 0..most_sound_pieces
+    drop_object(line_get(player, player_pieces + i * 40 + 16))
+  drop_object(line_get(player, player_node))
+  drop_object(line_get(player, player_form))
+  drop_object(line_get(player, player_engine))
+  end_room(player)
+  o_end(pool)
+
+# How many frames the player gave to the speaker.
+fn frames_played(player: int) -> int
+  let node = line_get(player, player_node)
+  let time = mac_ask(node, "lastRenderTime")
+  # Before the first frames, the time has nothing in it, and asking about such a time ends the program.
+  if time != 0 and not is_so(time, "isSampleTimeValid") and not is_so(time, "isHostTimeValid")
+    time = 0
+  if time != 0
+    time = mac_ask1(node, "playerTimeForNodeTime:", time)
+  if time == 0
+    return 0
+  return max(mac_ask(time, "sampleTime"), 0)
+
+# The first frame that can still change, or -1 when the player stopped, as it does when somebody plugs in headphones.
+fn place_of_mac_sound(player: int) -> int
+  if platform() != "mac" or player <= 0
+    return -1
+  let pool = o_begin()
+  let out = -1
+  if is_so(line_get(player, player_engine), "isRunning")
+    out = frames_played(player) + line_get(player, player_takes)
+  o_end(pool)
+  return out
+
+# Sound for the frame `at` on. `out` has 20 bytes before it. False when the player stopped.
+fn give_mac_sound(player: int, out: bytes, at: int) -> bool
+  let now = place_of_mac_sound(player)
+  if platform() != "mac" or now < 0
+    return false
+  let pool = o_begin()
+  for i in 0..most_sound_pieces
+    let piece = player + player_pieces + i * 40
+    if line_get(piece, 16) != 0 and line_get(piece, 8) + out_rate // 2 < now
+      drop_object(line_get(piece, 16))
+      line_set(piece, 16, 0)
+  let end = at + (length(out) - 20) // out_frame
+  let from = max(at, now)
+  while from < end
+    let to = give_piece(player, out, at, from, end)
+    if to <= from
+      break
+    from = to
+  o_end(pool)
+  return true
+
+# Writes from `from` on into one piece, and gives the frame behind it.
+fn give_piece(player: int, out: bytes, at: int, from: int, end: int) -> int
+  let free = 0
+  let piece = 0
+  # A new one ends with its second, or where the next one begins.
+  let stop = (from // out_rate + 1) * out_rate
+  for i in 0..most_sound_pieces
+    let each = player + player_pieces + i * 40
+    if line_get(each, 16) == 0
+      free = each
+    else if line_get(each, 0) <= from and line_get(each, 8) > from
+      piece = each
+    else if line_get(each, 0) > from
+      stop = min(stop, line_get(each, 0))
+  let fresh = piece == 0
+  if fresh
+    if free == 0 or not makes_piece(player, free, from, stop)
+      return stop
+    piece = free
+  let to = min(end, line_get(piece, 8))
+  let count = to - from
+  let left = bytes(count * 4)
+  let right = bytes(count * 4)
+  let first = 20 + (from - at) * out_frame
+  for i in 0..count
+    put_int32(left, i * 4, get_int32(out, first + i * 8))
+    put_int32(right, i * 4, get_int32(out, first + i * 8 + 4))
+  let inside = (from - line_get(piece, 0)) * 4
+  vk_copy_in(line_get(piece, 24) + inside, left, count * 4)
+  vk_copy_in(line_get(piece, 32) + inside, right, count * 4)
+  if fresh and platform() == "mac"
+    # Only now, because it may play in a moment.
+    let time = o_time(mac_class("AVAudioTime"), o_name("timeWithSampleTime:atRate:"), from, number(out_rate))
+    mac_ask4(line_get(player, player_node), "scheduleBuffer:atTime:options:completionHandler:", line_get(piece, 16), time, 0, 0)
+  return to
+
+fn makes_piece(player: int, piece: int, from: int, to: int) -> bool
+  let count = to - from
+  let what = mac_ask2(mac_ask(mac_class("AVAudioPCMBuffer"), "alloc"), "initWithPCMFormat:frameCapacity:", line_get(player, player_form), count)
+  if what == 0
+    return false
+  mac_ask1(what, "setFrameLength:", count)
+  let sides = bytes(16)
+  vk_copy_out(sides, mac_ask(what, "floatChannelData"), 16)
+  let silent = bytes(count * 4)
+  for i in 0..2
+    let side = address_in(sides, i * 8)
+    vk_copy_in(side, silent, count * 4)
+    line_set(piece, 24 + i * 8, side)
+  line_set(piece, 0, from)
+  line_set(piece, 8, to)
+  line_set(piece, 16, what)
+  return true

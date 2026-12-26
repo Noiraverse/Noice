@@ -30,6 +30,8 @@ noice.stop_sound(speaker, music)
 
 On Linux, sound goes to PulseAudio or PipeWire, and without one of them there is no speaker. Noice mixes there while the program runs, up to 3 seconds ahead. So sounds go on while a program is busy for a moment, but not when it does something for longer than that without `next_frame`. A program without a window gets 10 seconds, and `is_playing` goes on with it.
 
+On a Mac, Noice mixes ahead in the same way and gives the sound to macOS. After 10 seconds without a sound, it gives the speaker back, so that the Mac can go to sleep. The first sound after that starts a moment later.
+
 ## Music
 
 For a song or anything else that is long, `play_music` takes the file itself. It starts at once, because the song is unpacked while it plays, and a song of 90 minutes needs about 30 MB of memory:

@@ -4,10 +4,11 @@
 # A message is 20 bytes about it and then its content. Orders have a letter before each value, and their numbers begin with the
 # highest byte. Sound comes with the place where it belongs, so what waits there can still be written over.
 #
-# On Android, the Java side of the app takes the place of the server, and android.na talks to it.
+# On Android, the Java side of the app takes the place of the server, and android.na talks to it. On a Mac, macsound.na does.
 use android
 use direct
 use lines
+use macsound
 use mixer
 use noice
 use paths
@@ -130,6 +131,10 @@ fn send_sound(device: int, out: bytes, at: int)
     if ask_sounds(device, put_sound, at, out, 20) < 0
       leave_server(device)
     return
+  if platform() == "mac"
+    if not give_mac_sound(line_get(device, dev_socket), out, at)
+      leave_server(device)
+    return
   put_high(out, 0, length(out) - 20)
   put_high(out, 4, line_get(device, dev_stream))
   put_high(out, 8, shift_right(at * out_frame, 32))
@@ -159,6 +164,12 @@ fn leave_server(device: int)
       ask_sounds(device, end_sound, -1, bytes(0), 0)
     line_set(device, dev_socket, -1)
     line_set(device, dev_left_at, clock())
+    return
+  if platform() == "mac"
+    end_mac_sound(line_get(device, dev_socket))
+    line_set(device, dev_socket, -1)
+    # The next speaker is there at once.
+    line_set(device, dev_left_at, clock() - 1900000)
     return
   if line_get(device, dev_socket) >= 0
     c_close(line_get(device, dev_socket))
@@ -211,11 +222,15 @@ fn answer_to(device: int, order: [int]) -> bytes
 
 # Asks where the server is in the sound.
 fn ask_server(device: int)
-  if platform() == "android"
+  if platform() == "android" or platform() == "mac"
     # The answer comes at once.
     let begun = clock()
     line_set(device, dev_asked_at, begun)
-    let at = ask_sounds(device, where_sound, -1, bytes(0), 0)
+    let at = -1
+    if platform() == "mac"
+      at = place_of_mac_sound(line_get(device, dev_socket))
+    else
+      at = ask_sounds(device, where_sound, -1, bytes(0), 0)
     if at < 0
       leave_server(device)
     else
@@ -233,7 +248,7 @@ fn ask_server(device: int)
 
 # Reads what the server said meanwhile.
 fn hear_server(device: int, time: int)
-  if platform() == "android"
+  if platform() == "android" or platform() == "mac"
     return
   while true
     let order = next_order(device, time)
@@ -257,6 +272,10 @@ fn reach_server(device: int) -> bool
     # Any number that no other speaker has.
     line_set(device, dev_stream, device // 16 % 2147483648)
     return there >= 0
+  if platform() == "mac"
+    let player = start_mac_sound()
+    line_set(device, dev_socket, pick_int(player == 0, -1, player))
+    return player != 0
   let socket = connected(pulse_socket())
   if socket < 0
     return false

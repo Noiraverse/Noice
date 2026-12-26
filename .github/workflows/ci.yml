@@ -176,6 +176,8 @@ jobs:
         run: build/mac_test
       - run: build/noira build shader_test.na --out build/shader_test
       - run: build/shader_test
+      - run: build/noira build sound_test.na --out build/sound_test
+      - run: build/sound_test
       - name: Build all examples
         run: |
           for app in main shaders files notes drawing diagram photo editor writer invoices week runner asks viewer paint counter temperature flights timer names circles cells; do
