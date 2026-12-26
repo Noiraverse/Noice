@@ -16,6 +16,7 @@ use png
 use rich
 use rounds
 use strips
+use stuck
 use moves
 use secret
 use settings
@@ -3392,6 +3393,25 @@ fn open_link(address: text) -> bool
 # files that your own program made, or that the person chose.
 fn open_file(file: text) -> bool
   return do_open_file(file)
+
+# A window that sticks to the edges of the screen, for the parts of a desktop such as a panel, a dock or the wallpaper.
+# `level` is "background", "bottom", "top" or "overlay": below all windows, above the wallpaper, above windows, or above everything.
+# `edges` are the sides of the screen that it touches, such as "bottom left right". Between two sides across from each other, 0 as
+# `w` or `h` fills all the room. `keeps` is how much room other windows leave for it, with -1 to go below what others keep.
+# `margin` is the gap to the edges. `keys` is "none", "asked" for a window that gets the keyboard when someone clicks it, or "all",
+# which takes the keyboard while the window is there.
+record Strip level="top" edges="" w=0 h=0 keeps=0 margin=0 keys="none"
+
+# Opens such a window for `next_frame`, or for a loop of your own. It has no title bar. The desktop finds its settings by `title`.
+# None on Windows, and on a desktop on Linux that has no such windows, such as GNOME.
+#
+#   let panel = noice.open_strip("panel", noice.Strip(edges="bottom left right", h=48, keeps=48))
+fn open_strip(title: text, strip: Strip) -> Window?
+  return do_open_strip(title, strip)
+
+# Gives it another size, place or level, or the keyboard, at any time.
+fn change_strip(window: Window, strip: Strip)
+  do_change_strip(window, strip)
 
 # From here on, the program ignores NOICE_SCRIPT. An app for others can call it before `open_window`, so that nobody works it
 # through a script.

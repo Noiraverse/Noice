@@ -305,24 +305,7 @@ fn is_windows_light() -> bool
 fn open_direct(title: text, w: int, h: int, flags: int, plain: bool, scenes: bool) -> Window?
   let d = Direct(scenes=scenes, said=bytes(8), message=bytes(48), title=title, dots=Stream(), pads=Pads())
   if platform() != "windows"
-    let made = open_wayland(title, w, h, flags, d)
-    if made
-      let own = made.direct
-      if own
-        if not plain and environment("NOICE_DIRECT") == "vulkan"
-          start_card(own, made.handle)
-        else if not scenes
-          say_who(own, "the processor")
-        own.tries_move = environment("NOICE_DIRECT") == "move"
-      # shortcut: a window only moves to the card when it is told to, because the picture comes back through the memory of the
-      # processor, which takes longer than drawing most windows.
-      made.stays = environment("NOICE_DIRECT") != "move"
-      if is_painted(made)
-        made.by_processor = true
-        made.glass = Glass()
-      set_pace(made, true)
-      read_script(made)
-    return made
+    return open_on_linux(title, w, h, flags, plain, scenes, d, none)
   let user = vk_load_library("user32.dll")
   let sharp = vk_function_in(user, "SetProcessDpiAwarenessContext")
   if sharp != 0
@@ -384,6 +367,27 @@ fn open_direct(title: text, w: int, h: int, flags: int, plain: bool, scenes: boo
   set_pace(out, count_direct() < 2)
   read_script(out)
   return out
+
+# The same on Linux. With `strip`, the window sticks to the edges of the screen.
+fn open_on_linux(title: text, w: int, h: int, flags: int, plain: bool, scenes: bool, take d: Direct, strip: Strip?) -> Window?
+  let made = open_wayland(title, w, h, flags, d, strip)
+  if made
+    let own = made.direct
+    if own
+      if not plain and environment("NOICE_DIRECT") == "vulkan"
+        start_card(own, made.handle)
+      else if not scenes
+        say_who(own, "the processor")
+      own.tries_move = environment("NOICE_DIRECT") == "move"
+    # shortcut: a window only moves to the card when it is told to, because the picture comes back through the memory of the
+    # processor, which takes longer than drawing most windows.
+    made.stays = environment("NOICE_DIRECT") != "move"
+    if is_painted(made)
+      made.by_processor = true
+      made.glass = Glass()
+    set_pace(made, true)
+    read_script(made)
+  return made
 
 # The same, but the program stops when Windows gives it no window.
 fn opened_direct(title: text, w: int, h: int, flags: int, plain: bool) -> Window

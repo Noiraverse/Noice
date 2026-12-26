@@ -15,6 +15,7 @@ fn main()
   else
     try_window(t)
     try_copies(t)
+    try_strip(t)
     try try_programs(t)
     if environment("DBUS_SESSION_BUS_ADDRESS") != ""
       try try_desk(t)
@@ -215,6 +216,42 @@ fn try_bar(t: Test)
   same(t, "a click below a title bar", text(clicks), "1")
   same(t, "the button that closes", text(closed), "true")
   noice.close_window(window)
+
+# A panel at the bottom of the screen, and then in the corner at the top. The window beside it leaves room for it.
+fn try_strip(t: Test)
+  let panel = noice.open_strip("panel", noice.Strip(edges="bottom left right", h=48, keeps=48, keys="asked"))
+  if not panel
+    same(t, "a window at the edge of the screen", "none", "one")
+    return
+  let window = noice.open_app("Beside", 400, 200)
+  let beside = noice.Ui()
+  let begun = clock()
+  while clock() - begun < 1000000 and noice.next_frame(window, beside, [])
+    noice.every(window, 0.05)
+  same(t, "the room beside a panel", f"{window.w}x{window.h}", "1000x652")
+  noice.close_window(window)
+  let ui = noice.Ui()
+  let hand = 0
+  let clicks = 0
+  let sizes: [text] = []
+  begun = clock()
+  while noice.next_frame(panel, ui, [])
+    let size = f"{panel.w}x{panel.h}"
+    if not contains(sizes, size)
+      push(sizes, size)
+    if noice.button(ui, "Menu")
+      clicks += 1
+      if clicks == 1
+        noice.change_strip(panel, noice.Strip(level="overlay", edges="top left", w=300, h=80, margin=10, keys="none"))
+        hand = start("python3", split("tools/hand.py|de|wait 1|move 60 34|click|wait 1", "|"), "", "")
+    noice.every(panel, 0.05)
+    if hand == 0
+      hand = start("python3", split("tools/hand.py|de|wait 1|move 100 675|click|wait 1", "|"), "", "")
+    if clicks == 2 or clock() - begun > 20000000
+      break
+  same(t, "the sizes of a panel", join(sizes, " "), "1000x48 300x80")
+  same(t, "clicks on a panel", text(clicks), "2")
+  noice.close_window(panel)
 
 fn same(t: Test, what: text, got: text, wanted: text)
   if got != wanted

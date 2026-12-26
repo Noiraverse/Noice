@@ -17,6 +17,7 @@ use methods
 use noice
 use paths
 use plain
+use stuck
 use system
 use tools
 use vulkan
@@ -36,7 +37,7 @@ library "libc.so.6"
   fn c_variable(name: text) -> text = "getenv"
 
 # What a number stands for.
-enum Thing nothing registry answer frame base surface role toplevel shared picture seat pointer keyboard output fraction edges copying offer source method other
+enum Thing nothing registry answer frame base surface role toplevel shared picture seat pointer keyboard output fraction edges copying offer source method strip other
 
 # One picture of the window in memory that the desktop reads too. `stale` has the parts in which it is older than the window's own
 # picture, with four numbers each, and `free` says that the desktop doesn't need it any more.
@@ -84,6 +85,10 @@ record Wayland
   offered:[Offered]
   methods=0
   method:Method
+  # For a window that sticks to the edges of the screen, in stuck.na.
+  layers=0
+  layers_version=0
+  strip:Strip
   # The number of the last key or click.
   last_serial=0
   screens:[Screen]
@@ -356,6 +361,8 @@ fn hear(window: Window, d: Direct, y: Wayland, id: int, what: int, at: int, size
       take_scale(d, y, half_at(y.heard, at))
     Thing.role
       take_size(window, d, y, half_at(y.heard, at))
+    Thing.strip
+      hear_strip(window, d, y, what, at)
     Thing.toplevel
       if what == 0
         y.next_w = get_int32(y.heard, at)
@@ -440,6 +447,9 @@ fn know_part(y: Wayland, name: int, kind: text, version: int)
     y.copies = take_part(y, name, kind, y.copies_version, Thing.other)
   else if kind == "zwp_text_input_manager_v3"
     y.methods = take_part(y, name, kind, 1, Thing.other)
+  else if kind == "zwlr_layer_shell_v1"
+    y.layers_version = min(version, 4)
+    y.layers = take_part(y, name, kind, y.layers_version, Thing.other)
   else if kind == "wp_viewporter"
     y.viewporter = take_part(y, name, kind, 1, Thing.other)
   else if kind == "wp_fractional_scale_manager_v1"
@@ -484,7 +494,7 @@ fn connected(path: text) -> int
   return socket
 
 # As `open_direct`. `d` is new, and the window comes back when the desktop took it.
-fn open_wayland(title: text, w: int, h: int, flags: int, take d: Direct) -> Window?
+fn open_wayland(title: text, w: int, h: int, flags: int, take d: Direct, strip: Strip?) -> Window?
   d.stays_hidden = environment("NOICE_SCRIPT") != "" or flags != to_fit and bit_and(flags, 8) != 0
   d.resizes = flags == to_fit or bit_and(flags, resizable) != 0
   let y = Wayland(hidden=d.stays_hidden, asks=bytes(4096), heard=bytes(65536))
@@ -497,7 +507,7 @@ fn open_wayland(title: text, w: int, h: int, flags: int, take d: Direct) -> Wind
     return none
   d.number = y.socket
   let window = Window(handle=y.socket, w=w, h=h, event=bytes(128))
-  if not y.hidden and not is_surface_made(window, d, y, title)
+  if not y.hidden and not is_surface_made(window, d, y, title, strip)
     c_close(y.socket)
     return none
   let size = 1
@@ -506,14 +516,19 @@ fn open_wayland(title: text, w: int, h: int, flags: int, take d: Direct) -> Wind
     for screen in y.screens
       if scaled_dots(y, w * 2) > screen.w or scaled_dots(y, h * 2) > screen.h
         size = 1
+  if y.hidden and strip
+    y.strip = copy(strip)
+    y.fixed = true
+    size_hidden_strip(d, y, strip)
   d.dpi = y.scale * 96 // 120
   y.asked_w = w * size
   y.asked_h = h * size
-  if not y.hidden
+  if not y.hidden and not strip
     y.can_size = d.resizes
     if not d.resizes
       hold_size(y, y.asked_w, y.asked_h)
       hold_most(y, y.asked_w, y.asked_h)
+  if not y.hidden
     # The desktop answers with a size of its own, or leaves it to the program.
     say(y, y.surface, 6, [])
     let until = clock() + 5000000
@@ -528,7 +543,7 @@ fn open_wayland(title: text, w: int, h: int, flags: int, take d: Direct) -> Wind
   window.direct = d
   return window
 
-fn is_surface_made(window: Window, d: Direct, y: Wayland, title: text) -> bool
+fn is_surface_made(window: Window, d: Direct, y: Wayland, title: text, strip: Strip?) -> bool
   y.registry = new_thing(y, Thing.registry)
   say(y, 1, 1, [y.registry])
   # The parts come first, and then what each of them says.
@@ -556,6 +571,8 @@ fn is_surface_made(window: Window, d: Direct, y: Wayland, title: text) -> bool
     say(y, y.fractions, 1, [new_thing(y, Thing.fraction), y.surface])
   for screen in y.screens
     y.scale = max(y.scale, screen.scale * 120)
+  if strip
+    return is_strip_made(y, strip, title)
   y.role = new_thing(y, Thing.role)
   say(y, y.base, 2, [y.role, y.surface])
   y.toplevel = new_thing(y, Thing.toplevel)
@@ -582,7 +599,9 @@ fn map_wayland(window: Window, d: Direct, shows: bool)
   if y.hidden or y.gone or shows == y.maps
     return
   y.maps = shows
-  if shows
+  if shows and y.toplevel == 0
+    tell_strip(y)
+  else if shows
     title_wayland(y, y.title)
     say_with(y, y.toplevel, 3, [], name_of_program(), [])
     limit_size(y)
@@ -643,7 +662,7 @@ fn take_scale(d: Direct, y: Wayland, scale: int)
     resize_wayland(d, y, y.w, y.h)
 
 fn take_size(window: Window, d: Direct, y: Wayland, serial: int)
-  say(y, y.role, 4, [serial])
+  say(y, y.role, pick_int(y.toplevel == 0, 6, 4), [serial])
   y.ready = true
   let was = [d.w, d.h]
   let w = y.next_w

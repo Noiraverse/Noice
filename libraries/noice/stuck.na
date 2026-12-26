@@ -1,0 +1,117 @@
+# Windows that stick to the edges of the screen, such as a panel, a dock or the wallpaper. On Linux, the desktop needs the part
+# "wlr-layer-shell" for them, which labwc, Sway, Hyprland and KDE have and GNOME doesn't.
+use direct
+use noice
+use system
+use tools
+use wayland
+use window
+use windows
+
+const strip_levels = "background bottom top overlay"
+const strip_edges = "top bottom left right"
+const strip_keys = "none all asked"
+
+fn do_open_strip(title: text, strip: Strip) -> Window?
+  check_strip(strip)
+  if platform() == "windows"
+    return none
+  let d = Direct(said=bytes(8), message=bytes(48), title=title, dots=Stream(), pads=Pads())
+  let opened = open_on_linux(title, strip.w, strip.h, to_fit, false, false, d, strip)
+  if not opened
+    return none
+  let window = as_app(opened, max(strip.w, 1), max(strip.h, 1))
+  if window.direct
+    fit_wayland(window, window.direct, window.direct.w, window.direct.h)
+  return window
+
+fn do_change_strip(window: Window, strip: Strip)
+  check_strip(strip)
+  if platform() == "windows"
+    return
+  let y = wayland_of(window)
+  if not y.strip
+    stop("noice.change_strip needs a window of noice.open_strip")
+  y.strip = copy(strip)
+  if y.hidden
+    if window.direct
+      size_hidden_strip(window.direct, y, strip)
+    return
+  tell_strip(y)
+  if y.maps
+    say(y, y.surface, 6, [])
+  send_said(y, -1)
+
+# The desktop ends the connection for a size of 0 without two edges to reach, so the program hears about it here.
+fn check_strip(strip: Strip)
+  let edges = words_in_line(strip.edges)
+  if strip.w <= 0 and not (contains(edges, "left") and contains(edges, "right"))
+    stop("A noice.Strip without a width needs the edges \"left right\"")
+  if strip.h <= 0 and not (contains(edges, "top") and contains(edges, "bottom"))
+    stop("A noice.Strip without a height needs the edges \"top bottom\"")
+  for edge in edges
+    place_among(strip_edges, edge, "edge")
+  place_among(strip_levels, strip.level, "level")
+  place_among(strip_keys, strip.keys, "choice for keys")
+
+fn words_in_line(line: text) -> [text]
+  let out: [text] = []
+  for word in split(line, " ")
+    if word != ""
+      push(out, word)
+  return out
+
+fn place_among(all: text, word: text, what: text) -> int
+  let at = find(split(all, " "), word)
+  if at < 0
+    stop("noice.Strip knows no " + what + " \"" + word + "\", only " + replace(all, " ", ", "))
+  return at
+
+# Gives the surface its place on the screen instead of the role of a window. False when the desktop can't do that.
+fn is_strip_made(y: Wayland, strip: Strip, title: text) -> bool
+  if y.layers == 0
+    return false
+  y.strip = copy(strip)
+  y.role = new_thing(y, Thing.strip)
+  # The desktop chooses the screen, and finds its settings for this window by the title.
+  say_with(y, y.layers, 0, [y.role, y.surface, 0, place_among(strip_levels, strip.level, "level")], title, [])
+  tell_strip(y)
+  # Only the desktop changes the size from here on.
+  y.fixed = true
+  return true
+
+fn tell_strip(y: Wayland)
+  if not y.strip
+    return
+  let strip = y.strip
+  let sides = 0
+  for edge in words_in_line(strip.edges)
+    # 1, 2, 4 and 8 in the order of `strip_edges`.
+    sides += shift_left(1, place_among(strip_edges, edge, "edge"))
+  let keys = place_among(strip_keys, strip.keys, "choice for keys")
+  if y.layers_version < 4 and keys == 2
+    keys = 0
+  y.asked_w = max(strip.w, 1)
+  y.asked_h = max(strip.h, 1)
+  say(y, y.role, 0, [max(strip.w, 0), max(strip.h, 0)])
+  say(y, y.role, 1, [sides])
+  say(y, y.role, 2, [strip.keeps])
+  say(y, y.role, 3, [strip.margin, strip.margin, strip.margin, strip.margin])
+  say(y, y.role, 4, [keys])
+  if y.layers_version >= 2
+    say(y, y.role, 8, [place_among(strip_levels, strip.level, "level")])
+
+# For tests without a desktop: as on a screen of 1920 by 1080.
+fn size_hidden_strip(d: Direct, y: Wayland, strip: Strip)
+  let w = pick_int(strip.w > 0, strip.w, 1920 - strip.margin * 2)
+  let h = pick_int(strip.h > 0, strip.h, 1080 - strip.margin * 2)
+  resize_wayland(d, y, w, h)
+
+fn hear_strip(window: Window, d: Direct, y: Wayland, what: int, at: int)
+  if what == 0
+    y.next_w = get_int32(y.heard, at + 4)
+    y.next_h = get_int32(y.heard, at + 8)
+    take_size(window, d, y, half_at(y.heard, at))
+  else if what == 1
+    # Its screen is gone.
+    note(d, close_event)

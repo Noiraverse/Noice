@@ -220,6 +220,27 @@ Call `tray_menu` in every frame. It gives the number of the item that was chosen
 
 `hide_window` is false when there is no icon, and the program should end then, as above. That happens on Linux when the bar of the desktop knows no such icons. KDE and most bars do, and GNOME needs the extension AppIndicator for it. The program goes on in small steps of up to half a second while its window is hidden, so `noice.every` works as before.
 
+## Panels and other parts of a desktop
+
+On Linux, a program can be a part of the desktop itself. `open_strip` opens a window without a title bar that sticks to the edges of the screen:
+
+```
+use noice
+
+fn main()
+  let opened = noice.open_strip("panel", noice.Strip(edges="bottom left right", h=48, keeps=48))
+  if opened
+    let ui = noice.Ui()
+    while noice.next_frame(opened, ui, [])
+      noice.button(ui, "Menu")
+  else
+    print("This desktop has no panels")
+```
+
+`edges` are the sides that it touches. Between two sides across from each other, a width or a height of 0 fills all the room. `keeps` is how much room other windows leave free for it, and -1 lets it go below what other panels keep, which a wallpaper wants. `margin` is a gap to the edges. `level` is `"background"`, `"bottom"`, `"top"` or `"overlay"`, from below all windows to above everything. `keys` is `"none"`, `"asked"` for a window that gets the keyboard when someone clicks it, or `"all"` for one that takes it right away, such as a launcher.
+
+`change_strip` changes all of that later. The desktop finds its own settings for the window by the title. labwc, Sway, Hyprland and KDE have such windows. GNOME and Windows don't, and `open_strip` gives back none there.
+
 ## Sizes
 
 A window of `open_window` starts with 2 dots of the screen for each of its own, and with more where the person set a larger scale. With `noice.fit_window`, everything has the size that the person chose in the settings of the system, and letters and shapes are sharp there. `noice.set_smallest(window, 400, 240)`, once before the loop, keeps the person from making such a window too small for its widgets. `noice.fill_window` is for pixel art: it makes everything larger by a whole number.
