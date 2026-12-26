@@ -358,6 +358,9 @@ The wallpaper of the phone shows through the window when `app.txt` has the line 
 An app can also control the whole phone, for a mode that leaves only a few apps. `app.txt` needs the line `owner` for that, and someone with a computer has to make the app the owner of the phone once, as [Noira's docs](https://github.com/Noiraverse/Noira/blob/main/FEATURES.md#apps-for-android) say. `noice.owns_phone()` is true from then on. It needs Noira 0.3.64 or newer.
 
 ```
+let ids: [text] = []
+for one in noice.apps()
+  push(ids, copy(one.id))
 let refused = noice.pause_apps(ids, true)
 noice.forbid("no_install_apps", true)
 ```
