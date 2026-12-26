@@ -19,6 +19,7 @@ use window
 library "libc.so.6"
   fn c_open_library(name: text, how: int32) -> int = "dlopen"
   fn c_function_in(library_place: int, name: text) -> int = "dlsym"
+  fn c_about_system(out: bytes) -> int32 = "uname"
   fn c_protect(place: int, size: int, rights: int32) -> int32 = "mprotect"
   fn c_search(key: int, all: int, count: int, size: int, how: int) -> int = "bsearch"
 
@@ -36,8 +37,10 @@ fn made_caller() -> int
   # Byte 18 of a program says which processor it is for: 62 for PCs, and 183 for ARM with 64 bits.
   let head = bytes(24)
   if platform() == "android"
-    # Noira only makes apps for this one, and the program that runs them isn't for apps to read.
-    put_byte(head, 18, 183)
+    # The program that runs apps isn't for them to read. The name of the processor, "aarch64" or "x86_64", is the fifth of 65 bytes each.
+    let about = bytes(390)
+    c_about_system(about)
+    put_byte(head, 18, pick_int(get_byte(about, 260) == 120, 62, 183))
   else
     let own = c_open("/proc/self/exe", 524288, 0)
     if own < 0
