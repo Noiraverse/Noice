@@ -40,8 +40,7 @@ record Metal
   order=0
   order_at=0
   order_kind=0
-  # Whether the pipeline is one of a stage, and what its corners make: 3 for triangles, and 4 for a strip of them.
-  staged=false
+  # What the corners of the pipeline make: 3 for triangles, and 4 for a strip of them.
   shape=3
   # The size of what is drawn into.
   w=0
@@ -244,7 +243,8 @@ fn metal_call(v: Vulkan, which: int, values: [int]) -> int
     return -4
   # Those of each draw come first.
   if which == cmd_sets
-    metal_sets(m, values[3], values[4], v.scratch, values[5] - v.base, values[7] - v.base)
+    # Those of a stage have a layout of their own. The pipeline can't tell, because it may come later than its sets.
+    metal_sets(m, values[2] != v.layout and values[2] != v.scene_layout, values[3], values[4], v.scratch, values[5] - v.base, values[7] - v.base)
   else if which == cmd_draw_order
     let size = pick_int(m.order_kind == 1, 4, 2)
     o_ask8(m.encoder, m.names[ask_draw_order], m.shape, values[1], m.order_kind, m.order, m.order_at + values[3] * size, values[2], values[4], values[5])
@@ -253,7 +253,6 @@ fn metal_call(v: Vulkan, which: int, values: [int]) -> int
   else if which == cmd_pipeline
     let one = m.things[values[2]]
     o_ask1(m.encoder, m.names[ask_pipeline], one.object)
-    m.staged = one.is_stage
     m.shape = one.shape
     if one.is_stage
       o_ask_slope(m.encoder, o_name("setDepthBias:slopeScale:clamp:"), one.shift, one.slope, 0.0)
@@ -297,10 +296,10 @@ fn metal_call(v: Vulkan, which: int, values: [int]) -> int
   return 0
 
 # `where` is the place in `all` of the numbers of the sets, and `shifts` that of how far the values are from the start of their memory.
-fn metal_sets(m: Metal, first: int, count: int, all: bytes, where: int, shifts: int)
+fn metal_sets(m: Metal, staged: bool, first: int, count: int, all: bytes, where: int, shifts: int)
   if platform() != "mac"
     return
-  if m.staged
+  if staged
     for i in 0..count
       stage_set(m, first + i, m.things[address_in(all, where + i * 8)].parts)
     return
@@ -343,7 +342,7 @@ fn metal_again(v: Vulkan, often: Often)
   if not m
     return
   if often.which == cmd_sets
-    metal_sets(m, 0, 4, often.all, often_more, often_more + 32)
+    metal_sets(m, false, 0, 4, often.all, often_more, often_more + 32)
     return
   let values: [int] = []
   for i in 0..often.count

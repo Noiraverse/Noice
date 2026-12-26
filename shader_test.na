@@ -412,6 +412,15 @@ fn own_passes(t: Test, window: noice.Window)
     same(t, f"a shadow in the second plate, frame {round}", color_at(window, 200, 45), "0 0 255")
     same(t, f"light in the second plate, frame {round}", color_at(window, 280, 135), "255 128 255")
     noice.show(window)
+  # Nothing is drawn between the pass and the picture of it.
+  noice.start_plates(window, colors, no_plate, no_plate, 0, [0.0, 0.0, 0.0, 1.0])
+  noice.use_inputs(window, 0, from_first)
+  noice.draw_stage(window, show_stage, 3, 0, 1, 0)
+  noice.finish_plates(window)
+  noice.clear(window, 0)
+  noice.draw_picture(window, colors.picture, 0.0, 0.0, 64.0, 64.0)
+  same(t, "the picture of a plate as the first thing after its pass", color_at(window, 16, 16), "255 128 255")
+  noice.show(window)
   for inputs in [about, from_first, from_second]
     noice.free_inputs(window, inputs)
   for block in [corners, copies, ordered, values]
