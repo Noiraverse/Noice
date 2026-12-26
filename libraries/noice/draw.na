@@ -34,7 +34,9 @@ fn before_drawing(window: Window, ui: Ui)
   if window.lost or window.handle == 0
     return
   if length(ui.pictures) > 0
-    let next = move_pictures(window, ui)
+    let next = 0
+    if uses(gif_picture)
+      next = move_pictures(window, ui)
     if next > 0 and (window.soon == 0 or next < window.soon)
       window.soon = next
     wish_frame(window, next)

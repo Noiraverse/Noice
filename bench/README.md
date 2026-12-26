@@ -4,7 +4,7 @@ This measures how long Noice and three others take for the same work on the same
 
 ## Run it
 
-You need Windows 10 or 11, Git Bash, Python 3 and [Noira](https://github.com/Noiraverse/Noira) 0.3.0 or later. Nothing gets installed.
+You need Windows 10 or 11, Git Bash, Python 3 and [Noira](https://github.com/Noiraverse/Noira) 0.3.14 or later. Nothing gets installed.
 
 ```sh
 bench/build.sh path/to/noira.exe

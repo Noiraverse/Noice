@@ -13,7 +13,7 @@ permissions:
 env:
   # Otherwise a mistake waits for somebody to click it away.
   NOICE_QUIET: 1
-  NOIRA: https://github.com/Noiraverse/Noira/releases/download/compiler-v0.3.0
+  NOIRA: https://github.com/Noiraverse/Noira/releases/download/compiler-v0.3.14
 
 defaults:
   run:
@@ -26,11 +26,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - name: Get Noira 0.3.0
+      - name: Get Noira 0.3.14
         run: |
           mkdir -p build
           curl -fsSL -o build/noira.exe "$NOIRA/noira.exe"
-          echo "7415b3b3fbc98e7d3ce251994153f5f8437fee42864f3115858a6ca04be58a47  build/noira.exe" | sha256sum -c -
+          echo "1e09f53b67bb347575f882b2b5bad69fbac9e29f3a036d59302f799554a1d8ff  build/noira.exe" | sha256sum -c -
       # The computers of GitHub have no graphics card. Mesa has a Vulkan that draws with the processor, and the other file is what
       # programs ask for it, which comes with the driver of a card otherwise. Only the tests with NOICE_DIRECT_PROCESSOR use it.
       - name: Get a Vulkan for the processor
@@ -81,11 +81,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - name: Get Noira 0.3.0
+      - name: Get Noira 0.3.14
         run: |
           mkdir -p build
           curl -fsSL -o build/noira "$NOIRA/noira"
-          echo "661f2ded83817f32278c1fa5ae68df196a42a5d0818c662d4d80b8817f8d7069  build/noira" | sha256sum -c -
+          echo "8cc212e38edeab0c325d29ea191a7e000fc7d3405efc2ba983b8bbd14b044292  build/noira" | sha256sum -c -
           chmod +x build/noira
       # Noice opens no windows on Linux for now, so the tests with one do nothing here.
       - run: build/noira build tests.na --out build/tests

@@ -521,7 +521,7 @@ fn draw_calls(v: Vulkan, commands: int, calls: [Call])
 fn many_pipeline(v: Vulkan, pipeline: int) -> int
   if not contains(v.recipes, pipeline)
     return -1
-  if v.recipes[pipeline].many == 0
+  if uses(scene_pipeline) and v.recipes[pipeline].many == 0
     v.recipes[pipeline].many = made_many(v, pipeline)
   return v.recipes[pipeline].many
 

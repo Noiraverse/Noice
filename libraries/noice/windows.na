@@ -73,7 +73,10 @@ fn do_forget_input(input: Input)
 
 fn do_next_input(window: Window, input: Input, longest: int) -> bool
   window.turn += 1
-  let most = feed_music(window, longest)
+  let most = longest
+  # Programs without music don't need the decoders. The others with `uses` leave something out in the same way.
+  if uses(do_play_music)
+    most = feed_music(window, longest)
   if window.told_at > 0 and (most < 0 or most > 1000)
     most = 1000
   forget_input(input)
