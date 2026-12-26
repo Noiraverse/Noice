@@ -364,7 +364,7 @@ if window.new_phone_widget > 0
 
 Save the numbers, because they stay the same. In each frame, `noice.phone_widget_picture(window, number, w, h)` gives a picture for `noice.picture`, or 0 until there is one. Android draws a widget into it only when something changes. While a finger moves something else, and for a moment after that, a new picture waits, so that no frame is late. `noice.touch_phone_widget` hands a finger over to the widget, and the program decides which ones are meant for it. Widgets have no shadows, and moving parts in them aren't as smooth as on a home screen made for Android.
 
-An app that needs a part in Java can talk to it. [Noira's docs](https://github.com/Noiraverse/Noira/blob/main/FEATURES.md#apps-for-android) say how to put both into one app, with Noira 0.3.98 or newer. `noice.ask_java("open 12")` sends a question and waits for the answer, which is `bytes`. Without such a part, the answer is empty. What the Java part says by itself is in `window.java_says` for one frame:
+An app that needs a part in Java can talk to it. [Noira's docs](https://github.com/Noiraverse/Noira/blob/main/FEATURES.md#apps-for-android) say how to put both into one app, with Noira 0.3.99 or newer. `noice.ask_java("open 12")` sends a question and waits for the answer, which is `bytes`. Without such a part, the answer is empty. What the Java part says by itself is in `window.java_says` for one frame:
 
 ```
 for line in window.java_says
