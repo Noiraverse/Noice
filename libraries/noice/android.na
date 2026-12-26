@@ -103,6 +103,8 @@ const ask_for_no_menu = 5
 const tell_text = 6
 const hear_back = 7
 const leave_app = 8
+const tells_shown = 9
+const picture_shown = 10
 
 # An event of its own, for `window.went_home`.
 const home_again = 40001
@@ -122,6 +124,8 @@ record Phone
   free:[int]
   known=false
   waits_for=0
+  # Whether Android waits for a picture on an empty screen.
+  empty=false
   # The whole screen has to be drawn, with what is around the window.
   whole=true
   listened:[int]
@@ -202,6 +206,7 @@ fn open_phone(title: text, w: int, h: int, take d: Direct) -> Window?
   if phone.keys >= 0
     a_listen(phone.looper, phone.keys, from_keys, 1, 0, 0)
     ask_keys(phone, hear_back, [])
+    ask_keys(phone, tells_shown, [])
   phone.turns = int(c_variable("NOIRA_TURNS")) else -1
   phone.rate = int(c_variable("NOIRA_RATE")) else 0
   read_phone_facts(d, y, phone)
@@ -326,6 +331,7 @@ fn hear_android(window: Window, d: Direct, y: Wayland, phone: Phone, what: int, 
     fit_phone(d, y, phone)
     # Or nothing would be drawn when the program has nothing new.
     note(d, 518)
+    phone.empty = phone.empty or what == screen_empty
   else if what == screen_gone
     phone.screen = 0
     d.small = true
@@ -806,6 +812,15 @@ fn show_phone(d: Direct, y: Wayland, phone: Phone, glass: Glass)
   phone.whole = false
   y.shown = true
   d.parts = []
+
+# After a picture went to the screen: Android shows the app only then.
+fn tell_shown(window: Window)
+  if platform() != "android" or not window.direct
+    return
+  let phone = wayland_of(window).phone
+  if phone and phone.empty
+    phone.empty = false
+    ask_keys(phone, picture_shown, [])
 
 fn red_and_blue(color: int) -> int
   return bit_or(4278190080, bit_or(bit_and(color, 65280), bit_or(shift_left(bit_and(color, 255), 16), bit_and(shift_right(color, 16), 255))))
