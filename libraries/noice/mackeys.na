@@ -1,0 +1,206 @@
+# The keyboard on a Mac, for mac.na. Letters come through a text box that nobody sees, because input methods, such as those for
+# Vietnamese, only talk to one.
+#
+# Programs count on Ctrl for shortcuts, and Macs have the Command key for those. So Command is Ctrl here, and Ctrl is the Windows key.
+use direct
+use gpu
+use mac
+use noice
+use tools
+use wayland
+use window
+
+const mac_shift = 131072
+const mac_ctrl = 262144
+const mac_option = 524288
+const mac_command = 1048576
+
+# From the numbers of Macs to those that events have, or 0.
+fn place_on_mac(key: int) -> int
+  let places = [4, 22, 7, 9, 11, 10, 29, 27, 6, 25, 100, 5, 20, 26, 8, 21, 28, 23, 30, 31, 32, 33, 35, 34, 46, 38, 36, 45, 37, 39, 48, 18, 24, 47, 12, 19, 40, 15, 13, 52, 14, 51, 49, 54, 56, 17, 16, 55, 43, 44, 53, 42, 0, 41, 231, 227, 225, 57, 226, 224, 229, 230, 228, 0, 108, 99, 0, 85, 0, 87, 0, 83, 0, 0, 0, 84, 88, 0, 86, 109, 110, 103, 98, 89, 90, 91, 92, 93, 94, 95, 111, 96, 97, 137, 135, 133, 62, 63, 64, 60, 65, 66, 145, 68, 144, 104, 107, 105, 0, 67, 101, 69, 0, 106, 73, 74, 75, 76, 61, 77, 59, 78, 58, 80, 79, 81, 82]
+  if key < 0 or key >= length(places)
+    return 0
+  return places[key]
+
+fn make_typer(mac: Mac)
+  if platform() != "mac"
+    return
+  mac.typer = o_ask_area(mac_ask(mac_class("NSTextView"), "alloc"), o_name("initWithFrame:"), 0.0, 0.0, 0.0, 20.0, 0, 0, 0)
+  # It only passes letters on, so nothing may be made better in it.
+  for name in ["setRichText:", "setAutomaticQuoteSubstitutionEnabled:", "setAutomaticDashSubstitutionEnabled:", "setAutomaticTextReplacementEnabled:", "setAutomaticSpellingCorrectionEnabled:", "setAutomaticTextCompletionEnabled:", "setContinuousSpellCheckingEnabled:", "setAllowsUndo:", "setDrawsBackground:"]
+    mac_ask1(mac.typer, name, 0)
+  let clear = mac_ask(mac_class("NSColor"), "clearColor")
+  mac_ask1(mac.typer, "setTextColor:", clear)
+  mac_ask1(mac.typer, "setInsertionPointColor:", clear)
+  # Without the line under a word that isn't done.
+  mac_ask1(mac.typer, "setMarkedTextAttributes:", mac_ask(mac_class("NSDictionary"), "dictionary"))
+  if bit_and(mac_ask1(mac.typer, "respondsToSelector:", o_name("setInlinePredictionType:")), 255) != 0
+    # 1 is no.
+    mac_ask1(mac.typer, "setInlinePredictionType:", 1)
+  mac_ask1(mac.view, "addSubview:", mac.typer)
+
+# As `want_method`: whether a text box wants letters.
+fn want_mac_keys(mac: Mac, now: int)
+  if platform() != "mac"
+    return
+  mac.wants = now
+  if now == types_text
+    mac_ask1(mac.window, "makeFirstResponder:", mac.typer)
+  else
+    forget_word(mac)
+    mac_ask1(mac.window, "makeFirstResponder:", 0)
+
+# Where the cursor is, in points of the window, so that the list of an input method comes out below it.
+fn place_mac_line(mac: Mac, y: Wayland, x: number, top: number, high: number)
+  let now = [x, top, high]
+  if platform() != "mac" or mac.place == now
+    return
+  mac.place = now
+  o_ask_size(mac.typer, o_name("setFrameOrigin:"), x, number(y.h) - top - high)
+  o_ask_size(mac.typer, o_name("setFrameSize:"), 0.0, max(high, 1.0))
+
+fn forget_word(mac: Mac)
+  if platform() != "mac"
+    return
+  if mac.composes
+    mac_ask(mac_ask(mac.typer, "inputContext"), "discardMarkedText")
+    mac_ask(mac.typer, "unmarkText")
+  mac.composes = false
+  mac_ask1(mac.typer, "setString:", mac_text(""))
+
+# The keys go to another window.
+fn leave_keys(d: Direct, y: Wayland, mac: Mac)
+  forget_word(mac)
+  if mac.held != 0
+    mac.held = 0
+    y.held = 0
+    later(d, key_event(d, y, key_up, 0), "")
+
+# From the flags of a Mac to those that Linux has, which `key_event` takes: Shift is 1, Ctrl 4, Alt 8, the Windows key 64, and 128 an Alt that
+# types letters.
+fn hold_mac_keys(y: Wayland, flags: int)
+  y.held = 0
+  for i, flag in [mac_shift, mac_command, mac_ctrl, mac_option]
+    if bit_and(flags, flag) != 0
+      y.held += [1, 4, 64, 128][i]
+
+# False when macOS should have it. `kind` is 10 for down, 11 for up and 12 for keys such as Shift.
+fn hear_mac_key(d: Direct, y: Wayland, mac: Mac, event: int, kind: int) -> bool
+  if platform() != "mac"
+    return false
+  let flags = mac_ask(event, "modifierFlags")
+  let key = place_on_mac(bit_and(mac_ask(event, "keyCode"), 65535))
+  hold_mac_keys(y, flags)
+  if kind == 12
+    let bits = bit_and(flags, mac_shift + mac_ctrl + mac_option + mac_command)
+    let down = bits > mac.held
+    mac.held = bits
+    if key == 57
+      # Caps Lock is only on or off here, and comes once for each press.
+      later(d, key_event(d, y, key_down, key), "")
+      down = false
+    later(d, key_event(d, y, pick_int(down, key_down, key_up), key), "")
+    return true
+  if kind == 11
+    let place = moved_key(y, key, flags)
+    later(d, key_event(d, y, key_up, place), "")
+    return true
+  if bit_and(flags, mac_command) != 0
+    # The menu comes first, such as to quit.
+    if bit_and(mac_ask1(mac_ask(the_app(), "mainMenu"), "performKeyEquivalent:", event), 255) != 0
+      return true
+  let again = is_so(event, "isARepeat")
+  let sign = letters_of_mac(said_by(mac_ask(event, "charactersIgnoringModifiers")))
+  if sign != "" and key != 0
+    mac.names[key] = upper(sign)
+  let shortcut = bit_and(flags, mac_command + mac_ctrl) != 0
+  if mac.wants == types_text and not shortcut
+    let had = mac.composes
+    mac_ask1(mac.typer, "interpretKeyEvents:", mac_ask1(mac_class("NSArray"), "arrayWithObject:", event))
+    mac.composes = is_so(mac.typer, "hasMarkedText")
+    if had or mac.composes
+      # The key was for the input method.
+      take_mac_word(d, mac, had)
+      return true
+    let said = letters_of_mac(said_by(mac_ask(mac.typer, "string")))
+    forget_word(mac)
+    press_mac_key(d, y, key, flags, again)
+    if said != ""
+      later(d, add_event(d, letters_typed), said)
+    return true
+  press_mac_key(d, y, key, flags, again)
+  if not shortcut
+    let said = letters_of_mac(said_by(mac_ask(event, "characters")))
+    if said != ""
+      later(d, add_event(d, letters_typed), said)
+  return true
+
+# What the input method has now: letters that are done, and then a word that isn't.
+fn take_mac_word(d: Direct, mac: Mac, had: bool)
+  let all = said_by(mac_ask(mac.typer, "string"))
+  let word = ""
+  if mac.composes
+    # The word is at the end, and macOS counts in halves of Unicode. The letters before it are the done ones.
+    let count = mac_ask(mac_ask(mac.typer, "string"), "length")
+    let from = mac_ask(mac.typer, "markedRange")
+    if from > 0 and from <= count
+      word = said_by(mac_ask1(mac_ask(mac.typer, "string"), "substringFromIndex:", from))
+      all = said_by(mac_ask1(mac_ask(mac.typer, "string"), "substringToIndex:", from))
+      # What is done goes, and the word stays as it is for the input method.
+      mac_ask2(mac_ask(mac_ask(mac.typer, "textStorage"), "mutableString"), "deleteCharactersInRange:", 0, from)
+    else
+      word = all
+      all = ""
+  all = letters_of_mac(all)
+  if all != ""
+    later(d, add_event(d, letters_typed), all)
+  if word != "" or had and all == ""
+    let e = add_event(d, letters_composing)
+    put_int32(e, 32, -1)
+    later(d, e, word)
+  if not mac.composes
+    mac_ask1(mac.typer, "setString:", mac_text(""))
+
+# Without what is no letter: Enter, Tab and the like, and the signs that Macs give to the arrows and other keys.
+fn letters_of_mac(said: text) -> text
+  let out = ""
+  let i = 0
+  while i < length(said)
+    let c = said[i]
+    let size = 1
+    if c >= 240
+      size = 4
+    else if c >= 224
+      size = 3
+    else if c >= 192
+      size = 2
+    # From 63232 to 63743.
+    let is_key = size == 3 and c == 239 and said[i + 1] >= 156 and said[i + 1] < 164
+    if not is_key and c >= 32 and c != 127
+      out += slice(said, i, i + size)
+    i += size
+  return out
+
+fn press_mac_key(d: Direct, y: Wayland, key: int, flags: int, again: bool)
+  let place = moved_key(y, key, flags)
+  if place == 0
+    return
+  let e = key_event(d, y, key_down, place)
+  put_byte(e, 37, pick_int(again, 1, 0))
+  later(d, e, "")
+
+# On Macs, Option and an arrow goes by a word, Command and an arrow to the end of the line or of the text. Programs know Ctrl, Home and
+# End for that. Gives back the key, and changes `y.held` to go with it.
+fn moved_key(y: Wayland, key: int, flags: int) -> int
+  let shift = bit_and(y.held, 1)
+  if bit_and(flags, mac_option) != 0 and bit_and(flags, mac_command + mac_ctrl) == 0
+    # Left, right, Backspace and Delete.
+    if contains([79, 80, 42, 76], key)
+      y.held = shift + 4
+  else if bit_and(flags, mac_command) != 0 and bit_and(flags, mac_option + mac_ctrl) == 0
+    if key == 80 or key == 79
+      y.held = shift
+      return pick_int(key == 80, 74, 77)
+    if key == 82 or key == 81
+      return pick_int(key == 82, 74, 77)
+  return key

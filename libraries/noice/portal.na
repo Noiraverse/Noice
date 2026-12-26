@@ -2,6 +2,7 @@
 use bus
 use direct
 use lines
+use mac
 use noice
 use system
 use wayland
@@ -15,6 +16,8 @@ const light_waits = 10000000
 fn is_linux_light() -> bool
   if platform() == "android"
     return c_variable("NOICE_NIGHT") != "yes"
+  if platform() == "mac"
+    return is_mac_light()
   let known = split(c_variable("NOICE_LIGHT"), " ")
   let light = true
   let first = length(known) != 2

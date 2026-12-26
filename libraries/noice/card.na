@@ -16,7 +16,7 @@ use vulkan
 use wayland
 use window
 
-library "libc.so.6"
+library "libc.so.6", "libSystem.B.dylib"
   fn c_open_library(name: text, how: int32) -> int = "dlopen"
   fn c_function_in(library_place: int, name: text) -> int = "dlsym"
   fn c_about_system(out: bytes) -> int32 = "uname"
@@ -155,6 +155,8 @@ fn present_own(window: Window, d: Direct, v: Vulkan) -> bool
 # The compiler for shaders that a program brings as text in HLSL. Windows has one, and on Linux it is a library that not everyone has:
 # shaderc, from the people who make Vulkan.
 fn compiled_on_linux(v: Vulkan, source: text, start: text, form: text) -> Part
+  if platform() == "mac"
+    return Part(mistakes="Noice can't use shaders of programs on Macs yet.")
   if not has_function(source, start)
     # It says nothing about that and makes an empty shader. This is what Windows says.
     return Part(mistakes="error X3501: '" + start + "': entrypoint not found")

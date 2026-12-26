@@ -1,0 +1,131 @@
+# Tries Noice on a Mac. With two pictures behind its name, it compares them, dot by dot:
+#   build/mac_test build/metal.png build/processor.png
+# Alone, it opens a window for a few seconds and works it with a mouse and a keyboard that it makes up.
+use noice
+
+library "libobjc.A.dylib"
+  fn o_class(name: text) -> int = "objc_getClass"
+  fn o_name(name: text) -> int = "sel_registerName"
+  fn o_ask(what: int, name: int) -> int = "objc_msgSend"
+  fn o_send(what: int, name: int, event: int, first: int) -> int = "objc_msgSend"
+  fn o_text(what: int, name: int, said: text) -> int = "objc_msgSend"
+  fn o_mouse(what: int, name: int, kind: int, x: number64, y: number64, flags: int, time: number64, window: int, context: int, number: int, clicks: int, pressure: number) -> int = "objc_msgSend"
+  # The last value has two in it: whether the key repeats, and from the third byte on, which key it is.
+  fn o_key(what: int, name: int, kind: int, x: number64, y: number64, flags: int, time: number64, window: int, context: int, letters: int, plain: int, last: int) -> int = "objc_msgSend"
+
+record Test failed=0
+
+const mouse_down = 1
+const mouse_up = 2
+const mouse_moves = 5
+const key_down = 10
+const key_up = 11
+const with_command = 1048576
+
+fn main()
+  if length(args()) == 2
+    try compare(args()[0], args()[1])
+    return
+  let t = Test()
+  try_window(t)
+  if t.failed > 0
+    exit(1)
+  print("windows work on Macs")
+
+# The card rounds a little differently, so one step in a color is fine.
+fn compare(first: text, second: text) or mistake
+  # 8 is for a window that nobody sees.
+  let window = noice.open_window("Pictures", 100, 100, 8)
+  let a = try noice.load_painting(window, first)
+  let b = try noice.load_painting(window, second)
+  if a.w != b.w or a.h != b.h
+    fail f"the pictures have {a.w} by {a.h} and {b.w} by {b.h} dots"
+  let worst = 0
+  let far = 0
+  for i in 0..a.w * a.h * 4
+    let off = abs(get_byte(a.dots, i) - get_byte(b.dots, i))
+    worst = max(worst, off)
+    if off > 2
+      far += 1
+  print(f"{a.w} by {a.h} dots, and the largest difference is {worst} of 255")
+  if far > 0
+    fail f"{far} parts of colors differ by more than 2"
+
+fn try_window(t: Test)
+  let window = noice.open_app("Mac test", 400, 200)
+  let ui = noice.Ui()
+  let value = ""
+  let clicks = 0
+  let step = 0
+  let begun = clock()
+  let copied = noice.copied_text()
+  let w = window.w
+  while noice.next_frame(window, ui, [])
+    value = noice.edit(ui, value, "")
+    if noice.button(ui, "Click")
+      clicks += 1
+    noice.every(window, 0.03)
+    if clock() - begun < 400000 + step * 150000
+      continue
+    step += 1
+    if step == 2
+      mouse(window, mouse_moves, 100.0, 23.0)
+      mouse(window, mouse_down, 100.0, 23.0)
+      mouse(window, mouse_up, 100.0, 23.0)
+    else if step == 3
+      press(window, "a", 0, 0)
+      press(window, "b", 11, 0)
+    else if step == 4
+      # All of it, a copy, and that copy twice.
+      press(window, "a", 0, with_command)
+      press(window, "c", 8, with_command)
+      press(window, "v", 9, with_command)
+      press(window, "v", 9, with_command)
+    else if step == 6
+      mouse(window, mouse_moves, 40.0, 60.0)
+      mouse(window, mouse_down, 40.0, 60.0)
+    else if step == 7
+      mouse(window, mouse_up, 40.0, 60.0)
+    else if step == 9
+      # In dots of the screen.
+      noice.resize_window(window, int(number(window.w + 80) * window.scale + 0.5), int(number(window.h + 40) * window.scale + 0.5))
+    else if step == 13
+      break
+  same(t, "what was typed, copied and pasted", value, "abab")
+  same(t, "the clicks", text(clicks), "1")
+  same(t, "how much wider it got", text(window.w - w), "80")
+  same(t, "what is in the clipboard", noice.copied_text(), "ab")
+  noice.copy_text(copied)
+  noice.close_window(window)
+
+# Counts from the top of what is in the window, in the dots that the program draws with.
+fn mouse(window: noice.Window, kind: int, x: number, top: number)
+  if platform() != "mac"
+    return
+  let d = window.direct
+  if d
+    if d.wayland and d.wayland.mac
+      let own = d.wayland.mac.number
+      let size = number(d.wayland.h) / 200.0
+      let high = number(d.wayland.h)
+      send(o_mouse(o_class("NSEvent"), o_name("mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:"), kind, x * size, high - top * size, 0, number(clock()) / 1000000.0, own, 0, 0, 1, 1.0))
+
+fn press(window: noice.Window, letter: text, key: int, flags: int)
+  if platform() != "mac"
+    return
+  let d = window.direct
+  if d
+    if d.wayland and d.wayland.mac
+      let own = d.wayland.mac.number
+      let said = o_text(o_class("NSString"), o_name("stringWithUTF8String:"), letter)
+      for kind in [key_down, key_up]
+        send(o_key(o_class("NSEvent"), o_name("keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:"), kind, 0.0, 0.0, flags, number(clock()) / 1000000.0, own, 0, said, said, key * 65536))
+
+fn send(event: int)
+  if platform() == "mac"
+    o_send(o_ask(o_class("NSApplication"), o_name("sharedApplication")), o_name("postEvent:atStart:"), event, 0)
+
+fn same(t: Test, what: text, got: text, wanted: text)
+  if got != wanted
+    print_error(f"{what}: expected {wanted}, but got {got}")
+    t.failed += 1

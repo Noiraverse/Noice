@@ -1,4 +1,5 @@
-# Runs the tests on Windows, also in a real window, and builds all examples. On Linux, it works a window on a desktop that nobody sees.
+# Runs the tests on Windows, also in a real window, and builds all examples. On Linux, it works a window on a desktop that nobody sees. On a Mac,
+# it draws a window with Metal and compares it with what the processor draws.
 name: CI
 
 on:
@@ -13,7 +14,7 @@ permissions:
 env:
   # Otherwise a mistake waits for somebody to click it away.
   NOICE_QUIET: 1
-  NOIRA: https://github.com/Noiraverse/Noira/releases/download/compiler-v0.3.26
+  NOIRA: https://github.com/Noiraverse/Noira/releases/download/compiler-v0.3.59
 
 defaults:
   run:
@@ -26,11 +27,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - name: Get Noira 0.3.26
+      - name: Get Noira 0.3.59
         run: |
           mkdir -p build
           curl -fsSL -o build/noira.exe "$NOIRA/noira.exe"
-          echo "95a84a753f21a449517c8719b9d35a89745b204d26435ee4b509279a8ab5289c  build/noira.exe" | sha256sum -c -
+          echo "c10fc4b219317530760e13d690c1f08b929f38f2d980ce398274ca44cbc1ed13  build/noira.exe" | sha256sum -c -
       # The computers of GitHub have no graphics card. Mesa has a Vulkan that draws with the processor, and the other file is what
       # programs ask for it, which comes with the driver of a card otherwise. Only the tests with NOICE_DIRECT_PROCESSOR use it.
       - name: Get a Vulkan for the processor
@@ -81,11 +82,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - name: Get Noira 0.3.26
+      - name: Get Noira 0.3.59
         run: |
           mkdir -p build
           curl -fsSL -o build/noira "$NOIRA/noira"
-          echo "b70698e5dbb17415663b709c762450a14bbd7db0b5ee7508face05c1dd26999e  build/noira" | sha256sum -c -
+          echo "4e0c61e9bb57ca4bacdbac9c8c99243171f86ccc863938be114f39517ddcc2ce  build/noira" | sha256sum -c -
           chmod +x build/noira
       - run: build/noira build tests.na --out build/tests
       - run: build/tests
@@ -142,5 +143,39 @@ jobs:
       - name: Build all examples
         run: |
           for app in shaders main widgets files notes drawing diagram photo editor writer invoices week runner asks viewer paint counter temperature flights timer names circles cells; do
+            build/noira build $app.na --out build/$app
+          done
+
+  mac:
+    name: test (mac)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get Noira 0.3.59
+        run: |
+          mkdir -p build
+          curl -fsSL -o build/noira "$NOIRA/noira-mac"
+          echo "567e562e8ed608d76bf9b3b22b09297afba82330eed1bcb13fe456d1d7c547ea  build/noira" | shasum -a 256 -c -
+          chmod +x build/noira
+      - run: build/noira build tests.na --out build/tests
+      - run: build/tests
+      - run: build/noira build paths_test.na --out build/paths_test
+      - run: build/paths_test
+      - run: build/noira build widgets.na --out build/widgets
+      - run: build/noira build mac_test.na --out build/mac_test
+      - name: The same picture with Metal and with the processor
+        run: |
+          printf 'wait 300\nsave build/metal.png\n' > build/metal.txt
+          printf 'wait 300\nsave build/processor.png\n' > build/processor.txt
+          NOICE_SCRIPT=build/metal.txt NOICE_DIRECT_SAYS=1 build/widgets 2>&1 | tee build/said.txt
+          grep -q "with Metal" build/said.txt
+          NOICE_SCRIPT=build/processor.txt NOICE_DIRECT=processor build/widgets
+          build/mac_test build/metal.png build/processor.png
+      - name: A window on the screen
+        run: build/mac_test
+      - name: Build all examples
+        run: |
+          for app in main files notes drawing diagram photo editor writer invoices week runner asks viewer paint counter temperature flights timer names circles cells; do
             build/noira build $app.na --out build/$app
           done

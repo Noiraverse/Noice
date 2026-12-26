@@ -13,7 +13,7 @@ use wayland
 use direct
 use wave
 
-library "libc.so.6"
+library "libc.so.6", "libSystem.B.dylib"
   fn c_person() -> int32 = "getuid"
 
 # A connection. What came and isn't read yet is in `heard`, up to `heard_to`.

@@ -5,12 +5,14 @@
 #   NOICE_COPY    what can be pasted: "own", the file and its kind, or the socket of a window, the number of the offer and the names
 #                 of the text and of the picture in it, with | between them
 #   NOICE_COPIES  what the window with the keyboard has to tell the desktop: the file and its kind
+use apple
 use desktop
 use direct
 use draw
 use files
 use gpu
 use lines
+use mac
 use noice
 use paths
 use png
@@ -20,7 +22,7 @@ use vulkan
 use wayland
 use window
 
-library "libc.so.6"
+library "libc.so.6", "libSystem.B.dylib"
   fn c_new_pipe(ends: bytes, how: int32) -> int32 = "pipe2"
   fn c_read_some(from: int32, to: bytes, count: int) -> int = "read"
   fn c_write_at(to: int32, from: bytes, count: int, at: int) -> int = "pwrite"
@@ -62,6 +64,10 @@ fn first_kind(offer: Offer, wanted: text) -> text
 
 # Keeps it until a window can tell the desktop, which is in the next moment. False without a desktop.
 fn keep_copy(what: text, picture: bool) -> bool
+  if platform() == "mac"
+    if picture
+      return copy_picture_on_mac(what)
+    return copy_on_mac(what)
   if desktop_socket() == ""
     return false
   let file = c_new_file("noice", 1)
@@ -117,8 +123,8 @@ fn hear_source(y: Wayland, id: int, what: int)
     if file < 0
       c_close(to)
       return
-    # 4 and 2048 are to go on when the pipe is full.
-    c_change_open(to, 4, 2048)
+    # So that it goes on when the pipe is full.
+    never_wait(to)
     push(y.handing, Handing(file=file, to=to, at=bytes(8), since=clock()))
     hand_over_copies(y)
   else if what == 2
@@ -139,6 +145,8 @@ fn forget_copy(file: int)
 # Gives the other programs as much as they take now. The rest goes when they have read that, or never when one reads nothing for
 # half a minute.
 fn hand_over_copies(y: Wayland)
+  if platform() == "mac"
+    return
   if length(y.handing) == 0
     return
   # Or the program would end when the other one stops reading. 13 is that signal, and 1 leaves it out.
@@ -292,7 +300,7 @@ fn note_offer(y: Wayland)
 fn received(socket: int, offer: int, kind: text) -> text
   let ends = bytes(8)
   # So that programs that this one starts don't keep it open.
-  if c_new_pipe(ends, 524288) != 0
+  if both_ends(ends) != 0
     return ""
   let from = get_int32(ends, 0)
   let to = get_int32(ends, 4)
@@ -334,6 +342,10 @@ fn own_copy(file: int) -> text
 
 # The text that can be pasted, or the file of the picture.
 fn what_was_copied(picture: bool) -> text
+  if platform() == "mac"
+    if picture
+      return mac_copied_picture()
+    return mac_copied()
   let parts = split(text_of_note("NOICE_COPY"), "|")
   if length(parts) == 3
     if (parts[2] == "picture") != picture
@@ -347,6 +359,8 @@ fn what_was_copied(picture: bool) -> text
   return received(file_number(parts[0]), file_number(parts[1]), kind)
 
 fn is_picture_there() -> bool
+  if platform() == "mac"
+    return is_mac_picture_there()
   let parts = split(text_of_note("NOICE_COPY"), "|")
   if length(parts) == 3
     return parts[2] == "picture"

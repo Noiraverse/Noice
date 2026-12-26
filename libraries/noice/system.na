@@ -1,11 +1,13 @@
 # The small things that Noice needs from the system: memory, files, folders and the time. Windows does them itself, and on Linux the
 # C library does.
+use apple
 use direct
 use files
 use folders
 use gpu
 use jobs
 use lines
+use mac
 use noice
 use paths
 use starts
@@ -13,7 +15,7 @@ use vulkan
 use wayland
 use window
 
-library "libc.so.6"
+library "libc.so.6", "libSystem.B.dylib"
   fn c_copy_in(to: int, from: bytes, size: int) -> int = "memmove"
   fn c_copy_out(to: bytes, from: int, size: int) -> int = "memmove"
   fn c_copy_across(to: int, from: int, size: int) -> int = "memmove"
@@ -24,7 +26,6 @@ library "libc.so.6"
   fn c_new_room(size: int) -> int = "malloc"
   fn c_end_room(place: int) = "free"
   fn c_wait(time: bytes, left: int) -> int32 = "nanosleep"
-  fn c_about_path(folder: int32, path: text, flags: int32, mask: int32, out: bytes) -> int32 = "statx"
   fn c_rename(from: text, to: text) -> int32 = "rename"
   fn c_remove(path: text) -> int32 = "remove"
   fn c_size(which: int32, at: int, from: int32) -> int = "lseek"
@@ -187,7 +188,7 @@ fn path_info(path: text, info: bytes) -> bool
     return true
   # What kind of file it is at 28, the size at 40, and the times at 64, 96 and 112, in seconds and what is left of one.
   let about = bytes(256)
-  if path == "" or c_about_path(from_here, path, 0, 4095, about) != 0
+  if path == "" or about_file(from_here, path, 0, about) != 0
     return false
   let kind = get_byte(about, 29) // 16
   put_int32(info, 0, 3)
@@ -260,7 +261,7 @@ fn trouble() -> text
     if count <= 0
       return f"Windows says {which}"
     return trim(from_wide_text(out, count))
-  return c_strerror(error_number())
+  return error_words(error_number())
 
 # So many letters of Windows, with two bytes each.
 fn from_wide_text(what: bytes, count: int) -> text
@@ -281,7 +282,7 @@ fn open_to_read(file: text) -> int
     if out == -1
       return 0
     return out
-  return max(c_open(file, 524288, 0), 0)
+  return max(open_here(file, 524288, 0), 0)
 
 fn end_reading(io: int)
   if platform() == "windows"
@@ -432,6 +433,8 @@ fn folder_of_app(name: text) -> text
       return ""
     return out + "/" + name
   let all = variable("XDG_DATA_HOME")
+  if platform() == "mac"
+    all = variable("HOME") + "/Library/Application Support"
   if all == ""
     all = variable("HOME") + "/.local/share"
   if not make_path(all + "/" + name)
@@ -472,6 +475,8 @@ fn language_now() -> text
     while end < 1024 and two_bytes_at(out, end * 2) != 0
       end += 1
     return replace(from_wide_text(out, end), "-", "_")
+  if platform() == "mac"
+    return mac_language()
   for name in ["LC_ALL", "LC_MESSAGES", "LANG"]
     let said = variable(name)
     if said != ""

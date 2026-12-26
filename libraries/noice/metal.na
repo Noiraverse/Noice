@@ -1,0 +1,675 @@
+# The graphics card of a Mac, for vulkan.na.
+#
+# macOS has no Vulkan, only Metal, which can do the same. So that direct.na and vulkan.na stay as they are, `metal_call` takes the calls
+# of vulkan.na with their blocks of values, and does with Metal what Vulkan would do. It only knows what Noice asks for.
+#
+# What the numbers in those blocks mean is in the headers of Vulkan. What Vulkan calls a barrier isn't needed here, because Metal looks
+# after that itself. The shaders are those of records.hlsl, turned into Metal's own language by `spirv-cross --msl --msl-version 20300`,
+# with `--flip-vert-y` for those with corners in records.hlsl, because Metal counts from the bottom to the top there. Those of model.hlsl and bones.hlsl count that way too. `packed` is a word of that language, so it is `packed_corners` here.
+# The values of model-vs are in `buffer(1)`, where `metal_sets` puts them. The Mac compiles all of them when a program needs them.
+use direct
+use mac
+use tools
+use vulkan
+use wayland
+
+# Something that Vulkan would have a number for, which here is its place in `things`. `object` is what Metal has for it, and `other` a second
+# thing, such as the sampler beside a picture. `at` is where something begins. `is_window` is for the picture that macOS gives for each frame.
+# A pass has the places of its other pictures in `inside` of a frame: `deep` for how far away the dots are and `resolve` for the mix of all samples, or -1.
+# For a pipeline, `other` is how it uses that. `seen` has the pictures of a set, each with its sampler.
+record CardThing object=0 other=0 at=0 form=0 w=0 h=0 levels=1 keeps=false is_window=false inside:[int] seen:[int] deep=-1 resolve=-1 stores=true samples=1 cull=0
+
+# `encoder` is what takes commands at the moment, and `draws` says that it takes those of a pass. `corners` has the lists of a mesh, and `order`
+# its order. `names` has what is asked most often, as numbers, because finding those takes longer than the rest.
+record Metal
+  card=0
+  queue=0
+  window=0
+  layer=0
+  things:[CardThing]
+  free:[int]
+  names:[int]
+  commands=0
+  encoder=0
+  draws=false
+  drawable=0
+  last=0
+  order=0
+  order_at=0
+  order_kind=0
+  # The size of what is drawn into.
+  w=0
+  h=0
+  # Whether macOS had the window on the screen before.
+  seen=false
+
+const ask_buffer = 0
+const ask_picture = 1
+const ask_reader = 2
+const ask_pipeline = 3
+const ask_scissor = 4
+const ask_viewport = 5
+const ask_draw_order = 6
+const ask_draw = 7
+const ask_colors = 8
+
+fn metal_names() -> [text]
+  return ["setVertexBuffer:offset:atIndex:", "setFragmentTexture:atIndex:", "setFragmentSamplerState:atIndex:", "setRenderPipelineState:", "setScissorRect:", "setViewport:", "drawIndexedPrimitives:indexCount:indexType:indexBuffer:indexBufferOffset:instanceCount:baseVertex:baseInstance:", "drawPrimitives:vertexStart:vertexCount:instanceCount:baseInstance:", "setFragmentBuffer:offset:atIndex:"]
+
+# The lists for the corners come after those that records.hlsl reads itself.
+const first_corners = 2
+
+# As `start_vulkan`.
+fn start_metal(d: Direct) -> Vulkan
+  let v = Vulkan(scenes=d.scenes, scratch=bytes(65536), calls=bytes(640), result=bytes(24), life=clock() + 1, plates=PlateParts())
+  v.base = vk_address(v.scratch, v.scratch, 0)
+  if platform() != "mac"
+    return v
+  v.image_rooms = [Memory()]
+  let pool = o_begin()
+  let m = Metal(things=[CardThing()])
+  if d.wayland and d.wayland.mac
+    m.window = d.wayland.mac.window
+    m.layer = d.wayland.mac.layer
+    m.card = mac_ask(d.wayland.mac.card, "retain")
+  else
+    m.card = t_card()
+  if m.card == 0
+    v.why = "this Mac has no Metal"
+    o_end(pool)
+    return v
+  m.queue = mac_ask(m.card, "newCommandQueue")
+  for name in metal_names()
+    push(m.names, o_name(name))
+  v.card_name = said_by(mac_ask(m.card, "name"))
+  v.metal = m
+  v.instance = 1
+  v.card = 1
+  v.device = 1
+  v.queue = 1
+  # The memory of a Mac is all of a kind.
+  v.memory_kinds = [15]
+  v.form = window_colors
+  v.ready = are_parts_made(v)
+  # shortcut: many meshes in one draw need another shader, which only `spirv_from` makes.
+  v.many_from = 0
+  o_end(pool)
+  return v
+
+# One of those pipelines of vulkan.na that draw records.
+fn metal_boxes(v: Vulkan, which: int) -> int
+  if platform() != "mac"
+    return 0
+  if which == all_records
+    return shape_pipeline(v, [embed("records-packed.metal"), embed("records-ps.metal")], ["packed_corners", "ps"], record_input(v))
+  if which == light_records
+    return shape_pipeline(v, [embed("records-light.metal"), embed("records-light-ps.metal")], ["light", "light_dot"], record_input(v))
+  return shape_pipeline(v, [embed("records-vs.metal"), embed("records-ps.metal")], ["vs", "ps"], block_of(v, 48, [0, 19]))
+
+# As `has_images`. A window has one picture here, which stands for another one of macOS in each frame.
+fn has_metal_image(v: Vulkan) -> bool
+  let m = v.metal
+  if not m or platform() != "mac"
+    return false
+  if not v.stale and length(v.images) > 0
+    return true
+  let w = v.wide
+  let h = v.high
+  if w < 1 or h < 1
+    return false
+  drop_images(v)
+  if m.layer == 0
+    # Nobody sees this window.
+    push(v.images, make(v, create_image, block_of(v, 88, [0, 14, 20, 1, 24, v.form, 28, w, 32, h, 36, 1, 40, 1, 44, 1, 48, 1, 52, 0, 56, 17])))
+  else
+    mac_ask1(m.layer, "setDisplaySyncEnabled:", pick_int(v.paced, 1, 0))
+    o_ask_number(m.layer, o_name("setContentsScale:"), mac_number(m.window, "backingScaleFactor"))
+    o_ask_size(m.layer, o_name("setDrawableSize:"), number(w), number(h))
+    push(v.images, new_part(m, CardThing(is_window=true, form=v.form, w=w, h=h)))
+  see_images(v, w, h)
+  return true
+
+# Asks macOS for the next picture of the window. It waits for the screen when the program is ahead of it.
+fn is_drawable_taken(v: Vulkan) -> bool
+  let m = v.metal
+  if not m or platform() != "mac"
+    return false
+  if m.layer == 0 or m.drawable != 0
+    return true
+  # 2 says that a part of the window can be seen. Without that, macOS would hold the program for a second.
+  let there = bit_and(mac_ask(m.window, "occlusionState"), 2) != 0
+  if m.seen and not there
+    return false
+  m.seen = m.seen or there
+  let pool = o_begin()
+  m.drawable = mac_ask(mac_ask(m.layer, "nextDrawable"), "retain")
+  o_end(pool)
+  return m.drawable != 0
+
+fn new_part(m: Metal, take one: CardThing) -> int
+  if length(m.free) > 0
+    let at = pop(m.free)
+    m.things[at] = one
+    return at
+  push(m.things, one)
+  return length(m.things) - 1
+
+fn end_part(m: Metal, which: int)
+  if which <= 0 or which >= length(m.things)
+    return
+  let one = m.things[which]
+  mac_ask(one.object, "release")
+  if one.samples < 0
+    mac_ask(one.other, "release")
+  for i in 0..length(one.seen) // 2
+    mac_ask(one.seen[i * 2], "release")
+  m.things[which] = CardThing()
+  push(m.free, which)
+
+# Writes the number of something new to where the program looks for it.
+fn hand_part(v: Vulkan, m: Metal, to: int, take one: CardThing) -> int
+  put_address(v.scratch, to - v.base, new_part(m, one))
+  return 0
+
+# Ends the pass or the copies that commands went to.
+fn end_encoder(m: Metal)
+  if m.encoder != 0
+    mac_ask(m.encoder, "endEncoding")
+    mac_ask(m.encoder, "release")
+    m.encoder = 0
+    m.draws = false
+
+fn copier(m: Metal) -> int
+  if m.encoder == 0 or m.draws
+    end_encoder(m)
+    let pool = o_begin()
+    m.encoder = mac_ask(mac_ask(m.commands, "blitCommandEncoder"), "retain")
+    o_end(pool)
+  return m.encoder
+
+# What Metal calls the colors of a picture.
+fn metal_form(form: int) -> int
+  if form == plain_colors
+    return 70
+  if form == light_colors
+    return 71
+  if form == window_colors
+    return 80
+  if form == window_light_colors
+    return 81
+  if form == depth_colors
+    return 252
+  return 0
+
+# How much of a color counts when it is mixed, from Vulkan's number for it.
+fn metal_share(share: int) -> int
+  return [0, 1, 2, 3, 6, 7, 4, 5, 8, 9][share]
+
+# Whole numbers with 64 bits, one after the other, as Metal takes sizes and places.
+fn wholes(v: Vulkan, all: [int]) -> int
+  let out = space(v, length(all) * 8)
+  for i, n in all
+    put_address(v.scratch, out - v.base + i * 8, n)
+  return out
+
+# The bits of a number with 64 bits, from those of one with 32.
+fn double_bits(one: int) -> int
+  let n = bit_and(one, 4294967295)
+  if bit_and(n, 2147483647) == 0
+    return 0
+  return bit_or(shift_left(shift_right(n, 31), 63), bit_or(shift_left(bit_and(shift_right(n, 23), 255) + 896, 52), shift_left(bit_and(n, 8388607), 29)))
+
+fn number_in(v: Vulkan, address: int) -> number
+  return get_number(v.scratch, address - v.base)
+
+# As `vk`, for a Mac.
+fn metal_call(v: Vulkan, which: int, values: [int]) -> int
+  let m = v.metal
+  if not m or platform() != "mac"
+    return -4
+  # Those of each draw come first.
+  if which == cmd_sets
+    metal_sets(m, values[3], values[4], v.scratch, values[5] - v.base, values[7] - v.base)
+  else if which == cmd_draw_order
+    let size = pick_int(m.order_kind == 1, 4, 2)
+    o_ask8(m.encoder, m.names[ask_draw_order], 3, values[1], m.order_kind, m.order, m.order_at + values[3] * size, values[2], values[4], values[5])
+  else if which == cmd_draw
+    o_ask5(m.encoder, m.names[ask_draw], 3, values[3], values[1], values[2], values[4])
+  else if which == cmd_pipeline
+    let one = m.things[values[2]]
+    o_ask1(m.encoder, m.names[ask_pipeline], one.object)
+    if one.other != 0
+      mac_ask1(m.encoder, "setDepthStencilState:", one.other)
+      mac_ask1(m.encoder, "setCullMode:", one.cull)
+  else if which == cmd_corners
+    for i in 0..values[2]
+      o_ask3(m.encoder, m.names[ask_buffer], m.things[place_at(v, values[3] + i * 8)].object, place_at(v, values[4] + i * 8), first_corners + values[1] + i)
+  else if which == cmd_order
+    m.order = m.things[values[1]].object
+    m.order_at = values[2]
+    m.order_kind = values[3]
+  else if which == cmd_scissor
+    let area = values[3]
+    # Metal wants all of it to be inside of the picture.
+    let x = clamp(get_int32(v.scratch, area - v.base), 0, m.w)
+    let y = clamp(get_int32(v.scratch, area - v.base + 4), 0, m.h)
+    o_ask1(m.encoder, m.names[ask_scissor], wholes(v, [x, y, min(number_at(v, area + 8), m.w - x), min(number_at(v, area + 12), m.h - y)]))
+  else if which == cmd_viewport
+    let area = values[3]
+    let top = number_in(v, area + 4)
+    let high = number_in(v, area + 12)
+    if high < 0.0
+      # Upside down for Vulkan, which is as Metal has it anyway.
+      put_number(v.scratch, area - v.base + 4, top + high)
+      put_number(v.scratch, area - v.base + 12, -high)
+    let all: [int] = []
+    for i in 0..6
+      push(all, double_bits(number_at(v, area + i * 4)))
+    o_ask1(m.encoder, m.names[ask_viewport], wholes(v, all))
+  else if which == cmd_barrier
+    return 0
+  else if which >= cmd_barrier
+    return metal_command(v, m, which, values)
+  else if which >= create_image and which <= destroy_sampler
+    return metal_part(v, m, which, values)
+  else
+    return metal_frame(v, m, which, values)
+  return 0
+
+# `where` is the place in `all` of the numbers of the sets, and `shifts` that of how far the values are from the start of their memory.
+fn metal_sets(m: Metal, first: int, count: int, all: bytes, where: int, shifts: int)
+  if platform() != "mac"
+    return
+  let shift = shifts
+  for i in 0..count
+    let set = m.things[address_in(all, where + i * 8)]
+    let at = first + i
+    if at == 0
+      o_ask3(m.encoder, m.names[ask_buffer], set.object, set.at, 0)
+    else if length(set.seen) > 0
+      for k in 0..length(set.seen) // 2
+        o_ask2(m.encoder, m.names[ask_picture], set.seen[k * 2], at - 2 + k)
+        o_ask2(m.encoder, m.names[ask_reader], set.seen[k * 2 + 1], at - 2 + k)
+    else
+      # The values for the corners, or those for the dots.
+      o_ask3(m.encoder, m.names[pick_int(at == 1, ask_buffer, ask_colors)], set.object, set.at + get_int32(all, shift), pick_int(at == 1, 1, 0))
+      shift += 4
+
+# As `call_again` in scenes.na.
+fn metal_again(v: Vulkan, often: Often)
+  let m = v.metal
+  if not m
+    return
+  if often.which == cmd_sets
+    metal_sets(m, 0, 4, often.all, often_more, often_more + 32)
+    return
+  let values: [int] = []
+  for i in 0..often.count
+    push(values, address_in(often.all, 168 + i * 24))
+  metal_call(v, often.which, values)
+
+# The other commands of a frame: copies, colors, and where a pass begins and ends.
+fn metal_command(v: Vulkan, m: Metal, which: int, values: [int]) -> int
+  if platform() != "mac"
+    return -4
+  if which == cmd_begin_pass
+    let about = values[1]
+    let pass = m.things[place_at(v, about + 16)]
+    let frame = m.things[place_at(v, about + 24)]
+    let back: [number] = []
+    for i in 0..4
+      push(back, number_in(v, place_at(v, about + 56) + i * 4))
+    begin_metal_pass(m, pass, frame.inside, back)
+    m.w = frame.w
+    m.h = frame.h
+  else if which == cmd_end_pass
+    end_encoder(m)
+  else if which == cmd_clear
+    let color = values[3]
+    let image = m.things[values[1]].object
+    let form = metal_form(m.things[values[1]].form)
+    let levels = values[5]
+    for level in number_at(v, levels + 4)..number_at(v, levels + 4) + number_at(v, levels + 8)
+      let one = o_ask6(image, o_name("newTextureViewWithPixelFormat:textureType:levels:slices:"), form, 2, level, 1, 0, 1)
+      let view = new_part(m, CardThing(object=one))
+      begin_metal_pass(m, CardThing(), [view], [number_in(v, color), number_in(v, color + 4), number_in(v, color + 8), number_in(v, color + 12)])
+      end_encoder(m)
+      end_part(m, view)
+  else if which == cmd_copy_in
+    let how = values[5]
+    let w = number_at(v, how + 44)
+    let h = number_at(v, how + 48)
+    let row = w * 4
+    let size = wholes(v, [w, h, 1])
+    let to = wholes(v, [number_at(v, how + 32), number_at(v, how + 36), 0])
+    o_ask9(copier(m), o_name("copyFromBuffer:sourceOffset:sourceBytesPerRow:sourceBytesPerImage:sourceSize:toTexture:destinationSlice:destinationLevel:destinationOrigin:"), m.things[values[1]].object, place_at(v, how), row, row * h, size, m.things[values[2]].object, 0, number_at(v, how + 20), to)
+  else if which == cmd_copy_out
+    let how = values[5]
+    let w = number_at(v, how + 44)
+    let h = number_at(v, how + 48)
+    let row = w * 4
+    let from = wholes(v, [number_at(v, how + 32), number_at(v, how + 36), 0])
+    let size = wholes(v, [w, h, 1])
+    o_ask9(copier(m), o_name("copyFromTexture:sourceSlice:sourceLevel:sourceOrigin:sourceSize:toBuffer:destinationOffset:destinationBytesPerRow:destinationBytesPerImage:"), m.things[values[1]].object, 0, number_at(v, how + 20), from, size, m.things[values[3]].object, place_at(v, how), row, row * h)
+  else if which == cmd_copy_room
+    for i in 0..values[3]
+      let how = values[4] + i * 24
+      o_ask5(copier(m), o_name("copyFromBuffer:sourceOffset:toBuffer:destinationOffset:size:"), m.things[values[1]].object, place_at(v, how), m.things[values[2]].object, place_at(v, how + 8), place_at(v, how + 16))
+  else if which == cmd_blit
+    let how = values[6]
+    let from = m.things[values[1]].object
+    let to = m.things[values[3]].object
+    if from != to
+      # `copy_picture` has two pictures of one size and one form.
+      let start = wholes(v, [0, 0, 0])
+      let size = wholes(v, [number_at(v, how + 28), number_at(v, how + 32), 1])
+      o_ask9(copier(m), o_name("copyFromTexture:sourceSlice:sourceLevel:sourceOrigin:sourceSize:toTexture:destinationSlice:destinationLevel:destinationOrigin:"), from, 0, 0, start, size, to, 0, 0, start)
+    else if number_at(v, how + 44) == 1
+      # `make_levels` goes from each level to the next, and Metal makes all of them at once.
+      mac_ask1(copier(m), "generateMipmapsForTexture:", from)
+  else
+    return -8
+  return 0
+
+# Begins to draw into these views. What the first had stays with `pass.keeps`, or else it gets the color `back`.
+fn begin_metal_pass(m: Metal, pass: CardThing, views: [int], back: [number])
+  if platform() != "mac"
+    return
+  end_encoder(m)
+  let pool = o_begin()
+  let about = mac_ask(mac_class("MTLRenderPassDescriptor"), "renderPassDescriptor")
+  let color = mac_ask1(mac_ask(about, "colorAttachments"), "objectAtIndexedSubscript:", 0)
+  mac_ask1(color, "setTexture:", seen_in(m, views[0]))
+  mac_ask1(color, "setLoadAction:", pick_int(pass.keeps, 1, 2))
+  mac_ask1(color, "setStoreAction:", 1)
+  if pass.resolve >= 0
+    mac_ask1(color, "setResolveTexture:", seen_in(m, views[pass.resolve]))
+    # 2 mixes the samples and forgets them, and 3 keeps them too.
+    mac_ask1(color, "setStoreAction:", pick_int(pass.stores, 3, 2))
+  o_ask_color(color, o_name("setClearColor:"), back[0], back[1], back[2], back[3])
+  if pass.deep >= 0
+    let deep = mac_ask(about, "depthAttachment")
+    mac_ask1(deep, "setTexture:", seen_in(m, views[pass.deep]))
+    mac_ask1(deep, "setLoadAction:", 2)
+    mac_ask1(deep, "setStoreAction:", 0)
+    o_ask_number(deep, o_name("setClearDepth:"), 1.0)
+  m.encoder = mac_ask(mac_ask1(m.commands, "renderCommandEncoderWithDescriptor:", about), "retain")
+  if pass.deep >= 0
+    # 1 is against the clock, which are the corners that are seen from the front.
+    mac_ask1(m.encoder, "setFrontFacingWinding:", 1)
+  m.draws = true
+  o_end(pool)
+
+# What Metal has for this view.
+fn seen_in(m: Metal, view: int) -> int
+  if m.things[view].is_window
+    return mac_ask(m.drawable, "texture")
+  return m.things[view].object
+
+# What stays from one frame to the next: pictures, memory, shaders and the like. The block of values is the second value of each that makes something,
+# and the number goes to the fourth.
+fn metal_part(v: Vulkan, m: Metal, which: int, values: [int]) -> int
+  if platform() != "mac"
+    return -4
+  if which == image_needs or which == buffer_needs
+    # The size, how it has to lie, and the only kind of memory. Metal takes the memory itself, so it doesn't matter much.
+    put_address(v.scratch, values[2] - v.base, max(m.things[values[1]].w, 1))
+    put_address(v.scratch, values[2] - v.base + 8, 256)
+    put_address(v.scratch, values[2] - v.base + 16, 1)
+    return 0
+  if which == bind_image
+    return 0
+  if which == bind_buffer
+    m.things[values[2]].at = mac_ask(m.things[values[1]].object, "contents")
+    return 0
+  if which == map_memory
+    put_address(v.scratch, values[5] - v.base, m.things[values[1]].at)
+    return 0
+  if find([destroy_image, destroy_view, destroy_buffer, free_memory, destroy_pass, destroy_frame, destroy_shader, destroy_set_layout, destroy_layout, destroy_pipeline, destroy_sampler], which) >= 0
+    end_part(m, values[1])
+    return 0
+  let about = values[1]
+  if which == create_pipeline
+    let one = metal_pipeline(v, m, values[3])
+    if one.object == 0
+      return -12
+    return hand_part(v, m, values[5], one)
+  let to = values[3]
+  let pool = o_begin()
+  let one = CardThing()
+  let good = true
+  if which == create_image
+    one.form = number_at(v, about + 24)
+    one.w = number_at(v, about + 28)
+    one.h = number_at(v, about + 32)
+    one.levels = number_at(v, about + 40)
+    let what = o_ask4(o_class("MTLTextureDescriptor"), o_name("texture2DDescriptorWithPixelFormat:width:height:mipmapped:"), metal_form(one.form), one.w, one.h, 0)
+    mac_ask1(what, "setMipmapLevelCount:", one.levels)
+    # 2 is for the card alone. It is read by shaders, which is 1, and drawn into, which is 4.
+    mac_ask1(what, "setStorageMode:", 2)
+    mac_ask1(what, "setUsage:", 5)
+    let samples = number_at(v, about + 48)
+    if samples > 1
+      mac_ask1(what, "setTextureType:", 4)
+      mac_ask1(what, "setSampleCount:", samples)
+    one.object = mac_ask1(m.card, "newTextureWithDescriptor:", what)
+    good = one.object != 0
+  else if which == create_view
+    let image = m.things[place_at(v, about + 24)]
+    one.form = number_at(v, about + 36)
+    one.is_window = image.is_window
+    if image.is_window
+      one.object = 0
+    else if number_at(v, about + 60) == 0 and number_at(v, about + 64) >= image.levels and one.form == image.form
+      one.object = mac_ask(image.object, "retain")
+    else
+      one.object = o_ask6(image.object, o_name("newTextureViewWithPixelFormat:textureType:levels:slices:"), metal_form(one.form), 2, number_at(v, about + 60), number_at(v, about + 64), 0, 1)
+      good = one.object != 0
+  else if which == create_buffer
+    one.w = place_at(v, about + 24)
+    # 0 is memory for the program and the card.
+    one.object = mac_ask2(m.card, "newBufferWithLength:options:", one.w, 0)
+    good = one.object != 0
+  else if which == create_pass
+    let first = place_at(v, about + 24)
+    one.form = number_at(v, first + 4)
+    one.keeps = number_at(v, first + 12) == 0
+    one.stores = number_at(v, first + 16) == 0
+    let part = place_at(v, about + 40)
+    if place_at(v, part + 40) != 0
+      one.resolve = number_at(v, place_at(v, part + 40))
+    if place_at(v, part + 48) != 0
+      one.deep = number_at(v, place_at(v, part + 48))
+  else if which == create_frame
+    one.w = number_at(v, about + 48)
+    one.h = number_at(v, about + 52)
+    for i in 0..number_at(v, about + 32)
+      push(one.inside, place_at(v, place_at(v, about + 40) + i * 8))
+  else if which == create_shader
+    let head = bytes(4)
+    vk_copy_out(head, place_at(v, about + 32), 4)
+    if get_int32(head, 0) == 119734787
+      # shortcut: SPIR-V has to become Metal's own language first, and only Noice's own shaders come in that.
+      v.why = "Noice can't use shaders of programs on Macs yet"
+      o_end(pool)
+      return -8
+    let source = o_ask3(mac_ask(mac_class("NSString"), "alloc"), o_name("initWithBytes:length:encoding:"), place_at(v, about + 32), place_at(v, about + 24), 4)
+    let wrong = space(v, 8)
+    one.object = o_ask3(m.card, o_name("newLibraryWithSource:options:error:"), source, 0, wrong)
+    mac_ask(source, "release")
+    good = one.object != 0
+    if not good
+      print_error("Metal didn't take a shader of Noice: " + said_by(mac_ask(place_at(v, wrong), "localizedDescription")))
+  else if which == create_sampler
+    let what = mac_ask(new_object("MTLSamplerDescriptor"), "autorelease")
+    mac_ask1(what, "setMagFilter:", number_at(v, about + 20))
+    mac_ask1(what, "setMinFilter:", number_at(v, about + 24))
+    if number_at(v, about + 68) != 0
+      mac_ask1(what, "setMipFilter:", number_at(v, about + 28) + 1)
+    let ways = [2, 3, 0, 0]
+    mac_ask1(what, "setSAddressMode:", ways[number_at(v, about + 32)])
+    mac_ask1(what, "setTAddressMode:", ways[number_at(v, about + 36)])
+    one.object = mac_ask1(m.card, "newSamplerStateWithDescriptor:", what)
+    good = one.object != 0
+  o_end(pool)
+  if not good
+    return -2
+  return hand_part(v, m, to, one)
+
+# From the block of `made_pipeline`, or 0.
+fn metal_pipeline(v: Vulkan, m: Metal, about: int) -> CardThing
+  let out = CardThing()
+  if platform() != "mac"
+    return out
+  let pool = o_begin()
+  let what = mac_ask(new_object("MTLRenderPipelineDescriptor"), "autorelease")
+  let stages = place_at(v, about + 24)
+  for i, name in ["setVertexFunction:", "setFragmentFunction:"]
+    let library_place = m.things[place_at(v, stages + i * 48 + 24)].object
+    let function = mac_ask1(library_place, "newFunctionWithName:", mac_text(text_at(place_at(v, stages + i * 48 + 32))))
+    mac_ask1(what, name, function)
+    mac_ask(function, "release")
+  let input = place_at(v, about + 32)
+  if number_at(v, input + 20) > 0
+    let corners = mac_ask(mac_class("MTLVertexDescriptor"), "vertexDescriptor")
+    let lists = place_at(v, input + 24)
+    for i in 0..number_at(v, input + 20)
+      let list = mac_ask1(mac_ask(corners, "layouts"), "objectAtIndexedSubscript:", first_corners + number_at(v, lists + i * 12))
+      mac_ask1(list, "setStride:", number_at(v, lists + i * 12 + 4))
+      # 1 is a step for each corner, and 2 one for each record.
+      mac_ask1(list, "setStepFunction:", number_at(v, lists + i * 12 + 8) + 1)
+    let parts = place_at(v, input + 40)
+    for i in 0..number_at(v, input + 32)
+      let part = mac_ask1(mac_ask(corners, "attributes"), "objectAtIndexedSubscript:", number_at(v, parts + i * 16))
+      # Two to four numbers, and four whole ones, of which those with one or two bytes can be from 0 to 1.
+      let forms = {103: 29, 106: 30, 109: 31, 107: 39, 37: 9, 95: 15, 91: 21}
+      mac_ask1(part, "setFormat:", forms[number_at(v, parts + i * 16 + 8)])
+      mac_ask1(part, "setOffset:", number_at(v, parts + i * 16 + 12))
+      mac_ask1(part, "setBufferIndex:", first_corners + number_at(v, parts + i * 16 + 4))
+    mac_ask1(what, "setVertexDescriptor:", corners)
+  let color = mac_ask1(mac_ask(what, "colorAttachments"), "objectAtIndexedSubscript:", 0)
+  let pass = m.things[place_at(v, about + 112)]
+  mac_ask1(color, "setPixelFormat:", metal_form(pass.form))
+  mac_ask1(what, "setRasterSampleCount:", number_at(v, place_at(v, about + 72) + 20))
+  let mix = place_at(v, place_at(v, about + 88) + 32)
+  mac_ask1(color, "setBlendingEnabled:", number_at(v, mix))
+  for i, name in ["setSourceRGBBlendFactor:", "setDestinationRGBBlendFactor:", "", "setSourceAlphaBlendFactor:", "setDestinationAlphaBlendFactor:"]
+    if name != ""
+      mac_ask1(color, name, metal_share(number_at(v, mix + 4 + i * 4)))
+  let wrong = space(v, 8)
+  if pass.deep >= 0
+    mac_ask1(what, "setDepthAttachmentPixelFormat:", 252)
+    let deep = place_at(v, about + 80)
+    let looks = number_at(v, deep + 20) == 1
+    let how = mac_ask(new_object("MTLDepthStencilDescriptor"), "autorelease")
+    # Metal has Vulkan's numbers for these, and 7 is always.
+    mac_ask1(how, "setDepthCompareFunction:", pick_int(looks, number_at(v, deep + 28), 7))
+    mac_ask1(how, "setDepthWriteEnabled:", pick_int(looks, number_at(v, deep + 24), 0))
+    out.other = mac_ask1(m.card, "newDepthStencilStateWithDescriptor:", how)
+    out.cull = number_at(v, place_at(v, about + 64) + 32)
+    # So that `end_part` knows that `other` is its own.
+    out.samples = -1
+  out.object = mac_ask2(m.card, "newRenderPipelineStateWithDescriptor:error:", what, wrong)
+  if out.object == 0
+    print_error("Metal didn't take a pipeline of Noice: " + said_by(mac_ask(place_at(v, wrong), "localizedDescription")))
+  o_end(pool)
+  return out
+
+# Sets, commands, and waiting for the card.
+fn metal_frame(v: Vulkan, m: Metal, which: int, values: [int]) -> int
+  if platform() != "mac"
+    return -4
+  if which == allocate_sets
+    let about = values[1]
+    let made_in = place_at(v, about + 16)
+    for i in 0..number_at(v, about + 24)
+      let one = new_part(m, CardThing())
+      push(m.things[made_in].inside, one)
+      put_address(v.scratch, values[2] - v.base + i * 8, one)
+  else if which == update_sets
+    for i in 0..values[1]
+      let about = values[2] + i * 64
+      let set = m.things[place_at(v, about + 16)]
+      if number_at(v, about + 36) == 1
+        # They come in their order.
+        let what = place_at(v, about + 40)
+        push(set.seen, mac_ask(m.things[place_at(v, what + 8)].object, "retain"), m.things[place_at(v, what)].object)
+      else
+        let what = place_at(v, about + 48)
+        set.object = mac_ask(m.things[place_at(v, what)].object, "retain")
+        set.at = place_at(v, what + 8)
+  else if which == free_sets
+    let one = place_at(v, values[3])
+    let all = m.things[values[1]].inside
+    let at = find(all, one)
+    if at >= 0
+      remove(all, at)
+      end_part(m, one)
+  else if which == reset_set_pool or which == destroy_set_pool
+    if values[1] != 0
+      for one in take m.things[values[1]].inside
+        end_part(m, one)
+      m.things[values[1]].inside = []
+      if which == destroy_set_pool
+        end_part(m, values[1])
+  else if which == create_set_pool or which == create_command_pool or which == create_fence or which == create_semaphore
+    return hand_part(v, m, values[3], CardThing())
+  else if which == destroy_command_pool or which == destroy_fence or which == destroy_semaphore
+    end_part(m, values[1])
+  else if which == allocate_commands
+    return hand_part(v, m, values[2], CardThing())
+  else if which == begin_commands
+    let pool = o_begin()
+    # Those of a frame without anything for the card are still there.
+    mac_ask(m.commands, "release")
+    m.commands = mac_ask(mac_ask(m.queue, "commandBuffer"), "retain")
+    o_end(pool)
+    if m.commands == 0
+      return -4
+  else if which == end_commands
+    end_encoder(m)
+  else if which == queue_submit
+    if m.drawable != 0 and number_at(v, values[2] + 56) == 1
+      mac_ask1(m.commands, "presentDrawable:", m.drawable)
+      mac_ask(m.drawable, "release")
+      m.drawable = 0
+    mac_ask(m.commands, "commit")
+    let fence = m.things[values[3]]
+    mac_ask(fence.object, "release")
+    fence.object = mac_ask(m.commands, "retain")
+    mac_ask(m.last, "release")
+    m.last = m.commands
+    m.commands = 0
+  else if which == wait_fences
+    let what = m.things[place_at(v, values[2])].object
+    if what != 0
+      if values[4] == 0 and mac_ask(what, "status") < 4
+        return 2
+      mac_ask(what, "waitUntilCompleted")
+      # 5 says that the card couldn't do it.
+      if mac_ask(what, "status") == 5
+        v.lost = true
+        return -4
+  else if which == reset_fences
+    let fence = m.things[place_at(v, values[2])]
+    mac_ask(fence.object, "release")
+    fence.object = 0
+  else if which == device_idle
+    if m.last != 0
+      mac_ask(m.last, "waitUntilCompleted")
+  else if which == destroy_device
+    end_metal(m)
+  else if which == create_clocks or which == read_clocks
+    # The card isn't measured here.
+    return -8
+  return 0
+
+fn end_metal(m: Metal)
+  end_encoder(m)
+  for each in [m.drawable, m.commands, m.last, m.queue, m.card]
+    mac_ask(each, "release")
+  m.drawable = 0
+  m.commands = 0
+  m.last = 0
+  m.queue = 0
+  m.card = 0

@@ -26,8 +26,11 @@ use tools
 use touch
 use vulkan
 use window
+use apple
+use mac
+use mackeys
 
-library "libc.so.6"
+library "libc.so.6", "libSystem.B.dylib"
   fn c_socket(family: int32, kind: int32, how: int32) -> int32 = "socket"
   fn c_connect(socket: int32, address: bytes, size: int32) -> int32 = "connect"
   fn c_send(socket: int32, message: bytes, how: int32) -> int = "sendmsg"
@@ -192,6 +195,8 @@ record Wayland
   beside_at=0
   # On Android, where the window is the screen of the phone.
   phone:Phone
+  # On a Mac, for a window that somebody sees.
+  mac:Mac
 
 fn wayland_of(window: Window) -> Wayland
   if window.direct
@@ -582,6 +587,8 @@ fn do_screens(window: Window) -> [Screen]
   if platform() == "windows" or not window.direct
     return out
   let y = wayland_of(window)
+  if y.mac
+    return screens_of_mac()
   if y.hidden
     # The one of `size_hidden_strip`.
     push(out, Screen(w=1920, h=1080))
@@ -613,13 +620,17 @@ fn desktop_socket() -> text
 fn above_usual(file: int) -> int
   if file < 0 or file > 2
     return file
-  # 1030 makes another number, not for programs that this one starts.
-  let out = c_change_open(file, 1030, 3)
+  # 1030 makes another number, not for programs that this one starts, and on a Mac, 67 does.
+  let out = -1
+  if platform() == "mac"
+    out = m_change_open(file, 67, 0, 0, 0, 0, 0, 0, 3)
+  else
+    out = c_change_open(file, 1030, 3)
   c_close(file)
   return out
 
 fn connected(path: text) -> int
-  if path == "" or length(path) > 107
+  if platform() == "mac" or path == "" or length(path) > 107
     return -1
   # 1 and 1 are a socket of this computer that is read like a file, and programs that this one starts don't get it.
   let socket = above_usual(c_socket(1, 524289, 0))
@@ -638,10 +649,17 @@ fn open_wayland(title: text, w: int, h: int, flags: int, take d: Direct, strip: 
     return open_phone(title, w, h, d)
   d.stays_hidden = environment("NOICE_SCRIPT") != "" or flags != to_fit and bit_and(flags, 8) != 0
   d.resizes = flags == to_fit or bit_and(flags, resizable) != 0
+  if platform() == "mac" and not d.stays_hidden
+    if strip
+      return none
+    return open_mac(title, w, h, flags, d)
   let y = Wayland(hidden=d.stays_hidden, asks=bytes(4096), heard=bytes(65536 + spare_room))
   if y.hidden
     # No desktop is needed for a window that nobody sees. The number has to be one that no other window has.
-    y.socket = above_usual(c_new_signal(0, 524288))
+    if platform() == "mac"
+      y.socket = above_usual(m_new_queue())
+    else
+      y.socket = above_usual(c_new_signal(0, 524288))
   else
     y.socket = connected(desktop_socket())
   if y.socket < 0
@@ -743,6 +761,9 @@ fn name_of_program() -> text
 # Takes the window off the screen or brings it back. The desktop forgets all about it meanwhile.
 fn map_wayland(window: Window, d: Direct, shows: bool)
   let y = wayland_of(window)
+  if y.mac
+    show_mac(y.mac, shows)
+    return
   if y.hidden or y.gone or shows == y.maps or y.lock != 0
     return
   y.maps = shows
@@ -765,6 +786,8 @@ fn map_wayland(window: Window, d: Direct, shows: bool)
 
 fn title_wayland(y: Wayland, title: text)
   y.title = copy(title)
+  if y.mac
+    mac_ask1(y.mac.window, "setTitle:", mac_text(title))
   renew_bar(y)
   if y.toplevel != 0
     say_with(y, y.toplevel, 2, [], replace(title, from_bytes([0]), ""), [])
@@ -797,6 +820,8 @@ fn size_wayland(window: Window, w: int, h: int)
     return
   y.asked_w = max((w * 120 + y.scale // 2) // y.scale, 1)
   y.asked_h = max((h * 120 + y.scale // 2) // y.scale, 1)
+  if y.mac
+    size_mac(y.mac, y.asked_w, y.asked_h)
   if window.direct
     resize_wayland(window.direct, y, y.asked_w, y.asked_h)
 
@@ -853,6 +878,8 @@ fn hold_most(y: Wayland, w: int, h: int)
 
 # The desktop counts the title bar too.
 fn limit_size(y: Wayland)
+  if y.mac
+    limit_mac(y.mac, y)
   if y.toplevel == 0
     return
   let bar = pick_int(y.own_edges, bar_height, 0)
@@ -879,6 +906,7 @@ fn fit_wayland(window: Window, d: Direct, w: int, h: int)
       y.asked_w = wide
       y.asked_h = high
       resize_wayland(d, y, wide, high)
+      begin_mac_size(y, wide, high, place)
   window.scale = scale
   window.w = int(number(d.w) / scale + 0.999)
   window.h = int(number(d.h) / scale + 0.999)
@@ -888,9 +916,14 @@ fn place_wayland(window: Window) -> [int]
   let y = wayland_of(window)
   if window.scale <= 0.0 or y.fixed or y.full
     return []
+  if y.mac
+    let spot = spot_of_mac(y.mac)
+    return [spot[0], spot[1], window.w, window.h]
   return [0, 0, window.w, window.h]
 
 fn full_wayland(y: Wayland, full: bool) -> bool
+  if y.mac
+    return full_mac(y.mac, full)
   if y.toplevel != 0
     if full
       say(y, y.toplevel, 11, [0])
@@ -907,6 +940,9 @@ fn show_wayland(window: Window, d: Direct, glass: Glass)
   if platform() == "android"
     if y.phone
       show_phone(d, y, y.phone, glass)
+    return
+  if y.mac
+    show_on_mac(window, d, y, y.mac, glass)
     return
   if y.hidden or y.gone or not y.ready or length(d.parts) == 0
     d.parts = []
@@ -991,6 +1027,8 @@ fn free_sheet(window: Window, d: Direct, y: Wayland, w: int, h: int) -> int
 
 # Memory for a picture that the desktop reads too. With 0 as `kind`, its colors have an alpha.
 fn new_sheet(y: Wayland, w: int, h: int, kind: int) -> Surface?
+  if platform() == "mac"
+    return none
   let size = w * h * 4
   let file = c_new_file("noice", 1)
   if file < 0
@@ -1038,6 +1076,9 @@ fn rate_wayland(window: Window) -> int
       return (phone.rate + 500) // 1000
     # What most phones can do. Android holds back a program that is faster than its screen.
     return 120
+  let y = wayland_of(window)
+  if y.mac
+    return rate_of_mac(y.mac)
   let out = 0
   for screen in wayland_of(window).screens
     out = max(out, (screen.rate + 500) // 1000)
@@ -1046,6 +1087,8 @@ fn rate_wayland(window: Window) -> int
 fn close_wayland(y: Wayland)
   if y.socket < 0
     return
+  if y.mac
+    close_mac(y, y.mac)
   close_copies(y)
   close_bar(y)
   while length(y.arrows) > 0
@@ -1088,6 +1131,9 @@ fn look_at_wayland(window: Window, d: Direct)
     if y.phone
       look_at_phone(window, d, y, y.phone)
     return
+  if y.mac
+    look_at_mac(window, d, y, y.mac)
+    return
   offer_copy(d, y)
   hand_over_copies(y)
   hear_desktop(window, d, y)
@@ -1103,6 +1149,8 @@ fn wait_wayland(window: Window, d: Direct, longest: int) -> bool
     if y.phone
       return wait_phone(window, d, y, y.phone, longest)
     return false
+  if y.mac
+    return wait_mac(d, y, y.mac, longest)
   offer_copy(d, y)
   send_said(y, -1)
   let until = clock() + longest * 1000
@@ -1182,6 +1230,8 @@ fn tell_wayland(first: Window, window: Window)
   let y = wayland_of(first)
   let own = wayland_of(window)
   let d = window.direct
+  if y.mac
+    y.mac.beside = true
   if d
     look_at_wayland(window, d)
     while length(own.handing) > 0
@@ -1189,6 +1239,7 @@ fn tell_wayland(first: Window, window: Window)
     if own.again_key != 0 and (y.beside_at == 0 or own.again_at < y.beside_at)
       y.beside_at = own.again_at
     let at = find(y.others, window.handle)
+    # On a Mac, both windows wait for the same events.
     if at < 0 and not own.hidden and not own.gone
       push(y.others, window.handle)
     else if at >= 0 and own.gone
@@ -1210,7 +1261,8 @@ fn wish_wayland(first: int, soon: int)
     set_note(name, text(soon))
 
 fn take_wayland_wish(window: Window) -> int
-  if length(wayland_of(window).others) == 0
+  let y = wayland_of(window)
+  if length(y.others) == 0 and not (y.mac and y.mac.beside)
     return 0
   let name = f"NOICE_SOON_{window.handle}"
   let out = int(text_of_note(name)) else 0
@@ -1366,6 +1418,9 @@ fn click_wayland(window: Window, d: Direct, y: Wayland, button: int, down: bool)
 
 # `pointer` has the numbers of Windows, from `set_direct_pointer`.
 fn point_wayland(y: Wayland, pointer: int)
+  if y.mac
+    point_mac(pointer)
+    return
   if is_on_bar(y)
     return
   let which = 1
@@ -1484,6 +1539,8 @@ fn name_wayland(y: Wayland, place: int) -> text
   let out = place_name(place)
   if out != ""
     return out
+  if y.mac
+    return get(y.mac.names, place, name_of_place(place))
   let key = find(usual_places(), place)
   let map = y.keymap
   if map and key > 0

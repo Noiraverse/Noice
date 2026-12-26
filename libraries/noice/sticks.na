@@ -7,7 +7,7 @@ use pads
 use system
 use tools
 
-library "libc.so.6"
+library "libc.so.6", "libSystem.B.dylib"
   fn c_ask_device(which: int32, what: int, out: bytes) -> int32 = "ioctl"
 
 # A gamepad: its open file, which axes the right stick and the triggers have, and whether its buttons are named after their place.

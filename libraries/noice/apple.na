@@ -1,0 +1,189 @@
+# What the C library of a Mac has under another name, with other numbers, or not at all. The rest of Noice asks for things as on Linux,
+# and what is here says it as macOS wants it. mac.na has the windows.
+#
+# Functions that take any number of values, such as `open`, look for the last ones on the stack there. Those come after the first
+# eight, so zeros fill the places before them.
+use files
+use paths
+use system
+use vulkan
+
+library "libSystem.B.dylib"
+  fn m_open(path: text, how: int, c: int, d: int, e: int, f: int, g: int, h: int, rights: int) -> int32 = "open"
+  fn m_openat(at: int32, path: text, how: int, d: int, e: int, f: int, g: int, h: int, rights: int) -> int32 = "openat"
+  fn m_change_open(which: int32, what: int32, c: int, d: int, e: int, f: int, g: int, h: int, value: int) -> int32 = "fcntl"
+  fn m_ask_open(which: int32, what: int32, c: int, d: int, e: int, f: int, g: int, h: int, out: bytes) -> int32 = "fcntl"
+  fn m_about_at(at: int32, path: text, out: bytes, how: int32) -> int32 = "fstatat"
+  fn m_about_open(which: int32, out: bytes) -> int32 = "fstat"
+  fn m_rename_new(at: int32, from: text, there: int32, to: text, how: int32) -> int32 = "renameatx_np"
+  fn m_unlinkat(at: int32, path: text, how: int32) -> int32 = "unlinkat"
+  fn m_utimensat(at: int32, path: text, times: bytes, how: int32) -> int32 = "utimensat"
+  fn m_copy_file(from: int32, to: int32, state: int, what: int32) -> int32 = "fcopyfile"
+  fn m_new_pipe(ends: bytes) -> int32 = "pipe"
+  fn m_new_queue() -> int32 = "kqueue"
+  fn m_errno() -> int = "__error"
+  fn m_look_after(kind: int32, number: int32, about: bytes, how: int32) -> int32 = "waitid"
+  fn m_variables() -> int = "_NSGetEnviron"
+
+# From the flags of `open` on Linux for PCs to those here: to write, make, only new, empty, at the end, without waiting, a folder, no
+# link, and not for programs that this one starts.
+fn mac_flags(how: int) -> int
+  let out = bit_and(how, 3)
+  for i, flag in [64, 128, 512, 1024, 2048, 65536, 131072, 524288]
+    if bit_and(how, flag) != 0
+      out += [512, 2048, 1024, 8, 4, 1048576, 256, 16777216][i]
+  return out
+
+# -100 and -2 both stand for the folder where the program is.
+fn mac_place(at: int) -> int
+  if at == from_here
+    return -2
+  return at
+
+# Opens a file or a folder, with the numbers of Linux for PCs in `how`. Below 0 when that fails.
+fn open_here(path: text, how: int, rights: int) -> int
+  if platform() == "mac"
+    return m_open(path, mac_flags(how), 0, 0, 0, 0, 0, 0, rights)
+  return c_open(path, how, rights)
+
+fn open_in(at: int, path: text, how: int) -> int
+  if platform() == "mac"
+    return m_openat(mac_place(at), path, mac_flags(how), 0, 0, 0, 0, 0, 0)
+  return c_openat(at, path, how, 0)
+
+# What `statx` says, in the places where that has it: the rights and the kind at 28, the owner at 20, the group at 24, the number at 32,
+# the size at 40, the times at 64, 80, 96 and 112, and the disk at 136. 0 when it worked.
+fn about_file(at: int, path: text, how: int, out: bytes) -> int
+  if platform() != "mac"
+    return c_statx(at, path, how, 4095, out)
+  let own = bytes(144)
+  if path == ""
+    if bit_and(how, 4096) == 0 or m_about_open(at, own) != 0
+      return -1
+  else if m_about_at(mac_place(at), path, own, pick_int(bit_and(how, 256) != 0, 32, 0)) != 0
+    return -1
+  let kind = get_int32(own, 4)
+  put_byte(out, 28, kind % 256)
+  put_byte(out, 29, bit_and(shift_right(kind, 8), 255))
+  put_int32(out, 20, get_int32(own, 16))
+  put_int32(out, 24, get_int32(own, 20))
+  put_long(out, 32, address_in(own, 8))
+  put_long(out, 40, address_in(own, 96))
+  # When it was read, made, looked after and changed.
+  for i, from in [32, 80, 64, 48]
+    let to = [64, 80, 96, 112][i]
+    put_long(out, to, address_in(own, from))
+    put_int32(out, to + 8, get_int32(own, from + 8))
+  put_int32(out, 136, 0)
+  put_int32(out, 140, get_int32(own, 0))
+  put_int32(out, 8, 0)
+  if get_byte(out, 29) // 16 == 4 and path != ""
+    # Another disk begins where the folder around is on another one. Linux says that with this number.
+    let around = bytes(144)
+    if m_about_at(mac_place(at), path + "/..", around, 0) == 0 and get_int32(around, 0) != get_int32(own, 0)
+      put_int32(out, 8, 8192)
+  return 0
+
+# The numbers of what went wrong, where they aren't those of Linux: a folder that isn't empty, what the system doesn't know, and to come
+# back later.
+fn linux_error(which: int) -> int
+  let at = find([66, 78, 45, 35], which)
+  if at >= 0
+    return [39, 38, 38, 11][at]
+  return which
+
+fn error_words(which: int) -> text
+  if platform() == "mac"
+    let at = find([39, 38, 11], which)
+    if at >= 0
+      return c_strerror([66, 78, 35][at])
+  return c_strerror(which)
+
+# Gives something another name, and never takes the place of what is there. 0 when it worked.
+fn rename_new(from: text, to: text) -> int
+  if platform() == "mac"
+    return m_rename_new(-2, from, -2, to, 4)
+  return c_renameat2(from_here, from, from_here, to, 1)
+
+# `folder` says that it is an empty folder and not a file.
+fn unlink_in(at: int, path: text, folder: bool) -> int
+  if platform() == "mac"
+    return m_unlinkat(mac_place(at), path, pick_int(folder, 128, 0))
+  return c_unlinkat(at, path, pick_int(folder, 512, 0))
+
+fn set_times(path: text, times: bytes)
+  if platform() == "mac"
+    m_utimensat(-2, path, times, 32)
+  else
+    c_utimensat(from_here, path, times, 256)
+
+# Copies all that is in an open file. Gives back 0, or the number of what went wrong.
+fn copy_open(from: int, to: int) -> int
+  if platform() == "mac"
+    # 8 is for what is in it, and nothing else.
+    if m_copy_file(from, to, 0, 8) != 0
+      return error_number()
+    return 0
+  while true
+    let count = c_sendfile(to, from, 0, 1073741824)
+    if count < 0
+      return error_number()
+    if count == 0
+      return 0
+  return 0
+
+# The path of an open folder, which stays right when somebody renames it.
+fn path_of_open(folder: int) -> text
+  if platform() == "mac"
+    let out = bytes(1025)
+    if m_ask_open(folder, 50, 0, 0, 0, 0, 0, 0, out) != 0
+      return ""
+    let count = 0
+    while get_byte(out, count) != 0
+      count += 1
+    return text_in_bytes(out, count)
+  return f"/proc/self/fd/{folder}"
+
+# Reads and writes on it don't wait from now on.
+fn never_wait(file: int)
+  if platform() == "mac"
+    m_change_open(file, 4, 0, 0, 0, 0, 0, 0, 4)
+  else
+    c_change_open(file, 4, 2048)
+
+# Both ends of a pipe that programs started by this one don't get. 0 when it worked.
+fn both_ends(ends: bytes) -> int
+  if platform() == "mac"
+    if m_new_pipe(ends) != 0
+      return -1
+    for at in [0, 4]
+      m_change_open(get_int32(ends, at), 2, 0, 0, 0, 0, 0, 0, 1)
+    return 0
+  return c_new_pipe(ends, 524288)
+
+# Looks after a program that this one started, with the flags of Linux: 1 is not to wait, 4 for one that ended, and 16777216 not to let go
+# of it. In `about`, its number is at 16 then, how it ended at 8, and its code at 24.
+fn look_after(number: int, about: bytes, how: int) -> int
+  if platform() == "mac"
+    let own = bytes(128)
+    let flags = how % 16777216 + pick_int(how >= 16777216, 32, 0)
+    let out = m_look_after(1, number, own, flags)
+    put_int32(about, 8, get_int32(own, 8))
+    put_int32(about, 16, get_int32(own, 12))
+    put_int32(about, 24, get_int32(own, 20))
+    return out
+  return c_look_after(1, number, about, how)
+
+# Where the variables of this program are.
+fn place_of_variables() -> int
+  let out = bytes(8)
+  if platform() == "mac"
+    vk_copy_out(out, m_variables(), 8)
+  else
+    vk_copy_out(out, c_function_in(0, "environ"), 8)
+  return address_in(out, 0)
+
+fn name_of_system() -> text
+  if platform() == "mac"
+    return "macOS"
+  return "Linux"

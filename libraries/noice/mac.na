@@ -1,0 +1,799 @@
+# Windows of Noice on a Mac. macOS has them in objects of its own, which C reaches with one function, `objc_msgSend`: it gets the
+# object, the name of what it should do, and the values. Noira's `library` calls it, under one name here for each kind of values.
+#
+# What the rest of Noice asks of a window on Linux is a `Wayland`, so a window here has one too. It is hidden, which means that no
+# desktop is asked for anything, and `mac` in it has what is here. The picture of the window is a layer that Metal draws into.
+#
+# macOS tells most things by calling a function of the program, which Noira can't give it. So this asks for each event itself, and where
+# macOS wants something to call, it gets a list whose function adds what comes to it.
+use apple
+use direct
+use dots
+use gpu
+use lines
+use mackeys
+use noice
+use plain
+use png
+use tools
+use vulkan
+use wayland
+use window
+
+library "libobjc.A.dylib"
+  fn o_class(name: text) -> int = "objc_getClass"
+  fn o_name(name: text) -> int = "sel_registerName"
+  fn o_begin() -> int = "objc_autoreleasePoolPush"
+  fn o_end(pool: int) = "objc_autoreleasePoolPop"
+  fn o_ask0(what: int, name: int) -> int = "objc_msgSend"
+  fn o_ask1(what: int, name: int, a: int) -> int = "objc_msgSend"
+  fn o_ask2(what: int, name: int, a: int, b: int) -> int = "objc_msgSend"
+  fn o_ask3(what: int, name: int, a: int, b: int, c: int) -> int = "objc_msgSend"
+  fn o_ask4(what: int, name: int, a: int, b: int, c: int, d: int) -> int = "objc_msgSend"
+  fn o_ask5(what: int, name: int, a: int, b: int, c: int, d: int, e: int) -> int = "objc_msgSend"
+  fn o_ask6(what: int, name: int, a: int, b: int, c: int, d: int, e: int, f: int) -> int = "objc_msgSend"
+  fn o_ask8(what: int, name: int, a: int, b: int, c: int, d: int, e: int, f: int, g: int, h: int) -> int = "objc_msgSend"
+  fn o_ask9(what: int, name: int, a: int, b: int, c: int, d: int, e: int, f: int, g: int, h: int, i: int) -> int = "objc_msgSend"
+  fn o_ask_text(what: int, name: int, a: text) -> int = "objc_msgSend"
+  fn o_ask_bytes(what: int, name: int, a: bytes, b: int) -> int = "objc_msgSend"
+  fn o_ask_number(what: int, name: int, a: number64) -> int = "objc_msgSend"
+  fn o_ask_size(what: int, name: int, w: number64, h: number64) -> int = "objc_msgSend"
+  fn o_ask_area(what: int, name: int, x: number64, y: number64, w: number64, h: number64, a: int, b: int, c: int) -> int = "objc_msgSend"
+  fn o_ask_color(what: int, name: int, red: number64, green: number64, blue: number64, alpha: number64) -> int = "objc_msgSend"
+  fn o_number(what: int, name: int) -> number64 = "objc_msgSend"
+  fn o_said(what: int, name: int) -> text = "objc_msgSend"
+
+library "AppKit.framework"
+  fn a_ready() -> bool = "NSApplicationLoad"
+
+library "QuartzCore.framework"
+  fn q_time() -> number64 = "CACurrentMediaTime"
+
+library "CoreGraphics.framework"
+  fn g_colors(name: int) -> int = "CGColorSpaceCreateWithName"
+  fn g_end_colors(what: int) = "CGColorSpaceRelease"
+
+library "Metal.framework"
+  fn t_card() -> int = "MTLCreateSystemDefaultDevice"
+
+# What a window has here. `asks` is the list that gets the buttons and the menu, and `typer` the text box that nobody sees, which hands
+# keys to input methods. `beside` says that the program has more windows, whose events come to this one too.
+record Mac
+  window=0
+  view=0
+  layer=0
+  card=0
+  queue=0
+  asks=0
+  typer=0
+  number=0
+  beside=false
+  shown=false
+  # The mouse was pressed as the right button, with Ctrl.
+  turned=false
+  # What the text boxes want, as in `window.typing`, and where their cursor is.
+  wants=1
+  place:[number]
+  # Whether a word isn't done yet.
+  composes=false
+  held=0
+  # What is on each key that was pressed, for shortcuts.
+  names:{int: text}
+  # The picture that the processor drew, on the card, and the last commands that used it.
+  sheet=0
+  sheet_w=0
+  sheet_h=0
+  last=0
+
+# Asking.
+
+fn mac_ask(what: int, name: text) -> int
+  if platform() != "mac"
+    return 0
+  return o_ask0(what, o_name(name))
+
+fn mac_ask1(what: int, name: text, a: int) -> int
+  if platform() != "mac"
+    return 0
+  return o_ask1(what, o_name(name), a)
+
+fn mac_ask2(what: int, name: text, a: int, b: int) -> int
+  if platform() != "mac"
+    return 0
+  return o_ask2(what, o_name(name), a, b)
+
+fn mac_ask3(what: int, name: text, a: int, b: int, c: int) -> int
+  if platform() != "mac"
+    return 0
+  return o_ask3(what, o_name(name), a, b, c)
+
+# Yes or no is one byte, and what is above it means nothing.
+fn is_so(what: int, name: text) -> bool
+  return bit_and(mac_ask(what, name), 255) != 0
+
+fn mac_class(name: text) -> int
+  if platform() != "mac"
+    return 0
+  return o_class(name)
+
+fn new_object(name: text) -> int
+  return mac_ask(mac_class(name), "new")
+
+fn mac_text(what: text) -> int
+  if platform() != "mac"
+    return 0
+  # A zero would end it there.
+  return o_ask_text(o_class("NSString"), o_name("stringWithUTF8String:"), replace(what, from_bytes([0]), ""))
+
+fn said_by(what: int) -> text
+  if platform() != "mac" or what == 0
+    return ""
+  return o_said(what, o_name("UTF8String"))
+
+fn mac_number(what: int, name: text) -> number
+  if platform() != "mac"
+    return 0.0
+  return o_number(what, o_name(name))
+
+# What macOS gives as several numbers with 64 bits, such as a place or an area. C hands those over where Noira can't reach them, so they
+# come in a box, which writes them down.
+fn mac_numbers(what: int, name: text, count: int) -> [number]
+  let out: [number] = []
+  if platform() == "mac"
+    let box = o_ask1(what, o_name("valueForKey:"), mac_text(name))
+    let all = bytes(count * 8)
+    if box != 0
+      o_ask_bytes(box, o_name("getValue:size:"), all, count * 8)
+    for i in 0..count
+      push(out, from_double(address_in(all, i * 8)))
+  return out
+
+# From the 64 bits of a number to one with 32.
+fn from_double(all: int) -> number
+  let size = bit_and(shift_right(all, 52), 2047)
+  if size < 900 or size > 1150
+    return 0.0
+  let out = bytes(4)
+  put_int32(out, 0, bit_or(bit_and(shift_right(all, 32), 2147483648), bit_or(shift_left(size - 896, 23), bit_and(shift_right(all, 29), 8388607))))
+  return get_number(out, 0)
+
+# Opening.
+
+const title_of_window = 1
+const can_close = 2
+const can_go_small = 4
+const can_change_size = 8
+const fills_screen = 16384
+const mode_of_events = "kCFRunLoopDefaultMode"
+
+# As `open_wayland`, for a window that somebody sees.
+fn open_mac(title: text, w: int, h: int, flags: int, take d: Direct) -> Window?
+  if platform() != "mac"
+    return none
+  # A queue of the system that nothing goes into gives the window a number that no other one has.
+  let own = above_usual(m_new_queue())
+  if own < 0
+    return none
+  let y = Wayland(hidden=true, asks=bytes(4096), heard=bytes(16), socket=own, ready=true, title=copy(title))
+  d.number = own
+  if not d.stays_hidden
+    # What macOS lends goes back when the program ends, or in `look_at_mac`.
+    o_begin()
+    a_ready()
+    q_time()
+    let app = the_app()
+    let mac = Mac(card=t_card())
+    if app == 0 or mac.card == 0
+      c_close(own)
+      return none
+    begin_app(app)
+    mac.asks = new_object("NSMutableArray")
+    let style = title_of_window + can_close + can_go_small
+    if d.resizes
+      style += can_change_size
+    # 2 keeps the picture in memory, which is the only kind there is today.
+    mac.window = o_ask_area(mac_ask(mac_class("NSWindow"), "alloc"), o_name("initWithContentRect:styleMask:backing:defer:"), 0.0, 0.0, number(w), number(h), style, 2, 0)
+    mac_ask1(mac.window, "setReleasedWhenClosed:", 0)
+    mac_ask1(mac.window, "setTitle:", mac_text(title))
+    mac_ask1(mac.window, "setAcceptsMouseMovedEvents:", 1)
+    # A window of Noice keeps its own place, and tabs would come without it knowing.
+    mac_ask1(mac.window, "setTabbingMode:", 2)
+    mac_ask1(mac.window, "setRestorable:", 0)
+    if d.resizes
+      # 128 lets it fill the screen with its green button.
+      mac_ask1(mac.window, "setCollectionBehavior:", 128)
+    let button = mac_ask1(mac.window, "standardWindowButton:", 0)
+    mac_ask1(button, "setTarget:", mac.asks)
+    mac_ask1(button, "setAction:", o_name("addObject:"))
+    mac.view = mac_ask(mac.window, "contentView")
+    mac.layer = new_object("CAMetalLayer")
+    mac_ask1(mac.layer, "setDevice:", mac.card)
+    # Blue first, with a byte for each color.
+    mac_ask1(mac.layer, "setPixelFormat:", 80)
+    # The picture is also copied into, and not only drawn into.
+    mac_ask1(mac.layer, "setFramebufferOnly:", 0)
+    mac_ask1(mac.layer, "setOpaque:", 1)
+    let colors = g_colors(mac_text("kCGColorSpaceSRGB"))
+    mac_ask1(mac.layer, "setColorspace:", colors)
+    g_end_colors(colors)
+    # While somebody pulls an edge, the picture stays as it is and isn't stretched.
+    mac_ask1(mac.layer, "setContentsGravity:", mac_text("topLeft"))
+    mac_ask1(mac.view, "setLayer:", mac.layer)
+    mac_ask1(mac.view, "setWantsLayer:", 1)
+    mac.queue = mac_ask(mac.card, "newCommandQueue")
+    make_typer(mac)
+    mac.number = mac_ask(mac.window, "windowNumber")
+    y.mac = mac
+    y.scale = max(int(mac_number(mac.window, "backingScaleFactor") * 120.0 + 0.5), 120)
+    make_menu(app, mac)
+  let window = Window(handle=own, w=w, h=h, event=bytes(128))
+  d.dpi = y.scale * 96 // 120
+  y.asked_w = w
+  y.asked_h = h
+  if flags != to_fit and y.mac
+    # Twice as large when there is room, as on Linux.
+    let room = mac_numbers(mac_ask(mac_class("NSScreen"), "mainScreen"), "visibleFrame", 4)
+    if number(w * 2) <= room[2] and number(h * 2) <= room[3]
+      y.asked_w = w * 2
+      y.asked_h = h * 2
+  if y.mac
+    let mac = y.mac
+    size_mac(mac, y.asked_w, y.asked_h)
+    mac_ask(mac.window, "center")
+  resize_wayland(d, y, y.asked_w, y.asked_h)
+  note(d, 518)
+  d.wayland = y
+  window.direct = d
+  return window
+
+fn the_app() -> int
+  return mac_ask(mac_class("NSApplication"), "sharedApplication")
+
+fn begin_app(app: int)
+  if platform() != "mac"
+    return
+  if c_variable("NOICE_MAC") != ""
+    return
+  c_setenv("NOICE_MAC", "begun", 1)
+  # Holding a key repeats it, and doesn't open a menu with accents, which would change a letter that the program has already.
+  let settings = mac_ask(mac_class("NSUserDefaults"), "standardUserDefaults")
+  let no = mac_ask1(mac_class("NSNumber"), "numberWithBool:", 0)
+  mac_ask1(settings, "registerDefaults:", mac_ask2(mac_class("NSDictionary"), "dictionaryWithObject:forKey:", no, mac_text("ApplePressAndHoldEnabled")))
+  # A program with a place in the Dock and a menu, also when it is no app in a folder of its own.
+  mac_ask1(app, "setActivationPolicy:", 0)
+  mac_ask(app, "finishLaunching")
+
+# The menu at the top of the screen. Its keys come before those of the program.
+fn make_menu(app: int, mac: Mac)
+  if platform() != "mac"
+    return
+  let bar = new_object("NSMenu")
+  let place = new_object("NSMenuItem")
+  mac_ask1(bar, "addItem:", place)
+  let menu = new_object("NSMenu")
+  let name = name_of_program()
+  add_choice(menu, "Hide " + name, "hide:", "h", app)
+  mac_ask1(menu, "addItem:", mac_ask(mac_class("NSMenuItem"), "separatorItem"))
+  add_choice(menu, "Quit " + name, "addObject:", "q", mac.asks)
+  mac_ask1(place, "setSubmenu:", menu)
+  let second = new_object("NSMenuItem")
+  mac_ask1(bar, "addItem:", second)
+  let windows = mac_ask1(mac_ask(mac_class("NSMenu"), "alloc"), "initWithTitle:", mac_text("Window"))
+  add_choice(windows, "Minimize", "performMiniaturize:", "m", 0)
+  add_choice(windows, "Zoom", "performZoom:", "", 0)
+  mac_ask1(second, "setSubmenu:", windows)
+  mac_ask1(app, "setMainMenu:", bar)
+
+# Without a target, the window with the keyboard gets it.
+fn add_choice(menu: int, name: text, does: text, key: text, target: int)
+  if platform() != "mac"
+    return
+  let item = o_ask3(menu, o_name("addItemWithTitle:action:keyEquivalent:"), mac_text(name), o_name(does), mac_text(key))
+  if target != 0
+    mac_ask1(item, "setTarget:", target)
+
+# The size and the place. macOS counts from the bottom of its first screen, and in points of which each has several dots.
+
+fn size_mac(mac: Mac, w: int, h: int)
+  if platform() == "mac"
+    o_ask_size(mac.window, o_name("setContentSize:"), number(w), number(h))
+
+# The size and the place that a window begins with. `kept` is from `kept_place`.
+fn begin_mac_size(y: Wayland, w: int, h: int, kept: [int])
+  if y.mac
+    let mac = y.mac
+    size_mac(mac, w, h)
+    if length(kept) != 5
+      mac_ask(mac.window, "center")
+      return
+    place_mac(mac, kept[0], kept[1])
+    if kept[4] == 1
+      mac_ask1(mac.window, "zoom:", 0)
+
+fn height_of_screens() -> number
+  let screens = mac_ask(mac_class("NSScreen"), "screens")
+  if mac_ask(screens, "count") == 0
+    return 0.0
+  return mac_numbers(mac_ask(screens, "firstObject"), "frame", 4)[3]
+
+# Left and top of what is in the window, from the top of the first screen on.
+fn spot_of_mac(mac: Mac) -> [int]
+  let area = mac_numbers(mac.window, "frame", 4)
+  let inside = mac_numbers(mac.view, "frame", 4)
+  return [int(area[0]), int(height_of_screens() - area[1] - inside[3])]
+
+# Puts it at this place, as `spot_of_mac` gives it, when that is on a screen.
+fn place_mac(mac: Mac, x: int, top: int)
+  if platform() != "mac"
+    return
+  let up = height_of_screens() - number(top)
+  let screens = mac_ask(mac_class("NSScreen"), "screens")
+  for i in 0..mac_ask(screens, "count")
+    let area = mac_numbers(mac_ask1(screens, "objectAtIndex:", i), "visibleFrame", 4)
+    if number(x + 60) >= area[0] and number(x + 60) < area[0] + area[2] and up > area[1] + 30.0 and up <= area[1] + area[3]
+      let inside = mac_numbers(mac.view, "frame", 4)
+      o_ask_size(mac.window, o_name("setFrameOrigin:"), number(x), up - inside[3])
+      return
+
+fn limit_mac(mac: Mac, y: Wayland)
+  if platform() != "mac"
+    return
+  if y.least_h > 0
+    o_ask_size(mac.window, o_name("setContentMinSize:"), number(y.least_w), number(y.least_h))
+
+fn is_mac_large(mac: Mac) -> bool
+  return bit_and(mac_ask(mac.window, "styleMask"), fills_screen) == 0 and is_so(mac.window, "isZoomed") and bit_and(mac_ask(mac.window, "styleMask"), can_change_size) != 0
+
+fn is_mac_full(mac: Mac) -> bool
+  return bit_and(mac_ask(mac.window, "styleMask"), fills_screen) != 0
+
+fn full_mac(mac: Mac, full: bool) -> bool
+  if is_mac_full(mac) != full
+    mac_ask1(mac.window, "toggleFullScreen:", 0)
+  return true
+
+fn show_mac(mac: Mac, shows: bool)
+  if not shows
+    mac_ask1(mac.window, "orderOut:", 0)
+    return
+  if is_so(mac.window, "isMiniaturized")
+    mac_ask1(mac.window, "deminiaturize:", 0)
+  mac_ask1(mac.window, "makeKeyAndOrderFront:", 0)
+  mac_ask1(the_app(), "activateIgnoringOtherApps:", 1)
+
+fn screens_of_mac() -> [Screen]
+  let out: [Screen] = []
+  let all = mac_ask(mac_class("NSScreen"), "screens")
+  let high = height_of_screens()
+  for i in 0..mac_ask(all, "count")
+    let screen = mac_ask1(all, "objectAtIndex:", i)
+    let area = mac_numbers(screen, "frame", 4)
+    push(out, Screen(name=said_by(mac_ask(screen, "localizedName")), x=int(area[0]), y=int(high - area[1] - area[3]), w=int(area[2]), h=int(area[3])))
+  return out
+
+fn rate_of_mac(mac: Mac) -> int
+  let screen = mac_ask(mac.window, "screen")
+  if screen == 0
+    return 60
+  return max(mac_ask(screen, "maximumFramesPerSecond"), 30)
+
+# Takes how large the window is now, and whether the keys go to it.
+fn look_around_mac(d: Direct, y: Wayland, mac: Mac)
+  if platform() != "mac"
+    return
+  let area = mac_numbers(mac.view, "frame", 4)
+  let scale = int(mac_number(mac.window, "backingScaleFactor") * 120.0 + 0.5)
+  let w = int(area[2] + 0.5)
+  let h = int(area[3] + 0.5)
+  if w > 0 and h > 0 and (w != y.w or h != y.h or scale != y.scale)
+    y.scale = max(scale, 30)
+    d.dpi = y.scale * 96 // 120
+    resize_wayland(d, y, w, h)
+  y.large = is_mac_large(mac)
+  y.full = is_mac_full(mac)
+  let small = is_so(mac.window, "isMiniaturized")
+  if d.small and not small
+    d.skipped = true
+    note(d, 516)
+  d.small = small
+  let focused = is_so(mac.window, "isKeyWindow")
+  if focused != d.focused
+    d.focused = focused
+    note(d, pick_int(focused, keys_came, keys_left))
+    if not focused
+      leave_keys(d, y, mac)
+  if mac_ask(mac.asks, "count") > 0
+    mac_ask(mac.asks, "removeAllObjects")
+    note(d, close_event)
+
+# Events.
+
+# Puts what happened into `d.waiting`.
+fn look_at_mac(window: Window, d: Direct, y: Wayland, mac: Mac)
+  if platform() != "mac"
+    return
+  let pool = o_begin()
+  hear_mac(window, d, y, mac)
+  look_around_mac(d, y, mac)
+  o_end(pool)
+
+# The next event of the program, or 0. With `takes`, it isn't there any more after that. A time below 0 has no end, and is in milliseconds.
+fn next_event(time: int, takes: bool) -> int
+  if platform() != "mac"
+    return 0
+  let until = 0
+  if time < 0
+    until = mac_ask(mac_class("NSDate"), "distantFuture")
+  else if time > 0
+    until = o_ask_number(o_class("NSDate"), o_name("dateWithTimeIntervalSinceNow:"), number(time) / 1000.0)
+  return o_ask4(the_app(), o_name("nextEventMatchingMask:untilDate:inMode:dequeue:"), -1, until, mac_text(mode_of_events), pick_int(takes, 1, 0))
+
+# Events that came for other windows of the program while this one asked. Each window has a list under its number, where all of the
+# program can find it.
+fn list_for(number: int, makes: bool) -> int
+  let all = mac_ask(mac_ask(mac_class("NSThread"), "mainThread"), "threadDictionary")
+  let name = mac_text(f"noice {number}")
+  let out = mac_ask1(all, "objectForKey:", name)
+  if out == 0 and makes
+    out = mac_ask(mac_class("NSMutableArray"), "array")
+    mac_ask2(all, "setObject:forKey:", out, name)
+  return out
+
+fn hear_mac(window: Window, d: Direct, y: Wayland, mac: Mac)
+  if platform() != "mac"
+    return
+  let own = list_for(mac.number, true)
+  while true
+    let event = 0
+    if mac_ask(own, "count") > 0
+      event = mac_ask(mac_ask(mac_ask1(own, "objectAtIndex:", 0), "retain"), "autorelease")
+      mac_ask1(own, "removeObjectAtIndex:", 0)
+    else
+      event = next_event(0, true)
+      if event == 0
+        return
+      let whose = mac_ask(event, "windowNumber")
+      if whose != mac.number and whose != 0 and mac_ask(event, "window") != 0
+        let list = list_for(whose, false)
+        if list != 0
+          mac_ask1(list, "addObject:", event)
+          mac.beside = true
+          continue
+    hear_event(window, d, y, mac, event)
+
+fn hear_event(window: Window, d: Direct, y: Wayland, mac: Mac, event: int)
+  let kind = mac_ask(event, "type")
+  let app = the_app()
+  if kind == 10 or kind == 11 or kind == 12
+    if mac_ask(event, "window") != mac.window or not hear_mac_key(d, y, mac, event, kind)
+      mac_ask1(app, "sendEvent:", event)
+    return
+  let button = 0
+  if kind == 1 or kind == 2 or kind == 6
+    button = 1
+  else if kind == 3 or kind == 4 or kind == 7
+    button = 3
+  else if kind == 25 or kind == 26 or kind == 27
+    let which = mac_ask(event, "buttonNumber")
+    if which >= 2 and which <= 4
+      button = which
+  if button == 0 and kind != 5 and kind != 22 or mac_ask(event, "window") != mac.window
+    mac_ask1(app, "sendEvent:", event)
+    return
+  let place = mac_numbers(event, "locationInWindow", 2)
+  let x = place[0]
+  let top = number(y.h) - place[1]
+  let inside = x >= 0.0 and top >= 0.0 and x < number(y.w) and top < number(y.h)
+  if kind == 5 or kind == 6 or kind == 7 or kind == 27
+    if d.buttons == 0 and not inside
+      if d.inside
+        d.inside = false
+        note(d, mouse_left)
+      mac_ask1(app, "sendEvent:", event)
+      return
+    y.x = x
+    y.y = top
+    if not d.inside
+      d.inside = true
+    point_mac(d.pointer)
+    let e = add_event(d, mouse_moved)
+    put_int32(e, 24, d.buttons)
+    put_mouse(window, d, y, e, 28)
+    later(d, e, "")
+  else if kind == 22
+    if inside
+      turn_mac_wheel(d, event)
+  else if kind == 1 or kind == 3 or kind == 25
+    # macOS pulls an edge from a few dots inside of the window on.
+    let edge = 4.0
+    let on_edge = d.resizes and not y.full and (x < edge or top > number(y.h) - edge or x > number(y.w) - edge)
+    if not inside or on_edge
+      # The title, its buttons and the edges are for macOS. This comes back when the mouse lets go.
+      mac_ask1(app, "sendEvent:", event)
+      return
+    if not is_so(mac.window, "isKeyWindow")
+      mac_ask1(mac.window, "makeKeyAndOrderFront:", 0)
+      mac_ask1(app, "activateIgnoringOtherApps:", 1)
+    y.x = x
+    y.y = top
+    d.inside = true
+    if kind == 1
+      # Ctrl and a click is a right click on Macs.
+      mac.turned = bit_and(mac_ask(event, "modifierFlags"), 262144) != 0
+      if mac.turned
+        button = 3
+    click_wayland(window, d, y, button, true)
+  else
+    if kind == 2 and mac.turned
+      button = 3
+      mac.turned = false
+    if bit_and(d.buttons, shift_left(1, button - 1)) == 0
+      mac_ask1(app, "sendEvent:", event)
+      return
+    y.x = x
+    y.y = top
+    click_wayland(window, d, y, button, false)
+
+# A trackpad says how many points something should move, and a wheel how many lines. One step of a wheel is 48 points in scroll.na.
+fn turn_mac_wheel(d: Direct, event: int)
+  let x = mac_number(event, "scrollingDeltaX")
+  let high = mac_number(event, "scrollingDeltaY")
+  if is_so(event, "hasPreciseScrollingDeltas")
+    x /= 48.0
+    high /= 48.0
+  if x == 0.0 and high == 0.0
+    return
+  let e = add_event(d, wheel_turned)
+  put_number(e, 24, 0.0 - x)
+  put_number(e, 28, high)
+  later(d, e, "")
+
+# As `wait_wayland`.
+fn wait_mac(d: Direct, y: Wayland, mac: Mac, longest: int) -> bool
+  if platform() != "mac"
+    return false
+  y.woken = false
+  let until = clock() + longest * 1000
+  while true
+    let pool = o_begin()
+    let time = longest
+    if longest >= 0
+      time = max((until - clock() + 999) // 1000, 0)
+    let looks = length(y.others) > 0
+    if looks and (time < 0 or time > 10)
+      # shortcut: macOS waits for its events or for files, so both take turns here, 100 times a second.
+      time = 10
+    let event = next_event(time, false)
+    let there = event != 0
+    if there and mac.beside
+      let whose = mac_ask(event, "windowNumber")
+      if whose != mac.number and whose != 0 and list_for(whose, false) != 0
+        y.woken = true
+    o_end(pool)
+    if looks and is_file_ready(y)
+      y.woken = true
+    if there or y.woken
+      return y.woken
+    if longest >= 0 and clock() >= until
+      return false
+  return false
+
+# One of `also_wait` can be read.
+fn is_file_ready(y: Wayland) -> bool
+  let count = length(y.others)
+  let which = bytes(count * 8)
+  for i, other in y.others
+    put_int32(which, i * 8, other)
+    put_byte(which, i * 8 + 4, 1)
+  if c_poll(which, count, 0) <= 0
+    return false
+  for i in 0..count
+    let k = count - 1 - i
+    if bit_and(get_byte(which, k * 8 + 6), 32) != 0
+      # It is closed.
+      remove(y.others, k)
+  return true
+
+# As `tell_wayland`. The first window waits for all of them.
+fn tell_mac(first: Window, window: Window)
+  let y = wayland_of(first)
+  if y.mac
+    y.mac.beside = true
+  let d = window.direct
+  if d
+    look_at_wayland(window, d)
+
+# The picture.
+
+# Brings what the processor drew onto the screen, through a picture on the card.
+fn show_on_mac(window: Window, d: Direct, y: Wayland, mac: Mac, glass: Glass)
+  if platform() != "mac" or length(d.parts) == 0 and not d.skipped
+    return
+  if glass.w != d.w or glass.h != d.h
+    d.skipped = true
+    window.soon = 1
+    return
+  let pool = o_begin()
+  if mac.last != 0
+    # The card may still read the picture.
+    mac_ask(mac.last, "waitUntilCompleted")
+    mac_ask(mac.last, "release")
+    mac.last = 0
+  if mac.sheet == 0 or mac.sheet_w != glass.w or mac.sheet_h != glass.h
+    mac_ask(mac.sheet, "release")
+    let about = o_ask4(o_class("MTLTextureDescriptor"), o_name("texture2DDescriptorWithPixelFormat:width:height:mipmapped:"), 80, glass.w, glass.h, 0)
+    mac.sheet = mac_ask1(mac.card, "newTextureWithDescriptor:", about)
+    mac.sheet_w = glass.w
+    mac.sheet_h = glass.h
+    d.parts = [0, 0, glass.w, glass.h]
+  for k in 0..length(d.parts) // 4
+    let x = d.parts[k * 4]
+    let top = d.parts[k * 4 + 1]
+    let w = d.parts[k * 4 + 2]
+    let h = d.parts[k * 4 + 3]
+    # Left, top and front, and then the size, with 8 bytes for each.
+    let area = bytes(48)
+    for i, n in [x, top, 0, w, h, 1]
+      put_address(area, i * 8, n)
+    o_ask4(mac.sheet, o_name("replaceRegion:mipmapLevel:withBytes:bytesPerRow:"), vk_address(area, area, 0), 0, glass.address + (top * glass.w + x) * 4, glass.w * 4)
+  d.parts = []
+  let shown = next_drawable(mac, y, glass.w, glass.h)
+  if shown == 0
+    d.skipped = true
+    window.soon = 15
+  else
+    let commands = mac_ask(mac.queue, "commandBuffer")
+    let copies = mac_ask(commands, "blitCommandEncoder")
+    mac_ask2(copies, "copyFromTexture:toTexture:", mac.sheet, mac_ask(shown, "texture"))
+    mac_ask(copies, "endEncoding")
+    mac_ask1(commands, "presentDrawable:", shown)
+    mac_ask(commands, "commit")
+    mac.last = mac_ask(commands, "retain")
+    y.shown = true
+  o_end(pool)
+
+# The next picture of the window, for this many dots, or 0 when macOS gives none.
+fn next_drawable(mac: Mac, y: Wayland, w: int, h: int) -> int
+  if platform() != "mac"
+    return 0
+  o_ask_number(mac.layer, o_name("setContentsScale:"), number(y.scale) / 120.0)
+  o_ask_size(mac.layer, o_name("setDrawableSize:"), number(w), number(h))
+  return mac_ask(mac.layer, "nextDrawable")
+
+fn close_mac(y: Wayland, mac: Mac)
+  if platform() != "mac" or mac.window == 0
+    return
+  let pool = o_begin()
+  if mac.last != 0
+    mac_ask(mac.last, "waitUntilCompleted")
+    mac_ask(mac.last, "release")
+  let all = mac_ask(mac_ask(mac_class("NSThread"), "mainThread"), "threadDictionary")
+  mac_ask1(all, "removeObjectForKey:", mac_text(f"noice {mac.number}"))
+  mac_ask1(mac.window, "orderOut:", 0)
+  mac_ask(mac.window, "close")
+  for each in [mac.sheet, mac.queue, mac.typer, mac.layer, mac.window]
+    mac_ask(each, "release")
+  mac.window = 0
+  # So that it's gone from the screen before the program goes on, which can take a while.
+  next_event(0, false)
+  o_end(pool)
+
+# `pointer` has the numbers of Windows, from `set_direct_pointer`.
+fn point_mac(pointer: int)
+  let name = "arrowCursor"
+  let at = find([32513, 32515, 32644, 32645, 32646, 32648, 32649], pointer)
+  if at >= 0
+    name = ["IBeamCursor", "crosshairCursor", "resizeLeftRightCursor", "resizeUpDownCursor", "openHandCursor", "operationNotAllowedCursor", "pointingHandCursor"][at]
+  mac_ask(mac_ask(mac_class("NSCursor"), name), "set")
+
+# What macOS does for all programs.
+
+fn is_mac_light() -> bool
+  if platform() != "mac"
+    return true
+  let pool = o_begin()
+  let settings = mac_ask(mac_class("NSUserDefaults"), "standardUserDefaults")
+  let out = said_by(mac_ask1(settings, "stringForKey:", mac_text("AppleInterfaceStyle"))) != "Dark"
+  o_end(pool)
+  return out
+
+# Such as "vi_VN", from "vi-VN" or "zh-Hans-CN".
+fn mac_language() -> text
+  if platform() != "mac"
+    return ""
+  let pool = o_begin()
+  let said = said_by(mac_ask(mac_ask(mac_class("NSLocale"), "preferredLanguages"), "firstObject"))
+  o_end(pool)
+  let out: [text] = []
+  for part in split(said, "-")
+    if length(part) != 4
+      push(out, part)
+  return join(out, "_")
+
+fn the_clipboard() -> int
+  if platform() == "mac"
+    a_ready()
+  return mac_ask(mac_class("NSPasteboard"), "generalPasteboard")
+
+const kind_of_text = "public.utf8-plain-text"
+
+fn mac_copied() -> text
+  if platform() != "mac"
+    return ""
+  let pool = o_begin()
+  let out = said_by(mac_ask1(the_clipboard(), "stringForType:", mac_text(kind_of_text)))
+  o_end(pool)
+  return out
+
+fn copy_on_mac(what: text) -> bool
+  if platform() != "mac"
+    return false
+  let pool = o_begin()
+  let board = the_clipboard()
+  mac_ask(board, "clearContents")
+  let out = bit_and(mac_ask2(board, "setString:forType:", mac_text(what), mac_text(kind_of_text)), 255) != 0
+  o_end(pool)
+  return out
+
+# The dots of a picture, as the file of a PNG picture.
+fn copy_picture_on_mac(file: text) -> bool
+  if platform() != "mac"
+    return false
+  let pool = o_begin()
+  let board = the_clipboard()
+  mac_ask(board, "clearContents")
+  let all = bytes(length(file))
+  for i in 0..length(file)
+    put_byte(all, i, file[i])
+  let data = o_ask_bytes(o_class("NSData"), o_name("dataWithBytes:length:"), all, length(file))
+  let out = bit_and(mac_ask2(board, "setData:forType:", data, mac_text("public.png")), 255) != 0
+  o_end(pool)
+  return out
+
+fn mac_copied_picture() -> text
+  if platform() != "mac"
+    return ""
+  let pool = o_begin()
+  let board = the_clipboard()
+  let data = mac_ask1(board, "dataForType:", mac_text("public.png"))
+  if data == 0
+    # Most programs of macOS give a TIFF, which macOS turns into a PNG with the number 4.
+    data = mac_ask1(board, "dataForType:", mac_text("public.tiff"))
+    if data != 0
+      let picture = mac_ask1(mac_class("NSBitmapImageRep"), "imageRepWithData:", data)
+      data = mac_ask2(picture, "representationUsingType:properties:", 4, mac_ask(mac_class("NSDictionary"), "dictionary"))
+  let out = ""
+  if data != 0
+    let count = mac_ask(data, "length")
+    let all = bytes(count)
+    vk_copy_out(all, mac_ask(data, "bytes"), count)
+    out = text_in_bytes(all, count)
+  o_end(pool)
+  return out
+
+fn is_mac_picture_there() -> bool
+  if platform() != "mac"
+    return false
+  let pool = o_begin()
+  let board = the_clipboard()
+  let kinds = mac_ask(board, "types")
+  let out = false
+  for kind in ["public.png", "public.tiff"]
+    out = out or bit_and(mac_ask1(kinds, "containsObject:", mac_text(kind)), 255) != 0
+  o_end(pool)
+  return out
+
+# Puts a file or a folder into the trash, as the Finder does.
+fn trash_on_mac(path: text) or mistake
+  if platform() == "mac"
+    let pool = o_begin()
+    let files = mac_ask(mac_class("NSFileManager"), "defaultManager")
+    let place = mac_ask1(mac_class("NSURL"), "fileURLWithPath:", mac_text(path))
+    let wrong = bytes(8)
+    let good = bit_and(o_ask3(files, o_name("trashItemAtURL:resultingItemURL:error:"), place, 0, vk_address(wrong, wrong, 0)), 255) != 0
+    let said = ""
+    if not good
+      said = said_by(mac_ask(address_in(wrong, 0), "localizedDescription"))
+    o_end(pool)
+    if not good
+      fail said

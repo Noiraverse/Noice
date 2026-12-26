@@ -13,6 +13,8 @@ use dots
 use gpu
 use fingers
 use keyboard
+use mac
+use metal
 use noice
 use onto
 use pads
@@ -377,7 +379,7 @@ fn open_on_linux(title: text, w: int, h: int, flags: int, plain: bool, scenes: b
     if own
       # A screen of Android that the processor drew on can't go to the card any more, and a phone has many dots. So the card has it from
       # the start.
-      if not plain and (variable("NOICE_DIRECT") == "vulkan" or platform() == "android" and variable("NOICE_DIRECT") != "processor")
+      if not plain and (variable("NOICE_DIRECT") == "vulkan" or (platform() == "android" or platform() == "mac") and variable("NOICE_DIRECT") != "processor")
         start_card(own, made.handle)
       else if not scenes
         say_who(own, "the processor")
@@ -401,6 +403,8 @@ fn opened_direct(title: text, w: int, h: int, flags: int, plain: bool) -> Window
 
 fn no_window() -> Window
   if platform() != "windows"
+    if platform() == "mac"
+      stop("macOS gave this program no window.")
     stop("This program found no desktop with Wayland to open its window in.")
     return Window()
   stop("Windows gave this program no window. " + trouble())
@@ -415,13 +419,17 @@ fn start_card(d: Direct, handle: int) -> bool
   let program = 0
   if platform() == "windows"
     program = w_program(0)
-  let v = start_vulkan(program, handle, variable("NOICE_DIRECT_PROCESSOR") == "1", d.scenes)
+  let v = Vulkan(plates=PlateParts())
+  if platform() == "mac"
+    v = start_metal(d)
+  else
+    v = start_vulkan(program, handle, variable("NOICE_DIRECT_PROCESSOR") == "1", d.scenes)
   if not v.ready
     d.why = v.why
     say_who(d, "the processor, because " + v.why)
     end_vulkan(v)
     return false
-  say_who(d, "Vulkan on " + v.card_name)
+  say_who(d, pick_text(platform() == "mac", "Metal", "Vulkan") + " on " + v.card_name)
   let dot = bytes(4)
   put_int32(dot, 0, 4294967295)
   if platform() != "windows"
@@ -2079,13 +2087,13 @@ fn show_direct(window: Window)
     image = next_picture(v)
   if image >= 0
     let back = back_bits(d.back)
-    if platform() != "windows" and platform() != "android"
+    if platform() != "windows" and platform() != "android" and platform() != "mac"
       # The desktop shows through this one, as through a canvas.
       back = canvas_bits(d.back)
     start_drawing(v, commands, pick_int(v.began, v.rest_pass, v.pass), v.frames[image], v.w, v.h, back)
     draw_window(window, d, v, commands, v.w, v.h)
     vk(v, cmd_end_pass, [commands])
-    if platform() != "windows" and platform() != "android"
+    if platform() != "windows" and platform() != "android" and platform() != "mac"
       copy_own_image(v, commands, image)
     mark_time(v)
   v.taken = -1
@@ -2098,13 +2106,13 @@ fn show_direct(window: Window)
   d.old_spares = take d.spares
   d.spares = []
   let good = true
-  if platform() != "windows" and platform() != "android" and image >= 0
+  if platform() != "windows" and platform() != "android" and platform() != "mac" and image >= 0
     good = submit(v, -1)
   else if image >= 0 or v.recorded
     good = submit(v, image)
   else
     forget_commands(v)
-  if platform() != "windows" and platform() != "android" and good and image >= 0
+  if platform() != "windows" and platform() != "android" and platform() != "mac" and good and image >= 0
     if not present_own(window, d, v)
       image = -1
   else if good and image >= 0
@@ -2181,6 +2189,8 @@ fn show_first(window: Window, d: Direct)
     return
   # Only now, with a picture in it, or it would be empty for a moment.
   d.shown = true
+  if platform() == "mac" and d.wayland and d.wayland.mac
+    show_mac(d.wayland.mac, true)
   if platform() != "windows"
     return
   w_show(window.handle, 5)

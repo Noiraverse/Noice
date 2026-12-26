@@ -5,6 +5,7 @@
 # and `DispCallFunc`, a part of Windows, calls it.
 
 use card
+use metal
 use scenes
 
 library "kernel32.dll"
@@ -14,7 +15,7 @@ library "kernel32.dll"
 library "oleaut32.dll"
   fn vk_call(object: int, place: int, how: int32, gives: int32, count: int32, kinds: int, values: int, result: bytes) -> int32 = "DispCallFunc"
 
-library "msvcrt.dll", "libc.so.6"
+library "msvcrt.dll", "libc.so.6", "libSystem.B.dylib"
   fn vk_copy(to: int, from: int, size: int) -> int = "memmove"
   fn vk_copy_in(to: int, from: bytes, size: int) -> int = "memmove"
   fn vk_copy_out(to: bytes, from: int, size: int) -> int = "memmove"
@@ -276,6 +277,8 @@ record Vulkan
   # Another number for each start of the card, and what plates.na made on it.
   life=0
   plates:PlateParts
+  # On a Mac: what stands for all of Vulkan there.
+  metal:Metal?
   # Whether pictures can say which forms they are seen as, whether the card measures each pass, how many billionths of a second its clock takes for a step, and the times of the last frame that is
   # done, in thousandths of a second.
   lists_forms=false
@@ -296,6 +299,10 @@ fn vk(v: Vulkan, which: int, values: [int]) -> int
   if v.lost and not v.ends
     # Drivers don't check much, and could end the program over what couldn't be made any more.
     return -4
+  if platform() == "mac"
+    if which >= cmd_barrier
+      v.recorded = true
+    return metal_call(v, which, values)
   if platform() != "windows"
     call_on_linux(v, v.functions[which], values)
   else
@@ -634,7 +641,7 @@ fn is_pipeline_made(v: Vulkan) -> bool
 
 # Whether the desktop shows through the picture of a window.
 fn is_window_clear() -> bool
-  return platform() != "windows" and platform() != "android"
+  return platform() != "windows" and platform() != "android" and platform() != "mac"
 
 # Each record of packs.na has two times four whole numbers, for all of its corners.
 fn record_input(v: Vulkan) -> int
@@ -651,7 +658,9 @@ const kinds_of_boxes = 3
 fn box_pipeline(v: Vulkan, which: int) -> int
   let at = which + pick_int(v.has_alpha, kinds_of_boxes, 0)
   if v.pipelines[at] == 0
-    if which == all_records
+    if platform() == "mac"
+      v.pipelines[at] = metal_boxes(v, which)
+    else if which == all_records
       v.pipelines[at] = shape_pipeline(v, [embed("records-packed.spv"), embed("records-ps.spv")], ["packed", "ps"], record_input(v))
     else if which == light_records
       v.pipelines[at] = shape_pipeline(v, [embed("records-light.spv"), embed("records-light-ps.spv")], ["light", "light_dot"], record_input(v))
@@ -1097,6 +1106,8 @@ fn drop_texture(v: Vulkan, which: int)
 
 # Pictures for a window of this size. False while it has none, as when it is hidden in the taskbar.
 fn has_images(v: Vulkan) -> bool
+  if platform() == "mac"
+    return has_metal_image(v)
   if platform() != "windows" and platform() != "android"
     return has_own_image(v)
   if platform() == "android" and v.surface == 0
@@ -1234,6 +1245,8 @@ fn next_picture(v: Vulkan) -> int
   for i in 0..2
     if not has_images(v)
       return -1
+    if platform() == "mac"
+      return pick_int(is_drawable_taken(v), 0, -1)
     if platform() != "windows" and platform() != "android"
       # There is only one, and `present_own` waited until it was copied.
       return 0

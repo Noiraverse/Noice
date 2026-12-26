@@ -6,6 +6,7 @@ use secret
 use tools
 use wayland
 use window
+use mackeys
 
 # What an input method said since its last "done", which is when it counts.
 record Method
@@ -82,6 +83,8 @@ fn tell_method(y: Wayland)
 
 fn want_method(window: Window, wanted: bool)
   let y = wayland_of(window)
+  if y.mac
+    want_mac_keys(y.mac, pick_int(wanted, types_text, no_typing))
   method_of(y).wanted = wanted
   tell_method(y)
 
@@ -90,6 +93,8 @@ fn place_method(window: Window, x: number, top: number, high: number)
   let y = wayland_of(window)
   let m = method_of(y)
   let much = 120.0 / number(y.scale)
+  if y.mac
+    place_mac_line(y.mac, y, x * much, top * much, high * much)
   let place = [int(x * much), int(top * much), 1, max(int(high * much), 1)]
   if place == m.place
     return

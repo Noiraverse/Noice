@@ -4,6 +4,8 @@
 # On Linux, folders are opened with "no links", and what is in them is reached from the open folder and not by its path. So
 # nobody can put a link in the place of a folder while this works in it. On Windows, a folder that is held open can't be
 # replaced.
+use apple
+use mac
 use noice
 use system
 use files
@@ -11,7 +13,7 @@ use folders
 use gpu
 use window
 
-library "libc.so.6"
+library "libc.so.6", "libSystem.B.dylib"
   fn c_openat(at: int32, path: text, how: int32, rights: int32) -> int32 = "openat"
   fn c_unlinkat(at: int32, path: text, how: int32) -> int32 = "unlinkat"
   fn c_renameat2(at: int32, from: text, there: int32, to: text, how: int32) -> int32 = "renameat2"
@@ -56,15 +58,14 @@ const as_file_arm = 559104
 # To write a file that isn't there yet: O_WRONLY, O_CREAT, O_EXCL and O_CLOEXEC.
 const as_new = 524481
 
-# What went wrong in the last call of the system on Linux.
+# What went wrong in the last call of the system, with the numbers of Linux.
 fn error_number() -> int
   let out = bytes(4)
+  if platform() == "mac"
+    copy_out(out, m_errno(), 4)
+    return linux_error(get_int32(out, 0))
   copy_out(out, c_errno(), 4)
   return get_int32(out, 0)
-
-fn unless_known() or mistake
-  if platform() == "mac"
-    fail "this only works on Linux and Windows"
 
 # Without slashes at the end, because "link/" is what the link leads to. Not `tidy`, which takes away spaces that belong to
 # the name.
@@ -135,7 +136,6 @@ fn may_go(path: text) -> text or mistake
 # The same with `own` as the person's own folder. It only asks and changes nothing, so paths_test.na can try it with a folder
 # that doesn't matter.
 fn may_go_beside(path: text, own: text) -> text or mistake
-  try unless_known()
   let out = try bare(path)
   let name = last_name(out)
   if name == "." or name == ".."
@@ -305,7 +305,7 @@ fn kind_at(at: int, path: text, about: bytes) -> int
   let how = 256
   if path == ""
     how = 4096
-  if c_statx(at, path, how, 2047, about) != 0
+  if about_file(at, path, how, about) != 0
     return 0
   return get_byte(about, 29) // 16
 
@@ -373,34 +373,34 @@ fn delete_at(at: int, path: text, copied: text) or mistake
     if kind_at(at, path, own) == 8 and kind_at(from_here, copied, bytes(256)) == 8 and size_in(own) != size_there(copied)
       fail last_name(path) + " was changed meanwhile"
   # This takes away a file or a link, and never a folder.
-  if c_unlinkat(at, path, 0) == 0
+  if unlink_in(at, path, false) == 0
     return
   let first = error_number()
   if first == 2
     # Somebody else was faster.
     return
-  # And this an empty folder. 512 is AT_REMOVEDIR.
-  if c_unlinkat(at, path, 512) == 0
+  # And this an empty folder.
+  if unlink_in(at, path, true) == 0
     return
   let second = error_number()
   if second == 20
     # It's no folder, so the first try says why.
-    fail last_name(path) + ": " + c_strerror(first)
+    fail last_name(path) + ": " + error_words(first)
   if second != 39 and second != 17
     # Something else than what is in it stops this, such as whose it is. So nothing in it may go either.
-    fail last_name(path) + ": " + c_strerror(second)
-  let folder = c_openat(at, path, pick_int(platform() == "android", as_folder_arm, as_folder), 0)
+    fail last_name(path) + ": " + error_words(second)
+  let folder = open_in(at, path, pick_int(platform() == "android", as_folder_arm, as_folder))
   if folder < 0
-    fail last_name(path) + ": " + c_strerror(error_number())
+    fail last_name(path) + ": " + error_words(error_number())
   empty_out(folder, copied) else problem
     c_close(folder)
     fail problem.message
   c_close(folder)
-  if c_unlinkat(at, path, 512) != 0 and error_number() != 2
-    fail last_name(path) + ": " + c_strerror(error_number())
+  if unlink_in(at, path, true) != 0 and error_number() != 2
+    fail last_name(path) + ": " + error_words(error_number())
 
 fn empty_out(folder: int, copied: text) or mistake
-  for name in try list_folder(f"/proc/self/fd/{folder}")
+  for name in try list_folder(path_of_open(folder))
     if copied == ""
       try delete_at(folder, name, "")
     else if is_present(in_folder(copied, name))
@@ -495,7 +495,7 @@ fn move_it(from: text, to: text) or mistake
       fail "Windows doesn't allow it. Another program may have it open"
   else
     # 1 is that nothing gets replaced.
-    if c_renameat2(from_here, from, from_here, to, 1) == 0
+    if rename_new(from, to) == 0
       return
     let wrong = error_number()
     if wrong == 17
@@ -510,7 +510,7 @@ fn move_it(from: text, to: text) or mistake
       if wrong == 22
         fail "a folder can't go into itself"
     if wrong != 18
-      fail c_strerror(wrong)
+      fail error_words(wrong)
   # It's another disk.
   try copy_it(from, to)
   delete_moved(from, to) else problem
@@ -524,15 +524,14 @@ fn rename_to_new(from: text, to: text) -> int
     if c_mkdir(to, 448) != 0
       return error_number()
   else
-    let new = c_open(to, as_new, 384)
+    let new = open_here(to, as_new, 384)
     if new < 0
       return error_number()
     c_close(new)
   if rename_path(from, to)
     return 0
   let wrong = error_number()
-  # 512 is for a folder.
-  c_unlinkat(from_here, to, pick_int(folder, 512, 0))
+  unlink_in(from_here, to, folder)
   return wrong
 
 # Some versions of Windows only say "not allowed" when a folder should go to another disk.
@@ -554,7 +553,6 @@ fn disk_there(path: text, how: int) -> int
   return get_int32(about, 28)
 
 fn copy_whole(from: text, to: text) or mistake
-  try unless_known()
   let old = bare(from) else problem
     fail "can't copy " + from + ": " + problem.message
   if not is_present(old)
@@ -603,9 +601,9 @@ fn copy_at(at: int, path: text, to: text) or mistake
   else if kind == 8
     try copy_file_at(at, path, to)
   else if kind == 4
-    let folder = c_openat(at, path, pick_int(platform() == "android", as_folder_arm, as_folder), 0)
+    let folder = open_in(at, path, pick_int(platform() == "android", as_folder_arm, as_folder))
     if folder < 0
-      fail last_name(path) + ": " + c_strerror(error_number())
+      fail last_name(path) + ": " + error_words(error_number())
     fill_folder(folder, to, about) else problem
       c_close(folder)
       fail problem.message
@@ -614,47 +612,41 @@ fn copy_at(at: int, path: text, to: text) or mistake
     fail last_name(path) + " is no file and no folder"
 
 fn fill_folder(folder: int, to: text, about: bytes) or mistake
-  let names = try list_folder(f"/proc/self/fd/{folder}")
+  let names = try list_folder(path_of_open(folder))
   # Only for this person until everything is in it.
   if c_mkdir(to, 448) != 0
-    fail last_name(to) + ": " + c_strerror(error_number())
+    fail last_name(to) + ": " + error_words(error_number())
   for name in names
     copy_at(folder, name, to + "/" + name) else problem
       delete_at(from_here, to, "") else more
         fail problem.message + ". A part of the copy is still there: " + more.message
       fail problem.message
   c_chmod(to, rights_in(about))
-  c_utimensat(from_here, to, times_in(about), 256)
+  set_times(to, times_in(about))
 
 fn copy_file_at(at: int, path: text, to: text) or mistake
-  let from = c_openat(at, path, pick_int(platform() == "android", as_file_arm, as_file), 0)
+  let from = open_in(at, path, pick_int(platform() == "android", as_file_arm, as_file))
   if from < 0
-    fail last_name(path) + ": " + c_strerror(error_number())
+    fail last_name(path) + ": " + error_words(error_number())
   let about = bytes(256)
   if kind_at(from, "", about) != 8
     c_close(from)
     fail last_name(path) + " is no file any more"
-  let new = c_open(to, as_new, 384)
+  let new = open_here(to, as_new, 384)
   if new < 0
     let wrong = error_number()
     c_close(from)
-    fail last_name(to) + ": " + c_strerror(wrong)
-  let wrong = 0
-  while wrong == 0
-    let count = c_sendfile(new, from, 0, 1073741824)
-    if count < 0
-      wrong = error_number()
-    else if count == 0
-      break
+    fail last_name(to) + ": " + error_words(wrong)
+  let wrong = copy_open(from, new)
   c_close(from)
   c_fchmod(new, rights_in(about))
   if c_close(new) != 0 and wrong == 0
     # A disk in a network can say only now that it's full.
     wrong = error_number()
   if wrong != 0
-    c_unlinkat(from_here, to, 0)
-    fail last_name(path) + ": " + c_strerror(wrong)
-  c_utimensat(from_here, to, times_in(about), 256)
+    unlink_in(from_here, to, false)
+    fail last_name(path) + ": " + error_words(wrong)
+  set_times(to, times_in(about))
 
 # A number of 8 bytes, or an address.
 fn put_long(what: bytes, at: int, value: int)
@@ -714,6 +706,8 @@ fn trash_it(path: text) or mistake
   let whole = try whole_path(path)
   if platform() == "windows"
     try trash_there(whole)
+  else if platform() == "mac"
+    try trash_on_mac(path)
   else
     try trash_here(path, whole)
 
@@ -779,16 +773,16 @@ fn trash_into(trash: text, path: text, was: text) or mistake
     if i > 1
       new = f"{short}.{i}"
     let info = f"{trash}/info/{new}.trashinfo"
-    let opened = c_open(info, as_new, 384)
+    let opened = open_here(info, as_new, 384)
     if opened < 0
       if error_number() == 17
         continue
-      fail c_strerror(error_number())
+      fail error_words(error_number())
     let whole = c_write(opened, what, length(what)) == length(what)
     if c_close(opened) != 0 or not whole
-      c_unlinkat(from_here, info, 0)
+      unlink_in(from_here, info, false)
       fail "the disk may be full"
-    if c_renameat2(from_here, path, from_here, f"{trash}/files/{new}", 1) == 0
+    if rename_new(path, f"{trash}/files/{new}") == 0
       return
     let wrong = error_number()
     if wrong == 22 or wrong == 38
@@ -796,11 +790,11 @@ fn trash_into(trash: text, path: text, was: text) or mistake
       wrong = rename_to_new(path, f"{trash}/files/{new}")
       if wrong == 0
         return
-    c_unlinkat(from_here, info, 0)
+    unlink_in(from_here, info, false)
     if wrong == 18
       fail "it's on another disk than the trash"
     if wrong != 17
-      fail c_strerror(wrong)
+      fail error_words(wrong)
   fail "the trash has too many with this name"
 
 fn make_folders(path: text)

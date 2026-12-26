@@ -4,6 +4,7 @@
 # in their order. So buffers and pictures that change in between are ready before the pass begins.
 use direct
 use gpu
+use metal
 use noice
 use plates
 use shaders
@@ -422,6 +423,9 @@ fn put_values_in(often: Often, values: [int])
     put_address(often.all, 168 + i * 24, value)
 
 fn call_again(v: Vulkan, often: Often)
+  if platform() == "mac"
+    metal_again(v, often)
+    return
   if platform() != "windows"
     call_often(v, v.functions[often.which], often.all, often.count)
     return
@@ -589,6 +593,8 @@ fn open_scenes(title: text, w: int, h: int, flags: int) -> Window
     if window.direct
       why = window.direct.why
       close_direct(window, window.direct)
+    if platform() == "mac"
+      stop("This program can't open its window: " + why + ".")
     stop("This program needs a graphics card with Vulkan, and that didn't work here: " + why + ". A newer driver for the graphics card may help.")
   return no_window()
 

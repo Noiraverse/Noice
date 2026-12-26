@@ -24,7 +24,7 @@ use window
 library "libmain.so"
   fn a_app() -> int = "android_app"
 
-library "libc.so.6"
+library "libc.so.6", "libSystem.B.dylib"
   fn a_read(file: int32, to: bytes, size: int) -> int = "read"
   fn a_write(file: int32, from: bytes, size: int) -> int = "write"
   fn a_read_to(file: int32, to: int, size: int) -> int = "read"

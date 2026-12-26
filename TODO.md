@@ -23,7 +23,7 @@ This is the state after v0.1.5. The first two parts come before anything new.
 
 ## Windows through Win32 and Vulkan
 
-Noice needs no SDL any more. Linux has a part of its own below, and Macs come later.
+Noice needs no SDL any more. Linux has a part of its own below, and so do Macs.
 
 A window begins with the processor, in `plain.na` and `dots.na`, and Windows copies the picture onto the screen. When drawing takes the processor more than 3 ms in many frames, or a tenth of the time, the window moves to Vulkan, called through its C interface from `direct.na` and `vulkan.na`. Windows of `open_quick` never move, and neither does one without a card for Vulkan. `NOICE_DIRECT=vulkan` begins with the card, `NOICE_DIRECT=processor` never takes it, and `NOICE_DIRECT=move` is for tests and moves after the second frame. `NOICE_DIRECT_WAITS=chain` leaves the wait for the screen to the driver, to compare the two. `NOICE_DIRECT_SAYS=1` prints who draws, and why it isn't the card. `NOICE_DIRECT_PROCESSOR=1` also takes a Vulkan that runs on the processor, which is for tests.
 
@@ -39,7 +39,7 @@ What is missing:
 - At 150%, a small copy of a picture and the edges of a slanted line look a little different after a window moves to the card. It is hardly visible. `window_test.na part moves` with `NOICE_DIRECT=move` shows it, also in Wine.
 - Passes of a program's own, from v0.1.1, passed their test on an Intel UHD 770 and an RTX 4070 Ti SUPER, and Vulkan's validation layer found no mistake. No card from AMD has drawn them yet.
 - All tests on the RTX ran on a hidden desktop. The speed of a window on the shown screen was not measured.
-- Windows on Macs.
+- For Macs: shaders of a program and 3D (Metal needs them in its own language, so SPIR-V has to be translated), sound, gamepads, notifications, files dropped on a window, emoji in color (they are pictures in the table `sbix`), drawing while somebody pulls an edge, and an app with an icon from `noira build`.
 
 ## Windows on Linux
 

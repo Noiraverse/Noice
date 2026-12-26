@@ -1,5 +1,7 @@
 # Files that others made. A model may only name files in its own folder, and nothing is read or decoded before its size is known.
+use apple
 use noice
+use paths
 use system
 use png
 use window
@@ -17,7 +19,7 @@ library "kernel32.dll"
   fn move_handle(which: int, to: int, now: int, from: int32) -> bool = "SetFilePointerEx"
   fn read_handle(which: int, to: bytes, count: int32, done: bytes, how: int) -> bool = "ReadFile"
 
-library "libc.so.6"
+library "libc.so.6", "libSystem.B.dylib"
   fn real_path(path: text, out: bytes) -> int = "realpath"
   fn c_readlink(path: text, out: bytes, size: int) -> int = "readlink"
   fn c_statx(folder: int32, path: text, flags: int32, mask: int32, out: bytes) -> int32 = "statx"
@@ -266,7 +268,7 @@ record Rights kind=0 rights=0 owner=0 group=0
 fn rights_of(file: text) -> Rights?
   let about = bytes(256)
   if platform() != "windows"
-    if c_statx(-100, file, 0, 2047, about) != 0
+    if about_file(from_here, file, 0, about) != 0
       return none
   let mode = get_byte(about, 28) + get_byte(about, 29) * 256
   return Rights(kind=mode // 4096, rights=mode % 4096, owner=get_int32(about, 20), group=get_int32(about, 24))
@@ -313,7 +315,7 @@ fn private_beside(file: text, folder: text) -> text or mistake
     for i in 1..1000
       let new = f"{folder}.saving{i}"
       # It makes a new file to write into, and never opens one that is there. A program started by this one doesn't get it.
-      let opened = c_open(new, 524481, rights)
+      let opened = open_here(new, as_new, rights)
       if opened >= 0
         c_close(opened)
         return new

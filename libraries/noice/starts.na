@@ -1,5 +1,6 @@
 # Starting other programs on Linux, for jobs.na. The C library does it. Each program gets a group of its own, so that what it starts
 # itself ends with it.
+use apple
 use card
 use copies
 use files
@@ -10,7 +11,7 @@ use system
 use vulkan
 use wayland
 
-library "libc.so.6"
+library "libc.so.6", "libSystem.B.dylib"
   fn c_start(number: bytes, path: text, ends: bytes, how: bytes, words: bytes, around: int) -> int32 = "posix_spawn"
   fn c_new_ends(ends: bytes) -> int32 = "posix_spawn_file_actions_init"
   fn c_end_ends(ends: bytes) -> int32 = "posix_spawn_file_actions_destroy"
@@ -47,10 +48,9 @@ fn place_on_linux(name: text) -> text
 # A pipe. The app reads or writes the end `own` without waiting, and the other program only gets the other one.
 fn two_ends_on_linux(own: int) -> [int] or mistake
   let ends = bytes(8)
-  # 524288 is for not handing it down.
-  if c_new_pipe(ends, 524288) != 0
+  if both_ends(ends) != 0
     fail linux_problem(error_number())
-  c_change_open(get_int32(ends, own * 4), 4, 2048)
+  never_wait(get_int32(ends, own * 4))
   return [get_int32(ends, 0), get_int32(ends, 4)]
 
 fn start_on_linux(job: Job, program: text, words: [text], folder: text, talks: bool) or mistake
@@ -71,14 +71,16 @@ fn start_on_linux(job: Job, program: text, words: [text], folder: text, talks: b
     c_open_end(ends, 0, "/dev/null", 0, 0)
   c_put_end(ends, said[1], 1)
   c_put_end(ends, said[1], 2)
-  c_close_from(ends, 3)
+  if platform() != "mac"
+    c_close_from(ends, 3)
   if folder != ""
     c_begin_in(ends, folder)
   # Its own group, and the usual signals: 2, 4 and 8. Number 13 is the one that `write_on_linux` turns off.
   let signals = bytes(128)
   put_int32(signals, 0, 4096)
   c_usual_signals(way, signals)
-  c_set_way(way, 14)
+  # On a Mac, 16384 closes all that isn't given to it here.
+  c_set_way(way, pick_int(platform() == "mac", 16398, 14))
   # The words one behind the other, and the address of each.
   let all = join(words, zero) + zero
   let what = bytes(length(all))
@@ -90,10 +92,8 @@ fn start_on_linux(job: Job, program: text, words: [text], folder: text, talks: b
     put_address(list, i * 8, at)
     at += length(word) + 1
   # `environ` in the C library has what the app itself was told, with all changes since.
-  let around = bytes(8)
-  vk_copy_out(around, c_function_in(0, "environ"), 8)
   let number = bytes(4)
-  let code = c_start(number, program, ends, way, list, address_in(around, 0))
+  let code = c_start(number, program, ends, way, list, place_of_variables())
   c_end_ends(ends)
   c_end_way(way)
   c_close(said[1])
@@ -113,21 +113,21 @@ fn linux_problem(code: int) -> text
   if code == 2
     return "there is no such program"
   if code == 13 or code == 1
-    return "Linux doesn't allow it"
+    return name_of_system() + " doesn't allow it"
   if code == 8
     return "it is no program for this computer"
   if code == 7
-    return "its words are too long for Linux"
+    return "its words are too long for " + name_of_system()
   if code == 23 or code == 24
     return "too many files are open"
-  return f"Linux gave the number {code}"
+  return f"{name_of_system()} gave the number {code}"
 
 # Whether it has ended, with the code in `out`, which is below 0 when a signal ended it. The system keeps its number until
 # `end_on_linux`, so no other program can get it meanwhile.
 fn has_ended_on_linux(job: Job, out: bytes) -> bool
   let about = bytes(128)
   # 1 is one program, and the rest is: when it has ended, without waiting, and without letting go of it.
-  if c_look_after(1, job.handle, about, 16777216 + 5) != 0
+  if look_after(job.handle, about, 16777216 + 5) != 0
     put_int32(out, 0, 1)
     return true
   if get_int32(about, 16) == 0
@@ -174,17 +174,20 @@ fn end_on_linux(job: Job)
         stop_on_linux(job, true)
       sleep(2000)
     # Now its number is free, if it has ended.
-    c_look_after(1, job.handle, bytes(128), 5)
+    look_after(job.handle, bytes(128), 5)
 
 # Opens a page, a file or a folder with the program that the person chose for it. xdg-open knows that one. A shell starts it and ends at
 # once, so that nothing waits, and what it opens doesn't end with the app.
 fn is_opened_on_linux(address: text) -> bool
-  if place_on_linux("xdg-open") == ""
+  let opener = "xdg-open"
+  if platform() == "mac"
+    opener = "/usr/bin/open"
+  else if place_on_linux(opener) == ""
     return false
   let job = Job()
-  start_on_linux(job, "/bin/sh", ["sh", "-c", "xdg-open \"$1\" >/dev/null 2>&1 &", "sh", address], "", false) else problem
+  start_on_linux(job, "/bin/sh", ["sh", "-c", opener + " \"$1\" >/dev/null 2>&1 &", "sh", address], "", false) else problem
     return false
   # Until the shell has ended.
-  c_look_after(1, job.handle, bytes(128), 4)
+  look_after(job.handle, bytes(128), 4)
   c_close(job.output)
   return true

@@ -17,7 +17,7 @@ use system
 use vulkan
 use wayland
 
-library "libc.so.6"
+library "libc.so.6", "libSystem.B.dylib"
   fn c_give(socket: int32, what: bytes, size: int, how: int32) -> int = "send"
   fn c_take(socket: int32, to: int, size: int, how: int32) -> int = "recv"
   fn c_set_socket(socket: int32, level: int32, what: int32, value: bytes, size: int32) -> int32 = "setsockopt"

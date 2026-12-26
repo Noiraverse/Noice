@@ -4,7 +4,7 @@
 
 An open-source, AI-first graphics and GUI framework for games and apps, made for [Noira](https://github.com/Noiraverse/Noira) and inspired by Qt. Designed for less code and fast drawing.
 
-**Status:** early, and names can still change. Everything here works on Windows and has tests there. Windows on Linux are new and still miss a lot, as [Systems](#systems) says. Macs come later. The first real program is [NoirEngine's project manager](https://github.com/Noiraverse/NoirEngine/tree/main/manager). Noice needs Noira 0.3.26 or later.
+**Status:** early, and names can still change. Everything here works on Windows and has tests there. Windows on Linux are new and still miss a lot, as [Systems](#systems) says. Macs are newer still: windows open there and Metal draws them. The first real program is [NoirEngine's project manager](https://github.com/Noiraverse/NoirEngine/tree/main/manager). Noice needs Noira 0.3.59 or later.
 
 ## A small app
 
@@ -75,11 +75,11 @@ On Linux, Noice opens windows too since v0.1.14. It speaks to the desktop itself
 
 On Android, a program is an app with one window that fills the screen, and `noira build app.na --for android` makes the file to install. The graphics card draws it through Vulkan, or the processor where that doesn't work. On a GT 8 Pro, a list scrolled at the 90 pictures a second of its screen and took 7% of one processor core that way, and 85% with the processor alone. Taps, scrolling, turning the phone and typing with its keyboard work, tried on a realme GT 8 Pro. Text can be copied to and from other apps, with Android's own menu when a finger is held on a text box, which needs Noira 0.3.28. Sound needs Noira 0.3.31. The checks of `sound_test.na` passed on that phone, except for one about a very short sound that was left out because a program without a window begins too slowly for it, and Android counted no gaps in a steady tone. Pictures and sounds that the program loads go into the app with lines such as `files sounds` in `app.txt`, from Noira 0.3.34 on. Nobody tried shaders and 3D there yet. While the app isn't on the screen, the program rests and is silent.
 
-Macs are postponed.
+**Macs** with Apple's own processors have windows, mouse, keyboard, input methods, the clipboard and the trash, and Metal draws the boxes, letters and pictures. The tests cover less there than on the other systems. Shaders of a program, 3D, sound, gamepads, notifications, files dropped on a window and emoji in color don't work on Macs yet.
 
 ## Tests
 
-With [Noira](https://github.com/Noiraverse/Noira) 0.3.26 or later:
+With [Noira](https://github.com/Noiraverse/Noira) 0.3.59 or later:
 
 ```sh
 noira build tests.na --out build/tests.exe

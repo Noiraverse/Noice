@@ -261,12 +261,15 @@ fn fonts_for(font: Font, code: int, emoji: bool) -> [text]
   let out = copy(font.added)
   let windows = "C:/Windows/Fonts/"
   let linux = "/usr/share/fonts/"
+  let mac = "/System/Library/Fonts/"
   if emoji or code >= 126976 and code < 131072 or code >= 8960 and code < 9216 or code >= 9728 and code < 10176 or code >= 11008 and code < 11264
     for name in ["seguiemj.ttf", "seguisym.ttf"]
       push(out, windows + name)
     for name in ["truetype/noto/NotoColorEmoji.ttf", "noto/NotoColorEmoji.ttf", "google-noto-color-emoji-fonts/NotoColorEmoji.ttf", "truetype/ancient-scripts/Symbola_hint.ttf"]
       push(out, linux + name)
     push(out, android_fonts + "NotoColorEmoji.ttf")
+    # shortcut: the emoji of macOS are pictures in a table of its own, which font.na can't read yet. These are plain ones.
+    push(out, mac + "Apple Symbols.ttf")
   if code >= 4352 and code < 4608 or code >= 11904 and code < 55296 or code >= 63744 and code < 64256 or code >= 65072 and code < 65520 or code >= 131072 and code < 262144
     if font.language == ""
       font.language = language_now()
@@ -275,15 +278,19 @@ fn fonts_for(font: Font, code: int, emoji: bool) -> [text]
     let language = font.language
     let names = ["msyh.ttc", "msyh.ttf", "simsun.ttc", "YuGothM.ttc", "msgothic.ttc", "malgun.ttf", "msjh.ttc"]
     let which = "2"
+    let own = ["Hiragino Sans GB.ttc", "STHeiti Light.ttc"]
     if starts_with(language, "ja")
       names = ["YuGothM.ttc", "YuGothR.ttc", "meiryo.ttc", "msgothic.ttc", "msyh.ttc", "simsun.ttc", "malgun.ttf"]
       which = "0"
+      own = ["ヒラギノ角ゴシック W3.ttc", "Hiragino Sans GB.ttc"]
     else if starts_with(language, "ko")
       names = ["malgun.ttf", "gulim.ttc", "msyh.ttc", "YuGothM.ttc", "simsun.ttc"]
       which = "1"
+      own = ["AppleSDGothicNeo.ttc", "Hiragino Sans GB.ttc"]
     else if starts_with(language, "zh_TW") or starts_with(language, "zh_HK")
       names = ["msjh.ttc", "mingliu.ttc", "msyh.ttc", "simsun.ttc", "YuGothM.ttc", "malgun.ttf"]
       which = "3"
+      own = ["STHeiti Light.ttc#1", "Hiragino Sans GB.ttc"]
     for name in names
       push(out, windows + name)
     # Letters that few people use, such as in names.
@@ -291,6 +298,10 @@ fn fonts_for(font: Font, code: int, emoji: bool) -> [text]
     for name in ["opentype/noto/NotoSansCJK-Regular.ttc", "noto-cjk/NotoSansCJK-Regular.ttc", "google-noto-sans-cjk-fonts/NotoSansCJK-Regular.ttc"]
       push(out, linux + name + "#" + which)
     push(out, android_fonts + "NotoSansCJK-Regular.ttc#" + which)
+    # Korean letters are in none of the others.
+    push(own, "AppleSDGothicNeo.ttc")
+    for name in own
+      push(out, mac + name)
     for name in ["truetype/wqy/wqy-microhei.ttc", "truetype/wqy/wqy-zenhei.ttc", "truetype/droid/DroidSansFallbackFull.ttf", "truetype/nanum/NanumGothic.ttf", "truetype/fonts-japanese-gothic.ttf"]
       push(out, linux + name)
   let script = script_of(code)
@@ -309,6 +320,8 @@ fn fonts_for(font: Font, code: int, emoji: bool) -> [text]
     push(out, linux + name)
   for name in ["Roboto-Regular.ttf", "NotoSans-Regular.ttf", "NotoSansSymbols-Regular-Subsetted.ttf", "NotoSansSymbols-Regular-Subsetted2.ttf"]
     push(out, android_fonts + name)
+  for name in ["SFNS.ttf", "SFArabic.ttf", "SFHebrew.ttf", "Supplemental/Arial Unicode.ttf", "Apple Symbols.ttf"]
+    push(out, mac + name)
   return out
 
 # The colors of an emoji, from the layers in the table COLR, each an outline in one color. Empty when the font has none.

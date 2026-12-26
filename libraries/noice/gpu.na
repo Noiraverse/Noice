@@ -100,6 +100,7 @@ fn shader_name(source: text, start: text, form: text) -> text
 #   glslc -x hlsl -w -fshader-stage=vert -fentry-point=vs -fauto-combined-image-sampler -o records-vs.spv -
 # From records.hlsl come also records-packed.spv with `packed` as the first function, records-light.spv with `light`, and
 # records-light-ps.spv with `light_dot`.
+# metal.na says how those with .metal come from these.
 # It gets the text that `compiled` has as `source`, and the names here become those that `shader_name` gives then.
 fn own_code(name: text) -> text
   if name == "vs-102228084457013-261319562246835.spv"
@@ -107,10 +108,16 @@ fn own_code(name: text) -> text
   if name == "ps-64556818304363-20228338227709.spv"
     return embed("records-ps.spv")
   if name == "vs-69061389239664-20171059399509.spv"
+    if platform() == "mac"
+      return embed("model-vs.metal")
     return embed("model-vs.spv")
   if name == "ps-13182205964966-268389732775303.spv"
+    if platform() == "mac"
+      return embed("model-ps.metal")
     return embed("model-ps.spv")
   if name == "vs_bones-198710665717397-263533508226397.spv"
+    if platform() == "mac"
+      return embed("bones-vs.metal")
     return embed("bones-vs.spv")
   return ""
 
