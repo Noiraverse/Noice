@@ -3428,6 +3428,21 @@ fn open_strip(title: text, strip: Strip) -> Window?
 fn change_strip(window: Window, strip: Strip)
   do_change_strip(window, strip)
 
+# Locks the desktop on Linux and gives a window for a password that fills a screen, or none when the desktop doesn't allow that, when another
+# program has locked it, or on Windows. When it comes back, nothing else is on the screens any more. The window gets the keyboard, and the
+# other screens show the color behind it, `ui.back`. When its screen is unplugged, the window goes to another one.
+#
+# Only `unlock` unlocks it. After `close_window`, or when the program crashes, the desktop stays locked until a program locks it again and
+# unlocks it.
+#
+#   let window = noice.open_lock("Lock")
+fn open_lock(title: text) -> Window?
+  return do_open_lock(title)
+
+# Shows the desktop again, and gives whether that worked. Close the window after it.
+fn unlock(window: Window) -> bool
+  return do_unlock(window)
+
 # A window without a desktop on Linux, whose picture goes into memory, such as for the title that a window manager draws. `w` and `h`
 # are in dots, and `scale` says how many of them a point of `ui` has. The processor draws it, and it never waits for anything. None on
 # Windows. `begin` gets a `noice.Input` that the program fills in itself, and `take_sheet` comes in place of `show`.

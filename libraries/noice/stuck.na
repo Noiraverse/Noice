@@ -1,6 +1,7 @@
 # Windows that stick to the edges of the screen, such as a panel, a dock or the wallpaper. On Linux, the desktop needs the part
 # "wlr-layer-shell" for them, which labwc, Sway, Hyprland and KDE have and GNOME doesn't.
 use direct
+use locked
 use noice
 use system
 use tools
@@ -69,6 +70,8 @@ fn place_among(all: text, word: text, what: text) -> int
 
 # Gives the surface its place on the screen instead of the role of a window. False when the desktop can't do that.
 fn is_strip_made(y: Wayland, strip: Strip, title: text) -> bool
+  if strip.level == "lock"
+    return is_lock_made(y)
   if y.layers == 0
     return false
   # With 0, the desktop chooses the screen.

@@ -1,0 +1,173 @@
+# The lock screen on Linux, which the desktop needs the part "ext-session-lock" for. While it is locked, the desktop shows nothing else, also
+# when the program crashes. The window is on one screen, and a plain color covers each of the others.
+use direct
+use gpu
+use noice
+use system
+use tools
+use wayland
+use window
+use windows
+
+# What covers a screen without the window: the numbers of the screen, of its surface and of the role that this has, its size, and the
+# color that it shows now, or -1.
+record Cover screen=0 surface=0 role=0 w=0 h=0 color=-1 picture:Surface
+
+fn do_open_lock(title: text) -> Window?
+  if platform() == "windows"
+    return none
+  let d = Direct(said=bytes(8), message=bytes(48), title=title, dots=Stream(), pads=Pads())
+  # `is_strip_made` knows this level, which no program may choose.
+  let opened = open_on_linux(title, 0, 0, to_fit, false, false, d, Strip(level="lock", edges="top bottom left right"))
+  if not opened
+    return none
+  let window = as_app(opened, 1, 1)
+  let own = window.direct
+  if not own
+    return none
+  let y = wayland_of(window)
+  # The desktop always answers, and it may take until all other windows are gone from the screens. To stop waiting could leave it
+  # locked without anybody who can unlock it.
+  while not y.hidden and not y.locked and not y.lock_ends and not y.gone
+    hear_desktop(window, own, y)
+    if not y.locked and not y.lock_ends and not y.gone
+      is_ready(y.socket, 1, 1000)
+  if y.lock_ends or y.gone
+    close_window(window)
+    return none
+  fit_wayland(window, own, own.w, own.h)
+  return window
+
+fn do_unlock(window: Window) -> bool
+  let d = window.direct
+  if platform() == "windows" or not d
+    return false
+  let y = wayland_of(window)
+  if y.hidden
+    return true
+  if y.lock == 0 or not y.locked or y.lock_ends or y.gone
+    return false
+  say(y, y.lock, 2, [])
+  y.things[y.lock] = Thing.nothing
+  y.lock = 0
+  # Nothing may be drawn into the surfaces from here on.
+  y.ready = false
+  # With the answer, it is sure that the desktop got it, even when the program ends right after this.
+  return wait_for_desktop(window, d, y)
+
+# False when the desktop can't be locked by programs, or has no screen.
+fn is_lock_made(y: Wayland) -> bool
+  if y.lockers == 0 or length(y.screens) == 0
+    return false
+  y.fixed = true
+  y.lock = new_thing(y, Thing.lock)
+  say(y, y.lockers, 1, [y.lock])
+  place_lock(y)
+  for screen in y.screens
+    cover_screen(y, screen.id)
+  return true
+
+# Puts the window on the first screen, if there is one.
+fn place_lock(y: Wayland)
+  if length(y.screens) == 0
+    return
+  y.lock_screen = y.screens[0].id
+  for i, cover in y.covers
+    if cover.screen == y.lock_screen
+      drop_cover(y, i)
+      break
+  y.role = new_thing(y, Thing.lock_face)
+  say(y, y.lock, 1, [y.role, y.surface, y.lock_screen])
+
+fn cover_screen(y: Wayland, screen: int)
+  if screen == y.lock_screen
+    return
+  let cover = Cover(screen=screen, surface=new_thing(y, Thing.other), role=new_thing(y, Thing.cover))
+  say(y, y.compositor, 0, [cover.surface])
+  say(y, y.lock, 1, [cover.role, cover.surface, screen])
+  push(y.covers, cover)
+
+fn drop_cover(y: Wayland, i: int)
+  let old = remove(y.covers, i)
+  say(y, old.role, 0, [])
+  say(y, old.surface, 0, [])
+  y.things[old.role] = Thing.nothing
+  y.things[old.surface] = Thing.nothing
+  if old.picture
+    drop_picture(y, old.picture)
+
+# A new screen, while it is locked.
+fn lock_new_screen(y: Wayland, screen: int)
+  if y.lock == 0
+    return
+  if y.lock_screen == 0
+    place_lock(y)
+  else
+    cover_screen(y, screen)
+
+# A screen that is gone. The window goes to another one, with a surface of its own, because the old one had pictures already.
+fn lose_locked_screen(y: Wayland, screen: int)
+  if y.lock == 0
+    return
+  for i, cover in y.covers
+    if cover.screen == screen
+      drop_cover(y, i)
+      return
+  if y.lock_screen != screen
+    return
+  say(y, y.role, 0, [])
+  y.things[y.role] = Thing.nothing
+  y.role = 0
+  y.lock_screen = 0
+  y.ready = false
+  y.shown = false
+  y.frame = 0
+  for each in [y.viewport, y.fraction, y.surface]
+    if each != 0
+      say(y, each, 0, [])
+      y.things[each] = Thing.nothing
+  while length(y.sheets) > 0
+    drop_sheet(y, 0)
+  new_surface(y)
+  place_lock(y)
+
+fn hear_lock(d: Direct, y: Wayland, what: int)
+  if what == 0
+    y.locked = true
+  else if what == 1
+    # Another program has locked it, or the desktop ended this lock.
+    y.lock_ends = true
+    note(d, close_event)
+
+# The desktop says how large a cover has to be.
+fn hear_cover(y: Wayland, id: int, at: int)
+  for i in 0..length(y.covers)
+    if y.covers[i].role == id
+      say(y, id, 1, [half_at(y.heard, at)])
+      y.covers[i].w = get_int32(y.heard, at + 4)
+      y.covers[i].h = get_int32(y.heard, at + 8)
+      y.covers[i].color = -1
+      paint_cover(y, i)
+
+# The covers have the color behind everything in the window.
+fn paint_covers(y: Wayland)
+  for i in 0..length(y.covers)
+    if y.covers[i].w > 0 and y.covers[i].color != y.back
+      paint_cover(y, i)
+
+fn paint_cover(y: Wayland, i: int)
+  let w = y.covers[i].w
+  let h = y.covers[i].h
+  let surface = y.covers[i].surface
+  let made = new_sheet(y, w, h, 1)
+  if not made
+    return
+  c_fill_dots(made.place, y.back, w * h)
+  say(y, surface, 1, [made.id, 0, 0])
+  say(y, surface, 9, [0, 0, w, h])
+  say(y, surface, 6, [])
+  let old = take y.covers[i].picture
+  if old
+    drop_picture(y, old)
+  y.covers[i].picture = made
+  y.covers[i].color = y.back

@@ -22,6 +22,7 @@ fn main()
     stay()
   else if length(args()) > 0 and args()[0] == "screens"
     try_screens(t)
+    try_lock(t)
   else if length(args()) > 0
     try_touch(t)
   else if environment("NOICE_BAR") == "own"
@@ -381,6 +382,76 @@ fn try_screens(t: Test)
     same(t, "a panel on the second screen", "none", "one")
   same(t, "one screen again", screens_after(window, input, 1), "HEADLESS-1 0 0 1000x700")
   noice.close_window(window)
+
+# The lock screen: what others see of it, a password, a screen that comes and one that goes, and that only `unlock` unlocks.
+fn try_lock(t: Test)
+  let window = noice.open_lock("Lock")
+  if not window
+    same(t, "a lock screen", "none", "one")
+    return
+  let ui = noice.Ui()
+  ui.back = 1193046
+  same(t, "locking what is locked", text(not noice.open_lock("Again")), "true")
+  let word = ""
+  let begun = clock()
+  let hand = 0
+  let size = ""
+  let plugged = 0
+  let color = ""
+  while noice.next_frame(window, ui, [])
+    word = noice.password(ui, word, "Password")
+    noice.every(window, 0.05)
+    if hand == 0
+      size = f"{window.w}x{window.h}"
+      hand = start("python3", split("tools/hand.py|us|wait 1|move 100 23|click|key 35|key 23|wait 1", "|"), "", "")
+    if finished(hand) and plugged == 0
+      plugged = clock()
+      order("create_output")
+    if plugged != 0 and clock() - plugged > 1000000 and color == ""
+      color = dot_of("HEADLESS-3")
+      order("output HEADLESS-1 unplug")
+    if window.w == 1920 or clock() - begun > 20000000
+      break
+  same(t, "the size of a lock screen", size, "1000x700")
+  same(t, "a password", word, "hi")
+  same(t, "the color of another screen", color, "18 52 86")
+  same(t, "a lock screen whose screen is gone", f"{window.w}x{window.h}", "1920x1080")
+  # The password box is on the other screen now.
+  begun = clock()
+  while clock() - begun < 500000 and noice.next_frame(window, ui, [])
+    noice.password(ui, word, "Password")
+    noice.every(window, 0.05)
+  same(t, "the color of the screen that it went to", dot_of("HEADLESS-3"), "18 52 86")
+  # Closing it isn't unlocking.
+  noice.close_window(window)
+  let behind = noice.open_app("Behind", 400, 200)
+  let white = noice.Ui()
+  white.back = 16777215
+  begun = clock()
+  while clock() - begun < 1000000 and noice.next_frame(behind, white, [])
+    noice.every(behind, 0.05)
+  same(t, "that a closed lock screen shows no windows", text(dot_of("HEADLESS-3") != "255 255 255"), "true")
+  let again = noice.open_lock("Lock")
+  if again
+    same(t, "unlocking", text(noice.unlock(again)), "true")
+    noice.close_window(again)
+  else
+    same(t, "another lock screen", "none", "one")
+  begun = clock()
+  while clock() - begun < 1000000 and noice.next_frame(behind, white, [])
+    noice.every(behind, 0.05)
+  same(t, "that windows are there after unlocking", dot_of("HEADLESS-3"), "255 255 255")
+  noice.close_window(behind)
+
+# The color of the dot near the right bottom corner of a screen.
+fn dot_of(screen: text) -> text
+  let file = "build/screen.ppm"
+  finish_all(start("grim", ["-t", "ppm", "-o", screen, file], "", ""))
+  let seen = read_file(file) else ""
+  let at = length(seen) - 3 * 100
+  if at < 0
+    return "none"
+  return f"{seen[at]} {seen[at + 1]} {seen[at + 2]}"
 
 fn order(what: text)
   finish_all(start("swaymsg", split("-q " + what, " "), "", ""))

@@ -13,6 +13,7 @@ use fingers
 use gpu
 use keyboard
 use keymap
+use locked
 use methods
 use noice
 use paths
@@ -39,7 +40,7 @@ library "libc.so.6"
   fn c_variable(name: text) -> text = "getenv"
 
 # What a number stands for.
-enum Thing nothing registry answer frame base surface role toplevel shared picture seat pointer keyboard output place fraction edges copying offer source method strip touch other
+enum Thing nothing registry answer frame base surface role toplevel shared picture seat pointer keyboard output place fraction lock lock_face cover edges copying offer source method strip touch other
 
 # One picture of the window in memory that the desktop reads too. `stale` has the parts in which it is older than the window's own
 # picture, with four numbers each, and `free` says that the desktop doesn't need it any more.
@@ -95,6 +96,15 @@ record Wayland
   layers=0
   layers_version=0
   strip:Strip
+  # For the lock screen, in locked.na: the way to lock, the lock and whether the desktop has said that it is locked or that this is over, the
+  # screen that has the window, what covers the others, and whether the mouse is over one of those.
+  lockers=0
+  lock=0
+  locked=false
+  lock_ends=false
+  lock_screen=0
+  covers:[Cover]
+  elsewhere=false
   # The number of the last key or click.
   last_serial=0
   screens:[Output]
@@ -108,6 +118,7 @@ record Wayland
   role=0
   toplevel=0
   viewport=0
+  fraction=0
   frame=0
   scale=120
   w=0
@@ -381,7 +392,9 @@ fn hear(window: Window, d: Direct, y: Wayland, id: int, what: int, at: int, size
             if y.outputs_version >= 3
               say(y, screen.id, 0, [])
               y.things[screen.id] = Thing.nothing
+            let old = screen.id
             remove(y.screens, i)
+            lose_locked_screen(y, old)
             note_screens(d, y)
             break
     Thing.answer
@@ -399,6 +412,14 @@ fn hear(window: Window, d: Direct, y: Wayland, id: int, what: int, at: int, size
       take_scale(d, y, half_at(y.heard, at))
     Thing.role
       take_size(window, d, y, half_at(y.heard, at))
+    Thing.lock
+      hear_lock(d, y, what)
+    Thing.lock_face
+      y.next_w = get_int32(y.heard, at + 4)
+      y.next_h = get_int32(y.heard, at + 8)
+      take_size(window, d, y, half_at(y.heard, at))
+    Thing.cover
+      hear_cover(y, id, at)
     Thing.strip
       hear_strip(window, d, y, what, at)
     Thing.toplevel
@@ -508,6 +529,9 @@ fn know_part(y: Wayland, name: int, kind: text, version: int)
     let id = take_part(y, name, kind, y.outputs_version, Thing.output)
     push(y.screens, Output(id=id, number=name))
     ask_places(y)
+    lock_new_screen(y, id)
+  else if kind == "ext_session_lock_manager_v1"
+    y.lockers = take_part(y, name, kind, 1, Thing.other)
   else if kind == "zxdg_output_manager_v1"
     y.places_version = min(version, 3)
     y.places = take_part(y, name, kind, y.places_version, Thing.other)
@@ -641,8 +665,9 @@ fn open_wayland(title: text, w: int, h: int, flags: int, take d: Direct, strip: 
       hold_size(y, y.asked_w, y.asked_h)
       hold_most(y, y.asked_w, y.asked_h)
   if not y.hidden
-    # The desktop answers with a size of its own, or leaves it to the program.
-    say(y, y.surface, 6, [])
+    # The desktop answers with a size of its own, or leaves it to the program. A lock screen may not say anything before that.
+    if y.lock == 0
+      say(y, y.surface, 6, [])
     let until = clock() + 5000000
     while not y.ready and not y.gone and clock() < until
       hear_desktop(window, d, y)
@@ -672,15 +697,9 @@ fn is_surface_made(window: Window, d: Direct, y: Wayland, title: text, strip: St
   if y.methods != 0 and y.seat != 0
     method_of(y).id = new_thing(y, Thing.method)
     say(y, y.methods, 1, [method_of(y).id, y.seat])
-  y.surface = new_thing(y, Thing.surface)
-  say(y, y.compositor, 0, [y.surface])
   if y.viewporter == 0
     y.fractions = 0
-  if y.viewporter != 0
-    y.viewport = new_thing(y, Thing.other)
-    say(y, y.viewporter, 1, [y.viewport, y.surface])
-  if y.fractions != 0
-    say(y, y.fractions, 1, [new_thing(y, Thing.fraction), y.surface])
+  new_surface(y)
   for screen in y.screens
     y.scale = max(y.scale, screen.scale * 120)
   if strip
@@ -700,6 +719,17 @@ fn is_surface_made(window: Window, d: Direct, y: Wayland, title: text, strip: St
     y.own_edges = y.parts_of_window != 0
   return true
 
+# The surface of the window, with what belongs to it for scales such as 1.5.
+fn new_surface(y: Wayland)
+  y.surface = new_thing(y, Thing.surface)
+  say(y, y.compositor, 0, [y.surface])
+  if y.viewporter != 0
+    y.viewport = new_thing(y, Thing.other)
+    say(y, y.viewporter, 1, [y.viewport, y.surface])
+  if y.fractions != 0
+    y.fraction = new_thing(y, Thing.fraction)
+    say(y, y.fractions, 1, [y.fraction, y.surface])
+
 # The desktop finds the icon and the settings of a program by this name.
 fn name_of_program() -> text
   let parts = split(own_path(), "/")
@@ -708,7 +738,7 @@ fn name_of_program() -> text
 # Takes the window off the screen or brings it back. The desktop forgets all about it meanwhile.
 fn map_wayland(window: Window, d: Direct, shows: bool)
   let y = wayland_of(window)
-  if y.hidden or y.gone or shows == y.maps
+  if y.hidden or y.gone or shows == y.maps or y.lock != 0
     return
   y.maps = shows
   if shows and y.toplevel == 0
@@ -774,7 +804,10 @@ fn take_scale(d: Direct, y: Wayland, scale: int)
     resize_wayland(d, y, y.w, y.h)
 
 fn take_size(window: Window, d: Direct, y: Wayland, serial: int)
-  say(y, y.role, pick_int(y.toplevel == 0, 6, 4), [serial])
+  let word = pick_int(y.toplevel == 0, 6, 4)
+  if y.lock != 0
+    word = 1
+  say(y, y.role, word, [serial])
   y.ready = true
   let was = [d.w, d.h]
   let w = y.next_w
@@ -909,6 +942,7 @@ fn show_wayland(window: Window, d: Direct, glass: Glass)
   else if y.scale % 120 == 0
     say(y, y.surface, 8, [y.scale // 120])
   y.back = max(glass.back, 0) % 16777216
+  paint_covers(y)
   dress_window(y)
   say(y, y.surface, 6, [])
   send_said(y, -1)
@@ -1205,6 +1239,15 @@ fn put_mouse(window: Window, d: Direct, y: Wayland, e: bytes, at: int)
   put_number(e, at + 4, (y.y * scale - place[1]) / place[2])
 
 fn hear_mouse(window: Window, d: Direct, y: Wayland, what: int, at: int)
+  if y.lock != 0 and what == 0
+    y.elsewhere = half_at(y.heard, at + 4) != y.surface
+    if y.elsewhere
+      y.pointer_serial = half_at(y.heard, at)
+      y.shape_now = 0
+      show_shape(y, 1)
+  if y.elsewhere
+    y.elsewhere = what != 1
+    return
   if what == 0 or what == 2
     let from = pick_int(what == 0, 8, 4)
     y.x = heard_place(y, at + from)

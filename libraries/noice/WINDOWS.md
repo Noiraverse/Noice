@@ -241,6 +241,8 @@ fn main()
 
 With several screens, `screen` in `noice.Strip` is the name of the one that the window goes to, and the desktop chooses when it is empty. `noice.screens(window)` lists them, with their names, places and sizes. When a screen is plugged in or out, the next frame comes at once, so a program can compare the list with the one before. A panel closes with its screen, and `open_strip` gives none when no screen has that name.
 
+`noice.open_lock("Lock")` locks the desktop and gives a window that fills a screen, such as for `noice.password`. The other screens show the color `ui.back` of the window. It gives none when the desktop doesn't know this or another program has locked it already. Only `noice.unlock(window)` unlocks the desktop again. When the program closes the window or crashes, it stays locked, and a program has to lock and unlock it once more.
+
 A panel often has a connection of its own to the desktop or to another program. `noice.also_wait(window, socket)`, once before the loop, lets the next frame come as soon as there is something to read from it, so the program doesn't have to look again and again. It wants the number that the system has for the socket or the file. Read all of it in that frame, or the frames after it don't wait. Call `noice.stop_waiting(window, socket)` before you close it, and when the other side is gone.
 
 When the desktop itself ends, `next_frame` and `next_input` end like for a closed window. A program that asks first whether to save has two seconds to save by itself, and then it ends.

@@ -565,6 +565,8 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `tray_menu(window, file: text, tip: text, items: [text]) -> int`: an icon next to the clock with a menu. Gives which item was chosen, or -1
 - `hide_window(window) -> bool`, `show_window(window)`: the app goes on without its window, and brings it back
 - `open_strip(title: text, strip: Strip) -> Window?`: a window that sticks to the edges of the screen, such as a panel, on Linux. None where the desktop has no such windows. `noice.Strip(level="top", edges="bottom left right", w=0, h=48, keeps=48, margin=0, keys="none", screen="")` says where
+- `open_lock(title: text) -> Window?`: locks the desktop on Linux and gives a window that fills a screen, or none when that isn't possible
+- `unlock(window) -> bool`: shows the desktop again. Closing the window or a crash doesn't
 - `screens(window) -> [Screen]`: the screens on Linux, each with `name`, `x`, `y`, `w` and `h`. The next frame comes at once when one is plugged in or out
 - `change_strip(window, strip: Strip)`: another size, place or level, or the keyboard
 - `open_sheet(w: int, h: int, scale) -> Window?`, `size_sheet(window, w: int, h: int, scale)`: a window without a desktop on Linux, whose picture goes into memory

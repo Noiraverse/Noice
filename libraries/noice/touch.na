@@ -15,6 +15,9 @@ record Touch id=0 x=0.0 y=0.0 on_bar=false
 fn hear_touch(window: Window, d: Direct, y: Wayland, what: int, at: int)
   if what == 0
     let one = Touch(id=get_int32(y.heard, at + 12), x=heard_place(y, at + 16), y=heard_place(y, at + 20))
+    if y.lock != 0 and half_at(y.heard, at + 8) != y.surface
+      # It is on another screen, which only a color covers.
+      return
     let serial = half_at(y.heard, at)
     y.last_serial = serial
     if is_beside(y, half_at(y.heard, at + 8))
