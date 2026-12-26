@@ -453,6 +453,9 @@ const long_frame = 3000
 # program needs 0.14 ms to give the frame of a small window to an RTX 4070 Ti SUPER and show it, and 0.1 ms with an Intel UHD 770, so
 # the processor is as fast with shorter ones.
 const some_frame = 120
+# In the first `cold_time` of a window everything takes longer, so only frames with much more in them count there.
+const cold_time = 300000
+const cold_frame = 450
 const busy_period = 250000
 # In the first second of a window it's shorter, so that a game is on the card before anybody plays. It still needs `first_frames` of onto.na.
 const first_period = 80000
@@ -483,15 +486,18 @@ fn is_busy(window: Window, d: Direct, spent: int, now: int) -> bool
   d.busy_frames += pick_int(spent > 0, 1, 0)
   let time = now - d.busy_since
   let period = busy_period
+  let least = some_frame
+  if now - window.first_drawn < cold_time
+    least = cold_frame
   if now - window.first_drawn < 1000000
     period = first_period
   if time >= period
     # The average counts, because among thousands of short frames there are always some that took long for another reason.
-    d.is_busy = time < period * 4 and d.busy * 10 > time and d.busy >= d.busy_frames * some_frame
+    d.is_busy = time < period * 4 and d.busy * 10 > time and d.busy >= d.busy_frames * least
     d.busy = 0
     d.busy_frames = 0
     d.busy_since = now
-  return d.is_busy and spent >= some_frame
+  return d.is_busy and spent >= least
 
 fn move_to_vulkan(window: Window, d: Direct)
   let from = glass_of(window)
