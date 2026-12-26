@@ -2500,6 +2500,12 @@ fn pause_apps(ids: [text], on: bool) -> [text]
 fn forbid(what: text, on: bool) -> bool
   return asked_apps(forbid_there, yes_or_no(on) + what) != ""
 
+# As the owner of the phone, says in its own words who controls the phone: `locked` on the locked screen, and `paused` when the person opens
+# a paused app or does something that is forbidden. "" gives the words of Android back. False when it didn't work.
+fn owner_says(locked: text, paused: text) -> bool
+  let zero = from_bytes([0])
+  return asked_apps(owner_speaks, locked + zero + paused + zero) != ""
+
 # From here on, this app isn't the owner of the phone any more. Let all apps go on and allow everything first.
 fn leave_phone() -> bool
   return asked_apps(leave_owned, "") != ""

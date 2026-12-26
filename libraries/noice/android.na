@@ -804,6 +804,7 @@ const show_notifications = 13
 const lock_there = 14
 const may_lock_there = 15
 const ask_to_lock_there = 16
+const owner_speaks = 17
 
 # Longer answers than this don't come.
 const largest_copy = 16777216

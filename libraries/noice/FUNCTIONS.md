@@ -574,6 +574,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `owns_phone() -> bool`: whether this app is the owner of the phone, which `owner` in `app.txt` allows
 - `pause_apps(ids: [text], on: bool) -> [text]`: as the owner, pauses other apps or lets them go on. Gives back those that Android refuses
 - `forbid(what: text, on: bool) -> bool`: as the owner, forbids something such as "no_install_apps", or allows it again
+- `owner_says(locked: text, paused: text) -> bool`: as the owner, sets what the locked screen says about it, and what a person reads who opens a paused app
 - `leave_phone() -> bool`: stops being the owner
 - `open_notifications() -> bool`: opens the notifications of an Android phone, with `opens_notifications` in `app.txt`
 - `lock_phone() -> bool`: locks it, with `locks_phone` in `app.txt`, when the person has allowed that

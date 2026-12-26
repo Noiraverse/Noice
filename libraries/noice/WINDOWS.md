@@ -367,6 +367,8 @@ noice.forbid("no_install_apps", true)
 
 Nobody can open a paused app until `noice.pause_apps(ids, false)`. Android doesn't pause some, such as the one for calls, and these come back in `refused`. `paused` in `noice.apps()` says which ones are, also to a home screen that isn't the owner. `noice.forbid` takes the words of Android's [UserManager](https://developer.android.com/reference/android/os/UserManager), such as "no_config_date_time". The phone doesn't let anyone remove its owner, so give the person a button that lets all apps go on, allows everything again and calls `noice.leave_phone()`. Without it, only a reset of the phone helps.
 
+Android talks about an organization and its rules in these places. `noice.owner_says("This phone is in the quiet mode", "Paused until tomorrow at 7")` puts your own words on the locked screen and into the message about a paused app, and it needs Noira 0.3.70 or newer.
+
 `noice.open_notifications()` opens the notifications, and needs only the line `opens_notifications` in `app.txt`. `noice.lock_phone()` locks the phone, from Android 9 on. It needs the line `locks_phone`, and the person has to allow it in the settings for accessibility, because Android has no other way that still lets a finger or a face open the phone. So ask for it only when the person wants to use it:
 
 ```
