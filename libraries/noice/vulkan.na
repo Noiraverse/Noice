@@ -289,10 +289,6 @@ record Vulkan
   clock_step=0.0
   pass_times:[number]
 
-# Whether the system lends the pictures that the window shows. On Linux it has one of its own, as card.na says.
-fn is_lent() -> bool
-  return platform() == "windows" or platform() == "android"
-
 # Calls one of Vulkan's functions. Each value takes 8 bytes, which is right for whole numbers of 32 bits too, and none of the
 # functions here takes any other. What comes back is the result of Vulkan: 0 is for success, and mistakes are below 0.
 fn vk(v: Vulkan, which: int, values: [int]) -> int
@@ -413,7 +409,7 @@ fn start_vulkan(program: int, window: int, processor: bool, scenes: bool) -> Vul
       if platform() == "android" and i == create_surface
         asked = "vkCreateAndroidSurfaceKHR"
       let place = ask_place(v, find_function, [v.instance, letters_at(v, asked)])
-      if place == 0 and (is_lent() or not ends_with(name, "KHR"))
+      if place == 0 and ((platform() == "windows" or platform() == "android") or not ends_with(name, "KHR"))
         v.why = "Vulkan has no " + asked
         return v
       push(v.functions, place)
@@ -433,7 +429,7 @@ fn is_instance_made(v: Vulkan) -> bool
   # Shaders need Vulkan 1.1, which can draw with the top at the bottom, as Direct3D counts.
   let app = block_of(v, 48, [0, 0, 16, letters_at(v, "Noice"), 32, letters_at(v, "Noice"), 44, pick_int(v.scenes, 4198400, 4194304)])
   let about = 0
-  if not is_lent()
+  if platform() != "windows" and platform() != "android"
     about = block_of(v, 64, [0, 1, 24, app])
   else
     let kind = "VK_KHR_win32_surface"
@@ -498,7 +494,7 @@ fn is_card_found(v: Vulkan, processor: bool) -> bool
 fn is_device_made(v: Vulkan) -> bool
   let queue = block_of(v, 40, [0, 2, 20, v.family, 24, 1, 32, block_of(v, 4, [0, one_as_bits])])
   let names = 0
-  if is_lent()
+  if platform() == "windows" or platform() == "android"
     names = block_of(v, 24, [0, letters_at(v, "VK_KHR_swapchain"), 8, letters_at(v, "VK_KHR_image_format_list"), 16, letters_at(v, "VK_KHR_swapchain_mutable_format")])
   else
     names = block_of(v, 8, [0, letters_at(v, "VK_KHR_image_format_list")])
@@ -507,7 +503,7 @@ fn is_device_made(v: Vulkan) -> bool
   let known = pick_int(v.scenes, 3, 1)
   # The one that a window can't do without.
   let least = 1
-  if not is_lent()
+  if platform() != "windows" and platform() != "android"
     known = pick_int(v.scenes, 1, 0)
     least = 0
   let result = -7
@@ -581,7 +577,7 @@ fn are_passes_made(v: Vulkan) -> bool
 
 # What the picture of the window is for once it is drawn. Windows and Android show it, and on Linux it is copied.
 fn after_window() -> int
-  if not is_lent()
+  if platform() != "windows" and platform() != "android"
     return for_copies
   return 1000001002
 
@@ -1088,7 +1084,7 @@ fn drop_texture(v: Vulkan, which: int)
 
 # Pictures for a window of this size. False while it has none, as when it is hidden in the taskbar.
 fn has_images(v: Vulkan) -> bool
-  if not is_lent()
+  if platform() != "windows" and platform() != "android"
     return has_own_image(v)
   if platform() == "android" and v.surface == 0
     if v.screen == 0
@@ -1204,7 +1200,7 @@ fn drop_images(v: Vulkan)
     vk(v, destroy_view, [v.device, each, 0])
   for each in v.done
     vk(v, destroy_semaphore, [v.device, each, 0])
-  if not is_lent()
+  if platform() != "windows" and platform() != "android"
     drop_own_image(v)
   drop_plane(v, v.fine)
   drop_plane(v, v.depth)
@@ -1225,7 +1221,7 @@ fn next_picture(v: Vulkan) -> int
   for i in 0..2
     if not has_images(v)
       return -1
-    if not is_lent()
+    if platform() != "windows" and platform() != "android"
       # There is only one, and `present_own` waited until it was copied.
       return 0
     let which = space(v, 4)

@@ -2076,13 +2076,13 @@ fn show_direct(window: Window)
     image = next_picture(v)
   if image >= 0
     let back = back_bits(d.back)
-    if not is_lent()
+    if platform() != "windows" and platform() != "android"
       # The desktop shows through this one, as through a canvas.
       back = canvas_bits(d.back)
     start_drawing(v, commands, pick_int(v.began, v.rest_pass, v.pass), v.frames[image], v.w, v.h, back)
     draw_window(window, d, v, commands, v.w, v.h)
     vk(v, cmd_end_pass, [commands])
-    if not is_lent()
+    if platform() != "windows" and platform() != "android"
       copy_own_image(v, commands, image)
     mark_time(v)
   v.taken = -1
@@ -2095,13 +2095,13 @@ fn show_direct(window: Window)
   d.old_spares = take d.spares
   d.spares = []
   let good = true
-  if not is_lent() and image >= 0
+  if platform() != "windows" and platform() != "android" and image >= 0
     good = submit(v, -1)
   else if image >= 0 or v.recorded
     good = submit(v, image)
   else
     forget_commands(v)
-  if not is_lent() and good and image >= 0
+  if platform() != "windows" and platform() != "android" and good and image >= 0
     if not present_own(window, d, v)
       image = -1
   else if good and image >= 0
