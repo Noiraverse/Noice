@@ -42,8 +42,9 @@ What is missing, in the order in which it should come:
 - Fingers and pens.
 - Handing the pictures of the card to the desktop as a dma-buf. Vulkan draws through `card.na`, but each picture is copied into the memory of the processor first. So a window only moves to the card with `NOICE_DIRECT=move`, and those for shaders always use it. It was only tried with a Vulkan that runs on the processor, never on a real card.
 - Shaders that a program brings as text need the library shaderc on Linux. The shaders of Noice itself and those that are SPIR-V work without it.
-- Gamepads, messages of the system, the icon next to the clock, and whether the person likes light or dark apps.
+- Messages of the system, the icon next to the clock, and whether the person likes light or dark apps.
 - Sound was only recorded from PulseAudio and PipeWire in the cloud, where 60 changes of the loudness made no crack, and never heard from a real speaker. `mixer.na` mixes while the program runs, up to 3 seconds ahead with a window and 10 seconds without one. A program that does something else for longer than that is silent until it goes on. There is no way around the sound server yet, straight to ALSA, which a small system of its own would want.
+- `sticks.na` reads gamepads from /dev/input. It was only tried with made-up ones, whose answers looked like those of the driver, and never with a real one. The person needs the right to read them, which most desktops give to whoever sits there.
 - Fonts are only found in the usual folders of the large distributions.
 
 The records for Linux make every program for Windows about 3 KB larger with Noira 0.3.14. From 0.3.18 on, Noira leaves the code for them out.
