@@ -345,7 +345,7 @@ def main():
                             problems[scene, count, name] = said
                             print(f"{name} {scene} {count}: {said}", flush=True)
                 print(f"round {r + 1} of {rounds} done after {(time.time() - began) / 60:.1f} minutes", flush=True)
-        lines = [[f"{s} {c}"] + [middle([g[0] for g in found[s, c, n]]) if n not in failed else None for n in programs] for s, c in scenes]
+        lines = [[f"{s} {c}"] + [middle([g[0] for g in found.get((s, c, n), [])]) if n not in failed else None for n in programs] for s, c in scenes]
         table("ms for a frame", list(programs), lines)
         with open(os.path.join(out_dir, "scenes.csv"), "w", newline="", encoding="utf-8") as f:
             out = csv.writer(f)
