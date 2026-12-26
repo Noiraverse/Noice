@@ -224,8 +224,9 @@ record Direct
   short_waits=0
   # How long the processor drew for this frame.
   spent=0
-  # How long drawing took since `busy_since`, and whether that was a lot.
+  # How long drawing took since `busy_since`, for how many frames, and whether that was a lot.
   busy=0
+  busy_frames=0
   busy_since=0
   is_busy=false
   # The color that Windows fills the window with, or -1, and what it does that with.
@@ -448,9 +449,10 @@ fn start_card(d: Direct, handle: int) -> bool
 # and much more. Frames that take the processor longer than `long_frame`, in millionths of a second, count for a move, by the same
 # rules as in onto.na.
 const long_frame = 3000
-# Shorter ones count too when there are so many that drawing takes a tenth of all the time. The card needs about 0.3 ms for a frame
-# with a lot in it, so below `some_frame` little would be won.
-const some_frame = 450
+# Shorter ones count too when there are so many that drawing takes a tenth of all the time, and `some_frame` or more on average. The
+# program needs 0.14 ms to give the frame of a small window to an RTX 4070 Ti SUPER and show it, and 0.1 ms with an Intel UHD 770, so
+# the processor is as fast with shorter ones.
+const some_frame = 120
 const busy_period = 250000
 # In the first second of a window it's shorter, so that a game is on the card before anybody plays. It still needs `first_frames` of onto.na.
 const first_period = 80000
@@ -478,13 +480,16 @@ fn note_work(window: Window, d: Direct)
 # Gives the pictures of the window to the card, each with the number that it has.
 fn is_busy(window: Window, d: Direct, spent: int, now: int) -> bool
   d.busy += spent
+  d.busy_frames += pick_int(spent > 0, 1, 0)
   let time = now - d.busy_since
   let period = busy_period
   if now - window.first_drawn < 1000000
     period = first_period
   if time >= period
-    d.is_busy = time < period * 4 and d.busy * 10 > time
+    # The average counts, because among thousands of short frames there are always some that took long for another reason.
+    d.is_busy = time < period * 4 and d.busy * 10 > time and d.busy >= d.busy_frames * some_frame
     d.busy = 0
+    d.busy_frames = 0
     d.busy_since = now
   return d.is_busy and spent >= some_frame
 
