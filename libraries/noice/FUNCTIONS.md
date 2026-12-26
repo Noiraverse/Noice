@@ -554,6 +554,10 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `set_icon(window, file: text) or mistake`: from a picture or a .svg
 - `set_smallest(window, w: int, h: int)`: how small the person can make it, which is 160 by 120 without this
 - `set_full(window, full: bool) -> bool`: covers the screen
+- `follow_screen(window, on: bool)`: whether `show` waits for the screen, as it does at first
+- `resize_window(window, w: int, h: int)`: the inside of the window, in dots of the screen
+- `card_of(window) -> text`: the name of the graphics card that draws the window, or "" while the processor does
+- `noice.resizable + noice.unseen` as the last value of `open_window` opens a window that never comes to the screen
 - `hold_mouse(window, holds: bool) -> bool`: hides the mouse and keeps it in the window, and `input.turn_x` and `input.turn_y` say how far it moved
 - `tray_menu(window, file: text, tip: text, items: [text]) -> int`: an icon next to the clock with a menu. Gives which item was chosen, or -1
 - `hide_window(window) -> bool`, `show_window(window)`: the app goes on without its window, and brings it back

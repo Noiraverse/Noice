@@ -2598,6 +2598,29 @@ record Window
 # For the last value of `open_window`: the person can change the size of the window.
 const resizable = 32
 
+# For the same value, as in `noice.resizable + noice.unseen`: the window never comes to the screen. A program can still draw into it
+# and save that with `save_window`.
+const unseen = 8
+
+# Whether `show` waits until the screen takes its next picture. It does at first. Without it, a program that measures how long its
+# frames take gets as many as the computer can draw.
+fn follow_screen(window: Window, on: bool)
+  set_pace(window, on)
+
+# Makes the inside of the window exactly this large, in dots of the screen.
+fn resize_window(window: Window, w: int, h: int)
+  if window.handle != 0
+    resize_client(window.handle, max(w, 1), max(h, 1))
+
+# The name of the graphics card that draws the window, or "" while the processor does.
+fn card_of(window: Window) -> text
+  let d = window.direct
+  if d
+    let v = d.vulkan
+    if v
+      return copy(v.card_name)
+  return ""
+
 fn open_window(title: text, w: int, h: int, flags: int) -> Window
   return opened_direct(title, w, h, flags, false)
 
