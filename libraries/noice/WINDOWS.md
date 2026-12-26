@@ -347,6 +347,6 @@ for one in noice.apps()
     noice.start_app(one.id)
 ```
 
-`noice.app_icon(window, one.id, 192)` gives the icon as a `Painting`. Get each one once and not in every frame, because Android takes a few milliseconds for it. `noice.start_app_from(window, one.id, x, y, w, h)` lets the app grow out of a part of the window, such as that icon.
+`noice.app_icon(window, one.id, 192)` gives the icon as a `Painting`. Get each one once and not in every frame, because Android takes a few milliseconds for it. `noice.start_app_from(window, one.id, x, y, w, h, "grow")` lets the app grow out of a part of the window, such as that icon. "reveal" uncovers it from there, and "still" has no animation. It needs Noira 0.3.55 or newer, and some phones show an animation of their own instead.
 
 With Noira 0.3.48 or newer, an app runs at the highest rate that the phone allows, often 120 pictures a second. The phone can choose a lower one, and `noice.screen_rate(window)` says which it is now. A frame begins when the screen starts a new picture, and only then are the fingers read. `noice.frame_seconds(window)` goes by the pictures of the screen too, so what moves by it doesn't jitter.

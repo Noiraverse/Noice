@@ -2470,9 +2470,10 @@ fn app_icon(window: Window, id: text, size: int) -> Painting?
 fn start_app(id: text) -> bool
   return asked_apps(open_other, id) != ""
 
-# The same, and the app grows out of a part of the window, such as its icon.
-fn start_app_from(window: Window, id: text, x: number, y: number, w: number, h: number) -> bool
-  return open_from(window, id, x, y, w, h)
+# The same, and the app comes out of a part of the window, such as its icon. `how` is "reveal" when more and more of it shows, "grow"
+# when it becomes larger, or "still" for no animation. Some phones have one of their own for all apps and take none of these.
+fn start_app_from(window: Window, id: text, x: number, y: number, w: number, h: number, how: text) -> bool
+  return open_from(window, id, x, y, w, h, how)
 
 # A window that draws what a `Ui` wants, and tells it what the mouse, the keys and gamepads did. The widgets know
 # nothing of it.

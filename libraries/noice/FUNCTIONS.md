@@ -568,7 +568,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `apps() -> [Installed]`: the other apps of an Android phone, each with `name` and `id`, for a home screen. Empty on other systems
 - `app_icon(window, id: text, size: int) -> Painting?`: the icon of one, `size` dots of the screen wide and high
 - `start_app(id: text) -> bool`: opens one
-- `start_app_from(window, id: text, x, y, w, h) -> bool`: the same, and the app grows out of this part of the window, such as its icon
+- `start_app_from(window, id: text, x, y, w, h, how: text) -> bool`: the same, and the app comes out of this part of the window, such as its icon. `how` is "reveal", "grow" or "still" for no animation
 - `open_strip(title: text, strip: Strip) -> Window?`: a window that sticks to the edges of the screen, such as a panel, on Linux. None where the desktop has no such windows. `noice.Strip(level="top", edges="bottom left right", w=0, h=48, keeps=48, margin=0, keys="none", screen="")` says where
 - `open_lock(title: text) -> Window?`: locks the desktop on Linux and gives a window that fills a screen, or none when that isn't possible
 - `unlock(window) -> bool`: shows the desktop again. Closing the window or a crash doesn't
