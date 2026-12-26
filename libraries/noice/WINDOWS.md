@@ -337,7 +337,7 @@ On Android, a program has one window, which fills the screen between the bar wit
 
 - `window.behind_bars = true`, before the first `next_frame`, gives the window the whole screen. `window.edges` then says how much of it is under the bars, on the left, at the top, on the right and at the bottom, in the dots of the `Ui`. A picture can go behind them, and buttons should stay out of there.
 - The button for going back closes an open menu or dialog, and otherwise leaves the app, which goes on where it was when the person comes back. While `window.takes_back` is true, it is the key "Escape" for the program instead. Set it while the program shows something that going back should close.
-- `window.went_home` is true for one frame when the program is the home screen and the person goes there while it is already open.
+- `window.went_home` is true for one frame when the program is the home screen and the person goes there while it is already open. `window.was_home` says whether it was in front already, so the person pressed Home there and didn't come from another app.
 
 A home screen shows the other apps. `app.txt` next to the program needs the line `home` for that, as [Noira's docs](https://github.com/Noiraverse/Noira/blob/main/FEATURES.md#apps-for-android) say, and Noira 0.3.29 or newer:
 

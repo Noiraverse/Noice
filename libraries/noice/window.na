@@ -256,6 +256,7 @@ fn take(window: Window, input: Input, kind: int, said: text) -> bool
       return true
   else if kind == home_again
     window.went_home = true
+    window.was_home = window.has_keys
     return true
   else if kind == drop_begins or kind == drop_ends
     window.drops = kind == drop_begins
@@ -268,7 +269,9 @@ fn take(window: Window, input: Input, kind: int, said: text) -> bool
     input.outside = true
   else if kind == keys_came
     window.woke = true
+    window.has_keys = true
   else if kind == keys_left
+    window.has_keys = false
     # Another window gets to know when these come up.
     input.keys = {}
     note_held(input, 0)
