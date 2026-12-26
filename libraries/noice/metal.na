@@ -36,10 +36,14 @@ record Metal
   encoder=0
   draws=false
   drawable=0
+  # The same picture for passes that draw light into it.
+  light_drawable=0
   last=0
   order=0
   order_at=0
   order_kind=0
+  # The four sets of the last mesh in this pass, because the next one often only has other values in them.
+  mesh_sets:[int]
   # What the corners of the pipeline make: 3 for triangles, and 4 for a strip of them.
   shape=3
   # The size of what is drawn into.
@@ -60,9 +64,11 @@ const ask_viewport = 5
 const ask_draw_order = 6
 const ask_draw = 7
 const ask_colors = 8
+const ask_buffer_shift = 9
+const ask_colors_shift = 10
 
 fn metal_names() -> [text]
-  return ["setVertexBuffer:offset:atIndex:", "setFragmentTexture:atIndex:", "setFragmentSamplerState:atIndex:", "setRenderPipelineState:", "setScissorRect:", "setViewport:", "drawIndexedPrimitives:indexCount:indexType:indexBuffer:indexBufferOffset:instanceCount:baseVertex:baseInstance:", "drawPrimitives:vertexStart:vertexCount:instanceCount:baseInstance:", "setFragmentBuffer:offset:atIndex:"]
+  return ["setVertexBuffer:offset:atIndex:", "setFragmentTexture:atIndex:", "setFragmentSamplerState:atIndex:", "setRenderPipelineState:", "setScissorRect:", "setViewport:", "drawIndexedPrimitives:indexCount:indexType:indexBuffer:indexBufferOffset:instanceCount:baseVertex:baseInstance:", "drawPrimitives:vertexStart:vertexCount:instanceCount:baseInstance:", "setFragmentBuffer:offset:atIndex:", "setVertexBufferOffset:atIndex:", "setFragmentBufferOffset:atIndex:"]
 
 # The lists for the corners come after those that records.hlsl reads itself.
 const first_corners = 2
@@ -98,8 +104,9 @@ fn start_metal(d: Direct) -> Vulkan
   # The memory of a Mac is all of a kind.
   v.memory_kinds = [15]
   v.form = window_colors
+  v.window_light = window_light_colors
   v.ready = are_parts_made(v)
-  # shortcut: many meshes in one draw need another shader, which only `spirv_from` makes.
+  # Vulkan draws many meshes at once with another shader. Here, two short calls for each of them have to do.
   v.many_from = 0
   o_end(pool)
   return v
@@ -187,6 +194,7 @@ fn end_encoder(m: Metal)
     mac_ask(m.encoder, "endEncoding")
     mac_ask(m.encoder, "release")
     m.encoder = 0
+    m.mesh_sets = []
     m.draws = false
 
 fn copier(m: Metal) -> int
@@ -244,6 +252,7 @@ fn metal_call(v: Vulkan, which: int, values: [int]) -> int
   # Those of each draw come first.
   if which == cmd_sets
     # Those of a stage have a layout of their own. The pipeline can't tell, because it may come later than its sets.
+    m.mesh_sets = []
     metal_sets(m, values[2] != v.layout and values[2] != v.scene_layout, values[3], values[4], v.scratch, values[5] - v.base, values[7] - v.base)
   else if which == cmd_draw_order
     let size = pick_int(m.order_kind == 1, 4, 2)
@@ -342,7 +351,14 @@ fn metal_again(v: Vulkan, often: Often)
   if not m
     return
   if often.which == cmd_sets
-    metal_sets(m, false, 0, 4, often.all, often_more, often_more + 32)
+    let sets = [address_in(often.all, often_more), address_in(often.all, often_more + 8), address_in(often.all, often_more + 16), address_in(often.all, often_more + 24)]
+    if sets != m.mesh_sets
+      m.mesh_sets = sets
+      metal_sets(m, false, 0, 4, often.all, often_more, often_more + 32)
+      return
+    # Only where the values are has changed, and each picture of a mesh would take two more calls.
+    o_ask2(m.encoder, m.names[ask_buffer_shift], m.things[sets[1]].at + get_int32(often.all, often_more + 32), 1)
+    o_ask2(m.encoder, m.names[ask_colors_shift], m.things[sets[3]].at + get_int32(often.all, often_more + 36), 0)
     return
   let values: [int] = []
   for i in 0..often.count
@@ -445,7 +461,12 @@ fn begin_metal_pass(m: Metal, pass: CardThing, views: [int], back: [number])
 # What Metal has for this view.
 fn seen_in(m: Metal, view: int) -> int
   if m.things[view].is_window
-    return mac_ask(m.drawable, "texture")
+    let picture = mac_ask(m.drawable, "texture")
+    if m.things[view].form != window_light_colors or picture == 0
+      return picture
+    if m.light_drawable == 0
+      m.light_drawable = mac_ask1(picture, "newTextureViewWithPixelFormat:", metal_form(window_light_colors))
+    return m.light_drawable
   return m.things[view].object
 
 # What stays from one frame to the next: pictures, memory, shaders and the like. The block of values is the second value of each that makes something,
@@ -766,7 +787,9 @@ fn metal_frame(v: Vulkan, m: Metal, which: int, values: [int]) -> int
   else if which == queue_submit
     if m.drawable != 0 and number_at(v, values[2] + 56) == 1
       mac_ask1(m.commands, "presentDrawable:", m.drawable)
+      mac_ask(m.light_drawable, "release")
       mac_ask(m.drawable, "release")
+      m.light_drawable = 0
       m.drawable = 0
     mac_ask(m.commands, "commit")
     let fence = m.things[values[3]]
@@ -801,8 +824,9 @@ fn metal_frame(v: Vulkan, m: Metal, which: int, values: [int]) -> int
 
 fn end_metal(m: Metal)
   end_encoder(m)
-  for each in [m.drawable, m.commands, m.last, m.tried, m.queue, m.card]
+  for each in [m.light_drawable, m.drawable, m.commands, m.last, m.tried, m.queue, m.card]
     mac_ask(each, "release")
+  m.light_drawable = 0
   m.drawable = 0
   m.commands = 0
   m.last = 0
