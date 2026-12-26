@@ -131,7 +131,7 @@ library "dwmapi.dll"
   fn w_look(window: int, which: int32, value: bytes, size: int32) -> int32 = "DwmSetWindowAttribute"
 
 # Some boxes of a frame, ready for the card: the sets with their lists and values, and what to draw. `inside` is the part of the window that
-# they can reach, and `order` is the memory with the order of their corners, and where it begins there. In a window with shaders, a layer can
+# they can reach, and `order` is the memory with the order of their corners, and where that and the packed records begin there. In a window with shaders, a layer can
 # have `calls` instead.
 record Layer sets:[int] values=0 order:[int] draws:[Draw] inside:[int] calls:[Call]
 
@@ -1786,10 +1786,11 @@ fn add_layer(window: Window, ui: Ui)
     put_number(known, k + 4, place[2] * 2.0 / number(d.h))
     put_number(known, k + 8, place[0] * 2.0 / number(d.w) - 1.0)
     put_number(known, k + 12, place[1] * 2.0 / number(d.h) - 1.0)
-    put_int32(known, k + 16, draw.first)
+    # The card counts packed records itself.
+    put_int32(known, k + 16, pick_int(draw.packed, 0, draw.first))
     put_int32(known, k + 20, pick_int(draw.packed, batch.packed, start))
     put_int32(known, k + 24, bit_and(draw.how, 3))
-    put_int32(known, k + 28, pick_int(draw.packed, batch.glyphs, 0))
+    put_int32(known, k + 28, batch.glyphs)
     put_number(known, k + 32, number(d.w) / 2.0)
     put_number(known, k + 36, number(d.h) / 2.0)
     put_number(known, k + 40, number(pick_int(v.samples > 1, 1, 0)))
@@ -1808,7 +1809,7 @@ fn add_layer(window: Window, ui: Ui)
   if d.canvas == 0
     right = min(int(place[0] + number(window.w) * place[2] + 0.99), d.w)
     bottom = min(int(place[1] + number(window.h) * place[2] + 0.99), d.h)
-  push(d.layers, Layer(sets=sets, values=at + values, order=[room.buffer, at + order], draws=take batch.draws, inside=[int(place[0]), int(place[1]), right, bottom]))
+  push(d.layers, Layer(sets=sets, values=at + values, order=[room.buffer, at + order, at + batch.packed * 16], draws=take batch.draws, inside=[int(place[0]), int(place[1]), right, bottom]))
 
 fn lose_direct(v: Vulkan)
   # A new driver, a card that was taken out, or no memory. `show_direct` goes on without it.
@@ -1849,6 +1850,7 @@ fn lose_vulkan(window: Window, d: Direct)
 
 fn draw_layers(d: Direct, v: Vulkan, commands: int, w: int, h: int)
   let shaders = false
+  let used = v.pipeline
   for layer in d.layers
     if length(layer.calls) > 0
       draw_calls(v, commands, layer.calls)
@@ -1856,12 +1858,14 @@ fn draw_layers(d: Direct, v: Vulkan, commands: int, w: int, h: int)
       continue
     if shaders
       use_boxes(v, commands, w, h)
+      used = v.pipeline
       shaders = false
     let x = clamp(layer.inside[0], 0, w)
     let y = clamp(layer.inside[1], 0, h)
     let inside = block_of(v, 16, [0, x, 4, y, 8, max(min(layer.inside[2], w) - x, 0), 12, max(min(layer.inside[3], h) - y, 0)])
     vk(v, cmd_scissor, [commands, 0, 1, inside])
     vk(v, cmd_order, [commands, layer.order[0], layer.order[1], 0])
+    vk(v, cmd_corners, [commands, 0, 1, block_of(v, 8, [0, layer.order[0]]), block_of(v, 8, [0, layer.order[2]])])
     let seen = 0
     let seen_whole = 0
     for i, draw in layer.draws
@@ -1887,7 +1891,16 @@ fn draw_layers(d: Direct, v: Vulkan, commands: int, w: int, h: int)
         vk(v, cmd_sets, [commands, 0, v.layout, 1, count, block_of(v, 24, [0, layer.sets[1], 8, set, 16, whole]), 1, block_of(v, 4, [0, layer.values + i * 256])])
       seen = set
       seen_whole = whole
-      vk(v, cmd_draw_order, [commands, draw.corners, draw.count, 0, 0, 0])
+      let pipeline = v.pipeline
+      if not draw.packed
+        pipeline = plain_pipeline(v)
+      if pipeline == 0
+        lose_direct(v)
+        return
+      if pipeline != used
+        vk(v, cmd_pipeline, [commands, 0, pipeline])
+        used = pipeline
+      vk(v, cmd_draw_order, [commands, draw.corners, draw.count, 0, 0, pick_int(draw.packed, draw.first, 0)])
 
 fn picture_set(d: Direct, v: Vulkan, which: int, soft: bool) -> int
   let texture = which

@@ -98,11 +98,12 @@ fn shader_name(source: text, start: text, form: text) -> text
 # The shaders of Noice itself are in the library, so what only draws shapes over shaders needs no compiler. After a change to
 # records.hlsl, model.hlsl or bones.hlsl, shader_test.na says that these don't fit any more. The program glslc makes them again:
 #   glslc -x hlsl -w -fshader-stage=vert -fentry-point=vs -fauto-combined-image-sampler -o records-vs.spv -
+# records-packed.spv is made the same way from records.hlsl, with `packed` as the first function.
 # It gets the text that `compiled` has as `source`, and the names here become those that `shader_name` gives then.
 fn own_code(name: text) -> text
-  if name == "vs-27244110016312-259693581585066.spv"
+  if name == "vs-81781913830270-102751471638476.spv"
     return embed("records-vs.spv")
-  if name == "ps-209653742846062-97773859580916.spv"
+  if name == "ps-186738285020980-180119639260054.spv"
     return embed("records-ps.spv")
   if name == "vs-69061389239664-20171059399509.spv"
     return embed("model-vs.spv")

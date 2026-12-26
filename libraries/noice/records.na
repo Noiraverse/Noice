@@ -139,7 +139,6 @@ fn fill_stream(window: Window, ui: Ui, stream: Stream, batch: Batch, white: int)
   # The records that are ready begin at 32 bytes.
   batch.at = (batch.at + 31) // 32 * 32
   batch.packed = batch.at // 16
-  # Never 0, because the shader takes that for records that aren't ready.
   batch.glyphs = batch.packed + ui.packed_end // 16 + 2
   for draw in batch.draws
     if draw.texture == 0

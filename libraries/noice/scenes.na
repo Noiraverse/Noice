@@ -189,6 +189,8 @@ fn fit_samples(v: Vulkan, wanted: int)
   for each in [v.pass, v.read_pass, v.canvas_pass, v.fresh_pass, v.rest_pass]
     let_go_later(v, destroy_pass, each)
   let_go_later(v, destroy_pipeline, v.pipeline)
+  let_go_later(v, destroy_pipeline, v.plain_pipeline)
+  v.plain_pipeline = 0
   if not are_passes_made(v)
     v.lost = true
     return

@@ -128,8 +128,8 @@ const for_shaders = 5
 const for_copies = 6
 const for_changes = 7
 
-# What the memory of a frame holds: values, lists and the order of corners.
-const lists_and_order = 112
+# What the memory of a frame holds: values, lists, the order of corners, and records that the card reads for them.
+const lists_and_order = 240
 # The six corners of up to four letters, with 2 bytes for each.
 const order_size = 48
 
@@ -197,7 +197,9 @@ record Vulkan
   value_layout=0
   picture_layout=0
   layout=0
+  # For the records of packs.na, and for those of records.na once there are any.
   pipeline=0
+  plain_pipeline=0
   hard=0
   soft=0
   pool=0
@@ -607,15 +609,28 @@ fn made_shader(v: Vulkan, code: text) -> int
   return make(v, create_shader, block_of(v, 40, [0, 16, 24, length(code), 32, vk_address(all, all, 0)]))
 
 fn is_pipeline_made(v: Vulkan) -> bool
-  let corners = made_shader(v, embed("records-vs.spv"))
+  # Each record has two times four whole numbers, for all of its corners.
+  let lists = block_of(v, 12, [0, 0, 4, 32, 8, 1])
+  let parts = block_of(v, 32, [8, 107, 16, 1, 24, 107, 28, 16])
+  v.pipeline = shape_pipeline(v, embed("records-packed.spv"), "packed", block_of(v, 48, [0, 19, 20, 1, 24, lists, 32, 2, 40, parts]))
+  return v.pipeline != 0
+
+# The one for the records of records.na, or 0. Most windows never need it, and making it takes some milliseconds.
+fn plain_pipeline(v: Vulkan) -> int
+  if v.plain_pipeline == 0
+    # No corners come from a list.
+    v.plain_pipeline = shape_pipeline(v, embed("records-vs.spv"), "vs", block_of(v, 48, [0, 19]))
+  return v.plain_pipeline
+
+fn shape_pipeline(v: Vulkan, code: text, begins: text, input: int) -> int
+  let corners = made_shader(v, code)
   let dots = made_shader(v, embed("records-ps.spv"))
-  if corners == 0 or dots == 0
-    return false
-  # No corners come from a list.
-  v.pipeline = made_pipeline(v, [corners, dots], ["vs", "ps"], v.layout, block_of(v, 48, [0, 19]), false, true, 0)
+  let out = 0
+  if corners != 0 and dots != 0
+    out = made_pipeline(v, [corners, dots], [begins, "ps"], v.layout, input, false, true, 0)
   vk(v, destroy_shader, [v.device, corners, 0])
   vk(v, destroy_shader, [v.device, dots, 0])
-  return v.pipeline != 0
+  return out
 
 # How shaders are put together: `begins` has the name of the first function of each, and `input` what the corners are. With `hides`, only what is
 # nearer than before is drawn, and with `mixes`, the color of what is behind it shows through. `cull` is 0 for both sides, 1 without those
@@ -1287,6 +1302,7 @@ fn end_vulkan(v: Vulkan)
       end_scenes(v)
     vk(v, destroy_command_pool, [v.device, v.pool, 0])
     vk(v, destroy_pipeline, [v.device, v.pipeline, 0])
+    vk(v, destroy_pipeline, [v.device, v.plain_pipeline, 0])
     vk(v, destroy_sampler, [v.device, v.hard, 0])
     vk(v, destroy_sampler, [v.device, v.soft, 0])
     vk(v, destroy_layout, [v.device, v.layout, 0])

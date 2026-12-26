@@ -4,8 +4,7 @@ cbuffer Frame : register(VALUES)
   // From the size that the program draws in to that of the window, from -1 to 1: how much larger, then the place of 0, 0.
   float4 area;
   // The first record of this draw, where the records begin, and how the picture is read: 1 when its colors have their alpha in them,
-  // and 2 when it has none. The last one is where the table of letters
-  // begins, for records that have the rest in them, or 0.
+  // and 2 when it has none. The last one is where the table of letters begins, for records that have the rest in them.
   uint4 from;
   // Half of the size that is drawn into, in its own dots, and 1 when each dot is drawn from several samples.
   float4 dots;
@@ -32,12 +31,11 @@ static const uint a_frame = 4;
 struct Dot
 {
   float4 position : SV_Position;
-  // The place on the picture. Or how far a dot is from the corner of a round box, and the size of that. Or the edges of what is inside of a
-  // frame, in dots.
+  // The place on the picture. Or how far a dot is from the corner of a round box, and the size of that. Or the color inside of a frame.
   float4 at : TEXCOORD0;
   float4 color : TEXCOORD1;
   // What it is and `read`. Then where the corner of a round box begins on the picture, with 16 bits each, its size, and how far it reaches
-  // there. Or the color of what is inside of a frame.
+  // there. Or where the inside of a frame begins and ends, as `in_words` gives it.
   nointerpolation uint4 what : TEXCOORD2;
 };
 
@@ -59,17 +57,19 @@ float2 way_out(uint place)
   return float2(along.y, -along.x) / max(length(along), 0.000001);
 }
 
-// A place in dots, as cards round it for the edges of a triangle.
-float2 in_dots(float2 spot)
+// The first dot whose middle isn't before this place, from left and top, with 16 bits each. Cards round the edges of a triangle in the
+// same way. When edges may cover a part of a dot, it's the place itself in eighths of a dot.
+uint in_words(float2 spot)
 {
-  return floor((spot * area.xy + area.zw + 1) * dots.xy * 256 + 0.5) / 256;
+  float2 at = floor((spot * area.xy + area.zw + 1) * dots.xy * 256 + 0.5) / 256;
+  uint2 first = uint2(clamp(dots.z ? at * 8 + 0.5 : ceil(at - 0.5), 0, 65535));
+  return first.x + (first.y << 16);
 }
 
 // A record of `ui.packed`, as packs.na writes it. Each four corners are two triangles, and up to four of those are for letters.
-Dot ready(uint i, uint n)
+// The card reads the record before it comes here, which is quicker than doing it for each corner.
+Dot packed(uint i : SV_VertexID, uint n : SV_InstanceID, [[vk::location(0)]] uint4 what : CORNER0, [[vk::location(1)]] uint4 rest : CORNER1)
 {
-  uint4 what = lists.Load4((from.y + (from.x + n) * 2) * 16);
-  uint4 rest = lists.Load4((from.y + (from.x + n) * 2 + 1) * 16);
   uint kind = what.x >> 28;
   if (kind >= 12)
   {
@@ -89,9 +89,10 @@ Dot ready(uint i, uint n)
     // One of up to four letters. In the table are where it begins from its place in the record, its size, and both ends on the picture.
     uint which = what.w >> i / 4 * 8 & 255;
     uint letter = (from.w + ((what.x & 0x7fffffff) + which) * 2) * 16;
-    float2 start = float2(asfloat(rest)[i / 4], asfloat(what.z)) + asfloat(lists.Load2(letter + 4));
+    float4 box = asfloat(lists.Load4(letter + 4));
+    float2 start = float2(asfloat(rest)[i / 4], asfloat(what.z)) + box.xy;
     what.zw = asuint(start);
-    rest.xy = asuint(start + (which ? asfloat(lists.Load2(letter + 12)) : 0));
+    rest.xy = asuint(start + (which ? box.zw : 0));
     rest.zw = lists.Load2(letter + 20);
     what.x = 0;
     kind = 1;
@@ -114,8 +115,8 @@ Dot ready(uint i, uint n)
     if (what.x & 1)
     {
       // A frame, 2 wide and with open corners.
-      d.what = uint4(a_frame + 8 * uint(dots.z), rest.z, 0, 0);
-      d.at = float4(in_dots(a + 2), in_dots(a + b - 2));
+      d.what = uint4(a_frame + 8 * uint(dots.z), in_words(a + 2), in_words(a + b - 2), 0);
+      d.at = float4((rest.z >> uint3(16, 8, 0) & 255) / 255.0, 1 - (rest.z >> 24) / 255.0);
     }
   }
   else if (kind == 1 && what.x & 1)
@@ -135,7 +136,7 @@ Dot ready(uint i, uint n)
   {
     // A line: which way it goes, and how far it reaches to each side. 4 and 6 go on from the one before, 5 and 6 into the next one,
     // and 7 is the gap between the two.
-    uint here = from.y + (from.x + n) * 2;
+    uint here = from.y + n * 2;
     float2 side = way_out(here);
     bool end = corner & 1;
     if (kind == 7)
@@ -153,10 +154,9 @@ Dot ready(uint i, uint n)
   return d;
 }
 
+// The same for the records that records.na writes.
 Dot vs(uint i : SV_VertexID, uint n : SV_InstanceID)
 {
-  if (from.w)
-    return ready(i, n);
   uint4 what = lists.Load4((from.y + from.x + n) * 16);
   uint kind = what.x >> 28;
   uint place = what.x & 0xfffffff;
@@ -219,21 +219,28 @@ Dot vs(uint i : SV_VertexID, uint n : SV_InstanceID)
 
 float4 ps(Dot d) : SV_Target
 {
+  // Letters and boxes are nearly all there is in most windows, so they come first.
+  if (d.what.x == a_picture)
+    return d.color * picture0.SampleLevel(smooth, d.at.xy, 0);
   uint kind = d.what.x & 7;
   uint read = d.what.x >> 3;
-  // Most of a window is boxes without a picture.
   if (kind == no_picture)
     return d.color;
   if (kind == a_frame)
   {
+    uint2 first = uint2(d.what.y & 65535, d.what.y >> 16);
+    uint2 end = uint2(d.what.z & 65535, d.what.z >> 16);
+    if (!read)
+    {
+      bool2 between = uint2(d.position.xy) >= first && uint2(d.position.xy) < end;
+      return all(between) ? d.at : any(between) ? d.color : 0;
+    }
     // How much of this dot is between the upper and lower edge of what is inside, and between the left and right one.
-    float4 far = float4(d.position.xy - d.at.xy, d.at.zw - d.position.xy);
-    float2 between = read ? min(saturate(far.xy + 0.5), saturate(far.zw + 0.5)) : (far.xy >= 0 && far.zw > 0);
-    float inside = between.x * between.y;
-    float edge = (max(between.x, between.y) - inside) * d.color.a;
-    inside *= 1 - (d.what.y >> 24) / 255.0;
-    float3 color = (d.what.y >> uint3(16, 8, 0) & 255) / 255.0;
-    return float4((d.color.rgb * edge + color * inside) / max(edge + inside, 0.0001), edge + inside);
+    float2 much = min(saturate(d.position.xy - first / 8.0 + 0.5), saturate(end / 8.0 - d.position.xy + 0.5));
+    float inside = much.x * much.y;
+    float edge = (max(much.x, much.y) - inside) * d.color.a;
+    inside *= d.at.a;
+    return float4((d.color.rgb * edge + d.at.rgb * inside) / max(edge + inside, 0.0001), edge + inside);
   }
   float2 at = d.at.xy;
   if (kind == a_round_box)
