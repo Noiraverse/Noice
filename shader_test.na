@@ -51,6 +51,7 @@ fn main()
   moving_models(t, window)
   same(t, "the shaders for models that need the compiler", text(by_compiler(window) - parts), "0")
   own_passes(t, window)
+  light_for_the_screen(t, window)
   freed_early(t, window)
   thousands(t, window)
   long_picture(t, window)
@@ -397,6 +398,28 @@ fn own_passes(t: Test, window: noice.Window)
   # The two that stay go with the window.
   for plate in [far, fine, fine_depth, first, second]
     noice.free_plate(window, plate)
+  noice.free_shader(window, look)
+
+# Light that a plate turns into the colors of the screen, and a pass straight into the window.
+fn light_for_the_screen(t: Test, window: noice.Window)
+  let plate = noice.new_plate(window, "shown", 64, 64, 1, 1)
+  let look = works(t, window, "float4 ps(Dot p) : SV_Target\n{\n  return picture0.Sample(smooth, p.at);\n}\n")
+  noice.start_plates(window, plate, noice.Plate(), noice.Plate(), 0, [1.0, 0.5, 0.0, 1.0])
+  noice.finish_plates(window)
+  draw(window, look, noice.Mesh(), noice.Spot(), [noice.picture_of_plate(plate)], noice.View())
+  same(t, "half of the light is 188 of 255 on a screen", color_at(window, 40, 45), "255 188 0")
+  noice.show(window)
+  let more = noice.scale_of(window)
+  let depth = noice.new_plate(window, "depth", int(number(window.w) * more + 0.5), int(number(window.h) * more + 0.5), 1, 1)
+  noice.measure_passes(window)
+  for round in 0..4
+    if noice.start_window_plates(window, depth, [0.0, 0.5, 1.0, 1.0])
+      noice.finish_plates(window)
+      same(t, "only one pass into the window for each frame", text(noice.start_window_plates(window, depth, [0.0, 0.0, 0.0, 1.0])), "false")
+    noice.show(window)
+  same(t, "the window after passes into it", text(window.lost), "false")
+  noice.free_plate(window, plate)
+  noice.free_plate(window, depth)
   noice.free_shader(window, look)
 
 fn block_with(window: noice.Window, all: [number]) -> noice.Block
