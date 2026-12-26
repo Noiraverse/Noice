@@ -557,6 +557,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `set_full(window, full: bool) -> bool`: covers the screen
 - `follow_screen(window, on: bool)`: whether `show` waits for the screen, as it does at first
 - `start_with_card(window)`: before the first frame, for a program that knows it will draw a lot. The graphics card then draws from the start, which takes a part of a second to open. Without it, a window finds that out by itself
+- `fit_to_card(ui, window)`: for a new `Ui` before its first `begin`, in a window that the graphics card draws. A first frame with thousands of boxes then takes much less memory
 - `resize_window(window, w: int, h: int)`: the inside of the window, in dots of the screen
 - `card_of(window) -> text`: the name of the graphics card that draws the window, or "" while the processor does
 - `noice.resizable + noice.unseen` as the last value of `open_window` opens a window that never comes to the screen
