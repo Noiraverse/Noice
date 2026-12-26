@@ -489,11 +489,20 @@ fn fold_mark(ui: Ui, font: Shapes, open: bool, left: number, top: number)
   if open
     point_down(ui, left + 6.0 - more, middle + 9.0, size)
     return
+  if ui.corner > 0.0
+    let x = left + 8.0 - more + size * 0.25
+    let y = middle + 7.0 - more + floor(more / 2.0)
+    lines_through(ui, [x, y, x + size * 0.75, y + size * 0.75, x, y + size * 1.5], false, 1.5, ui.quiet)
+    return
   for i in 0..int(size)
     box(ui, left + 8.0 - more + number(i), middle + 7.0 - more + number(i) + floor(more / 2.0), 1.0, size * 2.0 - 1.0 - number(i) * 2.0, ui.quiet)
 
 # A small triangle, `size` high, that says that something opens downward.
 fn point_down(ui: Ui, left: number, top: number, size: number)
+  if ui.corner > 0.0
+    # Two thin lines fit round corners better than a triangle of dots.
+    lines_through(ui, [left + size * 0.25, top, left + size, top + size * 0.75, left + size * 1.75, top], false, 1.5, ui.quiet)
+    return
   for i in 0..int(size)
     box(ui, left + number(i), top + number(i), size * 2.0 - 1.0 - number(i) * 2.0, 1.0, ui.quiet)
 

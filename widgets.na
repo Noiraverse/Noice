@@ -34,14 +34,14 @@ fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Inp
     scroll(ui, font, page)
   else
     charts(ui, font, page)
-  noice.write(ui, font, page.said, 16.0, 276.0, 1.0, noice.slate())
+  noice.write(ui, font, page.said, 16.0, 276.0, 1.0, ui.quiet)
   if page.asks
     let answer = noice.pixel_ask(ui, font, "Remove the project?", "It goes off the list. The files in its folder stay where they are, so you can add it again later.", ["Remove", "Cancel"])
     if answer >= 0
       page.asks = false
       page.said = ["Removed", "Kept"][answer]
   noice.finish(ui)
-  noice.clear(window, noice.night())
+  noice.clear(window, ui.back)
   noice.draw_boxes(window, ui)
   noice.show(window)
 

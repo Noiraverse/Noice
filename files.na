@@ -25,7 +25,7 @@ fn main()
     if page.asks >= 0
       ask_file(ui, page, files, rows)
     noice.finish(ui)
-    noice.clear(window, noice.night())
+    noice.clear(window, ui.back)
     noice.draw_boxes(window, ui)
     noice.show(window)
     noice.set_pointer(window, ui.pointer)
@@ -43,7 +43,7 @@ fn beep() -> [number]
 
 fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Input, page: Page, table: noice.Table, rows: [[text]])
   noice.begin(ui, input)
-  noice.box(ui, 0.0, 0.0, 480.0, 26.0, noice.panel())
+  noice.box(ui, 0.0, 0.0, 480.0, 26.0, ui.panel)
   let chosen = noice.pixel_menu(ui, font, "File", ["Open...\tCtrl+O", "Save as...\tCtrl+S", "-", "Quit\tCtrl+Q"], 0.0, 0.0)
   if chosen == 0 or ui.modal < 0 and input.ctrl and input.key == "O"
     page.asks = 0
@@ -84,7 +84,7 @@ fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Inp
   if chosen == 3
     table.chosen = -1
     table.marked = []
-  noice.write(ui, font, page.said, 10.0, 276.0, 1.0, noice.slate())
+  noice.write(ui, font, page.said, 10.0, 276.0, 1.0, ui.quiet)
 
 fn opened(page: Page, table: noice.Table, rows: [[text]])
   if table.chosen >= 0
