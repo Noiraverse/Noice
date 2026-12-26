@@ -754,6 +754,10 @@ fn picture(ui: Ui, which: int, left: number, top: number, w: number, h: number)
 fn picture_part(ui: Ui, which: int, area: [number], left: number, top: number, w: number, h: number, turn: number, color: int)
   do_picture_part(ui, which, area, left, top, w, h, turn, color)
 
+# The same with round corners and without turning it. On paper, the corners stay square.
+fn round_picture(ui: Ui, which: int, area: [number], left: number, top: number, w: number, h: number, radius: number, color: int)
+  do_round_picture(ui, which, area, left, top, w, h, radius, color)
+
 # In a window with `ui.from_right`, what comes up to `end_unturned` stays as it is: a clock, a painting, or the progress of a
 # song. Both the mouse and the places that `next_place` gives go from left to right there. Everywhere else, it changes nothing.
 fn start_unturned(ui: Ui)

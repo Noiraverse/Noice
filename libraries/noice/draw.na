@@ -323,6 +323,78 @@ fn do_picture_part(ui: Ui, which: int, area: [number], left: number, top: number
   picture_corner(ui, x + across * c - down * s, y + across * s + down * c, red, green, blue, alpha, area[2], area[3])
   end_shape(ui, from, which)
 
+# A part of a picture with round corners. Its edge fades out over one dot of the screen, so that it's smooth and moves in small steps.
+fn do_round_picture(ui: Ui, which: int, area: [number], left: number, top: number, w: number, h: number, radius: number, color: int)
+  let half = one_dot(ui) / 2.0
+  # Something of the middle always stays, also in a circle.
+  let r = clamp(radius, 0.0, max(min(w, h) / 2.0 - half, 0.0))
+  if ui.marks or r <= half * 2.0
+    do_picture_part(ui, which, area, left, top, w, h, 0.0, color)
+    return
+  if which <= 0 and which > wished_from
+    return
+  if ui.mirror > 0.0
+    let x_there = start_left(ui, left, w)
+    do_round_picture(ui, which, area, x_there, top, w, h, radius, color)
+    end_left(ui)
+    return
+  let from = length(ui.corners)
+  let paint = ink(color)
+  # The place on the picture is `a` + x * `b` from left to right, and `c` + y * `d` down.
+  let b = (area[2] - area[0]) / w
+  let d = (area[3] - area[1]) / h
+  let a = area[0] - left * b
+  let c = area[1] - top * d
+  let x_1 = left + r
+  let x_2 = left + w - r
+  let y_1 = top + r
+  let y_2 = top + h - r
+  # The middle from top to bottom, and what is beside it between the corners. The first triangle has to be a straight one, because
+  # `size_by_corners` finds out from it how large the picture is.
+  for box in [[x_1, top + half, x_2, top + h - half], [left + half, y_1, x_1, y_2], [x_2, y_1, left + w - half, y_2]]
+    for k in [0, 1, 2, 2, 1, 3]
+      let x = box[k % 2 * 2]
+      let y = box[k // 2 * 2 + 1]
+      add_corner(ui, x, y, paint, 1.0, a + x * b, c + y * d)
+  # The middle of each corner's circle, and the way out from there for each point of the edge, once around.
+  let points: [number] = []
+  let steps = max(int(clamp(sqrt(r / half / 2.0) * 1.5 + 2.0, 3.0, 40.0)), 3)
+  for corner in 0..4
+    let x = x_1
+    if corner == 0 or corner == 3
+      x = x_2
+    let y = y_1
+    if corner < 2
+      y = y_2
+    for i in 0..steps + 1
+      let angle = number(corner) * 1.5707964 + 1.5707964 * number(i) / number(steps)
+      let across = cos(angle)
+      let down = sin(angle)
+      if i == 0 or i == steps
+        # Exactly straight, or there could be a gap.
+        across = floor(across + 0.5)
+        down = floor(down + 0.5)
+      push(points, x, y, across, down)
+  let count = length(points) // 4
+  for i in 0..count
+    let j = (i + 1) % count
+    if i % (steps + 1) != steps
+      let x = points[i * 4]
+      let y = points[i * 4 + 1]
+      add_corner(ui, x, y, paint, 1.0, a + x * b, c + y * d)
+      for k in [i, j]
+        let edge_x = x + points[k * 4 + 2] * (r - half)
+        let edge_y = y + points[k * 4 + 3] * (r - half)
+        add_corner(ui, edge_x, edge_y, paint, 1.0, a + edge_x * b, c + edge_y * d)
+    # The edge itself: inside, outside, inside of the next, and once more.
+    for k in [i * 2, i * 2 + 1, j * 2, j * 2, i * 2 + 1, j * 2 + 1]
+      let at = k // 2 * 4
+      let far = r - half + number(k % 2) * half * 2.0
+      let x = points[at] + points[at + 2] * far
+      let y = points[at + 1] + points[at + 3] * far
+      add_corner(ui, x, y, paint, number(1 - k % 2), a + x * b, c + y * d)
+  end_shape(ui, from, which)
+
 fn picture_corner(ui: Ui, x: number, y: number, red: number, green: number, blue: number, alpha: number, u: number, v: number)
   push(ui.corners, x)
   push(ui.corners, y)

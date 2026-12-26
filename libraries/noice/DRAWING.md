@@ -176,7 +176,10 @@ let cat = noice.load_picture(window, "cat.png", 64, 64) else 0
 ```
 noice.picture(ui, cat, 20.0, 20.0, 64.0, 64.0)
 noice.picture_part(ui, cat, [0.0, 0.0, 0.5, 0.5], 100.0, 20.0, 64.0, 64.0, 90.0, noice.faded(noice.cream(), 0.5))
+noice.round_picture(ui, cat, [0.0, 0.0, 1.0, 1.0], 180.0, 20.0, 64.0, 64.0, 32.0, noice.cream())
 ```
+
+The last one has round corners of 32 dots, which makes it a circle here.
 
 `noice.draw_picture(window, cat, 20.0, 20.0, 64.0, 64.0)` draws it right away, over what `draw_boxes` drew before.
 

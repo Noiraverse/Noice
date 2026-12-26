@@ -465,6 +465,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `load_picture(window, file: text, w: int, h: int) -> int or mistake`: a PNG, JPEG, GIF, WebP, BMP or SVG file, once before the loop. A GIF or WebP that moves does so by itself. The size is in dots
 - `picture(ui, which: int, left, top, w, h)`: draws it
 - `picture_part(ui, which: int, area: [number], left, top, w, h, turn, color: int)`: draws a part of it, turned by degrees and tinted. `area` goes from 0 to 1
+- `round_picture(ui, which: int, area: [number], left, top, w, h, radius, color: int)`: the same with round corners, and not turned
 - `draw_picture(window, picture: int, left, top, w, h)`: draws it over what `draw_boxes` drew
 - `forget_picture(window, picture: int)`: frees it
 - `picture_size(file: text) -> [int] or mistake`: width and height of a file without loading it

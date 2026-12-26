@@ -967,6 +967,8 @@ fn borrowed_picture(window: Window, number: int) -> Painting?
   if texture == 0
     return none
   out.picture = numbered(window, texture, Source())
+  # Without this, a smaller one would be read without mixing its dots. It has no copies at a half and so on.
+  can_shrink(window, out.picture, false, true)
   return out
 
 fn own_java(question: text) -> bytes
