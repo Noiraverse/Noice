@@ -75,7 +75,7 @@ On Linux, Noice opens windows too since v0.1.14. It speaks to the desktop itself
 
 On Android, a program is an app with one window that fills the screen, and `noira build app.na --for android` makes the file to install. The graphics card draws it through Vulkan, or the processor where that doesn't work. On a GT 8 Pro, a list scrolled at the 90 pictures a second of its screen and took 7% of one processor core that way, and 85% with the processor alone. Taps, scrolling, turning the phone and typing with its keyboard work, tried on a realme GT 8 Pro. Text can be copied to and from other apps, with Android's own menu when a finger is held on a text box, which needs Noira 0.3.28. Sound needs Noira 0.3.31. The checks of `sound_test.na` passed on that phone, except for one about a very short sound that was left out because a program without a window begins too slowly for it, and Android counted no gaps in a steady tone. Pictures and sounds that the program loads go into the app with lines such as `files sounds` in `app.txt`, from Noira 0.3.34 on. Nobody tried shaders and 3D there yet. While the app isn't on the screen, the program rests and is silent.
 
-**Macs** with Apple's own processors have windows, mouse, keyboard, input methods, the clipboard and the trash, and Metal draws the boxes, letters, pictures and 3D models. The tests cover less there than on the other systems. Shaders of a program, sound, gamepads, notifications, files dropped on a window and emoji in color don't work on Macs yet.
+**Macs** with Apple's own processors have windows, mouse, keyboard, input methods, the clipboard and the trash, and Metal draws the boxes, letters, pictures and 3D models. Shaders in HLSL work without anything else, because Noice turns them into Metal's language itself. The tests cover less there than on the other systems. Shaders in SPIR-V and passes of a program's own, sound, gamepads, notifications, files dropped on a window and emoji in color don't work on Macs yet.
 
 ## Tests
 
@@ -91,7 +91,7 @@ Then run `build/tests.exe`. `noira test tests.na` runs the tests of the newer wi
 
 Noice is written in Noira. These parts aren't:
 
-- The shaders in `libraries/noice` are HLSL, the language for programs on the graphics card, because Noira makes none for it.
+- The shaders in `libraries/noice` are HLSL, the language for programs on the graphics card, because Noira makes none for it. Those that end in `.metal` are in Metal's language, the only one that macOS takes.
 - `access` is a small helper for screen readers in Rust, because it uses the library AccessKit.
 - `bench/rivals` has the same small apps in C++, to compare Noice with Dear ImGui, Qt, raylib and Win32.
 - Some tools are Python from before: `bench/measure.py`, the ones in `access`, and `pixels.py`, `worm.py`, `hand.py` and `desk.py` in `tools`. No program needs them, and new tools are in Noira.

@@ -174,8 +174,10 @@ jobs:
           build/mac_test build/metal.png build/processor.png
       - name: A window on the screen
         run: build/mac_test
+      - run: build/noira build shader_test.na --out build/shader_test
+      - run: build/shader_test
       - name: Build all examples
         run: |
-          for app in main files notes drawing diagram photo editor writer invoices week runner asks viewer paint counter temperature flights timer names circles cells; do
+          for app in main shaders files notes drawing diagram photo editor writer invoices week runner asks viewer paint counter temperature flights timer names circles cells; do
             build/noira build $app.na --out build/$app
           done

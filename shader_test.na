@@ -50,8 +50,10 @@ fn main()
   models(window, t)
   moving_models(t, window)
   same(t, "the shaders for models that need the compiler", text(by_compiler(window) - parts), "0")
-  own_passes(t, window)
-  light_for_the_screen(t, window)
+  # shortcut: Macs have no plates and stages yet, because those come as SPIR-V.
+  if platform() != "mac"
+    own_passes(t, window)
+    light_for_the_screen(t, window)
   freed_early(t, window)
   thousands(t, window)
   long_picture(t, window)
@@ -88,14 +90,25 @@ fn main()
   same(t, "numbers of the program", color_at(window, 5, 5), "51 255 0")
   noice.show(window)
 
+  # A variable of the shader that begins with one of them, as the sliders in shaders.na do.
+  let kept = works(t, window, "static float last = numbers[1].w;\nfloat4 ps(Dot p) : SV_Target\n{\n  return float4(numbers[0].x, last, 0, 1);\n}\n")
+  draw(window, kept, none_yet, spot, [], view)
+  same(t, "a variable with a number of the program", color_at(window, 5, 5), "51 255 0")
+  noice.show(window)
+  noice.free_shader(window, kept)
+
   # Mistakes keep their line.
   let wrong = "Line 3: undeclared identifier 'colour'\nLine 3: 'ps': function must return a value"
   if platform() == "linux"
     wrong = "Line 3: 'colour' : unknown variable\nLine 3: 'return' : type does not match, or is not convertible to, the function's return type"
+  if platform() == "mac"
+    wrong = "Line 3: use of undeclared identifier 'colour'"
   same(t, "a mistake in ps", noice.load_shader(window, "float4 ps(Dot p) : SV_Target\n{\n  return colour;\n}\n").mistakes, wrong)
   let vs = noice.load_shader(window, "float4 ps(Dot p) : SV_Target\n{\n  return 1;\n}\nDot vs(Corner c)\n{\n  return seen(c.place);\n}\n")
   same(t, "a mistake in vs", slice(vs.mistakes, 0, 7), "Line 7:")
   same(t, "no ps", text(contains(noice.load_shader(window, "").mistakes, "ps")), "true")
+  if platform() == "mac"
+    language_of_macs(t, window)
   same(t, "no text", noice.load_shader(window, from_bytes([0])).mistakes, "This file isn't a text.")
 
   # Of two squares, the near one hides the far one, though the far one is drawn last. The camera is at z = 4.
@@ -318,6 +331,18 @@ fn works(t: Test, window: noice.Window, source: text) -> noice.Shader
   let out = noice.load_shader(window, source)
   same(t, "a shader without mistakes", out.mistakes, "")
   return out
+
+# What hlsl.na has to turn into something else for Metal, all in one shader. A part that comes out wrong takes its light away.
+fn language_of_macs(t: Test, window: noice.Window)
+  let source = read_file("samples/plates/odd.hlsl") else ""
+  let odd = works(t, window, source)
+  draw(window, odd, noice.Mesh(), noice.Spot(), [], noice.View())
+  same(t, "what differs between HLSL and Metal", color_at(window, 5, 5), "255 255 255")
+  noice.show(window)
+  noice.free_shader(window, odd)
+  same(t, "a sign that is missing", noice.load_shader(window, "float4 ps(Dot p) : SV_Target\n{\n  float a = 1\n  return a;\n}\n").mistakes, "Line 4: ';' is missing before 'return'")
+  same(t, "a mistake after a function that comes later", noice.load_shader(window, "\n\nfloat later(\n  float x);\n\nfloat4 ps(Dot p) : SV_Target\n{\n  return colour;\n}\nfloat later(float x) { return x; }\n").mistakes, "Line 8: use of undeclared identifier 'colour'")
+  same(t, "values of its own", slice(noice.load_shader(window, "cbuffer Mine { float a; };\nfloat4 ps(Dot p) : SV_Target { return a; }\n").mistakes, 0, 26), "Line 1: 'cbuffer' can't be")
 
 # Passes of the program itself: two squares, each in a layer of a plate for depth, the shadow of one of them in light that is stronger than 1, and
 # that light as colors for the screen. samples/plates/plates.hlsl has the shaders.

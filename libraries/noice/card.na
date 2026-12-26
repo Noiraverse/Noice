@@ -13,6 +13,8 @@ use tools
 use system
 use through
 use vulkan
+use metal
+use hlsl
 use wayland
 use window
 
@@ -155,11 +157,11 @@ fn present_own(window: Window, d: Direct, v: Vulkan) -> bool
 # The compiler for shaders that a program brings as text in HLSL. Windows has one, and on Linux it is a library that not everyone has:
 # shaderc, from the people who make Vulkan.
 fn compiled_on_linux(v: Vulkan, source: text, start: text, form: text) -> Part
-  if platform() == "mac"
-    return Part(mistakes="Noice can't use shaders of programs on Macs yet.")
   if not has_function(source, start)
     # It says nothing about that and makes an empty shader. This is what Windows says.
     return Part(mistakes="error X3501: '" + start + "': entrypoint not found")
+  if platform() == "mac"
+    return compiled_on_mac(v, source, start)
   let place = c_open_library("libshaderc_shared.so.1", 2)
   if place == 0
     place = c_open_library("libshaderc.so.1", 2)
@@ -193,6 +195,19 @@ fn compiled_on_linux(v: Vulkan, source: text, start: text, form: text) -> Part
   ask_shaderc(v, place, "compile_options_release", [how])
   ask_shaderc(v, place, "compiler_release", [compiler])
   return out
+
+# macOS only compiles its own language, so the shader is turned into that first. What Noice puts before each shader is in hlsl.metal there.
+fn compiled_on_mac(v: Vulkan, source: text, start: text) -> Part
+  let own = find(source, "\n#line 1\n")
+  let made = metal_from(slice(source, own + 9, length(source)), start) else problem
+    return Part(mistakes=problem.message)
+  let mistakes = metal_mistakes(v, made)
+  if mistakes != ""
+    return Part(mistakes=mistakes)
+  let code = bytes(length(made))
+  for i in 0..length(made)
+    put_byte(code, i, made[i])
+  return Part(code=keep(code), size=length(made), start=start)
 
 fn ask_shaderc(v: Vulkan, place: int, name: text, values: [int]) -> int
   let function = c_function_in(place, "shaderc_" + name)

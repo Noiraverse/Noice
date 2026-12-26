@@ -39,7 +39,7 @@ What is missing:
 - At 150%, a small copy of a picture and the edges of a slanted line look a little different after a window moves to the card. It is hardly visible. `window_test.na part moves` with `NOICE_DIRECT=move` shows it, also in Wine.
 - Passes of a program's own, from v0.1.1, passed their test on an Intel UHD 770 and an RTX 4070 Ti SUPER, and Vulkan's validation layer found no mistake. No card from AMD has drawn them yet.
 - All tests on the RTX ran on a hidden desktop. The speed of a window on the shown screen was not measured.
-- For Macs: shaders of a program (Metal needs them in its own language, so SPIR-V has to be translated), sound, gamepads, notifications, files dropped on a window, emoji in color (they are pictures in the table `sbix`), drawing while somebody pulls an edge, and an app with an icon from `noira build`.
+- For Macs: shaders in SPIR-V and passes of a program's own (Metal needs them in its own language, so SPIR-V has to be translated, as `hlsl.na` does it for HLSL), sound, gamepads, notifications, files dropped on a window, emoji in color (they are pictures in the table `sbix`), drawing while somebody pulls an edge, and an app with an icon from `noira build`.
 
 ## Windows on Linux
 

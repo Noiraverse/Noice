@@ -1,0 +1,580 @@
+# Turns a shader in HLSL, as programs bring it, into Metal's own language, because macOS has no compiler for HLSL.
+#
+# Both languages look alike. So this reads the shader as far as it needs to for the places where they differ, and hands on the rest as it is,
+# with its lines and spaces. Metal's compiler then finds the mistakes, and they keep their line. What HLSL calls `lerp` or `mul` is in
+# hlsl.metal, with an `h_` before its name.
+
+# `words` are the parts of the text, `gaps` what stands before each of them, and `rows` their lines. `own` has the functions of the shader
+# and `types` its structs. `gives` is the type of the function that is read at the moment.
+record Hlsl
+  words:[text]
+  gaps:[text]
+  rows:[int]
+  at=0
+  own:{text: bool}
+  types:{text: bool}
+  gives=""
+  why=""
+
+# What hlsl.metal has under another name.
+fn hlsl_functions() -> [text]
+  return split("abs acos all any asfloat asin asint asuint atan atan2 ceil clamp clip cos cosh countbits cross ddx ddx_coarse ddx_fine ddy ddy_coarse ddy_fine degrees determinant distance dot exp exp2 floor fmod frac fwidth isfinite isinf isnan length lerp log log10 log2 mad max min mul normalize pow radians rcp reflect refract reversebits round rsqrt saturate sign sin sinh smoothstep sqrt step tan tanh transpose trunc")
+
+# Words of Metal's language that are names like any other in HLSL.
+fn metal_words() -> [text]
+  return split("access array atomic auto char class constant constexpr delete depth2d device enum explicit fragment friend goto kernel level bias long main metal mutable namespace new object operator packed private protected public ptrdiff_t quad ray_data sampler short signed simd size_t sizeof template texture2d this thread threadgroup try typename uchar ulong union unsigned ushort using vec vertex virtual visible wchar_t Program Texture2D ByteAddressBuffer CornerIn DotOut Values")
+
+# The shader in Metal's language. `start` is the function that it begins with. Goes wrong with what this can't read.
+fn metal_from(source: text, start: text) -> text or mistake
+  let h = Hlsl()
+  read_hlsl(h, source)
+  find_own(h)
+  let out: [text] = []
+  while h.at < length(h.words) - 1 and h.why == ""
+    push(out, hlsl_part(h))
+  if h.why != ""
+    fail h.why
+  push(out, h.gaps[length(h.gaps) - 1])
+  let head = ""
+  if start == "noice_window"
+    head = "#define H_WINDOW\n"
+  else if start == "vs"
+    head = "#define H_CORNERS\n"
+  return head + replace(embed("hlsl.metal"), "\nUSER\n", "\n" + join(out, "") + "\n")
+
+fn is_name_byte(b: int) -> bool
+  return b == 95 or b >= 48 and b <= 57 or b >= 65 and b <= 90 or b >= 97 and b <= 122
+
+fn is_figure(b: int) -> bool
+  return b >= 48 and b <= 57
+
+fn add_hlsl(h: Hlsl, gap: text, word: text, row: int)
+  push(h.words, word)
+  push(h.gaps, gap)
+  push(h.rows, row)
+
+# Cuts the text into names, numbers and signs. A line that begins with # is one word. The last word is "".
+fn read_hlsl(h: Hlsl, source: text)
+  let n = length(source)
+  # So that looking ahead needs no check.
+  let s = source + "\n\n\n"
+  let i = 0
+  let row = 1
+  let gap = 0
+  let fresh = true
+  while i < n
+    let b = s[i]
+    if b == 10
+      row += 1
+      fresh = true
+      i += 1
+      continue
+    if b <= 32
+      i += 1
+      continue
+    if b == 47 and s[i + 1] == 47
+      while s[i] != 10
+        i += 1
+      continue
+    if b == 47 and s[i + 1] == 42
+      i += 2
+      while i < n and not (s[i] == 42 and s[i + 1] == 47)
+        if s[i] == 10
+          row += 1
+        i += 1
+      i = min(i + 2, n)
+      continue
+    let from = i
+    let first_row = row
+    if b == 35 and fresh
+      while i < n and s[i] != 10
+        # A line that goes on in the next one.
+        if s[i] == 92 and (s[i + 1] == 10 or s[i + 1] == 13 and s[i + 2] == 10)
+          while s[i] != 10
+            i += 1
+          row += 1
+        i += 1
+    else if is_figure(b) or b == 46 and is_figure(s[i + 1])
+      let hexa = b == 48 and (s[i + 1] == 120 or s[i + 1] == 88)
+      while is_name_byte(s[i]) or s[i] == 46 or (s[i] == 43 or s[i] == 45) and (s[i - 1] == 101 or s[i - 1] == 69) and not hexa
+        # In 1.xxx, the number ends before the dot.
+        if s[i] == 46 and (s[i + 1] == 120 or s[i + 1] == 114)
+          break
+        i += 1
+    else if is_name_byte(b)
+      while is_name_byte(s[i])
+        i += 1
+    else
+      let three = slice(s, i, i + 3)
+      let two = slice(s, i, i + 2)
+      if three == "<<=" or three == ">>="
+        i += 3
+      else if contains(["<<", ">>", "<=", ">=", "==", "!=", "&&", "||", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "++", "--", "::"], two)
+        i += 2
+      else
+        i += 1
+    add_hlsl(h, slice(s, gap, from), slice(s, from, i), first_row)
+    fresh = false
+    gap = i
+  add_hlsl(h, slice(s, gap, max(n, gap)), "", row)
+
+fn hlsl_word(h: Hlsl, ahead: int) -> text
+  return h.words[min(h.at + ahead, length(h.words) - 1)]
+
+# The functions and the structs, so that a function of the program goes before one of HLSL with the same name.
+fn find_own(h: Hlsl)
+  let deep = 0
+  for i in 0..length(h.words) - 1
+    let word = h.words[i]
+    if word == "{" or word == "("
+      if word == "(" and deep == 0 and i > 1 and is_name(h.words[i - 1]) and is_name(h.words[i - 2])
+        h.own[h.words[i - 1]] = true
+      deep += 1
+    else if word == "}" or word == ")"
+      deep -= 1
+    else if word == "struct"
+      h.types[h.words[i + 1]] = true
+  h.types["Dot"] = true
+  h.types["Corner"] = true
+
+fn is_name(word: text) -> bool
+  return word != "" and is_name_byte(word[0]) and not is_figure(word[0])
+
+# The next word with what stands before it.
+fn take_word(h: Hlsl) -> text
+  let i = h.at
+  if h.words[i] == ""
+    if h.why == ""
+      h.why = f"Line {h.rows[i]}: the shader ends too early"
+    return ""
+  h.at += 1
+  return h.gaps[i] + metal_name(h, h.words[i])
+
+# Only the lines before the next word, for a word that is left out.
+fn skip_word(h: Hlsl) -> text
+  let i = h.at
+  take_word(h)
+  return h.gaps[i]
+
+# Wants this word next.
+fn must_word(h: Hlsl, word: text) -> text
+  if hlsl_word(h, 0) != word and h.why == ""
+    h.why = f"Line {h.rows[h.at]}: '{word}' is missing before '{hlsl_word(h, 0)}'"
+  return take_word(h)
+
+fn metal_name(h: Hlsl, word: text) -> text
+  if not is_name(word)
+    return word
+  if is_hlsl_type(word)
+    return metal_type(word)
+  if contains(metal_words(), word) and not contains(["Texture2D", "ByteAddressBuffer", "Values"], word)
+    return word + "_"
+  return word
+
+# Numbers, vectors and matrices.
+fn is_hlsl_type(word: text) -> bool
+  let base = word
+  let n = length(word)
+  if n > 3 and word[n - 2] == 120 and is_size(word[n - 1]) and is_size(word[n - 3])
+    base = slice(word, 0, n - 3)
+  else if n > 1 and is_size(word[n - 1])
+    base = slice(word, 0, n - 1)
+  return contains(["float", "int", "uint", "bool", "half", "min16float", "min16int", "min16uint", "dword", "matrix"], base) and (base != "matrix" or base == word)
+
+# Vectors, but no matrices.
+fn is_vector(word: text) -> bool
+  let n = length(word)
+  return is_hlsl_type(word) and is_size(word[n - 1]) and word[n - 2] != 120
+
+fn is_size(b: int) -> bool
+  return b >= 49 and b <= 52
+
+fn metal_type(word: text) -> text
+  if word == "matrix"
+    return "float4x4"
+  let out = word
+  for old, new in {"min16float": "float", "min16uint": "uint", "min16int": "int", "half": "float", "dword": "uint"}
+    if starts_with(out, old)
+      out = new + slice(out, length(old), length(out))
+  # A vector with one part.
+  for one in ["float1", "int1", "uint1", "bool1"]
+    if out == one
+      return slice(one, 0, length(one) - 1)
+  return out
+
+fn is_type(h: Hlsl, word: text) -> bool
+  return is_hlsl_type(word) or contains(h.types, word)
+
+# A line with #. Names of functions in it get their `h_` too, but nothing else changes there.
+fn hash_line(h: Hlsl) -> text
+  let i = h.at
+  h.at += 1
+  let line = h.words[i]
+  let out = ""
+  let from = 0
+  while from < length(line)
+    let to = from
+    if is_name_byte(line[from])
+      while to < length(line) and is_name_byte(line[to])
+        to += 1
+      let word = slice(line, from, to)
+      if to < length(line) and line[to] == 40 and is_shared(h, word)
+        word = "h_" + word
+      else if to < length(line) and line[to] == 40 and is_vector(word)
+        word = f"h_make<{metal_type(word)}>"
+      else if is_name(word) and not contains(["define", "undef", "ifdef", "ifndef", "defined"], word)
+        word = metal_name(h, word)
+      out += word
+    else
+      to += 1
+      out += slice(line, from, to)
+    from = to
+  return h.gaps[i] + out
+
+# Whether hlsl.metal has this function.
+fn is_shared(h: Hlsl, word: text) -> bool
+  return contains(hlsl_functions(), word) and not contains(h.own, word)
+
+# A struct, a function or a variable outside of functions.
+fn hlsl_part(h: Hlsl) -> text
+  let word = hlsl_word(h, 0)
+  if starts_with(word, "#")
+    return hash_line(h)
+  if word == ";"
+    return take_word(h)
+  if word == "struct"
+    return hlsl_struct(h)
+  for start in ["cbuffer", "tbuffer", "Texture", "Sampler", "Buffer", "StructuredBuffer", "ByteAddressBuffer", "RW"]
+    if starts_with(word, start)
+      h.why = f"Line {h.rows[h.at]}: '{word}' can't be declared on a Mac. A shader has the values and pictures that Noice gives it"
+      return ""
+  let head = ""
+  let same = false
+  while contains(["static", "const", "inline", "precise", "uniform", "extern", "shared", "volatile", "row_major", "column_major", "["], hlsl_word(h, 0))
+    if hlsl_word(h, 0) == "["
+      while h.why == "" and hlsl_word(h, 0) != "]"
+        head += skip_word(h)
+    if hlsl_word(h, 0) == "const"
+      same = true
+    head += skip_word(h)
+  # A type, a name and a bracket.
+  if hlsl_word(h, 2) == "("
+    return head + hlsl_function(h)
+  let kind = hlsl_word(h, 0)
+  if same and (kind == "int" or kind == "uint") and hlsl_word(h, 2) == "=" and hlsl_word(h, 4) == ";" and is_figure(hlsl_word(h, 3)[0])
+    # It can be the size of a list.
+    return head + "static constexpr constant" + first_gap(take_word(h)) + take_word(h) + take_word(h) + take_word(h) + take_word(h)
+  return head + hlsl_declared(h) + must_word(h, ";")
+
+# With a space, if nothing else is before it.
+fn first_gap(word: text) -> text
+  if word != "" and word[0] <= 32
+    return word
+  return " " + word
+
+fn hlsl_struct(h: Hlsl) -> text
+  let out = take_word(h) + take_word(h) + must_word(h, "{")
+  while h.why == "" and hlsl_word(h, 0) != "}"
+    if starts_with(hlsl_word(h, 0), "#")
+      out += hash_line(h)
+      continue
+    while contains(["nointerpolation", "linear", "centroid", "noperspective", "sample", "row_major", "column_major", "precise"], hlsl_word(h, 0))
+      out += skip_word(h)
+    if hlsl_word(h, 2) == "("
+      out += hlsl_function(h)
+      continue
+    while h.why == "" and hlsl_word(h, 0) != ";"
+      if hlsl_word(h, 0) == ":"
+        out += skip_word(h)
+        out += skip_word(h)
+      else
+        out += take_word(h)
+    out += take_word(h)
+  return out + must_word(h, "}")
+
+fn hlsl_function(h: Hlsl) -> text
+  h.gives = hlsl_word(h, 0)
+  let from = h.at
+  let out = take_word(h) + take_word(h) + must_word(h, "(")
+  while h.why == "" and hlsl_word(h, 0) != ")"
+    let changes = false
+    let gap = ""
+    while contains(["in", "out", "inout", "const", "uniform", "precise", "nointerpolation", "linear", "centroid"], hlsl_word(h, 0))
+      if contains(["out", "inout"], hlsl_word(h, 0))
+        changes = true
+      gap += skip_word(h)
+    out += gap
+    let kind = take_word(h)
+    if changes
+      kind = "thread" + first_gap(kind) + "&"
+    out += kind
+    if is_name(hlsl_word(h, 0))
+      out += take_word(h)
+    while h.why == "" and hlsl_word(h, 0) == "["
+      out += take_word(h) + hlsl_value(h) + must_word(h, "]")
+    if hlsl_word(h, 0) == ":"
+      out += skip_word(h) + skip_word(h)
+    if hlsl_word(h, 0) == "="
+      out += take_word(h) + hlsl_value(h)
+    if hlsl_word(h, 0) != ")"
+      out += must_word(h, ",")
+  out += must_word(h, ")")
+  if hlsl_word(h, 0) == ":"
+    out += skip_word(h) + skip_word(h)
+  if hlsl_word(h, 0) == ";"
+    # Only says that the function comes later, which isn't needed inside of a struct. The lines stay.
+    let rows = ""
+    for i in h.rows[from]..h.rows[h.at]
+      rows += "\n"
+    return h.gaps[from] + rows + skip_word(h)
+  return out + hlsl_block(h)
+
+fn hlsl_block(h: Hlsl) -> text
+  let out: [text] = [must_word(h, "{")]
+  while h.why == "" and hlsl_word(h, 0) != "}"
+    push(out, hlsl_step(h))
+  return join(out, "") + must_word(h, "}")
+
+# One statement.
+fn hlsl_step(h: Hlsl) -> text
+  let out = ""
+  # [loop], [branch] and the like.
+  while hlsl_word(h, 0) == "["
+    while h.why == "" and hlsl_word(h, 0) != "]"
+      out += skip_word(h)
+    out += skip_word(h)
+  let word = hlsl_word(h, 0)
+  if starts_with(word, "#")
+    return hash_line(h)
+  if word == "{"
+    return out + hlsl_block(h)
+  if word == ";" or word == "break" and hlsl_word(h, 1) == ";" or word == "continue"
+    out += take_word(h)
+    if word != ";"
+      out += must_word(h, ";")
+    return out
+  if word == "if" or word == "while" or word == "switch"
+    out += take_word(h) + must_word(h, "(") + hlsl_values(h) + must_word(h, ")") + hlsl_step(h)
+    if word == "if" and hlsl_word(h, 0) == "else"
+      out += take_word(h)
+      out += first_gap(hlsl_step(h))
+    return out
+  if word == "do"
+    out += take_word(h) + first_gap(hlsl_step(h)) + must_word(h, "while") + must_word(h, "(")
+    return out + hlsl_values(h) + must_word(h, ")") + must_word(h, ";")
+  if word == "for"
+    out += take_word(h) + must_word(h, "(")
+    if hlsl_word(h, 0) != ";"
+      out += hlsl_simple(h)
+    out += must_word(h, ";")
+    if hlsl_word(h, 0) != ";"
+      out += hlsl_values(h)
+    out += must_word(h, ";")
+    if hlsl_word(h, 0) != ")"
+      out += hlsl_values(h)
+    return out + must_word(h, ")") + hlsl_step(h)
+  if word == "case"
+    return out + take_word(h) + hlsl_value(h) + must_word(h, ":")
+  if word == "default"
+    return out + take_word(h) + must_word(h, ":")
+  if word == "return"
+    out += take_word(h)
+    if hlsl_word(h, 0) != ";"
+      let value = hlsl_values(h)
+      if is_hlsl_type(h.gives)
+        value = f" h_to<{metal_type(h.gives)}>({value})"
+      out += value
+    return out + must_word(h, ";")
+  if word == "discard"
+    return out + skip_word(h) + "discard_fragment()" + must_word(h, ";")
+  if word == "struct"
+    return out + hlsl_struct(h) + must_word(h, ";")
+  return out + hlsl_simple(h) + must_word(h, ";")
+
+# A variable or a value.
+fn hlsl_simple(h: Hlsl) -> text
+  let out = ""
+  while contains(["const", "static", "precise", "row_major", "column_major"], hlsl_word(h, 0))
+    if hlsl_word(h, 0) == "const"
+      out += take_word(h)
+    else
+      out += skip_word(h)
+  if is_type(h, hlsl_word(h, 0)) and is_name(hlsl_word(h, 1))
+    return out + hlsl_declared(h)
+  return out + hlsl_values(h)
+
+# A type and one or more names, each maybe with a value.
+fn hlsl_declared(h: Hlsl) -> text
+  let kind = hlsl_word(h, 0)
+  let out = take_word(h)
+  while h.why == ""
+    if not is_name(hlsl_word(h, 0))
+      h.why = f"Line {h.rows[h.at]}: a name is missing before '{hlsl_word(h, 0)}'"
+      return out
+    out += take_word(h)
+    let many = false
+    while h.why == "" and hlsl_word(h, 0) == "["
+      many = true
+      out += take_word(h)
+      if hlsl_word(h, 0) != "]"
+        out += hlsl_value(h)
+      out += must_word(h, "]")
+    if hlsl_word(h, 0) == "="
+      out += take_word(h)
+      if hlsl_word(h, 0) == "{"
+        let list = hlsl_list(h)
+        # Metal has no vectors and matrices from a list in such brackets, but from one in round ones.
+        if is_hlsl_type(kind) and not many
+          let from = find(list, "{")
+          list = slice(list, 0, from) + metal_type(kind) + "(" + slice(list, from + 1, length(list) - 1) + ")"
+        out += list
+      else if is_hlsl_type(kind) and not many
+        out += f" h_to<{metal_type(kind)}>({hlsl_value(h)})"
+      else
+        out += hlsl_value(h)
+    if hlsl_word(h, 0) != ","
+      return out
+    out += take_word(h)
+  return out
+
+fn hlsl_list(h: Hlsl) -> text
+  let out = must_word(h, "{")
+  while h.why == "" and hlsl_word(h, 0) != "}"
+    if hlsl_word(h, 0) == "{"
+      out += hlsl_list(h)
+    else
+      out += hlsl_value(h)
+    if hlsl_word(h, 0) == ","
+      # Not the one behind the last value, because it can be in round brackets.
+      if hlsl_word(h, 1) == "}"
+        out += skip_word(h)
+      else
+        out += take_word(h)
+    else if hlsl_word(h, 0) != "}"
+      out += must_word(h, "}")
+  return out + must_word(h, "}")
+
+# Values with commas between them.
+fn hlsl_values(h: Hlsl) -> text
+  let out = hlsl_value(h)
+  while h.why == "" and hlsl_word(h, 0) == ","
+    out += take_word(h) + hlsl_value(h)
+  return out
+
+fn hlsl_value(h: Hlsl) -> text
+  let left = hlsl_joined(h, 1)
+  let word = hlsl_word(h, 0)
+  if word == "?"
+    # Both sides can have other types here, such as a color and 0.
+    let gap = skip_word(h)
+    let yes = hlsl_value(h)
+    let more = gap + "," + yes
+    must_word(h, ":")
+    let before = h.gaps[max(h.at - 1, 0)]
+    return " h_pick(" + left + more + before + "," + hlsl_value(h) + ")"
+  if contains(["=", "+=", "-=", "*=", "/=", "&=", "|=", "^=", "<<=", ">>="], word)
+    return left + take_word(h) + hlsl_value(h)
+  if word == "%="
+    return left + skip_word(h) + "= h_mod(" + left + "," + hlsl_value(h) + ")"
+  return left
+
+# How tight a sign between two values holds them together, or 0.
+fn hlsl_rank(word: text) -> int
+  for i, all in ["||", "&&", "|", "^", "&", "== !=", "< > <= >=", "<< >>", "+ -", "* / %"]
+    if contains(split(all), word)
+      return i + 1
+  return 0
+
+fn hlsl_joined(h: Hlsl, least: int) -> text
+  let left = hlsl_single(h)
+  while h.why == ""
+    let word = hlsl_word(h, 0)
+    let rank = hlsl_rank(word)
+    if rank < least or rank == 0
+      return left
+    if word == "%"
+      let gap = skip_word(h)
+      left = " h_mod(" + left + gap + "," + hlsl_joined(h, rank + 1) + ")"
+    else
+      let sign = take_word(h)
+      left += sign + hlsl_joined(h, rank + 1)
+  return left
+
+# A value with the signs before it and what follows it, such as `.x`.
+fn hlsl_single(h: Hlsl) -> text
+  let word = hlsl_word(h, 0)
+  if contains(["-", "+", "!", "~", "++", "--"], word)
+    return take_word(h) + hlsl_single(h)
+  if word == "(" and is_type(h, hlsl_word(h, 1)) and hlsl_word(h, 2) == ")"
+    let gap = skip_word(h) + skip_word(h)
+    let kind = metal_type(h.words[h.at - 1])
+    gap += skip_word(h)
+    return gap + f" h_to<{kind}>({hlsl_single(h)})"
+  let out = ""
+  let is_plain = false
+  if word == "("
+    out = take_word(h) + hlsl_values(h) + must_word(h, ")")
+  else if word != "" and (is_figure(word[0]) or word[0] == 46 and length(word) > 1)
+    out = hlsl_number(h)
+    is_plain = true
+  else if is_name(word)
+    if hlsl_word(h, 1) != "("
+      out = take_word(h)
+    else if word == "sincos"
+      out = skip_word(h) + must_word(h, "(")
+      let angle = hlsl_value(h) + must_word(h, ",")
+      angle = slice(angle, 0, length(angle) - 1)
+      let to_sin = hlsl_value(h)
+      must_word(h, ",")
+      let to_cos = hlsl_value(h)
+      out += f"{to_sin} = h_sin({angle}), {to_cos} = h_cos({angle})" + must_word(h, ")")
+    else
+      let gap = h.gaps[h.at]
+      skip_word(h)
+      let name = metal_name(h, word)
+      if is_shared(h, word)
+        name = "h_" + word
+      else if is_vector(word)
+        name = f"h_make<{name}>"
+      out = gap + name + must_word(h, "(")
+      if hlsl_word(h, 0) != ")"
+        out += hlsl_values(h)
+      out += must_word(h, ")")
+  else
+    if h.why == ""
+      h.why = f"Line {h.rows[h.at]}: a value is missing before '{word}'"
+    return ""
+  while h.why == ""
+    let next = hlsl_word(h, 0)
+    if next == "."
+      if is_plain
+        # 1.xxx
+        skip_word(h)
+        let parts = length(hlsl_word(h, 0))
+        skip_word(h)
+        if parts > 1
+          out = f"float{parts}({out})"
+        is_plain = false
+      else
+        out += take_word(h) + take_word(h)
+        if hlsl_word(h, 0) == "("
+          out += take_word(h)
+          if hlsl_word(h, 0) != ")"
+            out += hlsl_values(h)
+          out += must_word(h, ")")
+    else if next == "["
+      out += take_word(h) + hlsl_value(h) + must_word(h, "]")
+    else if next == "++" or next == "--"
+      out += take_word(h)
+    else
+      return out
+  return out
+
+# Without the letters for the kind of the number, except for `u`.
+fn hlsl_number(h: Hlsl) -> text
+  let out = take_word(h)
+  if contains(lower(out), "0x")
+    return out
+  while contains(["f", "F", "h", "H", "l", "L"], slice(out, length(out) - 1, length(out)))
+    out = slice(out, 0, length(out) - 1)
+  return out

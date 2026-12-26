@@ -42,6 +42,9 @@ record Metal
   h=0
   # Whether macOS had the window on the screen before.
   seen=false
+  # The last shader of a program and what Metal made of it, because that takes long.
+  tried=0
+  tried_source=""
 
 const ask_buffer = 0
 const ask_picture = 1
@@ -489,17 +492,18 @@ fn metal_part(v: Vulkan, m: Metal, which: int, values: [int]) -> int
     let head = bytes(4)
     vk_copy_out(head, place_at(v, about + 32), 4)
     if get_int32(head, 0) == 119734787
-      # shortcut: SPIR-V has to become Metal's own language first, and only Noice's own shaders come in that.
-      v.why = "Noice can't use shaders of programs on Macs yet"
+      # shortcut: SPIR-V has to become Metal's own language first. Shaders as text do that in hlsl.na.
+      v.why = "Noice can't use shaders in SPIR-V on Macs yet"
       o_end(pool)
       return -8
-    let source = o_ask3(mac_ask(mac_class("NSString"), "alloc"), o_name("initWithBytes:length:encoding:"), place_at(v, about + 32), place_at(v, about + 24), 4)
-    let wrong = space(v, 8)
-    one.object = o_ask3(m.card, o_name("newLibraryWithSource:options:error:"), source, 0, wrong)
-    mac_ask(source, "release")
+    let size = place_at(v, about + 24)
+    let source = bytes(size)
+    vk_copy_out(source, place_at(v, about + 32), size)
+    let wrong = metal_mistakes(v, text_in_bytes(source, size))
+    one.object = mac_ask(m.tried, "retain")
     good = one.object != 0
     if not good
-      print_error("Metal didn't take a shader of Noice: " + said_by(mac_ask(place_at(v, wrong), "localizedDescription")))
+      print_error("Metal didn't take a shader of Noice: " + wrong)
   else if which == create_sampler
     let what = mac_ask(new_object("MTLSamplerDescriptor"), "autorelease")
     mac_ask1(what, "setMagFilter:", number_at(v, about + 20))
@@ -515,6 +519,52 @@ fn metal_part(v: Vulkan, m: Metal, which: int, values: [int]) -> int
   if not good
     return -2
   return hand_part(v, m, to, one)
+
+# Has Metal make a library of this shader and keeps it in `tried`. Gives what is wrong with it, or "".
+fn metal_mistakes(v: Vulkan, source: text) -> text
+  let m = v.metal
+  if not m or platform() != "mac"
+    return ""
+  if m.tried != 0 and m.tried_source == source
+    return ""
+  mac_ask(m.tried, "release")
+  let pool = o_begin()
+  let wrong = space(v, 8)
+  m.tried = o_ask3(m.card, o_name("newLibraryWithSource:options:error:"), mac_text(source), 0, wrong)
+  m.tried_source = copy(source)
+  let out = ""
+  if m.tried == 0
+    out = metal_said(said_by(mac_ask(place_at(v, wrong), "localizedDescription")))
+  o_end(pool)
+  return out
+
+# From "program_source:3:10: error: use of undeclared identifier 'x'" to what `readable` in gpu.na gives on Windows. Lines from 100000 on are
+# those of hlsl.metal. A mistake can come up there, and then a note behind it says which line of the shader it is about.
+fn metal_said(said: text) -> text
+  let out: [text] = []
+  let waits = ""
+  for line in lines(said)
+    let end = find(line, ": error: ")
+    let is_note = end < 0 and waits != "" and contains(line, "requested here")
+    if is_note
+      end = find(line, ": note: ")
+    if end < 0
+      continue
+    let parts = split(slice(line, 0, end), ":")
+    let row = 0
+    if length(parts) > 1
+      row = int(parts[1]) else 0
+    let what = replace(slice(line, end + 9, length(line)), "'h_", "'")
+    if is_note
+      what = waits
+    waits = ""
+    if row >= 100000
+      waits = what
+    else if row > 0 and not contains(out, f"Line {row}: {what}")
+      push(out, f"Line {row}: {what}")
+  if length(out) == 0
+    return trim(said)
+  return join(out, "\n")
 
 # From the block of `made_pipeline`, or 0.
 fn metal_pipeline(v: Vulkan, m: Metal, about: int) -> CardThing
@@ -666,10 +716,12 @@ fn metal_frame(v: Vulkan, m: Metal, which: int, values: [int]) -> int
 
 fn end_metal(m: Metal)
   end_encoder(m)
-  for each in [m.drawable, m.commands, m.last, m.queue, m.card]
+  for each in [m.drawable, m.commands, m.last, m.tried, m.queue, m.card]
     mac_ask(each, "release")
   m.drawable = 0
   m.commands = 0
   m.last = 0
+  m.tried = 0
+  m.tried_source = ""
   m.queue = 0
   m.card = 0
