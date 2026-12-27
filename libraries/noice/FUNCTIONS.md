@@ -459,7 +459,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `start_clip(ui, left, top, w, h)`, `end_clip(ui)`: cuts off what is outside, up to `end_clip`
 - `start_top(ui)`, `end_top(ui)`: draws over everything else, up to `end_top`
 - `above(ui) -> [number]`: the places of the menus, dialogs, tips and messages of the last frame, for a library that shows something in a lent place: left, top, width and height of each
-- `put_above(ui, left: number, top: number, w: number, h: number)`: says that something of your own between `start_top` and `end_top` covers this place. What `frame` draws there counts by itself
+- `put_above(ui, left, top, w, h)`: says that something of your own between `start_top` and `end_top` covers this place. What `frame` draws there counts by itself
 - `place(ui, left, top, w, h) -> int`: makes a widget out of a drawing. Gives its number, for `ui.over` and `ui.focus`
 - `pressed(ui, me: int) -> bool`: whether it was clicked, or got Enter
 - `inside(area: [number], x, y) -> bool`: whether a point is in an area of left, top, width and height
