@@ -135,6 +135,22 @@ fn do_pixel_edit(ui: Ui, font: Shapes, value: text, left: number, top: number, w
 
 # The text box `me`, whose place the Ui knows already.
 fn edit_in_box(ui: Ui, font: Shapes, me: int, value: text, left: number, top: number, w: number) -> text
+  let out = edit_first(ui, me, value)
+  frame(ui, left, top, w, box_high(font), line_color(ui, me), ui.panel)
+  write_box(ui, font, me, out, left, top, w)
+  return out
+
+fn do_bare_edit(ui: Ui, font: Shapes, value: text, hint: text, left: number, top: number, w: number, h: number) -> text
+  let me = put_widget(ui, an_edit, "", left, top, w, h)
+  let out = edit_first(ui, me, value)
+  # The text begins 10 inside a box, and has 24 less room.
+  let middle = top + floored((h - box_high(font)) / 2.0)
+  write_box(ui, font, me, out, left - 10.0, middle, w + 24.0)
+  draw_hint(ui, font, out, hint, [left - 10.0, middle, w + 22.0])
+  return out
+
+# What the person types into the text box `me`.
+fn edit_first(ui: Ui, me: int, value: text) -> text
   if ui.found_for == me and (ui.focus != me or ui.was_focus != -1)
     # `mark_next` is for the text area after it.
     ui.found_for = me + 1
@@ -143,7 +159,10 @@ fn edit_in_box(ui: Ui, font: Shapes, me: int, value: text, left: number, top: nu
     ui.found_for = -1
   if ui.tells
     say_value(ui, out)
-  frame(ui, left, top, w, box_high(font), line_color(ui, me), ui.panel)
+  return out
+
+# The text of a text box with its cursor, `out` with `top` where the box around it begins.
+fn write_box(ui: Ui, font: Shapes, me: int, out: text, left: number, top: number, w: number)
   if ui.over == me
     ui.pointer = Pointer.text
   let room = w - 24.0
@@ -152,7 +171,7 @@ fn edit_in_box(ui: Ui, font: Shapes, me: int, value: text, left: number, top: nu
     # The end of a path says more than its start.
     let there = end_of(font, out, room)
     put_text(ui, font, there, x + box_aside(ui, font, out, width_of(font, there), room), top + 6.0, 1.0, ui.front)
-    return out
+    return
   let shown = with_composing(ui, me, out)
   let wide = width_of(font, shown)
   let most = max(0.0, wide - room)
@@ -169,7 +188,6 @@ fn edit_in_box(ui: Ui, font: Shapes, me: int, value: text, left: number, top: nu
   end_left(ui)
   end_composing(ui)
   use_key(ui, true)
-  return out
 
 # `room` is how wide it may be. Without that, it's as wide as its text.
 fn do_pixel_check(ui: Ui, font: Shapes, what: text, value: bool, left: number, top: number, room: number) -> bool

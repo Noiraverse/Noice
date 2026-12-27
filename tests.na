@@ -9194,6 +9194,34 @@ fn test_faults()
     calls = "Name"
 
 # A soft shadow comes from the picture of the letters, and looks like one of many boxes, also at the edge of a clip.
+fn test_bare_edit()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let value = ""
+  let counts: [int] = []
+  let keys: [bool] = []
+  for input in [noice.Input(), noice.Input(x=150.0, y=48.0, click=true, down=true), noice.Input(typed="Hi"), noice.Input(x=5.0, y=5.0, click=true, down=true)]
+    noice.begin(ui, input)
+    # The first widget has the keys at the start.
+    noice.place(ui, 0.0, 100.0, 10.0, 10.0)
+    value = noice.bare_edit(ui, font, value, "Search", 20.0, 10.0, 200.0, 40.0)
+    push(keys, noice.has_keys(ui))
+    push(counts, length(ui.colors))
+    noice.finish(ui)
+  expect(value == "Hi")
+  expect(keys == [false, true, true, true])
+  # The hint, the same with a cursor, and then two letters without a frame or anything behind them.
+  expect(counts[1] == counts[0] + 1)
+  let plain = noice.Ui()
+  noice.begin(plain, noice.Input())
+  noice.place(plain, 0.0, 100.0, 10.0, 10.0)
+  noice.bare_edit(plain, font, "Hi", "Search", 20.0, 10.0, 200.0, 40.0)
+  let written = noice.Ui()
+  noice.begin(written, noice.Input())
+  noice.write(written, font, "Hi", 20.0, 23.0, 1.0, written.front)
+  expect(plain.colors == written.colors)
+  expect(plain.boxes == written.boxes)
+
 fn test_shadows()
   if platform() != "windows" and environment("NOICE_SCRIPT") == ""
     return

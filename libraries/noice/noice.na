@@ -1316,6 +1316,15 @@ fn pixel_tall_slider(ui: Ui, font: Shapes, what: text, value: number, low: numbe
 fn pixel_edit(ui: Ui, font: Shapes, value: text, left: number, top: number, w: number) -> text
   return do_pixel_edit(ui, font, value, left, top, w)
 
+# A text box with only its text, for one that the program draws around it. The text begins at `left` and is in the middle of `h`, and a click
+# anywhere in the place goes to it. `hint` stands there in `ui.quiet` while it is empty.
+fn bare_edit(ui: Ui, font: Shapes, value: text, hint: text, left: number, top: number, w: number, h: number) -> text
+  return do_bare_edit(ui, font, value, hint, left, top, w, h)
+
+# Whether the last widget has the keys.
+fn has_keys(ui: Ui) -> bool
+  return ui.count > 0 and ui.focus == ui.count - 1
+
 # A text box with several lines, which breaks long ones. Enter starts a new line, and Tab goes on to the next widget.
 fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: number, h: number) -> text
   return text_area(ui, font, value, "", left, top, w, h)
@@ -2199,7 +2208,7 @@ fn notice_pressed(ui: Ui) -> int
 fn suggest(ui: Ui, value: text, hint: text, items: [text]) -> text
   let at = place_for_text(ui)
   let out = do_suggest(ui, font_of(ui), value, items, at[0], at[1], at[2])
-  draw_hint(ui, out, hint, at)
+  draw_hint(ui, font_of(ui), out, hint, at)
   return out
 
 # The same at a place of your own, 26 high.

@@ -266,7 +266,7 @@ fn do_edit(ui: Ui, value: text, hint: text) -> text
   let font = font_of(ui)
   let at = place_for_text(ui)
   let out = pixel_edit(ui, font, value, at[0], at[1], at[2])
-  draw_hint(ui, out, hint, at)
+  draw_hint(ui, font, out, hint, at)
   return out
 
 # Whether an input method works on a word in the last widget. Its text doesn't have that word yet.
@@ -274,8 +274,7 @@ fn is_composing(ui: Ui) -> bool
   return ui.composing != "" and ui.focus == ui.count - 1
 
 # What an empty text box says about itself.
-fn draw_hint(ui: Ui, out: text, hint: text, at: [number])
-  let font = font_of(ui)
+fn draw_hint(ui: Ui, font: Shapes, out: text, hint: text, at: [number])
   name_last(ui, an_edit, hint)
   if out == "" and not is_composing(ui)
     let there = start_of(font, hint, at[2] - 24.0)

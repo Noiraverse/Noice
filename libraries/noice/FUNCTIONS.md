@@ -534,6 +534,8 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `pixel_number(ui, font, what: text, value, low, high, step, left, top, w) -> number`: 26 high
 - `pixel_progress(ui, font, what: text, done, left, top, w)`: 26 high
 - `pixel_edit(ui, font, value: text, left, top, w) -> text`: 26 high. It has no hint
+- `bare_edit(ui, font, value: text, hint: text, left, top, w, h) -> text`: a text box with only its text and its cursor, for one that the program draws around it
+- `has_keys(ui) -> bool`: whether the last widget has the keys, such as to draw the edge of a `bare_edit` in another color
 - `pixel_password(ui, font, value: text, left, top, w) -> text`: 26 high
 - `pixel_suggest(ui, font, value: text, items: [text], left, top, w) -> text`: 26 high
 - `pixel_date(ui, font, value: text, dates: Dates, left, top, w) -> text`: 26 high

@@ -38,6 +38,18 @@ if app.search == ""
   noice.write(ui, font, "Search", 32.0, 66.0, 1.0, noice.slate())
 ```
 
+For a text box that looks like your own, draw what is around it and put `bare_edit` inside. It is only the text, its hint and the cursor, in the middle of the height that you give it. `has_keys` says whether the last widget has the keys:
+
+```
+let edge = ui.rim
+if app.typing
+  edge = ui.main
+noice.round_box(ui, 20.0, 60.0, 260.0, 40.0, 20.0, edge)
+noice.round_box(ui, 21.0, 61.0, 258.0, 38.0, 19.0, ui.panel)
+app.search = noice.bare_edit(ui, font, app.search, "Search or type an address", 38.0, 60.0, 224.0, 40.0)
+app.typing = noice.has_keys(ui)
+```
+
 A part that scrolls, a question and a dialog of your own. Dialogs come after all other widgets:
 
 ```
