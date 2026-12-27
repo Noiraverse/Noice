@@ -89,7 +89,7 @@ This builds it. Without `--window`, it has a console for what it prints:
 noira build tasks.na --window --out tasks.exe
 ```
 
-To give the app to someone, put `libraries/noice/NOTICES.txt` next to it. The app needs no other file. This one has the licenses of Noice and of what it contains.
+To give the app to someone, put `libraries/noice/NOTICES.txt` next to it. The app needs no other file. Our own code asks nothing of you, but the letters, the Unicode data and some other parts come from others, and this file has their licenses.
 
 ## What to know
 

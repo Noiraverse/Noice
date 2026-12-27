@@ -102,4 +102,6 @@ If you want to see Noice happen, you can [sponsor its development on GitHub](htt
 
 ## License
 
-[Apache 2.0](https://github.com/Noiraverse/Noice/blob/main/LICENSE). Noice contains the letters of [Ark Pixel](https://github.com/TakWolf/ark-pixel-font) and data from Unicode, and [NOTICES.txt](https://github.com/Noiraverse/Noice/blob/main/libraries/noice/NOTICES.txt) names everything that comes from others, with the licenses. When you give your app to someone, put that file next to it. Your own code can have any license.
+[Apache 2.0](https://github.com/Noiraverse/Noice/blob/main/LICENSE) with the [LLVM exception](https://github.com/Noiraverse/Noice/blob/main/EXCEPTION.txt), so our own code in your app asks nothing of you. Noice also contains the letters of [Ark Pixel](https://github.com/TakWolf/ark-pixel-font) and data from Unicode, and [NOTICES.txt](https://github.com/Noiraverse/Noice/blob/main/libraries/noice/NOTICES.txt) names everything that comes from others, with the licenses. Those licenses still count, so put that file next to your app when you give it to someone. Your own code can have any license.
+
+A changed version needs a name of its own, and [NAMES.md](https://github.com/Noiraverse/Noice/blob/main/NAMES.md) says how you can use ours.
