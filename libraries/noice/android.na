@@ -1236,11 +1236,14 @@ fn wallpaper_from(picture: Painting, screens: text) -> bool
   put_bytes(about, 12, slice_bytes(picture.dots, 0, size))
   return length(asked_with("NOIRA_APPS", new_wallpaper, about)) > 0
 
-fn icon_of_app(window: Window, id: text, size: int) -> Painting?
+fn icon_of_app(window: Window, id: text, size: int, whole: bool) -> Painting?
   if platform() != "android" or size < 1 or size > 1024
     return none
-  let side = from_bytes([size % 256, size // 256, 0, 0])
+  let side = from_bytes([size % 256, size // 256, pick_int(whole, 1, 0), 0])
   let dots = asked_java("NOIRA_APPS", icon_of_other, side + id)
+  if whole and length(dots) == 0
+    # An app that an older Noira built doesn't know this.
+    return icon_of_app(window, id, size, false)
   if length(dots) != size * size * 4
     return none
   let out = new_painting(window, size, size)

@@ -569,6 +569,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `hide_window(window) -> bool`, `show_window(window)`: the app goes on without its window, and brings it back
 - `apps() -> [Installed]`: the other apps of an Android phone, each with `name`, `id` and `paused`, for a home screen. Empty on other systems
 - `app_icon(window, id: text, size: int) -> Painting?`: the icon of one, `size` dots of the screen wide and high
+- `whole_app_icon(window, id: text, size: int) -> Painting?`: the same without the shape that the phone cuts icons into
 - `start_app(id: text) -> bool`: opens one
 - `start_app_from(window, id: text, x, y, w, h, how: text) -> bool`: the same, and the app comes out of this part of the window, such as its icon. `how` is "reveal", "grow" or "still" for no animation
 - `icon_places(window, ids: [text], places: [number])`: where the icons of a home screen are, with 4 numbers for each app: left, top, width and height. The system can then let an app shrink into its icon when the person swipes up

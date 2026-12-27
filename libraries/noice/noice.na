@@ -2490,7 +2490,12 @@ fn apps() -> [Installed]
 # The icon of an app, `size` dots of the screen wide and high, up to 1024. None when there is no such app. Free it with
 # `free_painting`.
 fn app_icon(window: Window, id: text, size: int) -> Painting?
-  return icon_of_app(window, id, size)
+  return icon_of_app(window, id, size, false)
+
+# The same without the shape that the phone gives to icons, for a program that cuts them itself. Most fill the whole square then. Some
+# old apps bring an icon in a form of its own, which comes as it is.
+fn whole_app_icon(window: Window, id: text, size: int) -> Painting?
+  return icon_of_app(window, id, size, true)
 
 # Opens an app. False when that didn't work.
 fn start_app(id: text) -> bool
