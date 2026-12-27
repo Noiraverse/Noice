@@ -9232,3 +9232,26 @@ fn test_shadows()
           expect(false)
     noice.free_painting(window, seen)
   noice.close_window(window)
+
+# What a library cuts out of a web page that lies over everything else.
+fn test_what_is_above()
+  let ui = noice.Ui(font=noice.pixel_letters(""), w=300, h=200)
+  let input = noice.Input()
+  let said: [[number]] = []
+  let clicks = [true, false, false, true, false]
+  for round in 0..5
+    input.click = clicks[round]
+    input.down = input.click
+    input.x = 10.0
+    input.y = 8.0
+    noice.begin(ui, input)
+    push(said, copy(noice.above(ui)))
+    noice.pixel_menu(ui, noice.pixel_letters(""), "File", ["Open", "Quit"], 0.0, 0.0)
+    noice.start_top(ui)
+    noice.put_above(ui, 200.0, 150.0, 20.0, 10.0)
+    noice.end_top(ui)
+    noice.finish(ui)
+  expect(length(said[0]) == 0)
+  expect(said[1] == [200.0, 150.0, 20.0, 10.0])
+  # The menu opened in the frame before the last one.
+  expect(said[4] == [0.0, 26.0, 80.0, 48.0, 200.0, 150.0, 20.0, 10.0])

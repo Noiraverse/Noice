@@ -260,6 +260,14 @@ fn do_finish(ui: Ui)
   empty(ui.top_boxes)
   while length(ui.top_colors) > 0
     pop(ui.top_colors)
+  if length(ui.above) > 0 or length(ui.goes_above) > 0
+    if ui.asks_above and ui.goes_above != ui.above
+      ui.soon = 1
+    let before_that = take ui.above
+    ui.above = take ui.goes_above
+    empty(before_that)
+    ui.goes_above = before_that
+  ui.asks_above = false
   if ui.copied != ""
     copy_text(ui.copied)
   end_known(ui)

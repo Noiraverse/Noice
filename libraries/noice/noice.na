@@ -443,6 +443,11 @@ record Ui
   # a script moved the clock.
   notices:[Notice]
   notices_at:[number]
+  # Whether `start_top` came, what `above` gives, what this frame has of it so far, and whether somebody asks for it.
+  on_top=false
+  above:[number]
+  goes_above:[number]
+  asks_above=false
   notice_ids:[int]
   notice_hit=0
   notices_made=0
@@ -1015,9 +1020,22 @@ fn end_clip(ui: Ui)
 # What is drawn up to `end_top` goes over everything else of this frame, and nothing cuts it off.
 fn start_top(ui: Ui)
   swap_top(ui)
+  ui.on_top = true
 
 fn end_top(ui: Ui)
   swap_top(ui)
+  ui.on_top = false
+
+# The places of the menus, dialogs, tips and messages that the last frame showed: left, top, width and height of each. A library that
+# shows something in a lent place cuts these out of it. While a program asks for them, another frame comes when they change.
+fn above(ui: Ui) -> [number]
+  ui.asks_above = true
+  return ui.above
+
+# Says that something of your own is above everything in this place, such as a menu that you draw between `start_top` and `end_top`.
+# What `frame` draws between them counts by itself.
+fn put_above(ui: Ui, left: number, top: number, w: number, h: number)
+  push(ui.goes_above, seen_left(ui, left, w), top, w, h)
 
 fn write_centered(ui: Ui, what: text, x: number, y: number, size: number, color: int)
   do_write_centered(ui, what, x, y, size, color)
@@ -1260,6 +1278,8 @@ fn start_of(font: Shapes, what: text, room: number) -> text
 
 # A frame with open corners, 2 dots thick. `inside` is -1 for none.
 fn frame(ui: Ui, left: number, top: number, w: number, h: number, color: int, inside: int)
+  if ui.on_top and inside >= 0
+    put_above(ui, left, top, w, h)
   if ui.corner > 0.0
     round_look(ui, left, top, w, h, color, inside)
     return

@@ -513,6 +513,12 @@ fn work_dropdown(ui: Ui, me: int, items: [text], chosen: int, each_high: number)
   use_key(ui, false)
   return out
 
+# Takes out the last place of `goes_above`.
+fn drop_above(ui: Ui)
+  if length(ui.goes_above) >= 4
+    for i in 0..4
+      pop(ui.goes_above)
+
 fn do_pixel_menu(ui: Ui, font: Shapes, name: text, items: [text], left: number, top: number) -> int
   let w = width_of(font, name) + 20.0
   let me = put_widget(ui, a_menu, name, left, top, w, box_high(font))
@@ -528,6 +534,7 @@ fn do_pixel_menu(ui: Ui, font: Shapes, name: text, items: [text], left: number, 
     if near
       empty(ui.top_boxes)
       ui.top_colors = []
+      drop_above(ui)
     open_menu(ui, me, items, true)
     ui.bar_top = top
     focus_on(ui, me)
@@ -540,6 +547,7 @@ fn do_pixel_menu(ui: Ui, font: Shapes, name: text, items: [text], left: number, 
     # The one before this has drawn its items in this frame already.
     empty(ui.top_boxes)
     ui.top_colors = []
+    drop_above(ui)
     open_menu(ui, me, items, ui.left or ui.right)
     focus_on(ui, me)
     ui.left = false

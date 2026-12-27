@@ -154,6 +154,7 @@ fn do_start_dialog(ui: Ui, font: Shapes, title: text, wide: number, high: number
   left += ui.moved_x
   top += ui.moved_y
   box(ui, left + 4.0, top + 4.0, w, h, ui.back)
+  put_above(ui, left, top, w, h)
   frame(ui, left, top, w, h, ui.quiet, ui.panel)
   put_text(ui, font, start_of(font, title, w - 32.0), left + 16.0, top + 10.0, 1.0, ui.front)
   return [left + 16.0, top + 32.0 + taller(font), w - 32.0, h - 48.0 - taller(font)]

@@ -291,7 +291,7 @@ A web page, a video player or something else that draws by itself can have a par
 let at = noice.lend_place(window, noice.next_place(ui, 0.0, 0.0))
 ```
 
-Noice doesn't draw over that part, and what is there lies above everything in the window, also above menus and dialogs. So hide it while one of them has to cover it. The keyboard goes to the part that was clicked last, and `noice.take_back_keys(window)` takes it back. A function that Windows calls can ask for the next frame with `noice.wake_window(window.handle)`. All of this only works on Windows so far, and elsewhere the list is empty. [Nofu](https://github.com/Noiraverse/Nofu) shows web pages this way.
+Noice doesn't draw over that part, and what is there lies above everything in the window, also above menus and dialogs. `noice.above(ui)` says where those are, so the library can cut these places out of its window. The keyboard goes to the part that was clicked last, and `noice.take_back_keys(window)` takes it back. A function that Windows calls can ask for the next frame with `noice.wake_window(window.handle)`. All of this only works on Windows so far, and elsewhere the list is empty. [Nofu](https://github.com/Noiraverse/Nofu) shows web pages this way.
 
 ## Sizes
 
