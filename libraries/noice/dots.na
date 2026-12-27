@@ -8,6 +8,7 @@ use letters
 use noice
 use over
 use system
+use blur
 use through
 use plain
 use reset
@@ -72,7 +73,7 @@ fn draw_own(window: Window, ui: Ui)
       glass.parts_to_draw = whole
     window.back = -1
     window.behind = true
-    if platform() != "windows" or is_over(window)
+    if platform() != "windows" or is_over(window) or is_blurred(window)
       let paint = back
       if back >= 0
         see_through(window, back)

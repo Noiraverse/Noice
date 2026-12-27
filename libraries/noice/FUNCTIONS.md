@@ -571,6 +571,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `own_bar(window, ui, high) -> [number]`: lets the program draw the title bar, such as with tabs in it. Gives the room for the buttons at the left and at the right
 - `bar_buttons(window, ui)`: the buttons that minimize, maximize and close, in such a bar
 - `bar_button(window, ui, what: text, left, top, w, h) -> text`: one of them that the program draws itself: `"minimize"`, `"maximize"` or `"close"`. Gives `"over"`, `"down"` or `""`
+- `blur_behind(window, how: text) -> bool`: `"blur"` or `"wallpaper"` shows what is behind the window, blurred, where `ui.back` is a color of `faded`. `""` ends it. False where the system can't
 - `is_maximized(window) -> bool`: whether the window is maximized
 - `lend_place(window, place: [number]) -> [int]`: a part of the window for a library that shows a window of the system there, such as a web page. Gives back the place in dots of the screen, or an empty list where it doesn't work yet, which is everywhere but on Windows
 - `take_back_keys(window)`: takes the keyboard back from what is in a lent place

@@ -1,0 +1,92 @@
+# Windows that blur what is behind them. The system does the blurring, and Noice only gives it a picture with an alpha, which through.na works
+# out. Windows 11 calls this Mica and Acrylic, and macOS vibrancy. On Linux, KDE and desktops with the newer way for all of them can do it.
+use direct
+use mac
+use noice
+use over
+use vulkan
+use wayland
+use window
+
+library "dwmapi.dll"
+  fn w_glass(window: int, margins: bytes) -> int32 = "DwmExtendFrameIntoClientArea"
+
+fn is_blurred(window: Window) -> bool
+  if window.direct
+    return window.direct.blurs
+  return false
+
+fn do_blur_behind(window: Window, how: text) -> bool
+  let which = find(["", "blur", "wallpaper"], how)
+  if which < 0
+    stop(f"noice.blur_behind knows \"blur\", \"wallpaper\" and \"\", and not \"{how}\"")
+  if not window.direct
+    return false
+  let d = window.direct
+  if d.blur == which
+    return d.blurs
+  d.blur = which
+  d.blurs = false
+  if platform() == "windows"
+    d.blurs = is_glass_set(window, d, which)
+  else if d.wayland
+    let y = d.wayland
+    if y.mac
+      d.blurs = is_mac_glass_set(y.mac, which)
+    else if y.surface != 0
+      d.blurs = is_desktop_told(y, which)
+  # All of it is drawn again.
+  window.last = none
+  if window.glass
+    window.glass.known = false
+  return d.blurs
+
+# shortcut: Windows gives the card no picture with an alpha for a window, so the processor draws those that blur.
+fn is_glass_set(window: Window, d: Direct, which: int) -> bool
+  if d.vulkan or d.over or d.scenes
+    return false
+  let kind = bytes(4)
+  # 1 is nothing, 2 the wallpaper alone (Mica), and 3 all that is behind the window (Acrylic). Windows before 11 22H2 knows none of this.
+  put_int32(kind, 0, [1, 3, 2][which])
+  let good = w_look(window.handle, 38, kind, 4) == 0 and which != 0
+  # The edges of the window reach over all of it, and Windows fills them.
+  let margins = bytes(16)
+  if good
+    for i in 0..4
+      put_int32(margins, i * 4, -1)
+  w_glass(window.handle, margins)
+  if good
+    window.stays = true
+    if not d.wayland
+      # It keeps the picture on white.
+      d.wayland = Wayland()
+  return good
+
+fn is_desktop_told(y: Wayland, which: int) -> bool
+  if y.blurs == 0 or not y.can_blur
+    return false
+  if y.blurred == 0
+    if which == 0
+      return false
+    y.blurred = new_thing(y, Thing.other)
+    # The way of KDE begins with this, and the one for all desktops with taking it away.
+    say(y, y.blurs, pick_int(y.blurs_by_kde, 0, 1), [y.blurred, y.surface])
+  let region = 0
+  if which != 0
+    # As large as a window can get. The desktop cuts it off at the edges.
+    region = new_thing(y, Thing.other)
+    say(y, y.compositor, 1, [region])
+    say(y, region, 1, [0, 0, 65535, 65535])
+  if y.blurs_by_kde
+    if which == 0
+      say(y, y.blurs, 1, [y.surface])
+      say(y, y.blurred, 2, [])
+      y.blurred = 0
+    else
+      say(y, y.blurred, 1, [region])
+      say(y, y.blurred, 0, [])
+  else
+    say(y, y.blurred, 1, [region])
+  if region != 0
+    say(y, region, 0, [])
+  return which != 0

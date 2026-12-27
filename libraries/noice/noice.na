@@ -39,6 +39,7 @@ use wayland
 use window
 use cells
 use shrink
+use blur
 use board
 use packs
 use tiles
@@ -3668,6 +3669,16 @@ fn bar_buttons(window: Window, ui: Ui)
 # over it, "down" while it is pressed, and "" otherwise.
 fn bar_button(window: Window, ui: Ui, what: text, left: number, top: number, w: number, h: number) -> text
   return do_bar_button(window, ui, what, left, top, w, h)
+
+# Blurs what is behind the window: "blur" for all that is there, "wallpaper" for only the color of the wallpaper, which is calmer and costs the
+# system less, and "" for nothing. Where it gives true, set `ui.back` to a color of `faded`, or nobody sees it:
+#
+#   if noice.blur_behind(window, "blur")
+#     ui.back = noice.faded(ui.back, 0.6)
+#
+# It gives false where the system can't do it, and the window should stay solid there.
+fn blur_behind(window: Window, how: text) -> bool
+  return do_blur_behind(window, how)
 
 # Whether the window is maximized.
 fn is_maximized(window: Window) -> bool

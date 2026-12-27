@@ -69,7 +69,7 @@ fn points_of_mac(d: Direct) -> number
   return 1.0
 
 fn is_own_full(d: Direct) -> bool
-  if d.wayland
+  if platform() != "windows" and d.wayland
     return d.wayland.full
   return length(d.before_full) > 0
 
@@ -259,18 +259,18 @@ fn press_own_button(window: Window, d: Direct, which: int)
 
 fn is_window_large(window: Window) -> bool
   if window.direct
+    if platform() == "windows"
+      return w_is_large(window.handle) != 0
     if window.direct.wayland
       let y = window.direct.wayland
       if y.mac
         return is_mac_large(y.mac)
       return y.large
-    if platform() == "windows"
-      return w_is_large(window.handle) != 0
   return false
 
 fn is_window_active(window: Window) -> bool
   if window.direct
-    if window.direct.wayland
+    if platform() != "windows" and window.direct.wayland
       # A window that only a script sees has no desktop that could say it.
       return window.direct.wayland.active or window.direct.wayland.toplevel == 0
     return window.direct.focused or window.direct.stays_hidden

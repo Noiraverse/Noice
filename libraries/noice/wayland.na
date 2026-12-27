@@ -44,7 +44,7 @@ library "libc.so.6", "libSystem.B.dylib"
   fn c_variable(name: text) -> text = "getenv"
 
 # What a number stands for.
-enum Thing nothing registry answer frame base surface role toplevel shared picture seat pointer keyboard output place fraction lock lock_face cover edges copying offer source method strip touch other
+enum Thing nothing registry answer frame base surface role toplevel shared picture seat pointer keyboard output place fraction lock lock_face cover edges copying offer source method strip touch blurs other
 
 # One picture of the window in memory that the desktop reads too. `stale` has the parts in which it is older than the window's own
 # picture, with four numbers each, and `free` says that the desktop doesn't need it any more.
@@ -145,6 +145,11 @@ record Wayland
   own_edges=false
   # Whether the program draws the title bar, and the object that asks the desktop for one.
   no_bar=false
+  # What blurs behind a window, whether that is the way of KDE, whether it can, and its part for this window.
+  blurs=0
+  blurs_by_kde=false
+  can_blur=false
+  blurred=0
   edges=0
   bar:Bar
   title=""
@@ -419,6 +424,8 @@ fn hear(window: Window, d: Direct, y: Wayland, id: int, what: int, at: int, size
     Thing.surface
       if what == 2 and y.fractions == 0
         take_scale(d, y, half_at(y.heard, at) * 120)
+    Thing.blurs
+      y.can_blur = bit_and(get_int32(y.heard, at), 1) == 1
     Thing.fraction
       take_scale(d, y, half_at(y.heard, at))
     Thing.role
@@ -564,6 +571,14 @@ fn know_part(y: Wayland, name: int, kind: text, version: int)
   else if kind == "zxdg_decoration_manager_v1" and environment("NOICE_BAR") != "own"
     # Tests want the title bar of Noice on a desktop that has one too.
     y.decorations = take_part(y, name, kind, 1, Thing.other)
+  else if kind == "org_kde_kwin_blur_manager" and y.blurs == 0
+    y.blurs = take_part(y, name, kind, 1, Thing.other)
+    y.blurs_by_kde = true
+    y.can_blur = true
+  else if kind == "ext_background_effect_manager_v1"
+    y.blurs = take_part(y, name, kind, 1, Thing.blurs)
+    y.blurs_by_kde = false
+    y.can_blur = false
   else if kind == "wp_cursor_shape_manager_v1" and environment("NOICE_BAR") != "own"
     y.shapes = take_part(y, name, kind, 1, Thing.other)
 

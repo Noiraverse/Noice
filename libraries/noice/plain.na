@@ -306,7 +306,12 @@ fn show_plain(window: Window, d: Direct)
         let h = d.parts[k * 4 + 3]
         # Below 0, the first row is the top one. Each part begins at its own first row.
         put_int32(about, 8, -h)
-        w_put_dots(paper, x, y, w, h, x, 0, 0, h, glass.address + y * glass.w * 4, about, 0)
+        if d.blurs
+          put_int32(about, 4, w)
+          let part = dots_through(d, glass, x, y, w, h)
+          w_put_dots(paper, x, y, w, h, 0, 0, 0, h, vk_address(part, part, 0), about, 0)
+        else
+          w_put_dots(paper, x, y, w, h, x, 0, 0, h, glass.address + y * glass.w * 4, about, 0)
       w_end_paper(window.handle, paper)
     d.parts = []
   for picture, look in glass.looks

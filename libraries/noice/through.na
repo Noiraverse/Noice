@@ -1,6 +1,7 @@
 # Windows on Linux through which the desktop shows, strips on Windows, and on Android the wallpaper, when `clear` gets a color of `faded`. The processor draws them twice, on black
 # and on white, as it does with canvases in plain.na. How much both differ says how much of the desktop shows. The card keeps the
 # alpha in its picture anyway.
+use blur
 use direct
 use dots
 use noice
@@ -22,7 +23,7 @@ fn color_on(color: int, rest: number) -> int
 # Whether something shows through the window from this frame on.
 fn see_through(window: Window, back: int)
   let y = wayland_of(window)
-  let through = alpha_of(back) < 1.0 and (is_over(window) or is_window_clear())
+  let through = alpha_of(back) < 1.0 and (is_over(window) or is_window_clear() or is_blurred(window))
   if through == y.through
     return
   y.through = through
@@ -62,3 +63,19 @@ fn copy_through(y: Wayland, image: Surface, glass: Glass, x: int, top: int, w: i
     copy_row(white, 0, y.white, from, w)
     alpha_row(row, white, w)
     vk_copy_in(image.place + from, row, w * 4)
+
+# A part of the picture of its own, with its alpha. Where nothing shows through, all of it is solid.
+fn dots_through(d: Direct, glass: Glass, x: int, top: int, w: int, h: int) -> bytes
+  let out = bytes(w * h * 4)
+  for line in 0..h
+    copy_row(out, line * w * 4, glass.dots, ((top + line) * glass.w + x) * 4, w)
+  if d.wayland
+    let y = d.wayland
+    if y.through
+      let white = bytes(w * h * 4)
+      for line in 0..h
+        copy_row(white, line * w * 4, y.white, ((top + line) * glass.w + x) * 4, w)
+      alpha_row(out, white, w * h)
+      return out
+  solid_row(out, w * h)
+  return out

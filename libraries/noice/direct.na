@@ -196,6 +196,9 @@ record Direct
   style=0
   back=0
   layers:[Layer]
+  # What the program wants behind the window, by its place in the list of blur.na, or -1 at first, and whether the system does it.
+  blur=-1
+  blurs=false
   # For ownbar.na: whether the program draws the title bar and how high that is, the memory that Windows' questions are answered from, where
   # the bar was pressed, its buttons, which of them is held, and whether its menu opens when the right button comes up.
   bar_on=false
@@ -2194,7 +2197,8 @@ fn show_direct(window: Window)
     image = next_picture(v)
   if image >= 0
     let back = back_bits(d.back)
-    if is_window_clear()
+    v.has_alpha = is_window_clear() or d.blurs
+    if v.has_alpha
       # The desktop shows through this one, as through a canvas.
       back = canvas_bits(d.back)
     start_drawing(v, commands, pick_int(v.began, v.rest_pass, v.pass), v.frames[image], v.w, v.h, back)

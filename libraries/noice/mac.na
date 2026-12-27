@@ -16,6 +16,7 @@ use mackeys
 use noice
 use plain
 use png
+use through
 use tools
 use vulkan
 use wayland
@@ -89,6 +90,8 @@ record Mac
   sheet_w=0
   sheet_h=0
   last=0
+  # The view that blurs what is behind the window.
+  blur=0
 
 # Asking.
 
@@ -364,6 +367,32 @@ fn open_mac_top(mac: Mac, d: Direct, y: Wayland)
   if not is_mac_large(mac) and not is_mac_full(mac)
     size_mac(mac, int(inside[2]), int(inside[3]))
     place_mac(mac, spot[0], spot[1])
+
+# Puts the view of macOS that blurs below the one that Noice draws in, and lets both be seen. 21 is for what is below a window, and 12 for a
+# window whose color comes from the wallpaper.
+fn is_mac_glass_set(mac: Mac, which: int) -> bool
+  if platform() != "mac"
+    return false
+  if mac.blur == 0 and which != 0
+    let area = mac_numbers(mac.view, "frame", 4)
+    # Four numbers of 64 bits, like a color.
+    mac.blur = o_ask_color(mac_ask(mac_class("NSVisualEffectView"), "alloc"), o_name("initWithFrame:"), area[0], area[1], area[2], area[3])
+    # 18 lets its width and its height go with the window, and 0 blends with what is behind the window.
+    mac_ask1(mac.blur, "setAutoresizingMask:", 18)
+    mac_ask1(mac.blur, "setBlendingMode:", 0)
+    mac_ask3(mac_ask(mac.view, "superview"), "addSubview:positioned:relativeTo:", mac.blur, -1, mac.view)
+  if mac.blur != 0
+    mac_ask1(mac.blur, "setHidden:", pick_int(which == 0, 1, 0))
+    if which != 0
+      mac_ask1(mac.blur, "setMaterial:", pick_int(which == 1, 21, 12))
+  let solid = pick_int(which == 0, 1, 0)
+  mac_ask1(mac.layer, "setOpaque:", solid)
+  mac_ask1(mac.window, "setOpaque:", solid)
+  let color = "clearColor"
+  if which == 0
+    color = "windowBackgroundColor"
+  mac_ask1(mac.window, "setBackgroundColor:", mac_ask(mac_class("NSColor"), color))
+  return which != 0
 
 # Whether this place is on the three buttons.
 fn is_on_lights(d: Direct, y: Wayland, x: number, top: number) -> bool
@@ -750,7 +779,11 @@ fn show_on_mac(window: Window, d: Direct, y: Wayland, mac: Mac, glass: Glass)
     let area = bytes(48)
     for i, n in [x, top, 0, w, h, 1]
       put_address(area, i * 8, n)
-    o_ask4(mac.sheet, o_name("replaceRegion:mipmapLevel:withBytes:bytesPerRow:"), vk_address(area, area, 0), 0, glass.address + (top * glass.w + x) * 4, glass.w * 4)
+    if d.blurs
+      let part = dots_through(d, glass, x, top, w, h)
+      o_ask4(mac.sheet, o_name("replaceRegion:mipmapLevel:withBytes:bytesPerRow:"), vk_address(area, area, 0), 0, vk_address(part, part, 0), w * 4)
+    else
+      o_ask4(mac.sheet, o_name("replaceRegion:mipmapLevel:withBytes:bytesPerRow:"), vk_address(area, area, 0), 0, glass.address + (top * glass.w + x) * 4, glass.w * 4)
   d.parts = []
   let shown = next_drawable(mac, y, glass.w, glass.h)
   if shown == 0
@@ -787,7 +820,7 @@ fn close_mac(y: Wayland, mac: Mac)
   mac_ask1(mac.window, "orderOut:", 0)
   mac_ask(mac.window, "close")
   mac_ask1(mac.window, "setDelegate:", 0)
-  for each in [mac.sheet, mac.queue, mac.typer, mac.layer, mac.window, mac.drops]
+  for each in [mac.sheet, mac.queue, mac.typer, mac.blur, mac.layer, mac.window, mac.drops]
     mac_ask(each, "release")
   mac.window = 0
   # So that it's gone from the screen before the program goes on, which can take a while.

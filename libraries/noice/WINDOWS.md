@@ -285,6 +285,18 @@ Call it in each frame, before the widgets in the bar. 40 is how high the bar is.
 
 `noice.bar_buttons` draws the buttons that minimize, maximize and close. For other ones, `noice.bar_button(window, ui, "maximize", left, top, w, h)` does the work of one and draws nothing. It gives `"over"` while the mouse is over it, `"down"` while it is pressed, and `""` otherwise. Windows 11 shows its layouts for windows at the button that maximizes. A Mac draws its own three buttons at the left, so nothing comes from Noice there. When the window covers the whole screen, no buttons are needed and the room is 0. Fingers press what is in the bar, but they don't move the window yet.
 
+The desktop can shine through a window, blurred, as in the sidebar of many new apps:
+
+```
+let solid = ui.back
+if noice.blur_behind(window, "blur")
+  ui.back = noice.faded(solid, 0.6)
+```
+
+`"blur"` shows everything behind the window, and `"wallpaper"` only the colors of the wallpaper, which changes less while windows move. Windows calls them Acrylic and Mica. `""` ends it. The answer is false where the system can't do it, and then the window should stay solid, because text would be hard to read on a sharp picture. Windows needs version 11 with the update 22H2, and on Linux it works in KDE and other desktops that offer it to programs. Macs have it too.
+
+What is drawn on `ui.back` covers it as always, so a page can stay solid beside a sidebar that lets the desktop through. On Windows, the processor draws such a window and draws it twice to find out how much shows. So `blur_behind` gives false in a window that the card draws already, such as one with shaders.
+
 A web page, a video player or something else that draws by itself can have a part of the window. `noice.lend_place` is for the library that brings it. The library opens a window of the system inside of `window.handle` and moves it in each frame to the place that it gets back, in dots of the screen:
 
 ```
