@@ -4,6 +4,7 @@ use noice
 use files
 use jobs
 use desktop
+use wander
 
 # These lines for the head may go to another server, when a website sends the app there. Any other can hold a key.
 fn may_go_on(head: text) -> bool
@@ -18,6 +19,10 @@ fn do_ask_web(window: Window, way: text, address: text, heads: [text], body: tex
   let kind = upper(way)
   if not contains(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"], kind)
     fail f"there is no {way}. Write GET, HEAD, POST, PUT, PATCH, DELETE or OPTIONS"
+  if kind != "GET" and kind != "HEAD" and kind != "OPTIONS"
+    try may_harm()
+  if file != ""
+    try may_write(file)
   let lines = ["silent", "show-error", "globoff", "max-redirs = 10", "connect-timeout = 20"]
   # A server that says nothing for five minutes is given up.
   push(lines, "speed-limit = 1")

@@ -8,6 +8,7 @@ use window
 use gltf
 use gpu
 use webp
+use wander
 
 library "kernel32.dll"
   fn to_wide(page: int32, flags: int32, from: text, size: int32, to: bytes, room: int32) -> int32 = "MultiByteToWideChar"
@@ -386,6 +387,7 @@ fn wide_path(path: text) -> bytes
   return out
 
 fn save_whole(name: text, what: text) or mistake
+  try may_write(name)
   let file = behind_link(name)
   let new = new_beside(file) else problem
     fail "can't save " + name + ": " + problem.message

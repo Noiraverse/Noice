@@ -53,11 +53,10 @@ fn main()
       reply = Reply(has=true)
       tree = noice.Tree()
       began = clock()
-      job = noice.send_web(window, now.way, trim(now.address), full_lines(now.heads), body_of(now)) else problem
-        reply.problem = problem.message
-        continue
-      keep_question(past, now)
-      noice.set_setting(settings, "past", written(past))
+      job = send(window, now, reply)
+      if job != 0
+        keep_question(past, now)
+        noice.set_setting(settings, "past", written(past))
     noice.end_row(ui)
     noice.start_row(ui, [0.0, 0.0])
     noice.start_column(ui, [18.0, 0.0])
@@ -96,6 +95,13 @@ fn main()
       noice.read_code(ui, reply.text, "answer.json")
     noice.end_column(ui)
     noice.end_row(ui)
+
+# The number of the job, or 0 when the address or something else is wrong. `reply` says what it is then.
+fn send(window: noice.Window, asks: Question, reply: Reply) -> int
+  let job = noice.send_web(window, asks.way, trim(asks.address), full_lines(asks.heads), body_of(asks)) else problem
+    reply.problem = problem.message
+    return 0
+  return job
 
 fn full_lines(what: text) -> [text]
   let out: [text] = []

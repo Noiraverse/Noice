@@ -12,6 +12,7 @@ use edit
 use pixel
 use signs
 use turned
+use wander
 use who
 use wayland
 use window
@@ -588,7 +589,7 @@ fn act_on(said: [Said], input: Input, step: text)
     let_up(input, key_number(rest, said))
     note_down(input)
   else
-    give_up(f"\"{what}\" isn't a step. There are click, double, right, press, move, release, type, key, down, up, scroll and turn, and in a script also drag, drop, wait, skip, show, save, faults, expect, missing, size, tray, window and close.", said)
+    give_up(f"\"{what}\" isn't a step. There are click, double, right, press, move, release, type, key, down, up, scroll and turn, and in a script also drag, drop, wait, skip, show, save, faults, wander, expect, missing, size, tray, window and close.", said)
 
 fn pick_text(yes: bool, a: text, b: text) -> text
   if yes
@@ -627,8 +628,9 @@ fn read_script(window: Window)
 # how much of a "skip" is left, and `skipped` how far the clock of Noice is ahead, in microseconds.
 # `acted` is when the last step did something. `target` is the title of the window that the steps are for, or "" for the first one,
 # and `heard` how many frames ago that window asked for its input. `inked` has the texts that `said` leaves out, `open` says whether
-# a menu is, `looks` that the next picture is for `faults`, and `wrong` counts what that found.
-record Script steps:[text] next=0 rest=0 until=0 skips=0 skipped=0 acted=0 saves="" closed=false frames=0 said:[Said] target="" heard=0 inked:[Said] open=false looks=false wrong=0
+# a menu is, `looks` that the next picture is for `faults`, and `wrong` counts what that found. `wanders` is how many random steps
+# are left, `dice` where their numbers come from, and `tried` the place in `steps` after the last of them.
+record Script steps:[text] next=0 rest=0 until=0 skips=0 skipped=0 acted=0 saves="" closed=false frames=0 said:[Said] target="" heard=0 inked:[Said] open=false looks=false wrong=0 wanders=0 dice=0 tried=0
 
 fn forget_said(script: Script)
   script.said = []
@@ -694,6 +696,8 @@ fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
     forget_said(script)
     return true
   while clock() >= script.until
+    if script.wanders > 0 and script.next >= script.tried
+      wander_on(window, script)
     if script.next >= length(script.steps) and script.target != ""
       # The first one closes, and the others with it.
       script.target = ""
@@ -716,9 +720,13 @@ fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
       return true
     window.asked_out = false
     script.next += 1
+    let line = trim(step)
+    if starts_with(line, "#")
+      # Only `wander` puts these between the steps.
+      print(line)
+      continue
     if step != "again"
       print("> " + step_said(script.said, step))
-    let line = trim(step)
     let what = line
     let rest = ""
     let at = find(line, " ")
@@ -752,6 +760,15 @@ fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
       forget_said(script)
       act_on([], input, "")
       return true
+    else if what == "wander"
+      let parts = split(rest, " ")
+      script.wanders = int(parts[0]) else -1
+      script.dice = 1
+      if length(parts) > 1
+        script.dice = int(trim(parts[1])) else 0
+      if script.wanders < 0 or script.dice < 1 or length(parts) > 2
+        give_up("\"wander\" needs how many steps, and maybe a number that they come from, such as \"wander 200 7\".", script.said)
+      script.tried = script.next
     else if what == "tray"
       choose_in_tray(window, script, unquoted(script.said, rest))
       script.rest = 1

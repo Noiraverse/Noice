@@ -11,6 +11,7 @@ use tags
 use vulkan
 use web
 use window
+use wander
 
 library "kernel32.dll"
   fn create_job_object(safety: int, name: int) -> int = "CreateJobObjectW"
@@ -36,6 +37,7 @@ const job_most = 1048576
 const most_waiting = 16777216
 
 fn do_start_program(window: Window, words: [text], folder: text, talks: bool) -> int or mistake
+  try may_harm()
   if length(words) == 0 or words[0] == ""
     fail "there is no program to start"
   if folder != "" and not is_folder(folder)

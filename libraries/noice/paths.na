@@ -12,6 +12,7 @@ use files
 use folders
 use gpu
 use window
+use wander
 
 library "libc.so.6", "libSystem.B.dylib"
   fn c_openat(at: int32, path: text, how: int32, rights: int32) -> int32 = "openat"
@@ -350,6 +351,7 @@ fn held_is_link(held: int) -> bool
   return bit_and(get_int32(about, 0), 1024) != 0 and bit_and(get_int32(about, 4), 536870912) != 0
 
 fn delete_whole(path: text) or mistake
+  try may_harm()
   let name = may_go(path) else problem
     fail "can't delete " + path + ": " + problem.message
   delete_it(name) else problem
@@ -473,6 +475,7 @@ fn may_come(path: text) -> text or mistake
 const is_taken = "something with this name is there already"
 
 fn move_whole(from: text, to: text) or mistake
+  try may_harm()
   let old = may_go(from) else problem
     fail "can't move " + from + ": " + problem.message
   let new = may_come(to) else problem
@@ -553,6 +556,7 @@ fn disk_there(path: text, how: int) -> int
   return get_int32(about, 28)
 
 fn copy_whole(from: text, to: text) or mistake
+  try may_write(to)
   let old = bare(from) else problem
     fail "can't copy " + from + ": " + problem.message
   if not is_present(old)
@@ -697,6 +701,7 @@ fn copy_held(from: text, to: text, folder: bool, held: int) or mistake
       fail problem.message
 
 fn trash_whole(path: text) or mistake
+  try may_harm()
   let name = may_go(path) else problem
     fail "can't put " + path + " into the trash: " + problem.message
   trash_it(name) else problem

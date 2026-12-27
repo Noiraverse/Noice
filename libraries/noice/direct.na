@@ -2165,7 +2165,7 @@ fn show_direct(window: Window)
     window.soon = pick_int(window.soon > 0, min(window.soon, 500), 500)
   if image >= 0 and v.waits
     wait_for_screen(d, window.handle)
-  if image < 0 and v.paced
+  if image < 0 and v.paced and not (window.script and window.script.wanders > 0)
     # Nobody sees the window, so nothing holds the program back.
     sleep_exactly(15000000)
 

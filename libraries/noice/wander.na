@@ -1,0 +1,141 @@
+# The step `wander` of a script: it uses a program at random, to find what nobody thought of trying. Each step comes from one
+# number, so the same number does the same again. The idea comes from the tests of GPUI, which run with many seeds.
+use act
+use faults
+use files
+use noice
+use who
+
+# What people type, and what programs seldom expect.
+const odd_texts = "a|Mai|12|-1|0|1e99|99999999999999999999|3.5.7|../..|%s {} \"quoted\"|Nguyễn Văn Ánh|שלום|مرحبا|日本語|👩‍👩‍👧 🇻🇳|é|a very long line that goes on and on and on and on and on and on and on and on and on and on and on and on and on and on"
+
+const odd_keys = "Tab|Tab|Tab|Shift+Tab|Enter|Space|Escape|Escape|Up|Down|Left|Right|Home|End|PageUp|PageDown|Backspace|Delete|Shift+Left|Shift+Down|Ctrl+A|Ctrl+C|Ctrl+X|Ctrl+V|Ctrl+Z|Ctrl+Z|Ctrl+Y|Ctrl+Left|Ctrl+Backspace|F2"
+
+# A number from 0 to below `count`, and the next state of the script's own dice.
+fn throw(script: Script, count: int) -> int
+  # Knuth's numbers for 64 bits. The high bits are the good ones.
+  script.dice = wrapping_add(wrapping_mul(script.dice, 6364136223846793005), 1442695040888963407)
+  return bit_and(shift_right(script.dice, 33), 2147483647) % max(count, 1)
+
+# Puts the next random step in front of those that are left.
+fn wander_on(window: Window, script: Script)
+  script.wanders -= 1
+  let steps: [text] = []
+  let dice = throw(script, 100)
+  if dice < 60
+    let place = some_place(window, script, steps)
+    let what = "click "
+    if dice < 4
+      what = "double "
+    else if dice < 9
+      what = "right "
+    else if dice < 13
+      what = "move "
+    push(steps, what + place)
+    if what == "double "
+      push(steps, "again")
+  else if dice < 68
+    push(steps, "press " + some_place(window, script, steps))
+    push(steps, "move " + some_place(window, script, []))
+    push(steps, "release")
+  else if dice < 80
+    let texts = split(odd_texts, "|")
+    push(steps, "type " + texts[throw(script, length(texts))])
+  else if dice < 93
+    let keys = split(odd_keys, "|")
+    push(steps, "key " + keys[throw(script, length(keys))])
+  else if dice < 97
+    push(steps, "scroll " + ["-3", "3", "-30", "30"][throw(script, 4)])
+  else
+    push(steps, "skip 1000")
+  for i, step in steps
+    insert(script.steps, script.next + i, step)
+  script.tried = script.next + length(steps)
+
+# A place in one of the widgets, or anywhere now and then. A step before it says which widget that is.
+fn some_place(window: Window, script: Script, steps: [text]) -> text
+  let found: [Said] = []
+  let ends: [Said] = []
+  for each in script.said
+    if each.behind or each.w <= 0.0 or each.kind == missing_letters
+      continue
+    if leaves_program(each.name)
+      push(ends, copy(each))
+    else if each.kind >= 0 or each.listed or each.inner
+      push(found, copy(each))
+  if length(found) > 0 and throw(script, 10) > 0
+    let one = found[throw(script, length(found))]
+    let x = int(one.left + one.w * number(throw(script, 100)) / 100.0)
+    let y = int(one.top + one.h * number(throw(script, 100)) / 100.0)
+    if not is_on_one(ends, x, y)
+      push(steps, "# " + place_line(one))
+      return f"{x},{y}"
+  let x = throw(script, window.w)
+  let y = throw(script, window.h)
+  if is_on_one(ends, x, y)
+    return "1,1"
+  return f"{x},{y}"
+
+# The program shouldn't end before it was tried.
+fn leaves_program(name: text) -> bool
+  let what = lower(name)
+  return starts_with(what, "quit") or starts_with(what, "exit")
+
+fn is_on_one(places: [Said], x: int, y: int) -> bool
+  for each in places
+    if number(x) >= each.left - 1.0 and number(x) <= each.left + each.w + 1.0 and number(y) >= each.top - 1.0 and number(y) <= each.top + each.h + 1.0
+      return true
+  return false
+
+# Whether this program runs with a script that wanders. It may press "Delete" anywhere then, so files have to be safe from it.
+fn is_wandering() -> bool
+  let file = environment("NOICE_SCRIPT")
+  if file == ""
+    return false
+  let steps = read_file(file) else ""
+  for step in lines(steps)
+    if starts_with(trim(step), "wander")
+      return true
+  return false
+
+const only_wanders = "a script with `wander` leaves the files and programs of the person alone"
+
+# Takes something away, starts a program or changes the system: none of that may happen at random.
+fn may_harm() or mistake
+  if is_wandering()
+    fail only_wanders
+
+# Files may only be written where the script runs.
+fn may_write(path: text) or mistake
+  if not is_wandering()
+    return
+  let plain = replace(path, "\\", "/")
+  let here = replace(folder_now(), "\\", "/")
+  if contains(split(plain, "/"), "..") or is_absolute(plain) and not starts_with(plain, here)
+    fail only_wanders
+
+fn steps_from(dice: int) -> [text]
+  let window = Window(w=200, h=100)
+  let script = Script(dice=dice, wanders=100)
+  script.said = [Said(name="Save", kind=a_button, left=10.0, top=10.0, w=60.0, h=26.0), Said(name="Quit", kind=a_button, left=10.0, top=60.0, w=60.0, h=26.0)]
+  while script.wanders > 0
+    wander_on(window, script)
+    script.next = script.tried
+  return copy(script.steps)
+
+fn test_wander_repeats()
+  let steps = steps_from(7)
+  expect(length(steps) >= 100)
+  expect(steps == steps_from(7))
+  expect(steps != steps_from(8))
+  let on_save = 0
+  for step in steps
+    if starts_with(step, "# button \"Save\"")
+      on_save += 1
+    if starts_with(step, "click ")
+      let place = split(slice(step, 6, length(step)), ",")
+      let x = int(place[0]) else -1
+      let y = int(place[1]) else -1
+      expect(x >= 0 and x < 200 and y >= 0 and y < 100)
+      expect(not (x >= 10 and x <= 70 and y >= 60 and y <= 86))
+  expect(on_save > 20)

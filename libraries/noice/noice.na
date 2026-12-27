@@ -85,6 +85,7 @@ use widgets
 use web
 use windows
 use write
+use wander
 
 # Buttons, sliders and lists. A program calls them between `begin` and `finish` in every frame, in the same order. They
 # say what happened, and add what to draw to `ui.boxes` and `ui.colors`. They behave and look like NoirEngine's.
@@ -2502,11 +2503,15 @@ fn whole_app_icon(window: Window, id: text, size: int) -> Painting?
 
 # Opens an app. False when that didn't work.
 fn start_app(id: text) -> bool
+  if is_wandering()
+    return false
   return asked_apps(open_other, id) != ""
 
 # The same, and the app comes out of a part of the window, such as its icon. `how` is "reveal" when more and more of it shows, "grow"
 # when it becomes larger, or "still" for no animation. Some phones have one of their own for all apps and take none of these.
 fn start_app_from(window: Window, id: text, x: number, y: number, w: number, h: number, how: text) -> bool
+  if is_wandering()
+    return false
   return open_from(window, id, x, y, w, h, how)
 
 # Says where the icons of a home screen are: the `id` of each app, and its left, top, width and height in the window. When a person swipes
@@ -2517,6 +2522,8 @@ fn icon_places(window: Window, ids: [text], places: [number])
 # Makes a picture the wallpaper of an Android phone, on the "home" screen, the "locked" one or "both". One as large as the screen isn't
 # cut or stretched. It can take a second. False when it didn't work, such as without `sets_wallpaper` in `app.txt`.
 fn set_wallpaper(picture: Painting, screens: text) -> bool
+  if is_wandering()
+    return false
   return wallpaper_from(picture, screens)
 
 # Whether this app is the owner of the phone, which can pause other apps. `app.txt` needs the line `owner`, and then someone with a
@@ -2527,11 +2534,15 @@ fn owns_phone() -> bool
 # As the owner of the phone, pauses other apps by their `id`, or lets them go on. Nobody can open a paused app, and Android keeps its messages
 # back. Gives back the ones that Android doesn't take, such as the one for calls, or all when this app isn't the owner.
 fn pause_apps(ids: [text], on: bool) -> [text]
+  if is_wandering()
+    return copy(ids)
   return pause_others_now(ids, on)
 
 # As the owner of the phone, forbids something to the person who uses it, such as "no_install_apps", or allows it again. The words are
 # those of the class UserManager of Android. False when it didn't work.
 fn forbid(what: text, on: bool) -> bool
+  if is_wandering()
+    return false
   return asked_apps(forbid_there, yes_or_no(on) + what) != ""
 
 # As the owner of the phone, says in its own words who controls the phone: `locked` on the locked screen, and `paused` when the person opens
@@ -3972,6 +3983,7 @@ fn load_painting(window: Window, file: text) -> Painting or mistake
 
 # Saves it as a PNG.
 fn save_painting(painting: Painting, file: text) or mistake
+  try may_write(file)
   try save_image(Image(w=painting.w, h=painting.h, dots=copy(painting.dots)), file)
 
 # Frees a picture of `load_picture`. A program that shows one file after another needs this. When this frame draws the picture

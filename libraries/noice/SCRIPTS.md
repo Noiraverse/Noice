@@ -7,6 +7,7 @@ A script does what a person would do. The environment variable `NOICE_SCRIPT` na
 | `show` | Prints what is on the screen: each widget with its name, what is in it, its place and its size, and each text |
 | `save after.png` | Saves the window as a picture |
 | `faults` | Prints [what is wrong with the window](#finding-mistakes-without-looking), such as a text that is cut. The program goes on, and ends with the exit code 1 after its last step |
+| `wander 200 7` | Does 200 steps [at random](#using-an-app-at-random) that come from the number 7. Without a second number they come from 1 |
 | `click Add` | Clicks the widget or the text with this name. A part of the name is enough when nothing else has it |
 | `click Delete #2` | The second one of several with the same name |
 | `click "Save"` | The same as without the quotes |
@@ -87,6 +88,31 @@ faults
 ```
 
 In a test, `noice.faults(ui)` gives the same lines as a list. It has no picture, so it leaves out the colors.
+
+## Using an app at random
+
+`wander` clicks, drags, types and presses keys at random, mostly on the widgets that are there. It finds the crashes that nobody thought of testing. The same number always throws the same dice, so a crash comes back as long as the app does the same each time:
+
+```text
+wander 300 7
+```
+
+Each step is printed before it happens, with the widget that it is for in a line that begins with `#`. The lines that begin with `> ` are a script again without those two characters. Put them into a file, write `wander 0` in place of the first one, and take steps away until only those are left that the crash needs. `wander 0` does no steps of its own, but keeps files safe as described below.
+
+It is worth running many numbers:
+
+```sh
+for i in $(seq 50); do echo "wander 300 $i" > try.txt; NOICE_SCRIPT=try.txt ./app > said.txt 2>&1 || { echo "$i"; tail -3 said.txt; }; done
+```
+
+It never clicks something whose name begins with "Quit" or "Exit". With `wander` in the script, these functions of Noice do nothing, and those that can fail do so:
+
+- `to_trash`, `delete_all`, `move_file`, `start_program` and `start_talk`
+- `send_web` with anything but GET, HEAD and OPTIONS
+- `save_text`, `save_pdf`, `save_painting`, `save_web` and `copy_file` outside of the folder that the app runs in
+- `start_app`, `pause_apps`, `forbid` and `set_wallpaper`
+
+Functions of Noira itself, such as `write_file` and `delete_file`, still work. So run it in an empty folder, and look first at what else the app could change.
 
 ## Screen readers
 
