@@ -6,6 +6,7 @@ A script does what a person would do. The environment variable `NOICE_SCRIPT` na
 |---|---|
 | `show` | Prints what is on the screen: each widget with its name, what is in it, its place and its size, and each text |
 | `save after.png` | Saves the window as a picture |
+| `film out.png 8 40 click Folders` | Saves 8 moments that are 40 milliseconds apart [in one picture](#seeing-something-move). The first is right before the step at the end, which can be left out |
 | `faults` | Prints [what is wrong with the window](#finding-mistakes-without-looking), such as a text that is cut. The program goes on, and ends with the exit code 1 after its last step |
 | `wander 200 7` | Does 200 steps [at random](#using-an-app-at-random) that come from the number 7. Without a second number they come from 1 |
 | `click Add` | Clicks the widget or the text with this name. A part of the name is enough when nothing else has it |
@@ -114,6 +115,16 @@ It never clicks something whose name begins with "Quit" or "Exit". With `wander`
 - `start_app`, `pause_apps`, `forbid` and `set_wallpaper`
 
 Functions of Noira itself, such as `write_file` and `delete_file`, still work. So run it in an empty folder, and look first at what else the app could change.
+
+## Seeing something move
+
+One picture can't show whether an animation jumps, or whether a part covers another one on its way. `film` puts several moments into one picture, from the left to the right and then down:
+
+```text
+film out.png 8 40 click Folders
+```
+
+The clock of `noice.smooth`, `noice.every` and `noice.frame_seconds` waits while the pictures are made, so they are exactly 40 milliseconds apart on a slow computer too, and two runs give the same picture. What asks `clock()` itself goes on with the real time. Each picture is as large as the window, so a `size 480 320` before it keeps the whole small. It works in the first window only.
 
 ## Screen readers
 

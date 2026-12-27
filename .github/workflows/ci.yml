@@ -98,6 +98,7 @@ jobs:
       - run: build/noira test libraries/noice/traces.na
       - run: build/noira test libraries/noice/faults.na
       - run: build/noira test libraries/noice/wander.na
+      - run: build/noira test libraries/noice/film.na
       - run: build/noira build linux_test.na --out build/linux_test
       - run: build/noira build tools/touch.na --out build/touch
       - name: Windows with Wayland

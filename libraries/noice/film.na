@@ -1,0 +1,107 @@
+# The step `film` of a script: several moments of something that moves, side by side in one picture. The idea comes from Rune. The
+# clock of Noice stands still between the pictures, so they are as far apart as the script says, however slow the computer is.
+use act
+use draw
+use files
+use noice
+use png
+
+# `every` and `from` are in microseconds: how far the pictures are apart, and when the first one was. `at` is the moment that the
+# clock shows, counted from there. `rest` is how many frames `step` still needs, and `shoots` says that the next frame is a picture.
+record Film file="" count=0 every=0 step="" from=0 at=0 rest=0 shoots=true done=false shots:[Image]
+
+# The gray line between two pictures, in dots.
+const film_gap = 8
+
+const film_help = "\"film\" needs a file, how many pictures, how many milliseconds are between them, and maybe the step that begins it, such as \"film out.png 8 40 click Folders\"."
+
+fn begin_film(script: Script, rest: text)
+  let parts = split(rest, " ")
+  if length(parts) < 3
+    give_up(film_help, script.said)
+  let count = int(parts[1]) else 0
+  let every = int(parts[2]) else 0
+  if count < 1 or count > 100 or every < 1 or every > 60000
+    give_up(film_help + " There can be 100 pictures, and a minute between two.", script.said)
+  if script.target != ""
+    give_up("\"film\" is for the first window. Go back to it with \"window 1\".", script.said)
+  let step = trim(join(slice(parts, 3, length(parts)), " "))
+  script.film = Film(file=copy(parts[0]), count=count, every=every * 1000, step=step, from=clock() + script.skipped)
+
+# One frame of it.
+fn film_on(script: Script, film: Film, input: Input)
+  let step = ""
+  # While it still shoots, the window didn't draw the last frame, because its layout wasn't ready.
+  if not film.shoots and film.step != ""
+    step = film.step
+    film.step = ""
+    film.rest = 2
+  else if not film.shoots and film.rest > 0
+    film.rest -= 1
+  else if not film.shoots
+    # As many frames as a person would see, for what moves a bit in each.
+    let next = length(film.shots) * film.every
+    film.at = min(film.at + 16000, next)
+    film.shoots = film.at == next
+  script.skipped = film.from + film.at - clock()
+  input.skipped = script.skipped
+  act_on(script.said, input, step)
+  script.acted = film.from + film.at
+
+fn shoot(window: Window, film: Film)
+  let seen = seen_so_far(window) else problem
+    print_error(problem.message)
+    exit(1)
+  push(film.shots, seen)
+  film.shoots = false
+  if length(film.shots) < film.count
+    return
+  let across = in_a_row(film.count, film.shots[0].w, film.shots[0].h)
+  save_image(side_by_side(film.shots, across), film.file) else problem
+    print_error(problem.message)
+    exit(1)
+  print(f"  {film.count} pictures, {film.every // 1000} ms apart, {across} in a row")
+  film.done = true
+
+# So many that the whole picture is a bit wider than high.
+fn in_a_row(count: int, w: int, h: int) -> int
+  let across = 1
+  while across < count and across * w * 2 < (count + across - 1) // across * h * 3
+    across += 1
+  return across
+
+# From the left to the right and then down, with a gray line between them.
+fn side_by_side(shots: [Image], across: int) -> Image
+  let w = shots[0].w
+  let h = shots[0].h
+  let down = (length(shots) + across - 1) // across
+  let out = Image(w=across * (w + film_gap) - film_gap, h=down * (h + film_gap) - film_gap)
+  out.dots = bytes(out.w * out.h * 4)
+  for i in 0..out.w * out.h
+    put_int32(out.dots, i * 4, -8355712)
+  for i, shot in shots
+    let left = i % across * (w + film_gap)
+    let top = i // across * (h + film_gap)
+    # The window may have become another size on the way.
+    for y in 0..min(h, shot.h)
+      copy_row(out.dots, ((top + y) * out.w + left) * 4, shot.dots, y * shot.w * 4, min(w, shot.w))
+  return out
+
+fn test_side_by_side()
+  let shots: [Image] = []
+  for i in 0..3
+    let one = Image(w=2, h=1, dots=bytes(8))
+    put_int32(one.dots, 0, i + 1)
+    put_int32(one.dots, 4, i + 11)
+    push(shots, one)
+  let all = side_by_side(shots, 2)
+  expect(all.w == 12 and all.h == 10)
+  expect(get_int32(all.dots, 0) == 1 and get_int32(all.dots, 4) == 11 and get_int32(all.dots, 8) == -8355712)
+  expect(get_int32(all.dots, 40) == 2 and get_int32(all.dots, 44) == 12)
+  expect(get_int32(all.dots, 9 * 48) == 3 and get_int32(all.dots, 9 * 48 + 40) == -8355712)
+
+fn test_in_a_row()
+  expect(in_a_row(1, 900, 600) == 1)
+  expect(in_a_row(4, 900, 600) == 2)
+  expect(in_a_row(8, 300, 600) == 6)
+  expect(in_a_row(3, 100, 2000) == 3)

@@ -9,6 +9,7 @@ use noice
 use system
 use chart
 use edit
+use film
 use pixel
 use signs
 use turned
@@ -589,7 +590,7 @@ fn act_on(said: [Said], input: Input, step: text)
     let_up(input, key_number(rest, said))
     note_down(input)
   else
-    give_up(f"\"{what}\" isn't a step. There are click, double, right, press, move, release, type, key, down, up, scroll and turn, and in a script also drag, drop, wait, skip, show, save, faults, wander, motion, expect, missing, size, tray, window and close.", said)
+    give_up(f"\"{what}\" isn't a step. There are click, double, right, press, move, release, type, key, down, up, scroll and turn, and in a script also drag, drop, wait, skip, show, save, film, faults, wander, motion, expect, missing, size, tray, window and close.", said)
 
 fn pick_text(yes: bool, a: text, b: text) -> text
   if yes
@@ -630,8 +631,8 @@ fn read_script(window: Window)
 # and `heard` how many frames ago that window asked for its input. `inked` has the texts that `said` leaves out, `open` says whether
 # a menu is, `looks` that the next picture is for `faults`, and `wrong` counts what that found. `wanders` is how many random steps
 # are left, `dice` where their numbers come from, and `tried` the place in `steps` after the last of them.
-# `motion` is "less", "full" or "", as in `Ui`.
-record Script steps:[text] next=0 rest=0 until=0 skips=0 skipped=0 acted=0 saves="" closed=false frames=0 said:[Said] target="" heard=0 inked:[Said] open=false looks=false wrong=0 wanders=0 dice=0 tried=0 motion=""
+# `motion` is "less", "full" or "", as in `Ui`. `film` is there while one is made.
+record Script steps:[text] next=0 rest=0 until=0 skips=0 skipped=0 acted=0 saves="" closed=false frames=0 said:[Said] target="" heard=0 inked:[Said] open=false looks=false wrong=0 wanders=0 dice=0 tried=0 motion="" film:Film?
 
 fn forget_said(script: Script)
   script.said = []
@@ -683,6 +684,12 @@ fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
   while poll_event(window, window.event)
     window.busy = true
   window.busy = true
+  if script.film and script.film.done
+    script.film = none
+  if script.film
+    film_on(script, script.film, input)
+    forget_said(script)
+    return true
   if script.rest > 0
     script.rest -= 1
     act_on([], input, "")
@@ -771,6 +778,11 @@ fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
       if script.wanders < 0 or script.dice < 1 or length(parts) > 2
         give_up("\"wander\" needs how many steps, and maybe a number that they come from, such as \"wander 200 7\".", script.said)
       script.tried = script.next
+    else if what == "film"
+      begin_film(script, rest)
+      act_on([], input, "")
+      forget_said(script)
+      return true
     else if what == "motion"
       if rest != "less" and rest != "full"
         give_up("\"motion\" is \"motion less\" or \"motion full\".", script.said)

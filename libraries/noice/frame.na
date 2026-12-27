@@ -74,7 +74,9 @@ fn do_begin(ui: Ui, input: Input)
   ui.frame += 1
   ui.soon = 0
   ui.tells = ui.tells or input.tells
-  ui.skipped = max(ui.skipped, input.skipped)
+  if input.skipped != 0
+    # It also goes back a little, while a script films.
+    ui.skipped = input.skipped
   if input.motion != ""
     ui.motion = copy(input.motion)
   if length(ui.said) > 0
