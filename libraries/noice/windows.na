@@ -92,6 +92,7 @@ fn do_next_input(window: Window, input: Input, longest: int) -> bool
   window.lost_finger = false
   window.new_phone_widget = 0
   window.java_says = []
+  window.changed_apps = []
   if length(window.edges) == 0
     window.edges = [0.0, 0.0, 0.0, 0.0]
   window.woke = false
@@ -212,6 +213,7 @@ fn do_other_input(first: Window, window: Window, input: Input) -> bool
   window.lost_finger = false
   window.new_phone_widget = 0
   window.java_says = []
+  window.changed_apps = []
   if length(window.edges) == 0
     window.edges = [0.0, 0.0, 0.0, 0.0]
   window.woke = false

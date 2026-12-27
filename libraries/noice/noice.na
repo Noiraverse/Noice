@@ -2636,6 +2636,8 @@ fn ask_to_lock_phone() -> bool
 #                    "Escape" then. Otherwise it leaves the app, but closes an open menu or dialog first
 #   new_phone_widget  the answer to `add_phone_widget` for one frame: the number of the widget, or -1 when there is none
 #   java_says        what the Java part that an Android app brings itself said since the last frame
+#   changed_apps     on Android, for a program that called `apps`: the packages of apps that came, went, changed or were paused since the
+#                    last frame, such as "com.android.chrome". `apps` then has the new list
 #   lost_finger      whether the system took the finger away in this frame, such as for a gesture of its own. The mouse comes up then,
 #                    but the person didn't choose anything
 #   went_home        on Android, for an app that is the home screen: true for one frame when the person goes there while it is
@@ -2672,6 +2674,7 @@ record Window
   lost_finger=false
   new_phone_widget=0
   java_says:[text]
+  changed_apps:[text]
   was_home=false
   has_keys=false
   behind_bars=false

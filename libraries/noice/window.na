@@ -69,7 +69,7 @@ fn event_number(window: Window) -> int
 
 # The text in an event. It is only there until the next event.
 fn said_in(e: bytes, kind: int) -> text
-  if kind == letters_composing or kind == letters_typed or kind == java_came
+  if kind == letters_composing or kind == letters_typed or kind == java_came or kind == app_news
     return get_text(e, 24)
   if kind == file_dropped
     return get_text(e, 40)
@@ -257,6 +257,9 @@ fn take(window: Window, input: Input, kind: int, said: text) -> bool
       return true
   else if kind == java_came
     push(window.java_says, said)
+    return true
+  else if kind == app_news
+    push(window.changed_apps, said)
     return true
   else if kind == widget_came
     window.new_phone_widget = get_int32(e, 24)

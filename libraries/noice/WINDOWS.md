@@ -347,6 +347,8 @@ for one in noice.apps()
     noice.start_app(one.id)
 ```
 
+`window.changed_apps` has the packages of apps that came, went, changed or were paused since the last frame, such as "com.android.chrome". Call `noice.apps()` again then. It needs Noira 0.3.138 or newer.
+
 `noice.app_icon(window, one.id, 192)` gives the icon as a `Painting`. Get each one once and not in every frame, because Android takes a few milliseconds for it. `noice.whole_app_icon` leaves out the shape that the phone cuts icons into, so that your program can give all of them one of its own, and needs Noira 0.3.133 or newer. `noice.start_app_from(window, one.id, x, y, w, h, "grow")` lets the app grow out of a part of the window, such as that icon. "reveal" uncovers it from there, and "still" has no animation. It needs Noira 0.3.55 or newer, and some phones show an animation of their own instead.
 
 `noice.icon_places(window, ids, places)` tells the phone where the icons are, with 4 numbers for each app: left, top, width and height. Some phones then let an app shrink into its icon when the person swipes up to go home. Call it once at the start, and again when icons move. It needs Noira 0.3.60 or newer.
