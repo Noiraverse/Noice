@@ -2,7 +2,7 @@
 # the graphics card in vulkan.na when there is much to draw. For tests, the environment variable NOICE_DIRECT can be `processor`,
 # `vulkan` or `move`, which goes from one to the other after the second frame.
 #
-# What happens becomes an event of 128 bytes, which window.na, act.na and all widgets read. Noira can't
+# What happens becomes an event of 128 bytes, which window.na, act.na and all widgets read. Noice still builds with a Noira that can't
 # give Windows a function to call. So the window has the usual one of Windows, and what a program has to know comes from the
 # messages, or is asked for in every frame, such as the size and who has the keys.
 use android
@@ -45,6 +45,8 @@ library "user32.dll"
   fn w_show(window: int, how: int32) -> int32 = "ShowWindow"
   fn w_front(window: int) -> int32 = "SetForegroundWindow"
   fn w_front_now() -> int = "GetForegroundWindow"
+  fn w_keys_at() -> int = "GetFocus"
+  fn w_give_keys(window: int) -> int = "SetFocus"
   fn w_title(window: int, title: bytes) -> int32 = "SetWindowTextW"
   fn w_client(window: int, area: bytes) -> int32 = "GetClientRect"
   fn w_outer(window: int, area: bytes) -> int32 = "GetWindowRect"
@@ -162,6 +164,10 @@ record Direct
   stays_hidden=false
   resizes=false
   focused=false
+  # Whether a part of the window is lent to a window inside of it, whether this one was in front, and which one inside has the keys.
+  lent=false
+  was_front=false
+  keys_at=0
   small=false
   closed=false
   waiting:[bytes]
@@ -347,8 +353,9 @@ fn open_direct(title: text, w: int, h: int, flags: int, plain: bool, scenes: boo
   # It fails for the second window, because the name is known by then.
   w_register(about)
   d.resizes = flags == to_fit or bit_and(flags, resizable) != 0
-  # A title, a menu and a button to make it small, and then edges to pull and one to fill the screen.
-  d.style = 13238272
+  # A title, a menu and a button to make it small, and then edges to pull and one to fill the screen. 33554432 keeps Noice from drawing
+  # over a window inside of this one, which `lend_place` is for.
+  d.style = 13238272 + 33554432
   if d.resizes
     d.style += 327680
   let handle = w_create(0, name, wide(title), d.style, -2147483648, -2147483648, 640, 480, 0, 0, program, 0)
@@ -788,6 +795,8 @@ fn look_around(window: Window, d: Direct)
   if look_at_size(handle, d)
     note(d, 518)
   let focused = w_front_now() == handle
+  if d.lent
+    focused = has_own_keys(d, handle, focused)
   if focused != d.focused
     d.focused = focused
     if not focused
@@ -796,6 +805,39 @@ fn look_around(window: Window, d: Direct)
   if d.inside and d.buttons == 0 and d.edge == 0 and not is_mouse_inside(handle)
     d.inside = false
     note(d, mouse_left)
+
+# Whether the keys are for Noice, and not for a window inside of this one. Windows gives them to the outer window when it comes back to
+# the front, so the inner one gets them again if it had them before.
+fn has_own_keys(d: Direct, handle: int, front: bool) -> bool
+  let at = w_keys_at()
+  if front and not d.was_front and at == handle and d.keys_at != 0
+    w_give_keys(d.keys_at)
+    at = w_keys_at()
+  d.was_front = front
+  if front
+    d.keys_at = pick_int(at == handle, 0, at)
+  return front and at == handle
+
+# Where a part of the window is that something else draws in, in dots of the screen from the left and the top of the window.
+fn lend_direct(window: Window, d: Direct, place: [number]) -> [int]
+  if platform() != "windows"
+    return []
+  d.lent = true
+  let from = direct_place(window, d)
+  let left = int(floor(from[0] + place[0] * from[2] + 0.5))
+  let top = int(floor(from[1] + place[1] * from[2] + 0.5))
+  let right = int(floor(from[0] + (place[0] + place[2]) * from[2] + 0.5))
+  let bottom = int(floor(from[1] + (place[1] + place[3]) * from[2] + 0.5))
+  return [left, top, max(right - left, 0), max(bottom - top, 0)]
+
+fn take_direct_keys(window: Window, d: Direct)
+  if platform() == "windows" and w_front_now() == window.handle
+    d.keys_at = 0
+    w_give_keys(window.handle)
+
+fn wake_direct(handle: int)
+  if platform() == "windows"
+    w_send_later(handle, own_message, woken, 0)
 
 fn is_mouse_inside(handle: int) -> bool
   let spot = bytes(8)
@@ -873,6 +915,7 @@ fn tell_other(first: Window, window: Window)
   if other.direct
     let its = other.direct
     its.pointer = own.pointer
+    its.lent = own.lent
     own.inside = its.inside
 
 # The number of a window in events, which have 4 bytes for it. Windows never needs more.
@@ -1083,6 +1126,10 @@ fn mouse_presses(window: Window, d: Direct, kind: int, what: int, x: int, y: int
     d.click_y = y
     d.click_button = button
     d.buttons = bit_or(d.buttons, bit)
+    if d.lent
+      # A click takes the keys away from a window inside of this one.
+      d.keys_at = 0
+      w_give_keys(window.handle)
     # So that a slider goes on when the mouse leaves the window.
     w_capture(window.handle)
   else
@@ -1507,7 +1554,7 @@ fn set_direct_full(window: Window, d: Direct, full: bool) -> bool
     if w_about_screen(w_screen(window.handle, 2), about) == 0
       d.before_full = []
       return false
-    w_set_style(window.handle, -16, 2147483648 + shows)
+    w_set_style(window.handle, -16, 2147483648 + 33554432 + shows)
     w_move(window.handle, 0, get_int32(about, 4), get_int32(about, 8), get_int32(about, 12) - get_int32(about, 4), get_int32(about, 16) - get_int32(about, 8), 36)
   else
     let area = take d.before_full

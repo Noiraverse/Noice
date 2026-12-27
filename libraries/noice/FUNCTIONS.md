@@ -565,6 +565,9 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `resize_window(window, w: int, h: int)`: the inside of the window, in dots of the screen
 - `card_of(window) -> text`: the name of the graphics card that draws the window, or "" while the processor does
 - `noice.resizable + noice.unseen` as the last value of `open_window` opens a window that never comes to the screen
+- `lend_place(window, place: [number]) -> [int]`: a part of the window for a library that shows a window of the system there, such as a web page. Gives back the place in dots of the screen, or an empty list where it doesn't work yet, which is everywhere but on Windows
+- `take_back_keys(window)`: takes the keyboard back from what is in a lent place
+- `wake_window(handle: int)`: asks for the next frame right away, for a function that the system calls. `handle` is `window.handle`
 - `hold_mouse(window, holds: bool) -> bool`: hides the mouse and keeps it in the window, and `input.turn_x` and `input.turn_y` say how far it moved
 - `tray_menu(window, file: text, tip: text, items: [text]) -> int`: an icon next to the clock with a menu. Gives which item was chosen, or -1
 - `hide_window(window) -> bool`, `show_window(window)`: the app goes on without its window, and brings it back

@@ -267,6 +267,14 @@ The processor draws such a window twice to find out how much shows, so a large o
 
 On Windows, the screens are called `DISPLAY1`, `DISPLAY2` and so on, and `noice.screens` gives their places and sizes in dots and not in points. It has a new screen at once, but nothing wakes the program for it, so look again now and then. With `keeps`, Windows leaves the room free next to its own taskbar, and gives it back when the window closes. A strip with the level `"top"` goes below a window that fills the screen, such as a film, and `"overlay"` stays above it. The desktop shows through where `ui.back` is faded, and a click on a place with nothing in it goes to the window below. The processor always draws strips there, and nothing blurs what is behind them.
 
+A web page, a video player or something else that draws by itself can have a part of the window. `noice.lend_place` is for the library that brings it. The library opens a window of the system inside of `window.handle` and moves it in each frame to the place that it gets back, in dots of the screen:
+
+```
+let at = noice.lend_place(window, noice.next_place(ui, 0.0, 0.0))
+```
+
+Noice doesn't draw over that part, and what is there lies above everything in the window, also above menus and dialogs. So hide it while one of them has to cover it. The keyboard goes to the part that was clicked last, and `noice.take_back_keys(window)` takes it back. A function that Windows calls can ask for the next frame with `noice.wake_window(window.handle)`. All of this only works on Windows so far, and elsewhere the list is empty. [Nofu](https://github.com/Noiraverse/Nofu) shows web pages this way.
+
 ## Sizes
 
 A window of `open_window` starts with 2 dots of the screen for each of its own, and with more where the person set a larger scale. With `noice.fit_window`, everything has the size that the person chose in the settings of the system, and letters and shapes are sharp there. `noice.set_smallest(window, 400, 240)`, once before the loop, keeps the person from making such a window too small for its widgets. `noice.fill_window` is for pixel art: it makes everything larger by a whole number.

@@ -3627,6 +3627,25 @@ fn set_full(window: Window, full: bool) -> bool
     return set_direct_full(window, window.direct, full)
   return false
 
+# Lends a part of the window to something that draws there itself, such as a web page. `place` is a left, top, width and height, as
+# `next_place` gives them. The rest is for a library that opens a window of the system inside of `window.handle`: it gets the same
+# place in dots of the screen, and has to move that window there in each frame. Noice doesn't draw over it, so menus and dialogs are
+# behind it. Empty where Noice can't do that yet, which is everywhere but on Windows.
+fn lend_place(window: Window, place: [number]) -> [int]
+  if window.direct
+    return lend_direct(window, window.direct, place)
+  return []
+
+# Takes the keys back from what is in a lent place. A click anywhere else in the window does that too.
+fn take_back_keys(window: Window)
+  if window.direct
+    take_direct_keys(window, window.direct)
+
+# Asks for the next frame right away, for a function that the system calls while the program waits. It only has the number in
+# `window.handle`, and it can call this at any time.
+fn wake_window(handle: int)
+  wake_direct(handle)
+
 # Call it after `finish` with `ui.pointer`, which the widgets set, or with one of your own.
 fn set_pointer(window: Window, pointer: Pointer)
   do_set_pointer(window, pointer)

@@ -15,9 +15,17 @@ library "user32.dll"
   fn setting_there(which: int32, more: int32, out: bytes, how: int32) -> bool = "SystemParametersInfoW"
   fn size_there(which: int32) -> int32 = "GetSystemMetrics"
   fn front_there() -> int = "GetForegroundWindow"
+  fn make_window(more: int32, kind: bytes, title: int, style: int, x: int32, y: int32, w: int32, h: int32, parent: int, menu: int, program: int, extra: int) -> int = "CreateWindowExW"
+  fn keys_there() -> int = "GetFocus"
+  fn give_keys(window: int) -> int = "SetFocus"
+  fn shown_dots(window: int) -> int = "GetDC"
+  fn end_dots(window: int, dots: int) -> int32 = "ReleaseDC"
   fn post(window: int, what: int32, one: int, two: int) -> bool = "PostMessageW"
   fn hold_clipboard(window: int) -> int32 = "OpenClipboard"
   fn let_clipboard_go() -> int32 = "CloseClipboard"
+
+library "gdi32.dll"
+  fn dot_there(dots: int, x: int32, y: int32) -> int32 = "GetPixel"
 
 library "kernel32.dll"
   fn this_process() -> int = "GetCurrentProcess"
@@ -73,6 +81,8 @@ fn main()
     held_mouse(t)
   if part == "" or part == "strip"
     strip_at_the_edge(t)
+  if part == "" or part == "lent"
+    lent_place(t)
   if t.failed > 0
     exit(1)
   print("the window works")
@@ -1840,6 +1850,56 @@ fn free_area() -> [int]
   return [get_int32(area, 0), get_int32(area, 4), get_int32(area, 8), get_int32(area, 12)]
 
 # A bar at the lower edge, for which other windows leave room while it is there.
+# A window of the system inside of a window of Noice: neither draws over the other, and the keys go to the one that was clicked.
+fn lent_place(t: Test)
+  let window = noice.open_app("Lent", 300, 200)
+  let ui = noice.Ui()
+  let kind = bytes(14)
+  let name = "STATIC"
+  for i in 0..length(name)
+    put_byte(kind, i * 2, name[i])
+  let inner = 0
+  let place: [int] = []
+  for turn in 0..4
+    noice.next_frame(window, ui, [])
+    noice.box(ui, 0.0, 0.0, 300.0, 200.0, noice.rgb(255, 0, 0))
+    place = noice.lend_place(window, [100.0, 50.0, 100.0, 80.0])
+    if inner == 0
+      # Shown, inside of another window, and gray.
+      inner = make_window(0, kind, 0, 1342177284, place[0], place[1], place[2], place[3], window.handle, 0, 0, 0)
+    ui.soon = 1
+  noice.next_frame(window, ui, [])
+  let scale = window.scale
+  same(t, "a lent place", f"{place[0]} {place[1]} {place[2]} {place[3]}", f"{int(100.0 * scale + 0.5)} {int(50.0 * scale + 0.5)} {int(200.0 * scale + 0.5) - int(100.0 * scale + 0.5)} {int(130.0 * scale + 0.5) - int(50.0 * scale + 0.5)}")
+  let dots = shown_dots(inner)
+  same(t, "whether Noice drew in a lent place", text(dot_there(dots, 10, 10) == 255), "false")
+  end_dots(inner, dots)
+  dots = shown_dots(window.handle)
+  same(t, "what is beside a lent place", text(dot_there(dots, place[0] - 5, place[1] + 10)), "255")
+  end_dots(window.handle, dots)
+  if front_there() == window.handle
+    give_keys(inner)
+    ui.soon = 1
+    noice.next_frame(window, ui, [])
+    same(t, "whether Noice has the keys of a lent place", text(window.has_keys), "false")
+    let at = place[0] - 5 + place[1] * 65536
+    post(window.handle, 513, 1, at)
+    post(window.handle, 514, 0, at)
+    ui.soon = 1
+    noice.next_frame(window, ui, [])
+    same(t, "who has the keys after a click beside it", text(keys_there() == window.handle), "true")
+    give_keys(inner)
+    noice.take_back_keys(window)
+    same(t, "who has the keys after take_back_keys", text(keys_there() == window.handle), "true")
+  while window.busy
+    noice.next_frame(window, ui, [])
+  window.wait = 5000
+  let before = clock()
+  noice.wake_window(window.handle)
+  noice.next_frame(window, ui, [])
+  same(t, "whether wake_window brings a frame", text(clock() - before < 2000000), "true")
+  noice.close_window(window)
+
 fn strip_at_the_edge(t: Test)
   let front = front_there()
   if noice.open_strip("Nowhere", noice.Strip(edges="top left right", h=20, screen="nobody-has-this"))

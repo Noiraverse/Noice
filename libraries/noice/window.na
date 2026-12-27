@@ -42,6 +42,9 @@ const card_lost = 8194
 # An event of Noice's own, after the last one before the keys went to another box.
 const box_ends = 32769
 
+# Nothing but a reason for the next frame, from `wake_window`.
+const woken = 32770
+
 # What `window.typing` can be.
 const no_typing = 1
 const types_text = 2
