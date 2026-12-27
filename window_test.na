@@ -16,6 +16,12 @@ library "user32.dll"
   fn size_there(which: int32) -> int32 = "GetSystemMetrics"
   fn front_there() -> int = "GetForegroundWindow"
   fn post(window: int, what: int32, one: int, two: int) -> bool = "PostMessageW"
+  fn hold_clipboard(window: int) -> int32 = "OpenClipboard"
+  fn let_clipboard_go() -> int32 = "CloseClipboard"
+
+library "kernel32.dll"
+  fn this_process() -> int = "GetCurrentProcess"
+  fn memory_of(process: int, out: bytes, size: int32) -> int32 = "K32GetProcessMemoryInfo"
 
 record Test failed=0 clicks=0 value=""
 
@@ -56,6 +62,8 @@ fn main()
   if part == "" or part == "others"
     other_windows(t)
     left_out(t)
+  if part == "" or part == "busy"
+    busy_clipboard(t)
   if part == "" or part == "sounds"
     many_speakers(t)
     sound_after_window(t)
@@ -217,6 +225,11 @@ fn in_one_window(t: Test) or mistake
   # Emoji that are painted: a square of 50 dots, the same with a fade from the left and with one from the middle, half of a square, and a
   # square next to a smaller one.
   letters_from_steps(window, t, "samples/paints.ttf", [["A", "2500"], ["B", "1250"], ["C", "1845"], ["D", "1250"], ["E", "3125"]])
+  # A square whose fade is in circles larger than 32767, and a sign that is made of itself. Nothing can come out of that one, but the
+  # program has to go on.
+  letters_from_steps(window, t, "samples/circles.ttf", [["A", "1304"], ["B", "0"]])
+  # The letters of weights.otf again. They name the changes that they need only once for all of them.
+  letters_from_steps(window, t, "samples/groups.otf", [["A", "2750"]])
   try letters_of_a_large_file(window, t)
   more_letters_than_fit(window, t)
   letter_before_click(window, t)
@@ -225,8 +238,8 @@ fn in_one_window(t: Test) or mistake
   noice.set_pointer(window, noice.Pointer.hand)
   noice.set_pointer(window, noice.Pointer.arrow)
   if length(args()) > 0 and args()[0] == "clipboard"
-    noice.copy_text("đi")
-    same(t, "copying", noice.copied_text(), "đi")
+    let copied = copy_in_time("đi")
+    same(t, "copying", f"{copied} {noice.copied_text()}", "true đi")
     quick_paste(t)
     switched_while_typing(t)
     pictures_between_programs(window, t)
@@ -944,8 +957,13 @@ fn quick(t: Test)
   window.wait = 20
   let passed = 0.0
   let began = 0
+  let last = 0
+  let slowest = 0
   for turn in 0..12
     noice.next_frame(window, ui, [])
+    if turn > 0
+      slowest = max(slowest, clock() - last)
+    last = clock()
     if turn == 0
       began = clock()
       same(t, "the seconds before the first frame", text(noice.frame_seconds(window)), "0")
@@ -963,7 +981,8 @@ fn quick(t: Test)
         expected = "0 0 255"
       same(t, f"a box drawn by the processor, {turn}", color_at(window, int(110.0 * scale), int(60.0 * scale)), expected)
   let real = number(clock() - began) / 1000000.0
-  same(t, f"the seconds of all frames, {passed} of {real}", text(passed > 0.0 and passed <= real + 0.02 and passed > real - 0.1), "true")
+  # A frame never counts for more than 0.1 seconds, so on a busy computer the sum is lower.
+  same(t, f"the seconds of all frames, {passed} of {real}", text(passed > 0.0 and passed <= real + 0.02 and (passed > real - 0.1 or slowest > 80000)), "true")
   same(t, "what is on the screen is known", text(length(ui.colors) > 0 and window.shown_at > 0), "true")
   # Shapes that move or change their color, without anything else that is new. Only the first is in the way of the others.
   for turn in 0..9
@@ -1174,8 +1193,13 @@ fn other_windows(t: Test)
   let real = 0
   let value = 0.0
   let told = false
+  let slowest = 0
+  let before = 0
+  # How long each part went on. A busy computer gets more time for what has to happen, up to 10 seconds.
+  let spent = [0, 0, 0, 0]
   for part in 0..4
     let began = clock()
+    let goes_on = true
     if part == 1
       noice.close_window(middle)
       middle = noice.open_quick("Middle again", 200, 100)
@@ -1184,7 +1208,7 @@ fn other_windows(t: Test)
     else if part == 3
       left_button(last, 1026, 60.0 * last.scale, 52.0 * last.scale)
       noice.close_window(middle)
-    while clock() - began < 900000
+    while goes_on
       noice.must(noice.next_frame(first, ui, []))
       turns[part] += 1
       if noice.other_input(first, middle, spare)
@@ -1205,7 +1229,9 @@ fn other_windows(t: Test)
         if turns[1] == 1
           from = clock()
         else
+          slowest = max(slowest, clock() - before)
           passed += noice.frame_seconds(last)
+        before = clock()
         if noice.every(last, 0.1)
           fired += 1
       if part == 3 and length(there.top_boxes) > 0
@@ -1214,15 +1240,18 @@ fn other_windows(t: Test)
       noice.clear(last, there.back)
       noice.draw_boxes(last, there)
       noice.show(last)
+      let enough = part == 0 and turns[0] >= 25 or part == 1 and fired >= 7 or part == 2 and value >= 5.0 or part == 3 and told
+      spent[part] = clock() - began
+      goes_on = spent[part] < 900000 or not enough and spent[part] < 10000000
     if part == 1
       real = clock() - from
-  same(t, f"something that moves in the last window, {turns[0]} frames", text(turns[0] >= 25 and turns[0] <= 200), "true")
-  same(t, f"every tenth of a second there, {fired} times", text(fired >= 7 and fired <= 10), "true")
+  same(t, f"something that moves in the last window, {turns[0]} frames", text(turns[0] >= 25 and turns[0] <= 200 * spent[0] // 900000), "true")
+  same(t, f"every tenth of a second there, {fired} times", text(fired >= 7 and fired <= spent[1] // 100000 + 2), "true")
   let off = passed - number(real) / 1000000.0
-  same(t, f"the seconds of its frames, {off} off", text(off < 0.15 and off > -0.15), "true")
-  same(t, f"a held + there, {value}", text(value >= 5.0 and value <= 12.0), "true")
+  same(t, f"the seconds of its frames, {off} off", text(off < 0.15 and (off > -0.15 or slowest > 80000)), "true")
+  same(t, f"a held + there, {value}", text(value >= 5.0 and value <= 3.0 + number(spent[2]) / 100000.0), "true")
   same(t, "a tip there", text(told), "true")
-  same(t, f"it still waits when nothing moves, {turns[3]} frames", text(turns[3] <= 12), "true")
+  same(t, f"it still waits when nothing moves, {turns[3]} frames", text(turns[3] <= 12 * spent[3] // 900000), "true")
   noice.close_window(last)
   noice.close_window(first)
 
@@ -1241,9 +1270,54 @@ fn seen_there(window: noice.Window, art: noice.Painting) -> text
   noice.free_painting(window, back)
   return out
 
+# How much memory this program has, in bytes.
+fn memory_now() -> int
+  let out = bytes(72)
+  put_int32(out, 0, 72)
+  memory_of(this_process(), out, 72)
+  return get_int32(out, 56) + get_int32(out, 60) * 4294967296
+
+# While somebody else has the clipboard open, copying doesn't work, and gives back the memory for it. What was copied stays.
+fn busy_clipboard(t: Test)
+  let window = noice.open_window("Busy", 320, 180, 0)
+  let what = "0123456789abcdef"
+  for i in 0..16
+    what += what
+  let held = false
+  let began = clock()
+  while not held and clock() - began < 5000000
+    held = hold_clipboard(window.handle) != 0
+  # The first one also takes the memory that the program itself needs for that, and keeps it.
+  let good = noice.copy_text(what)
+  let before = memory_now()
+  for i in 0..10
+    good = noice.copy_text(what) or good
+  let more = memory_now() - before
+  let_clipboard_go()
+  same(t, "copying while the clipboard is busy", f"{held} {good}", "true false")
+  same(t, f"the memory of copies that didn't work, {more} bytes", text(more < 10000000), "true")
+  noice.close_window(window)
+
+# Another program can have the clipboard open for a while.
+fn copy_in_time(what: text) -> bool
+  let began = clock()
+  while clock() - began < 5000000
+    if noice.copy_text(what)
+      return true
+  return false
+
+fn picture_in_time(window: noice.Window, art: noice.Painting) -> bool
+  let began = clock()
+  while clock() - began < 5000000
+    if noice.copy_painting(window, art)
+      return true
+    if platform() != "windows"
+      return false
+  return false
+
 # Linux may have no program for it, and then it says so.
 fn pictures_between_programs(window: noice.Window, t: Test)
-  noice.copy_text("a text")
+  copy_in_time("a text")
   let none_there = false
   let nothing = noice.copied_painting(window) else problem
     none_there = contains(problem.message, "there is no picture on the clipboard")
@@ -1251,13 +1325,13 @@ fn pictures_between_programs(window: noice.Window, t: Test)
     let art = noice.new_painting(window, 3, 2)
     noice.fill_painting(art, noice.rgb(10, 20, 30))
     noice.set_dot(art, 2, 1, noice.faded(noice.rgb(200, 0, 0), 0.5))
-    if noice.copy_painting(window, art)
+    if picture_in_time(window, art)
       # Noice hears a moment later that another program has something there.
       let seen = ""
-      for turn in 0..50
-        if seen == ""
-          noice.next_input(window, noice.Input(), 20)
-          seen = seen_there(window, art)
+      let began = clock()
+      while seen != "3 2 true" and clock() - began < 5000000
+        noice.next_input(window, noice.Input(), 20)
+        seen = seen_there(window, art)
       same(t, "a picture through the clipboard", seen, "3 2 true")
     else if platform() == "windows"
       same(t, "copying a picture", "false", "true")
