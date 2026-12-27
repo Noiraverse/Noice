@@ -17,6 +17,7 @@ use gpu
 use icons
 use window
 use cff
+use emoji
 use shapes
 use paper
 
@@ -592,7 +593,7 @@ fn draw_sign(ui: Ui, font: Font, from: Font, sign: Sign, quarters: int)
     let b = -number(sign.moves[n * 3 + 1]) * scale
     let shape: [int] = []
     let picture = picture_in(from, which, shape)
-    if picture != ""
+    if picture != "" or paint_of(from, which) != 0
       draw_font_pictures(ui, font, from, sign, size)
       return
     let layers = layers_of(from, which)
@@ -698,7 +699,7 @@ fn fill_shape(dots: bytes, w: int, h: int, lines: [number], left: int, top: int,
       out += int((number(blue) * a + number(under // 65536 % 256) * b) / whole + 0.5) * 65536
       put_int32(dots, i * 4, out)
 
-# The pictures that a font has for a sign, in the size of the text and next to each other.
+# The pictures that a font has or paints for a sign, in the size of the text and next to each other.
 fn draw_font_pictures(ui: Ui, font: Font, from: Font, sign: Sign, size: number)
   let all: [Dots] = []
   let x = 0.0
@@ -706,10 +707,15 @@ fn draw_font_pictures(ui: Ui, font: Font, from: Font, sign: Sign, size: number)
   for i, which in sign.outlines
     let shape: [int] = []
     let picture = picture_in(from, which, shape)
+    let one = Dots()
     if picture != ""
-      let one = small_picture(picture, size / number(shape[4]))
+      one = small_picture(picture, size / number(shape[4]))
       one.x = int(floor(x + number(shape[0]) * size / number(shape[4]) + 0.5))
       one.y = -int(floor(number(shape[1]) * size / number(shape[4]) + 0.5))
+    else if paint_of(from, which) != 0
+      one = painted_sign(from, which, size)
+      one.x += int(floor(x + 0.5))
+    if one.w > 0
       if length(all) == 0
         area = [one.x, one.y, one.x + one.w, one.y + one.h]
       area = [min(area[0], one.x), min(area[1], one.y), max(area[2], one.x + one.w), max(area[3], one.y + one.h)]

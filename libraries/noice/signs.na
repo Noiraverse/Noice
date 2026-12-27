@@ -276,6 +276,7 @@ fn fonts_for(font: Font, code: int, emoji: bool) -> [text]
     for name in ["truetype/noto/NotoColorEmoji.ttf", "noto/NotoColorEmoji.ttf", "google-noto-color-emoji-fonts/NotoColorEmoji.ttf", "truetype/ancient-scripts/Symbola_hint.ttf"]
       push(out, linux + name)
     push(out, android_fonts + "NotoColorEmoji.ttf")
+    push(out, android_fonts + "NotoColorEmojiFlags.ttf")
     push(out, mac_emoji)
     push(out, mac + "Apple Symbols.ttf")
   if code >= 4352 and code < 4608 or code >= 11904 and code < 55296 or code >= 63744 and code < 64256 or code >= 65072 and code < 65520 or code >= 131072 and code < 262144

@@ -1,0 +1,461 @@
+# Emoji that a font paints from shapes, fades and other emoji, as Noto Color Emoji has them on new Androids. That's the second form of the
+# table COLR. `layers_of` in signs.na reads the first one, in which each layer is a shape in one color.
+# https://learn.microsoft.com/en-us/typography/opentype/spec/colr
+
+# A picture that is being painted. Each dot has its red, green, blue and alpha, from 0 to 1, with the colors already multiplied by alpha.
+use font
+use signs
+
+record PaintedDots w=0 h=0 dots:[number]
+
+# The part of it that a shape covers, with how much of each dot. Without a shape, everything is covered.
+record Stencil all=true x=0 y=0 w=0 h=0 much:[number]
+
+# A color with its place in a fade.
+record Stop at=0.0 color:[number]
+
+# Paints inside each other, such as in a broken font that never ends.
+const deepest_paint = 24
+
+fn signed_long_at(data: text, i: int) -> int
+  let n = long_at(data, i)
+  if n >= 2147483648
+    return n - 4294967296
+  return n
+
+# Three bytes.
+fn far_at(data: text, i: int) -> int
+  return byte_at(data, i) * 65536 + short_at(data, i + 1)
+
+# A number from -2 to 2.
+fn part_of_one(data: text, i: int) -> number
+  return number(signed_at(data, i)) / 16384.0
+
+# Where the paint of a sign is in the font, or 0.
+fn paint_of(font: Font, which: int) -> int
+  let data = font.data
+  if font.colors == 0 or font.palette == 0 or short_at(data, font.colors) != 1
+    return 0
+  let list = font.colors + long_at(data, font.colors + 14)
+  if list == font.colors
+    return 0
+  let low = 0
+  let high = long_at(data, list) - 1
+  while low <= high
+    let middle = (low + high) // 2
+    let here = short_at(data, list + 4 + middle * 6)
+    if here < which
+      low = middle + 1
+    else if here > which
+      high = middle - 1
+    else
+      return list + long_at(data, list + 4 + middle * 6 + 2)
+  return 0
+
+# The box around a sign in units of the font: left, bottom, right and top. Without one in the font, it's as wide and high as a line.
+fn box_of(font: Font, which: int) -> [number]
+  let data = font.data
+  let list = font.colors + long_at(data, font.colors + 22)
+  if list > font.colors
+    let low = 0
+    let high = long_at(data, list + 1) - 1
+    while low <= high
+      let middle = (low + high) // 2
+      let at = list + 5 + middle * 7
+      if short_at(data, at + 2) < which
+        low = middle + 1
+      else if short_at(data, at) > which
+        high = middle - 1
+      else
+        let box = list + far_at(data, at + 4)
+        return [number(signed_at(data, box + 1)), number(signed_at(data, box + 3)), number(signed_at(data, box + 5)), number(signed_at(data, box + 7))]
+  let em = number(font.em)
+  return [0.0, -0.3 * em, number(width_in(font, which)), em]
+
+# Paints a sign in this size. Its place is where its left upper corner is, from the start of the line of the letters.
+fn painted_sign(font: Font, which: int, size: number) -> Dots
+  let paint = paint_of(font, which)
+  let scale = size / number(font.em)
+  let box = box_of(font, which)
+  let left = int(floor(box[0] * scale))
+  let top = int(floor(-box[3] * scale))
+  let w = int(floor(box[2] * scale)) + 1 - left
+  let h = int(floor(-box[1] * scale)) + 1 - top
+  if paint == 0 or w <= 0 or h <= 0 or w > sheet or h > sheet
+    return Dots()
+  let board = PaintedDots(w=w, h=h, dots=filled(w * h * 4, 0.0))
+  paint_on(font, board, paint, [scale, 0.0, 0.0, -scale, -number(left), -number(top)], Stencil(), 0)
+  let dots = bytes(w * h * 4)
+  for i in 0..w * h
+    let a = board.dots[i * 4 + 3]
+    if a <= 0.0
+      continue
+    let out = int(min(a, 1.0) * 255.0 + 0.5) * 16777216
+    for k in 0..3
+      out += shift_left(int(clamp(board.dots[i * 4 + k] / a, 0.0, 1.0) * 255.0 + 0.5), k * 8)
+    put_int32(dots, i * 4, out)
+  return Dots(x=left, y=top, w=w, h=h, dots=dots)
+
+# First `inner` happens to a point, and then `m`. Both are six numbers as in `add_outline`.
+fn both_ways(m: [number], inner: [number]) -> [number]
+  return [m[0] * inner[0] + m[2] * inner[1], m[1] * inner[0] + m[3] * inner[1], m[0] * inner[2] + m[2] * inner[3], m[1] * inner[2] + m[3] * inner[3], m[0] * inner[4] + m[2] * inner[5] + m[4], m[1] * inner[4] + m[3] * inner[5] + m[5]]
+
+# Paints what is at `at`. Forms with an odd number can also change with the thickness of the letters, which stays as it is here.
+fn paint_on(font: Font, board: PaintedDots, at: int, m: [number], stencil: Stencil, deep: int)
+  let data = font.data
+  let form = byte_at(data, at)
+  if deep > deepest_paint or not stencil.all and stencil.w == 0
+    return
+  if form == 1
+    # Several, each over the one before.
+    let list = font.colors + long_at(data, font.colors + 18)
+    let first = long_at(data, at + 2)
+    for i in first..min(first + byte_at(data, at + 1), long_at(data, list))
+      paint_on(font, board, list + long_at(data, list + 4 + i * 4), m, stencil, deep + 1)
+  else if form == 2 or form == 3
+    let color = light_color(font, short_at(data, at + 1), part_of_one(data, at + 3))
+    fill_plain(board, stencil, color)
+  else if form >= 4 and form <= 9
+    fill_fade(font, board, at, m, stencil)
+  else if form == 10
+    let lines: [number] = []
+    add_outline(font, short_at(data, at + 4), m, lines, 0)
+    paint_on(font, board, at + far_at(data, at + 1), m, cut_out(board, stencil, lines), deep + 1)
+  else if form == 11
+    let other = paint_of(font, short_at(data, at + 1))
+    if other != 0
+      paint_on(font, board, other, m, stencil, deep + 1)
+  else if form >= 12 and form <= 31
+    paint_on(font, board, at + far_at(data, at + 1), both_ways(m, change_at(data, at, form)), stencil, deep + 1)
+  else if form == 32
+    # Two pictures of their own, put together.
+    let over = PaintedDots(w=board.w, h=board.h, dots=filled(length(board.dots), 0.0))
+    let under = PaintedDots(w=board.w, h=board.h, dots=filled(length(board.dots), 0.0))
+    paint_on(font, over, at + far_at(data, at + 1), m, Stencil(), deep + 1)
+    paint_on(font, under, at + far_at(data, at + 5), m, Stencil(), deep + 1)
+    let mode = byte_at(data, at + 4)
+    for i in 0..board.w * board.h
+      let much = covered(board, stencil, i)
+      if much > 0.0
+        lay_over(board, i, lit_together(over, under, i, mode), much)
+
+# How the paint at `at` moves, turns or stretches what is in it.
+fn change_at(data: text, at: int, form: int) -> [number]
+  if form <= 13
+    let list = at + far_at(data, at + 4)
+    let out: [number] = []
+    for i in 0..6
+      push(out, number(signed_long_at(data, list + i * 4)) / 65536.0)
+    return out
+  if form <= 15
+    return [1.0, 0.0, 0.0, 1.0, number(signed_at(data, at + 4)), number(signed_at(data, at + 6))]
+  let out = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+  # Each comes in two kinds, the second one around a point that is behind its numbers.
+  let around = 0
+  if form <= 19
+    out[0] = part_of_one(data, at + 4)
+    out[3] = part_of_one(data, at + 6)
+    if form >= 18
+      around = at + 8
+  else if form <= 23
+    out[0] = part_of_one(data, at + 4)
+    out[3] = out[0]
+    if form >= 22
+      around = at + 6
+  else if form <= 27
+    let turn = part_of_one(data, at + 4) * 3.141592653589793
+    out = [cos(turn), sin(turn), -sin(turn), cos(turn), 0.0, 0.0]
+    if form >= 26
+      around = at + 6
+  else
+    let right = part_of_one(data, at + 4) * 3.141592653589793
+    let up = part_of_one(data, at + 6) * 3.141592653589793
+    out[1] = sin(up) / cos(up)
+    out[2] = -sin(right) / cos(right)
+    if form >= 30
+      around = at + 8
+  if around != 0
+    let x = number(signed_at(data, around))
+    let y = number(signed_at(data, around + 2))
+    out[4] = x - out[0] * x - out[2] * y
+    out[5] = y - out[1] * x - out[3] * y
+  return out
+
+# A color of the font, multiplied by its alpha.
+fn light_color(font: Font, which: int, alpha: number) -> [number]
+  let color = color_in(font, which)
+  let a = number(color // 16777216 % 256) / 255.0 * clamp(alpha, 0.0, 1.0)
+  # Blue is the first byte of the font's colors.
+  return [number(color // 65536 % 256) / 255.0 * a, number(color // 256 % 256) / 255.0 * a, number(color % 256) / 255.0 * a, a]
+
+# What is left of a stencil inside a shape.
+fn cut_out(board: PaintedDots, stencil: Stencil, lines: [number]) -> Stencil
+  let low_x = 1000000.0
+  let low_y = 1000000.0
+  let high_x = -1000000.0
+  let high_y = -1000000.0
+  for i in 0..length(lines) // 2
+    low_x = min(low_x, lines[i * 2])
+    high_x = max(high_x, lines[i * 2])
+    low_y = min(low_y, lines[i * 2 + 1])
+    high_y = max(high_y, lines[i * 2 + 1])
+  let out = Stencil(all=false)
+  let x = clamp(int(floor(low_x)), 0, board.w)
+  let y = clamp(int(floor(low_y)), 0, board.h)
+  let w = clamp(int(floor(high_x)) + 1, 0, board.w) - x
+  let h = clamp(int(floor(high_y)) + 1, 0, board.h) - y
+  if w <= 0 or h <= 0
+    return out
+  # Two more for what is at the right of the picture.
+  let row_long = w + 2
+  let sums = filled(row_long * h, 0.0)
+  for i in 0..length(lines) // 4
+    add_edge(sums, row_long, h, lines[i * 4] - number(x), lines[i * 4 + 1] - number(y), lines[i * 4 + 2] - number(x), lines[i * 4 + 3] - number(y))
+  out.much = filled(w * h, 0.0)
+  for row in 0..h
+    let sum = 0.0
+    for dot in 0..w
+      sum += sums[row * row_long + dot]
+      out.much[row * w + dot] = min(abs(sum), 1.0) * covered(board, stencil, (y + row) * board.w + x + dot)
+  out.x = x
+  out.y = y
+  out.w = w
+  out.h = h
+  return out
+
+# How much of the dot `i` the stencil covers.
+fn covered(board: PaintedDots, stencil: Stencil, i: int) -> number
+  if stencil.all
+    return 1.0
+  let x = i % board.w - stencil.x
+  let y = i // board.w - stencil.y
+  if x < 0 or y < 0 or x >= stencil.w or y >= stencil.h
+    return 0.0
+  return stencil.much[y * stencil.w + x]
+
+fn lay_over(board: PaintedDots, i: int, color: [number], much: number)
+  let rest = 1.0 - color[3] * much
+  for k in 0..4
+    board.dots[i * 4 + k] = color[k] * much + board.dots[i * 4 + k] * rest
+
+fn fill_plain(board: PaintedDots, stencil: Stencil, color: [number])
+  for i in 0..board.w * board.h
+    let much = covered(board, stencil, i)
+    if much > 0.0
+      lay_over(board, i, color, much)
+
+# A fade along a line, between two circles, or around a point.
+fn fill_fade(font: Font, board: PaintedDots, at: int, m: [number], stencil: Stencil)
+  let data = font.data
+  let form = byte_at(data, at)
+  let line = at + far_at(data, at + 1)
+  let beyond = byte_at(data, line)
+  let stops: [Stop] = []
+  # Stops that can change have a longer entry.
+  let each = 6 + form % 2 * 4
+  for i in 0..min(short_at(data, line + 1), 256)
+    let one = line + 3 + i * each
+    let place = part_of_one(data, one)
+    let k = length(stops)
+    push(stops, Stop(at=place, color=light_color(font, short_at(data, one + 2), part_of_one(data, one + 4))))
+    # In order of their places.
+    while k > 0 and stops[k - 1].at > stops[k].at
+      swap_stops(stops, k)
+      k -= 1
+  let whole = m[0] * m[3] - m[1] * m[2]
+  if length(stops) == 0 or whole == 0.0
+    return
+  let p: [number] = []
+  for i in 0..6
+    push(p, number(signed_at(data, at + 4 + i * 2)))
+  let way: [number] = []
+  if form <= 5
+    # The third point says how the lines of one color lie, so the fade goes straight across them.
+    let n_x = p[5] - p[1]
+    let n_y = p[0] - p[4]
+    let long = n_x * n_x + n_y * n_y
+    let far = (p[2] - p[0]) * n_x + (p[3] - p[1]) * n_y
+    if long == 0.0 or far == 0.0
+      return
+    way = [n_x / far, n_y / far]
+  for i in 0..board.w * board.h
+    let much = covered(board, stencil, i)
+    if much <= 0.0
+      continue
+    # The middle of the dot, in units of the font.
+    let right = number(i % board.w) + 0.5 - m[4]
+    let down = number(i // board.w) + 0.5 - m[5]
+    let x = (right * m[3] - down * m[2]) / whole
+    let y = (down * m[0] - right * m[1]) / whole
+    let t = 0.0
+    if form <= 5
+      t = (x - p[0]) * way[0] + (y - p[1]) * way[1]
+    else if form <= 7
+      t = between_circles(p, x, y)
+      if t == nowhere
+        continue
+    else
+      # Around the first two numbers, against the clock from the right.
+      let from = (part_of_one(data, at + 8) + 1.0) * 180.0
+      let to = (part_of_one(data, at + 10) + 1.0) * 180.0
+      let turn = atan2(y - p[1], x - p[0]) * 180.0 / 3.141592653589793
+      if turn < 0.0
+        turn += 360.0
+      if to == from
+        continue
+      t = (turn - from) / (to - from)
+    lay_over(board, i, color_of_fade(stops, t, beyond), much)
+
+fn swap_stops(stops: [Stop], k: int)
+  let last = copy(stops[k])
+  stops[k] = copy(stops[k - 1])
+  stops[k - 1] = last
+
+const nowhere = -1000000000.0
+
+# `p` has two circles, each with its middle and radius. Between them are others, and this is how far the last one is that goes through the
+# point.
+fn between_circles(p: [number], x: number, y: number) -> number
+  let far_x = p[3] - p[0]
+  let far_y = p[4] - p[1]
+  let more = p[5] - p[2]
+  let at_x = x - p[0]
+  let at_y = y - p[1]
+  let a = far_x * far_x + far_y * far_y - more * more
+  let b = at_x * far_x + at_y * far_y + p[2] * more
+  let c = at_x * at_x + at_y * at_y - p[2] * p[2]
+  if abs(a) < 0.000001
+    if b == 0.0
+      return nowhere
+    let t = c / (2.0 * b)
+    if p[2] + t * more < 0.0
+      return nowhere
+    return t
+  let under = b * b - a * c
+  if under < 0.0
+    return nowhere
+  let root = sqrt(under)
+  let one = (b + root) / a
+  let other = (b - root) / a
+  if p[2] + max(one, other) * more >= 0.0
+    return max(one, other)
+  if p[2] + min(one, other) * more >= 0.0
+    return min(one, other)
+  return nowhere
+
+# `beyond` is what comes before the first and behind the last color: 0 for those two, 1 for all of them again, and 2 for all of them again
+# with every other time backwards.
+fn color_of_fade(stops: [Stop], t: number, beyond: int) -> [number]
+  let first = stops[0].at
+  let last = stops[length(stops) - 1].at
+  let place = t
+  if beyond != 0 and last > first
+    let along = (t - first) / (last - first)
+    let times = floor(along)
+    along -= times
+    if beyond == 2 and int(times) % 2 != 0
+      along = 1.0 - along
+    place = first + along * (last - first)
+  if place <= first
+    return copy(stops[0].color)
+  for i in 1..length(stops)
+    if place < stops[i].at
+      let much = (place - stops[i - 1].at) / (stops[i].at - stops[i - 1].at)
+      let out: [number] = []
+      for k in 0..4
+        push(out, stops[i - 1].color[k] + (stops[i].color[k] - stops[i - 1].color[k]) * much)
+      return out
+  return copy(stops[length(stops) - 1].color)
+
+# One dot of a picture on another one. The ways are those of the CSS words source-over, source-in, soft-light and so on.
+# https://www.w3.org/TR/compositing-1/
+fn lit_together(over: PaintedDots, under: PaintedDots, i: int, mode: int) -> [number]
+  let a = over.dots[i * 4 + 3]
+  let b = under.dots[i * 4 + 3]
+  let out: [number] = []
+  if mode >= 13 and mode <= 23
+    for k in 0..3
+      let s = over.dots[i * 4 + k]
+      let d = under.dots[i * 4 + k]
+      let mixed = 0.0
+      if a > 0.0 and b > 0.0
+        mixed = mixed_light(s / a, d / b, mode)
+      push(out, s * (1.0 - b) + d * (1.0 - a) + mixed * a * b)
+    push(out, a + b - a * b)
+    return out
+  # How much of each of them stays.
+  let s = 1.0
+  let d = 1.0 - a
+  if mode == 0
+    s = 0.0
+    d = 0.0
+  else if mode == 1
+    d = 0.0
+  else if mode == 2
+    s = 0.0
+    d = 1.0
+  else if mode == 4
+    s = 1.0 - b
+    d = 1.0
+  else if mode == 5
+    s = b
+    d = 0.0
+  else if mode == 6
+    s = 0.0
+    d = a
+  else if mode == 7
+    s = 1.0 - b
+    d = 0.0
+  else if mode == 8
+    s = 0.0
+  else if mode == 9
+    s = b
+  else if mode == 10
+    s = 1.0 - b
+    d = a
+  else if mode == 11
+    s = 1.0 - b
+  else if mode == 12
+    d = 1.0
+  for k in 0..4
+    push(out, min(over.dots[i * 4 + k] * s + under.dots[i * 4 + k] * d, 1.0))
+  return out
+
+# One of red, green and blue, from the upper picture and the lower one.
+fn mixed_light(s: number, d: number, mode: int) -> number
+  if mode == 13
+    return s + d - s * d
+  if mode == 14
+    return mixed_light(d, s, 19)
+  if mode == 15
+    return min(s, d)
+  if mode == 16
+    return max(s, d)
+  if mode == 17
+    if d <= 0.0
+      return 0.0
+    if s >= 1.0
+      return 1.0
+    return min(d / (1.0 - s), 1.0)
+  if mode == 18
+    if d >= 1.0
+      return 1.0
+    if s <= 0.0
+      return 0.0
+    return 1.0 - min((1.0 - d) / s, 1.0)
+  if mode == 19
+    if s <= 0.5
+      return 2.0 * s * d
+    return 1.0 - 2.0 * (1.0 - s) * (1.0 - d)
+  if mode == 20
+    if s <= 0.5
+      return d - (1.0 - 2.0 * s) * d * (1.0 - d)
+    let light = sqrt(d)
+    if d <= 0.25
+      light = ((16.0 * d - 12.0) * d + 4.0) * d
+    return d + (2.0 * s - 1.0) * (light - d)
+  if mode == 21
+    return abs(s - d)
+  if mode == 22
+    return s + d - 2.0 * s * d
+  return s * d

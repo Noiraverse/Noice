@@ -208,6 +208,9 @@ fn in_one_window(t: Test) or mistake
   # Between thin and bold: its bar is 10 dots wide when thin and 90 when bold. The usual 400 is at 0.375 of the way, which its part avar
   # bends to 0.5625.
   letters_from_steps(window, t, "samples/weights.otf", [["A", "2750"]])
+  # Emoji that are painted: a square of 50 dots, the same with a fade from the left and with one from the middle, half of a square, and a
+  # square next to a smaller one.
+  letters_from_steps(window, t, "samples/paints.ttf", [["A", "2500"], ["B", "1250"], ["C", "1845"], ["D", "1250"], ["E", "3125"]])
   try letters_of_a_large_file(window, t)
   more_letters_than_fit(window, t)
   letter_before_click(window, t)
