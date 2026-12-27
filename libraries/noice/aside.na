@@ -28,6 +28,31 @@ const at_woken = 80
 const at_message = 88
 const hold_clock = 7001
 
+# While the title of Windows is pressed. `down` is whether the button still is.
+fn title_pulled(window: Window, d: Direct, down: bool)
+  if not down
+    d.edge = 0
+    w_let_go()
+    return
+  let spot = bytes(8)
+  w_mouse(spot)
+  if abs(get_int32(spot, 0) - d.from_mouse[0]) + abs(get_int32(spot, 4) - d.from_mouse[1]) > 4
+    d.edge = 0
+    hold_title(window, d, d.from_mouse[0], d.from_mouse[1])
+
+# Lets Windows move the window, which was pressed at this place of the screen. That is a press on its own title bar, 161 with 2.
+fn hold_title(window: Window, d: Direct, from_x: int, from_y: int)
+  let spot = bytes(8)
+  w_mouse(spot)
+  let x = get_int32(spot, 0)
+  let y = get_int32(spot, 4)
+  w_let_go()
+  if w_is_large(window.handle) == 0
+    # What the mouse went already, so that it stays over the same part of the window.
+    let area = outer_area(window.handle)
+    w_move(window.handle, 0, area[0] + x - from_x, area[1] + y - from_y, 0, 0, 21)
+  hold_window(window, d, 161, 2, bit_or(shift_left(bit_and(y, 65535), 16), bit_and(x, 65535)))
+
 # Sends a message to the window that Windows only answers when the mouse lets go. Gives back before that, with `d.loop` set.
 fn hold_window(window: Window, d: Direct, kind: int, what: int, where: int)
   if d.loop != 0

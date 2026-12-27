@@ -106,11 +106,13 @@ fn take_bar_away(window: Window, d: Direct)
     renew_bar(y)
 
 # Behind a window that blurs, Windows still draws its own buttons, and they would show through under those of the program. They go away with the
-# menu of the window (524288), which `title_menu` brings back for a moment.
+# menu of the window (524288), so `title_menu` gets it from here.
 fn hide_buttons(window: Window, d: Direct)
   let hides = d.bar_on and d.blurs
   if hides == (bit_and(d.style, 524288) == 0)
     return
+  if hides and d.menu == 0
+    d.menu = w_menu(window.handle, 0)
   d.style = bit_xor(d.style, 524288)
   if length(d.before_full) == 0
     # Whether it is shown, minimized or maximized stays.
@@ -212,7 +214,12 @@ fn work_own_bar(window: Window, d: Direct, ui: Ui)
     d.bar_from = []
     if on_bar and ui.clicks == 2
       if d.resizes
+        if platform() == "windows"
+          # Windows maximizes no window that holds the mouse.
+          w_let_go()
         press_own_button(window, d, maximize_button)
+        if platform() == "windows"
+          w_capture(window.handle)
     else if on_bar
       d.bar_from = [ui.mouse_x, ui.mouse_y]
   if not ui.down
@@ -229,11 +236,8 @@ fn work_own_bar(window: Window, d: Direct, ui: Ui)
 
 fn take_along(window: Window, d: Direct)
   if platform() == "windows"
-    let spot = bytes(8)
-    w_mouse(spot)
-    w_let_go()
-    # For Windows, this is a press on its own title bar.
-    hold_window(window, d, 161, 2, bit_or(shift_left(bit_and(get_int32(spot, 4), 65535), 16), bit_and(get_int32(spot, 0), 65535)))
+    let from = client_spot(window.handle)
+    hold_title(window, d, from[0] + d.click_x, from[1] + d.click_y)
     return
   if d.wayland
     let y = d.wayland

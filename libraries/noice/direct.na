@@ -214,6 +214,8 @@ record Direct
   bar_menu=false
   # When the menu of the title bar was closed. A click on the icon closes it too, and that must not open it again.
   menu_time=0
+  # The menu of the title bar, for a window whose style hides it.
+  menu=0
   # The list box that gets the clicks on the icon next to the clock, in tray.na.
   tray=0
   # On Linux, `bus` is for messages of the system, and `told` the number of the last one.
@@ -1040,6 +1042,9 @@ fn look_at_message(window: Window, d: Direct)
   else if kind == 576
     fingers_come(window, d, bit_and(what, 65535), where)
   else if kind == 512
+    if d.edge == 2
+      title_pulled(window, d, bit_and(what, 1) != 0)
+      return
     if d.edge != 0
       pull_edge(window, d)
       return
@@ -1257,13 +1262,9 @@ fn files_come(window: Window, d: Direct, drop: int)
 # The menu of the title bar. Windows would show it by itself, but then "Close" ends the window before the program can ask.
 fn title_menu(window: Window, d: Direct, x: int, y: int) -> int
   let handle = window.handle
-  let style = w_style(handle, -16)
-  let has_none = bit_and(style, 524288) == 0
-  if has_none
-    w_set_style(handle, -16, style + 524288)
-  let menu = w_menu(handle, 0)
-  if has_none
-    w_set_style(handle, -16, style)
+  let menu = d.menu
+  if menu == 0
+    menu = w_menu(handle, 0)
   let large = w_is_large(handle) != 0
   let small = w_is_small(handle) != 0
   # Back to the size before, move, size, and the whole screen. 1 is gray.
@@ -1288,7 +1289,8 @@ fn edge_pressed(window: Window, d: Direct, kind: int, part: int)
   if part == 3 and kind == 163
     note(d, close_event)
     return
-  if part >= 10 and part <= 17 and d.resizes
+  # Windows would wait half a second at the title to see whether the mouse moves, so it only hears of a press there when it does.
+  if part == 2 and kind != 163 or part >= 10 and part <= 17 and d.resizes
     if kind == 161
       let spot = bytes(8)
       w_mouse(spot)
@@ -1300,9 +1302,6 @@ fn edge_pressed(window: Window, d: Direct, kind: int, part: int)
       return
     if kind == 162
       return
-  if part == 2 and kind == 161
-    hold_window(window, d, kind, part, address_in(d.message, 24))
-    return
   w_dispatch(d.message)
 
 # 10 is the left edge, 11 the right one, 12 to 14 are at the top and 15 to 17 at the bottom, with the left and the right corner after
