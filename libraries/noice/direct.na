@@ -17,6 +17,7 @@ use mac
 use metal
 use noice
 use onto
+use over
 use pads
 use portal
 use bus
@@ -243,8 +244,10 @@ record Direct
   hears_mouse=false
   # The last place that a mouse gave which only knows places, as over a remote connection.
   last_place:[int]
-  # The connection to the desktop on Linux.
+  # The connection to the desktop on Linux. A strip on Windows only keeps there how it looks on white.
   wayland:Wayland
+  # On Windows, for a strip.
+  over:Over
 
 # With two bytes for each letter, as Windows takes texts.
 fn wide(what: text) -> bytes
@@ -767,6 +770,7 @@ fn look_around(window: Window, d: Direct)
       d.closed = true
       note(d, close_event)
     return
+  look_at_over(window, d)
   if look_at_size(handle, d)
     note(d, 518)
   let focused = w_front_now() == handle
@@ -1492,6 +1496,9 @@ fn fit_direct(window: Window, d: Direct, w: int, h: int)
   if platform() != "windows"
     fit_wayland(window, d, w, h)
     return
+  if d.over
+    fit_over(window, d)
+    return
   d.dpi = dpi_of(window.handle, d.dpi_place)
   let scale = number(d.dpi) / 96.0
   if window.scale == 0.0
@@ -1604,6 +1611,7 @@ fn close_direct(window: Window, d: Direct)
     close_wayland(wayland_of(window))
     return
   free_direct_mouse(d)
+  end_over(window.handle, d)
   if d.vulkan
     end_vulkan(d.vulkan)
   d.vulkan = none
@@ -2207,6 +2215,9 @@ fn show_first(window: Window, d: Direct)
   if platform() == "mac" and d.wayland and d.wayland.mac
     show_mac(d.wayland.mac, true)
   if platform() != "windows"
+    return
+  if d.over
+    show_first_over(window.handle, d.over)
     return
   w_show(window.handle, 5)
   w_front(window.handle)

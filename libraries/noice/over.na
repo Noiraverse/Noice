@@ -1,0 +1,302 @@
+# Strips on Windows: windows of `open_strip`, without a title, that stick to the edges of the screen and through which the others show.
+# The processor draws them on black and on white, as through.na does on Linux, and Windows gets the picture with its alpha. A click
+# goes through every dot that has nothing in it.
+use direct
+use dots
+use gpu
+use noice
+use rows
+use stuck
+use tools
+use vulkan
+use wayland
+use window
+
+library "user32.dll"
+  fn w_put_over(window: int, screen: int, spot: int, size: bytes, paper: int, from: bytes, key: int32, how: bytes, kind: int32) -> bool = "UpdateLayeredWindow"
+  fn w_kind_of(window: int, out: bytes, room: int32) -> int32 = "GetClassNameW"
+
+library "gdi32.dll"
+  fn w_new_paper(like: int) -> int = "CreateCompatibleDC"
+  fn w_new_sheet(paper: int, about: bytes, colors: int32, place: bytes, file: int, from: int32) -> int = "CreateDIBSection"
+  fn w_put_on(paper: int, what: int) -> int = "SelectObject"
+  fn w_drop_paper(paper: int) -> int32 = "DeleteDC"
+  fn w_drop_sheet(what: int) -> int32 = "DeleteObject"
+  fn w_drawn() -> int32 = "GdiFlush"
+
+library "shell32.dll"
+  fn w_edge(what: int32, about: bytes) -> int = "SHAppBarMessage"
+
+# `known` is the screen as it was when the strip got its place, `keeps` whether Windows leaves room for it, and `covered` whether a
+# window that fills the screen is in front. The picture for Windows is `sheet`, with its dots at `place`.
+record Over strip:Strip known:[int] keeps=false covered=false paper=0 sheet=0 place=0 w=0 h=0
+
+fn over_of(window: Window) -> Over?
+  if window.direct
+    return window.direct.over
+  return none
+
+fn is_over(window: Window) -> bool
+  if platform() != "windows" or not window.direct
+    return false
+  if window.direct.over
+    return true
+  return false
+
+fn open_over(title: text, strip: Strip) -> Window?
+  if platform() != "windows" or strip.screen != ""
+    return none
+  # shortcut: strips are on the first screen only. For others, `do_screens` has to list them on Windows first.
+  let window = open_direct(title, max(strip.w, 1), max(strip.h, 1), to_fit, true, false)
+  if not window
+    return none
+  let d = window.direct
+  if not d
+    return none
+  d.resizes = false
+  d.wayland = Wayland()
+  d.over = Over(strip=copy(strip))
+  # Without a title and edges.
+  d.style = 2147483648
+  w_set_style(window.handle, -16, d.style)
+  tell_level(window.handle, strip)
+  if d.over
+    place_over(window.handle, d, d.over)
+  fit_over(window, d)
+  return window
+
+# Not in the bar of Windows (128), made of dots with an alpha (524288), and without the keyboard when nothing asks for it (134217728).
+fn tell_level(handle: int, strip: Strip)
+  w_set_style(handle, -20, 524416 + pick_int(strip.keys == "none", 134217728, 0))
+
+fn change_over(window: Window, strip: Strip)
+  if window.direct
+    let d = window.direct
+    if d.over
+      let over = d.over
+      over.strip = copy(strip)
+      over.covered = false
+      tell_level(window.handle, strip)
+      place_over(window.handle, d, over)
+      fit_over(window, d)
+      if d.shown and strip.keys == "all"
+        w_front(window.handle)
+      return
+  stop("noice.change_strip needs a window of noice.open_strip")
+
+fn fit_over(window: Window, d: Direct)
+  let scale = number(d.dpi) / 96.0
+  window.scale = scale
+  look_at_size(window.handle, d)
+  window.w = int(number(d.w) / scale + 0.999)
+  window.h = int(number(d.h) / scale + 0.999)
+
+# The whole screen, the part that bars leave free, each as left, top, right and bottom, and its scale.
+fn screen_now(handle: int, d: Direct) -> [int]
+  let about = bytes(40)
+  put_int32(about, 0, 40)
+  let out: [int] = []
+  # 1 is the first screen, for a window that isn't on any.
+  if w_about_screen(w_screen(handle, 1), about) != 0
+    for i in 1..9
+      push(out, get_int32(about, i * 4))
+  else
+    push_all(out, [0, 0, 1280, 720, 0, 0, 1280, 720])
+  push(out, dpi_of(handle, d.dpi_place))
+  return out
+
+fn place_over(handle: int, d: Direct, over: Over)
+  if not over.strip
+    return
+  let strip = over.strip
+  let now = screen_now(handle, d)
+  d.dpi = now[8]
+  let scale = number(d.dpi) / 96.0
+  let area = slice(now, 0, 4)
+  if strip.keeps == 0
+    area = slice(now, 4, 8)
+  if strip.keeps > 0 and not d.stays_hidden
+    area = kept_area(handle, over, now, int(number(strip.keeps) * scale + 0.5), side_of(strip))
+    now = screen_now(handle, d)
+  else
+    leave_edge(handle, over)
+  over.known = now
+  let edges = words_in_line(strip.edges)
+  let margin = int(number(strip.margin) * scale + 0.5)
+  let across = span_between(area[0], area[2], contains(edges, "left"), contains(edges, "right"), int(number(strip.w) * scale + 0.5), margin)
+  let down = span_between(area[1], area[3], contains(edges, "top"), contains(edges, "bottom"), int(number(strip.h) * scale + 0.5), margin)
+  # 48 leaves the keyboard where it is, and lets Windows take the edges away.
+  w_move(handle, order_of(over), across[0], down[0], across[1], down[1], 48)
+
+# Where the strip begins between two edges, and its size.
+fn span_between(first: int, last: int, begins: bool, ends: bool, size: int, margin: int) -> [int]
+  if size <= 0
+    return [first + margin, max(last - first - margin * 2, 1)]
+  if begins == ends
+    return [first + (last - first - size) // 2, size]
+  if begins
+    return [first + margin, size]
+  return [last - margin - size, size]
+
+# -1 is above all usual windows, and 1 below them.
+fn order_of(over: Over) -> int
+  if over.strip
+    if not over.covered and (over.strip.level == "top" or over.strip.level == "overlay")
+      return -1
+  return 1
+
+# The one edge that the strip belongs to, as Windows counts them: left, top, right, bottom. -1 for none.
+fn side_of(strip: Strip) -> int
+  let edges = words_in_line(strip.edges)
+  if contains(edges, "top") != contains(edges, "bottom")
+    return pick_int(contains(edges, "top"), 1, 3)
+  if contains(edges, "left") != contains(edges, "right")
+    return pick_int(contains(edges, "left"), 0, 2)
+  return -1
+
+fn edge_block(handle: int, side: int, area: [int]) -> bytes
+  let out = bytes(48)
+  put_int32(out, 0, 48)
+  put_address(out, 8, handle)
+  put_int32(out, 20, side)
+  for i, n in area
+    put_int32(out, 24 + i * 4, n)
+  return out
+
+# Asks Windows to keep `size` dots at this side free, next to its own bar. Gives back the part of the screen that the strip can be in.
+fn kept_area(handle: int, over: Over, now: [int], size: int, side: int) -> [int]
+  if side < 0
+    return slice(now, 4, 8)
+  if not over.keeps
+    over.keeps = w_edge(0, edge_block(handle, side, [])) != 0
+    if not over.keeps
+      # Nobody is there who could, such as on a desktop without the bar of Windows.
+      return slice(now, 4, 8)
+  let about = edge_block(handle, side, slice(now, 0, 4))
+  # First where there is room, and then that we take it.
+  for step in [2, 3]
+    w_edge(step, about)
+    if side < 2
+      put_int32(about, 32 + side * 4, get_int32(about, 24 + side * 4) + size)
+    else
+      put_int32(about, 24 + (side - 2) * 4, get_int32(about, 24 + side * 4) - size)
+  # Beside a bar of Windows at another side, and not below it.
+  let out = slice(screen_after(handle, now), 0, 4)
+  out[side] = get_int32(about, 24 + side * 4)
+  return out
+
+fn screen_after(handle: int, now: [int]) -> [int]
+  let about = bytes(40)
+  put_int32(about, 0, 40)
+  if w_about_screen(w_screen(handle, 1), about) == 0
+    return slice(now, 4, 8)
+  return [get_int32(about, 20), get_int32(about, 24), get_int32(about, 28), get_int32(about, 32)]
+
+fn leave_edge(handle: int, over: Over)
+  if over.keeps
+    w_edge(1, edge_block(handle, 0, []))
+    over.keeps = false
+
+# In every look at the window: whether the screen is as before, and whether something that fills it is in front.
+fn look_at_over(window: Window, d: Direct)
+  if not d.over or d.stays_hidden
+    return
+  let over = d.over
+  if screen_now(window.handle, d) != over.known
+    place_over(window.handle, d, over)
+    fit_over(window, d)
+  if not over.strip
+    return
+  let covered = over.strip.level == "top" and is_filled(over.known)
+  if covered != over.covered
+    over.covered = covered
+    # 19 leaves its place, its size and the keyboard.
+    w_move(window.handle, order_of(over), 0, 0, 0, 0, 19)
+
+# Whether the window in front fills this screen, as a film or a game does. The desktop does too, and so do windows of other bars and
+# menus, which aren't in the list of windows (128). A maximized window with a title only does when nothing keeps room.
+fn is_filled(screen: [int]) -> bool
+  let front = w_front_now()
+  if front == 0 or bit_and(w_style(front, -20), 128) != 0
+    return false
+  if w_is_large(front) != 0 and bit_and(w_style(front, -16), 12582912) == 12582912
+    return false
+  let area = outer_area(front)
+  if area[0] > screen[0] or area[1] > screen[1] or area[0] + area[2] < screen[2] or area[1] + area[3] < screen[3]
+    return false
+  let name = bytes(512)
+  let kind = usual_text(name, w_kind_of(front, name, 256))
+  return kind != "Progman" and kind != "WorkerW"
+
+# Hands the parts that changed to Windows.
+fn show_over(window: Window, d: Direct, glass: Glass)
+  if not d.over or length(d.parts) == 0
+    return
+  let over = d.over
+  if over.sheet == 0 or over.w != glass.w or over.h != glass.h
+    drop_over(over)
+    over.paper = w_new_paper(0)
+    let about = bytes(44)
+    put_int32(about, 0, 40)
+    put_int32(about, 4, glass.w)
+    # Below 0, the first row is the top one.
+    put_int32(about, 8, -glass.h)
+    put_int32(about, 12, 1 + 32 * 65536)
+    let place = bytes(8)
+    over.sheet = w_new_sheet(over.paper, about, 0, place, 0, 0)
+    if over.sheet == 0
+      drop_over(over)
+      return
+    over.place = address_in(place, 0)
+    over.w = glass.w
+    over.h = glass.h
+    w_put_on(over.paper, over.sheet)
+    d.parts = [0, 0, glass.w, glass.h]
+  w_drawn()
+  let y = wayland_of(window)
+  for k in 0..length(d.parts) // 4
+    copy_over_part(y, over.place, glass, d.parts[k * 4], d.parts[k * 4 + 1], d.parts[k * 4 + 2], d.parts[k * 4 + 3])
+  let size = bytes(8)
+  put_int32(size, 0, glass.w)
+  put_int32(size, 4, glass.h)
+  let how = bytes(4)
+  # All of it (255), and with the alpha of each dot (1).
+  put_byte(how, 2, 255)
+  put_byte(how, 3, 1)
+  if w_put_over(window.handle, 0, 0, size, over.paper, bytes(8), 0, how, 2)
+    d.parts = []
+
+fn copy_over_part(y: Wayland, place: int, glass: Glass, x: int, top: int, w: int, h: int)
+  let row = bytes(w * 4)
+  let white = bytes(w * 4)
+  for line in top..top + h
+    let from = (line * glass.w + x) * 4
+    copy_row(row, 0, glass.dots, from, w)
+    if y.through
+      copy_row(white, 0, y.white, from, w)
+      alpha_row(row, white, w)
+    else
+      solid_row(row, w)
+    vk_copy_in(place + from, row, w * 4)
+
+fn drop_over(over: Over)
+  if over.paper != 0
+    w_drop_paper(over.paper)
+  if over.sheet != 0
+    w_drop_sheet(over.sheet)
+  over.paper = 0
+  over.sheet = 0
+
+fn show_first_over(handle: int, over: Over)
+  # 8 shows it without taking the keyboard from the window that has it.
+  w_show(handle, 8)
+  if over.strip
+    if over.strip.keys != "none"
+      w_front(handle)
+
+fn end_over(handle: int, d: Direct)
+  let over = take d.over
+  d.over = none
+  if over
+    leave_edge(handle, over)
+    drop_over(over)

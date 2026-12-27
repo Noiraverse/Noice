@@ -1,8 +1,9 @@
 # Windows that stick to the edges of the screen, such as a panel, a dock or the wallpaper. On Linux, the desktop needs the part
-# "wlr-layer-shell" for them, which labwc, Sway, Hyprland and KDE have and GNOME doesn't.
+# "wlr-layer-shell" for them, which labwc, Sway, Hyprland and KDE have and GNOME doesn't. For Windows, over.na does it.
 use direct
 use locked
 use noice
+use over
 use system
 use tools
 use wayland
@@ -16,6 +17,9 @@ const strip_keys = "none all asked"
 fn do_open_strip(title: text, strip: Strip) -> Window?
   check_strip(strip)
   if platform() == "windows"
+    let over = open_over(title, strip)
+    if over
+      return as_app(over, max(strip.w, 1), max(strip.h, 1))
     return none
   let d = Direct(said=bytes(8), message=bytes(48), title=title, dots=Stream(), pads=Pads())
   let opened = open_on_linux(title, strip.w, strip.h, to_fit, false, false, d, strip)
@@ -29,6 +33,7 @@ fn do_open_strip(title: text, strip: Strip) -> Window?
 fn do_change_strip(window: Window, strip: Strip)
   check_strip(strip)
   if platform() == "windows"
+    change_over(window, strip)
     return
   let y = wayland_of(window)
   if not y.strip

@@ -6,6 +6,7 @@ use font
 use gpu
 use letters
 use noice
+use over
 use system
 use through
 use plain
@@ -71,7 +72,7 @@ fn draw_own(window: Window, ui: Ui)
       glass.parts_to_draw = whole
     window.back = -1
     window.behind = true
-    if platform() != "windows"
+    if platform() != "windows" or is_over(window)
       let paint = back
       if back >= 0
         see_through(window, back)

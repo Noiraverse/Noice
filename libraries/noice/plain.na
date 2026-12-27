@@ -3,6 +3,7 @@
 use direct
 use dots
 use noice
+use over
 use png
 use records
 use reset
@@ -289,6 +290,8 @@ fn show_plain(window: Window, d: Direct)
   let glass = glass_of(window)
   if platform() != "windows"
     show_wayland(window, d, glass)
+  else if is_over(window)
+    show_over(window, d, glass)
   else if length(d.parts) > 0 and not d.small
     let paper = w_paper(window.handle)
     if paper != 0

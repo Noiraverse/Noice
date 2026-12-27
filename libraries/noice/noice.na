@@ -3637,7 +3637,8 @@ fn screens(window: Window) -> [Screen]
   return do_screens(window)
 
 # Opens such a window for `next_frame`, or for a loop of your own. It has no title bar. The desktop finds its settings by `title`.
-# None on Windows, on a desktop on Linux that has no such windows, such as GNOME, and when `strip.screen` isn't there.
+# None on a desktop on Linux that has no such windows, such as GNOME, and when `strip.screen` isn't there. On Windows, it is always on the
+# first screen, and `screen` has to be empty.
 #
 #   let panel = noice.open_strip("panel", noice.Strip(edges="bottom left right", h=48, keeps=48))
 fn open_strip(title: text, strip: Strip) -> Window?

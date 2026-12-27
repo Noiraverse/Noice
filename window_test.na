@@ -11,6 +11,10 @@ library "user32.dll"
   fn move_hand(how: int32, x: int32, y: int32, more: int32, extra: int) = "mouse_event"
   fn corner_there(window: int, spot: bytes) -> int32 = "ClientToScreen"
   fn mouse_place(spot: bytes) -> int32 = "GetCursorPos"
+  fn style_there(window: int, which: int32) -> int = "GetWindowLongPtrW"
+  fn setting_there(which: int32, more: int32, out: bytes, how: int32) -> bool = "SystemParametersInfoW"
+  fn size_there(which: int32) -> int32 = "GetSystemMetrics"
+  fn front_there() -> int = "GetForegroundWindow"
   fn post(window: int, what: int32, one: int, two: int) -> bool = "PostMessageW"
 
 record Test failed=0 clicks=0 value=""
@@ -59,6 +63,8 @@ fn main()
     moves_over(t)
   if part == "" or part == "held"
     held_mouse(t)
+  if part == "" or part == "strip"
+    strip_at_the_edge(t)
   if t.failed > 0
     exit(1)
   print("the window works")
@@ -1752,6 +1758,46 @@ fn next_to_the_clock(t: Test)
   window.began = false
   noice.show_window(window)
   noice.close_window(window)
+
+# The part of the first screen that bars leave free: left, top, right and bottom.
+fn free_area() -> [int]
+  let area = bytes(16)
+  setting_there(48, 0, area, 0)
+  return [get_int32(area, 0), get_int32(area, 4), get_int32(area, 8), get_int32(area, 12)]
+
+# A bar at the lower edge, for which other windows leave room while it is there.
+fn strip_at_the_edge(t: Test)
+  let front = front_there()
+  if noice.open_strip("Nowhere", noice.Strip(edges="top left right", h=20, screen="nobody-has-this"))
+    same(t, "a strip on a screen that isn't there", "opened", "none")
+  let bar = noice.open_strip("Bar", noice.Strip(edges="bottom left right", h=60, keeps=40))
+  if not bar
+    same(t, "a strip on Windows", "none", "opened")
+    return
+  let ui = noice.Ui()
+  for turn in 0..4
+    noice.next_frame(bar, ui, [])
+    ui.back = noice.faded(0, 0.0)
+    noice.box(ui, 0.0, 20.0, number(bar.w), 40.0, noice.rgb(255, 0, 0))
+    ui.soon = 1
+  let scale = bar.scale
+  let area = bytes(16)
+  whole_part(bar.handle, area)
+  same(t, "the height of a strip", text(get_int32(area, 12) - get_int32(area, 4)), text(int(60.0 * scale + 0.5)))
+  same(t, "how the strip stays above others and out of the way", text(style_there(bar.handle, -20) // 8 % 2 + style_there(bar.handle, -20) // 134217728 % 2), "2")
+  same(t, "who has the keyboard beside a strip", text(front_there()), text(front))
+  let kept = free_area()
+  noice.change_strip(bar, noice.Strip(edges="top left", w=300, h=50, margin=10))
+  for turn in 0..2
+    noice.next_frame(bar, ui, [])
+    ui.soon = 1
+  let free = free_area()
+  whole_part(bar.handle, area)
+  same(t, "the strip after a change", f"{get_int32(area, 0) - free[0]} {get_int32(area, 4) - free[1]} {get_int32(area, 8) - get_int32(area, 0)}", f"{int(10.0 * scale + 0.5)} {int(10.0 * scale + 0.5)} {int(300.0 * scale + 0.5)}")
+  # Only the bar of Windows can keep room, and a computer for tests may have none.
+  if kept != free
+    same(t, "the room that the strip kept", text(free[3] - kept[3]), text(int(40.0 * scale + 0.5)))
+  noice.close_window(bar)
 
 # A PDF with letters, a link and pictures of both kinds.
 # The first address in a PDF, which is written there as two digits for each letter.

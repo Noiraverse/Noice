@@ -223,7 +223,7 @@ Call `tray_menu` in every frame. It gives the number of the item that was chosen
 
 ## Panels and other parts of a desktop
 
-On Linux, a program can be a part of the desktop itself. `open_strip` opens a window without a title bar that sticks to the edges of the screen:
+On Linux and Windows, a program can be a part of the desktop itself. `open_strip` opens a window without a title bar that sticks to the edges of the screen:
 
 ```
 use noice
@@ -257,7 +257,9 @@ noice.round_box(ui, 0.0, 0.0, number(window.w), number(window.h), 12.0, noice.fa
 
 The processor draws such a window twice to find out how much shows, so a large one takes more time.
 
-`change_strip` changes all of that later. The desktop finds its own settings for the window by the title. labwc, Sway, Hyprland and KDE have such windows. GNOME and Windows don't, and `open_strip` gives back none there.
+`change_strip` changes all of that later. The desktop finds its own settings for the window by the title. labwc, Sway, Hyprland and KDE have such windows. GNOME doesn't, and `open_strip` gives back none there.
+
+On Windows, a strip is on the first screen, and `screen` has to stay empty. With `keeps`, Windows leaves the room free next to its own taskbar, and gives it back when the window closes. A strip with the level `"top"` goes below a window that fills the screen, such as a film, and `"overlay"` stays above it. The desktop shows through where `ui.back` is faded, and a click on a place with nothing in it goes to the window below. The processor always draws strips there, and nothing blurs what is behind them.
 
 ## Sizes
 
