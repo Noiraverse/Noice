@@ -18,6 +18,7 @@ use metal
 use noice
 use onto
 use over
+use ownbar
 use pads
 use portal
 use bus
@@ -195,6 +196,15 @@ record Direct
   style=0
   back=0
   layers:[Layer]
+  # For ownbar.na: whether the program draws the title bar and how high that is, the memory that Windows' questions are answered from, where
+  # the bar was pressed, its buttons, which of them is held, and whether its menu opens when the right button comes up.
+  bar_on=false
+  bar_high=0.0
+  bar_state=0
+  bar_from:[number]
+  bar_spots:[number]
+  bar_held=0
+  bar_menu=false
   # When the menu of the title bar was closed. A click on the icon closes it too, and that must not open it again.
   menu_time=0
   # The list box that gets the clicks on the icon next to the clock, in tray.na.
@@ -1035,6 +1045,9 @@ fn look_at_message(window: Window, d: Direct)
     put_number(e, pick_int(kind == 522, 28, 24), number(signed_half(bit_and(shift_right(what, 16), 65535))) / 120.0)
     later(d, e, "")
   else if kind == 675
+    if d.bar_on and is_mouse_inside(window.handle)
+      # It only went to a button in the bar of the program.
+      return
     # The mouse left the window.
     d.inside = false
     note(d, mouse_left)
@@ -1054,6 +1067,8 @@ fn look_at_message(window: Window, d: Direct)
   else if kind == 274 and bit_and(what, 65520) == 61536
     # From the bar of Windows. Its own function would end the window before the program can ask.
     note(d, close_event)
+  else if d.bar_on and (kind >= 160 and kind <= 163 or kind == 674) and is_own_button(window, d, kind, what, x, y)
+    return
   else if (kind == 164 or kind == 165) and (what == 2 or what == 3)
     if kind == 165
       title_menu(window, d, x, y)

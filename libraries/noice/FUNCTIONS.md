@@ -566,6 +566,10 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `resize_window(window, w: int, h: int)`: the inside of the window, in dots of the screen
 - `card_of(window) -> text`: the name of the graphics card that draws the window, or "" while the processor does
 - `noice.resizable + noice.unseen` as the last value of `open_window` opens a window that never comes to the screen
+- `own_bar(window, ui, high) -> [number]`: lets the program draw the title bar, such as with tabs in it. Gives the room for the buttons at the left and at the right
+- `bar_buttons(window, ui)`: the buttons that minimize, maximize and close, in such a bar
+- `bar_button(window, ui, what: text, left, top, w, h) -> text`: one of them that the program draws itself: `"minimize"`, `"maximize"` or `"close"`. Gives `"over"`, `"down"` or `""`
+- `is_maximized(window) -> bool`: whether the window is maximized
 - `lend_place(window, place: [number]) -> [int]`: a part of the window for a library that shows a window of the system there, such as a web page. Gives back the place in dots of the screen, or an empty list where it doesn't work yet, which is everywhere but on Windows
 - `take_back_keys(window)`: takes the keyboard back from what is in a lent place
 - `wake_window(handle: int)`: asks for the next frame right away, for a function that the system calls. `handle` is `window.handle`

@@ -46,7 +46,7 @@ record Bar
 
 # How high the bar is now, for the sizes that the desktop counts.
 fn bar_now(y: Wayland) -> int
-  if not y.own_edges or y.full
+  if not y.own_edges or y.full or y.no_bar
     return 0
   return bar_height
 
@@ -89,7 +89,7 @@ fn renew_bar(y: Wayland)
     say(y, y.surface, 6, [])
 
 fn draw_bar(y: Wayland, bar: Bar)
-  let shows = f"{y.w} {y.h} {y.scale} {y.back} {y.full} {y.large} {y.active} {bar.over} {bar.held} {y.title}"
+  let shows = f"{y.w} {y.h} {y.scale} {y.back} {y.full} {y.large} {y.active} {bar.over} {bar.held} {y.no_bar} {y.title}"
   if shows == bar.shows
     return
   bar.shows = shows
@@ -98,7 +98,7 @@ fn draw_bar(y: Wayland, bar: Bar)
   let dark = is_dark_color(y.back)
   let ink = pick_int(dark, 16777215, 0)
   let rim = -16777216 + mixed_plain(y.back, ink, 60)
-  let around = f"{y.w} {y.h} {y.full} {y.large} {rim}"
+  let around = f"{y.w} {y.h} {y.full} {y.large} {rim} {high}"
   if around != bar.around
     bar.around = around
     # A surface without a picture isn't there.

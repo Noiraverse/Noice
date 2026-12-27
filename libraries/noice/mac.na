@@ -352,6 +352,23 @@ fn limit_mac(mac: Mac, y: Wayland)
   if y.least_h > 0
     o_ask_size(mac.window, o_name("setContentMinSize:"), number(y.least_w), number(y.least_h))
 
+# Lets the program draw under the title, which gets clear. The three buttons stay. 32768 is for a window whose inside reaches up to its top.
+fn open_mac_top(mac: Mac, d: Direct, y: Wayland)
+  if platform() != "mac"
+    return
+  let spot = spot_of_mac(mac)
+  let inside = mac_numbers(mac.view, "frame", 4)
+  mac_ask1(mac.window, "setStyleMask:", bit_or(mac_ask(mac.window, "styleMask"), 32768))
+  mac_ask1(mac.window, "setTitlebarAppearsTransparent:", 1)
+  mac_ask1(mac.window, "setTitleVisibility:", 1)
+  if not is_mac_large(mac) and not is_mac_full(mac)
+    size_mac(mac, int(inside[2]), int(inside[3]))
+    place_mac(mac, spot[0], spot[1])
+
+# Whether this place is on the three buttons.
+fn is_on_lights(d: Direct, y: Wayland, x: number, top: number) -> bool
+  return d.bar_on and not y.full and x < 72.0 and top < 28.0
+
 fn is_mac_large(mac: Mac) -> bool
   return bit_and(mac_ask(mac.window, "styleMask"), fills_screen) == 0 and is_so(mac.window, "isZoomed") and bit_and(mac_ask(mac.window, "styleMask"), can_change_size) != 0
 
@@ -531,7 +548,7 @@ fn hear_event(window: Window, d: Direct, y: Wayland, mac: Mac, event: int)
     let on_edge = d.resizes and not y.full and (x < edge or top > number(y.h) - edge or x > number(y.w) - edge)
     if kind == 1 and not y.full and is_mac_edge(d, mac, event)
       return
-    if not inside or on_edge
+    if not inside or on_edge or is_on_lights(d, y, x, top)
       # The title and its buttons are for macOS. This comes back when the mouse lets go.
       mac_ask1(app, "sendEvent:", event)
       return

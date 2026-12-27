@@ -34,7 +34,7 @@ What is missing:
 - Gamepads that Windows doesn't know as one of the Xbox, such as those of a PlayStation. The others work, but were only tried with a made-up one.
 - Sound goes through XAudio2 since v0.0.276. Its test passed on a real PC too, but nobody has said yet whether it sounds clean there.
 - When the graphics driver restarts, the processor draws from then on, and pictures from files and all letters come back. That was only tried with a made-up loss of the card in Wine.
-- Noira can give Windows a function to call since 0.3.157, and Noice doesn't use that yet, because it still builds with 0.3.59. So a window stands still while its title bar is held or the menu of the title bar is open.
+- `own_bar` gives Windows a function to call since v0.1.130, and nothing else does yet. So a window stands still while its title bar is held or the menu of the title bar is open.
 - With Vulkan, the new part of a window that jumps to a larger size was black for up to 0.05 s in 3 of 12 tries. It didn't happen again in the next 12.
 - At 150%, a small copy of a picture and the edges of a slanted line look a little different after a window moves to the card. It is hardly visible. `window_test.na part moves` with `NOICE_DIRECT=move` shows it, also in Wine.
 - Passes of a program's own, from v0.1.1, passed their test on an Intel UHD 770 and an RTX 4070 Ti SUPER, and Vulkan's validation layer found no mistake. No card from AMD has drawn them yet.

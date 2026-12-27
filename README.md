@@ -79,7 +79,7 @@ On Android, a program is an app with one window that fills the screen, and `noir
 
 ## Tests
 
-With [Noira](https://github.com/Noiraverse/Noira) 0.3.59 or later:
+With [Noira](https://github.com/Noiraverse/Noira) 0.3.157 or later, which has no release yet, so [build it yourself](https://github.com/Noiraverse/Noira#readme):
 
 ```sh
 noira build tests.na --out build/tests.exe

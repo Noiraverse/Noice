@@ -143,6 +143,9 @@ record Wayland
   active=false
   # The program draws the title and the edges, in bar.na, because the desktop doesn't.
   own_edges=false
+  # Whether the program draws the title bar, and the object that asks the desktop for one.
+  no_bar=false
+  edges=0
   bar:Bar
   title=""
   can_size=true
@@ -736,10 +739,10 @@ fn is_surface_made(window: Window, d: Direct, y: Wayland, title: text, strip: St
   title_wayland(y, title)
   say_with(y, y.toplevel, 3, [], name_of_program(), [])
   if y.decorations != 0
-    let edges = new_thing(y, Thing.edges)
-    say(y, y.decorations, 1, [edges, y.toplevel])
+    y.edges = new_thing(y, Thing.edges)
+    say(y, y.decorations, 1, [y.edges, y.toplevel])
     # 2 asks the desktop for the title and the edges.
-    say(y, edges, 1, [2])
+    say(y, y.edges, 1, [2])
   else
     y.own_edges = y.parts_of_window != 0
   return true
@@ -884,7 +887,7 @@ fn limit_size(y: Wayland)
     limit_mac(y.mac, y)
   if y.toplevel == 0
     return
-  let bar = pick_int(y.own_edges, bar_height, 0)
+  let bar = pick_int(y.own_edges and not y.no_bar, bar_height, 0)
   if y.least_h > 0
     say(y, y.toplevel, 8, [y.least_w, y.least_h + bar])
   if y.most_h > 0

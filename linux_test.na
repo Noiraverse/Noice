@@ -27,6 +27,7 @@ fn main()
     try_touch(t)
   else if environment("NOICE_BAR") == "own"
     try_bar(t)
+    try_own_bar(t)
   else
     try_window(t)
     try_copies(t)
@@ -298,6 +299,33 @@ fn try_bar(t: Test)
   same(t, "the size below a title bar", size, "1000x664")
   same(t, "a click below a title bar", text(clicks), "1")
   same(t, "the button that closes", text(closed), "true")
+  noice.close_window(window)
+
+# A bar that the program draws: a tab in it, and the button that closes.
+fn try_own_bar(t: Test)
+  let window = noice.open_app("Tabs", 400, 200)
+  let ui = noice.Ui()
+  let begun = clock()
+  let hand = 0
+  let clicks = 0
+  let closed = true
+  let size = ""
+  while noice.next_frame(window, ui, [])
+    noice.own_bar(window, ui, 40.0)
+    let me = noice.place(ui, 10.0, 8.0, 100.0, 32.0)
+    if noice.pressed(ui, me)
+      clicks += 1
+    noice.bar_buttons(window, ui)
+    noice.every(window, 0.05)
+    size = f"{window.w}x{window.h}"
+    if hand == 0 and clock() - begun > 500000
+      hand = start("python3", split("tools/hand.py|de|move 60 20|click|move 978 18|click|wait 1", "|"), "", "")
+    if clock() - begun > 20000000
+      closed = false
+      break
+  same(t, "the size with a bar of the program", size, "1000x700")
+  same(t, "a click on a tab in the bar", text(clicks), "1")
+  same(t, "the button of the program that closes", text(closed), "true")
   noice.close_window(window)
 
 # A panel at the bottom of the screen, and then in the corner at the top. The window beside it leaves room for it.

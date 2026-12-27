@@ -1,0 +1,373 @@
+# A window whose title bar the program draws itself, so that it can have tabs or a search box in it. The window keeps its edges, its shadow, its
+# round corners and all that the system does with it. `bar.na` is something else: the bar that Noice draws on Linux when the desktop leaves it to the
+# program.
+use bar
+use dates
+use direct
+use mac
+use noice
+use shapes
+use turned
+use vulkan
+use wayland
+use who
+use window
+
+library "user32.dll"
+  fn w_usual(window: int, kind: int32, what: int, where: int) -> int = "DefWindowProcW"
+
+# How wide each of the three buttons is, and how much room those of a Mac take at the left.
+const own_button_wide = 46.0
+const mac_lights_wide = 78.0
+
+# What the function for Windows has to know, in memory that `address_of` gives it no other way to reach. All are numbers with 32 bits: first
+# whether the program draws the bar, then how deep the edge at the top is that resizes the window, and from 16 on the left, top, right and bottom
+# of the buttons that close, maximize and minimize.
+const bar_state_size = 64
+
+const close_button = 1
+const maximize_button = 2
+const minimize_button = 3
+
+fn do_own_bar(window: Window, ui: Ui, high: number) -> [number]
+  if not window.direct or platform() == "android"
+    return [0.0, 0.0]
+  let d = must_be_open(window)
+  if not d.bar_on
+    d.bar_on = true
+    take_bar_away(window, d)
+  d.bar_high = high
+  work_own_bar(window, d, ui)
+  empty(d.bar_spots)
+  let full = is_own_full(d)
+  if platform() == "windows"
+    let state = bytes(bar_state_size)
+    put_int32(state, 0, pick_int(full, 0, 1))
+    put_int32(state, 4, pick_int(d.resizes and not full, int(6.0 * scale_of(window)), 0))
+    vk_copy_in(d.bar_state, state, bar_state_size)
+  if full
+    return [0.0, 0.0]
+  let room = own_button_wide * number(pick_int(d.resizes, 3, 2))
+  let at_left = platform() == "mac"
+  if at_left
+    room = mac_lights_wide / scale_of(window) * points_of_mac(d)
+  # In a window that begins at the right, the buttons are at the left, except for those of macOS.
+  if at_left == (ui.mirrored > 0.0)
+    return [0.0, room]
+  return [room, 0.0]
+
+fn must_be_open(window: Window) -> Direct
+  if window.direct
+    return window.direct
+  stop("this window is closed")
+  return must_be_open(window)
+
+# How many dots of the screen a point of macOS has.
+fn points_of_mac(d: Direct) -> number
+  if d.wayland
+    return number(d.wayland.scale) / 120.0
+  return 1.0
+
+fn is_own_full(d: Direct) -> bool
+  if d.wayland
+    return d.wayland.full
+  return length(d.before_full) > 0
+
+# What is inside of the window keeps its size and its place, or it would grow with each start of a program that keeps them.
+fn take_bar_away(window: Window, d: Direct)
+  if platform() == "windows"
+    let handle = window.handle
+    let spot = client_spot(handle)
+    let size = client_size(handle)
+    # 64 is for memory that is empty and stays where it is.
+    d.bar_state = w_room(64, bar_state_size)
+    let state = bytes(4)
+    put_int32(state, 0, pick_int(is_own_full(d), 0, 1))
+    vk_copy_in(d.bar_state, state, 4)
+    w_set_style(handle, -21, d.bar_state)
+    w_set_style(handle, -4, address_of(answer_windows))
+    # Windows asks for the edges again, and leaves the size, the place, the order and the keys.
+    w_move(handle, 0, 0, 0, 0, 0, 55)
+    if not is_own_full(d) and w_is_large(handle) == 0 and w_is_small(handle) == 0
+      resize_client(handle, size[0], size[1])
+      move_client(handle, spot[0], spot[1])
+    return
+  if d.wayland
+    let y = d.wayland
+    if y.mac
+      open_mac_top(y.mac, d, y)
+      return
+    y.no_bar = true
+    if y.edges != 0
+      # 1 leaves the title and the edges to the program.
+      say(y, y.edges, 1, [1])
+    limit_size(y)
+    renew_bar(y)
+
+# Windows asks this function about everything that happens to the window.
+callback fn answer_windows(window: int, kind: int32, what: int, where: int) -> int
+  if kind != 131 and kind != 132
+    return w_usual(window, kind, what, where)
+  let state = bytes(bar_state_size)
+  let place = w_style(window, -21)
+  if place != 0
+    vk_copy_out(state, place, bar_state_size)
+  if get_int32(state, 0) == 0
+    return w_usual(window, kind, what, where)
+  if kind == 131
+    if what == 0
+      return w_usual(window, kind, what, where)
+    # How much of the window is for its edges. Everything stays as it is, except that nothing is left at the top.
+    let before = bytes(8)
+    vk_copy_out(before, where, 8)
+    let out = w_usual(window, kind, what, where)
+    let after = bytes(8)
+    vk_copy_out(after, where, 8)
+    let top = get_int32(before, 4)
+    if w_is_large(window) != 0
+      # A maximized window reaches over the edges of the screen on all sides, as far as its frame is wide.
+      top += get_int32(after, 0) - get_int32(before, 0)
+    put_int32(after, 4, top)
+    vk_copy_in(where, after, 8)
+    return out
+  let part = w_usual(window, kind, what, where)
+  if part != 1
+    return part
+  let from = client_spot(window)
+  let x = signed_half(bit_and(where, 65535)) - from[0]
+  let y = signed_half(bit_and(shift_right(where, 16), 65535)) - from[1]
+  if y < get_int32(state, 4) and w_is_large(window) == 0
+    let corner = get_int32(state, 4) * 2
+    if x < corner
+      return 13
+    if x >= client_size(window)[0] - corner
+      return 14
+    return 12
+  for i in 0..3
+    let at = i * 16 + 16
+    if x >= get_int32(state, at) and y >= get_int32(state, at + 4) and x < get_int32(state, at + 8) and y < get_int32(state, at + 12)
+      # Windows shows its layouts for windows next to the button that maximizes.
+      return [20, 9, 8][i]
+  return 1
+
+# The buttons aren't part of the inside for Windows, but Noice works them like everything else. False when it is about something else.
+fn is_own_button(window: Window, d: Direct, kind: int, part: int, x: int, y: int) -> bool
+  if not d.bar_on
+    return false
+  if kind == 674
+    if d.inside and d.buttons == 0 and not is_mouse_inside(window.handle)
+      d.inside = false
+      note(d, mouse_left)
+    return true
+  if part != 8 and part != 9 and part != 20 or kind < 160 or kind > 163
+    return false
+  let from = client_spot(window.handle)
+  if kind == 160
+    d.inside = true
+    # 18 is for leaving a place that isn't part of the inside.
+    let how = bytes(24)
+    put_int32(how, 0, 24)
+    put_int32(how, 4, 18)
+    put_address(how, 8, window.handle)
+    w_track(how)
+    mouse_moves(window, d, x - from[0], y - from[1])
+    w_dispatch(d.message)
+    return true
+  mouse_presses(window, d, pick_int(kind == 162, 514, 513), 0, x - from[0], y - from[1])
+  return true
+
+# A press that hits no widget takes the window along when the mouse moves, and a double click maximizes it.
+# shortcut: fingers don't move it.
+fn work_own_bar(window: Window, d: Direct, ui: Ui)
+  let on_bar = ui.over < 0 and not ui.covered and ui.mouse_y >= 0.0 and ui.mouse_y < d.bar_high and ui.mouse_x >= 0.0 and ui.mouse_x < number(ui.w) and not is_own_full(d)
+  for i in 0..length(d.bar_spots) // 4
+    if inside(slice(d.bar_spots, i * 4, i * 4 + 4), ui.mouse_x, ui.mouse_y)
+      on_bar = false
+  if ui.click
+    d.bar_from = []
+    if on_bar and ui.clicks == 2
+      if d.resizes
+        press_own_button(window, d, maximize_button)
+    else if on_bar
+      d.bar_from = [ui.mouse_x, ui.mouse_y]
+  if not ui.down
+    d.bar_from = []
+  if length(d.bar_from) == 2 and abs(ui.mouse_x - d.bar_from[0]) + abs(ui.mouse_y - d.bar_from[1]) > 4.0
+    d.bar_from = []
+    take_along(window, d)
+  if ui.right_click
+    d.bar_menu = on_bar
+  else if d.bar_menu and not ui.right_down
+    d.bar_menu = false
+    if on_bar
+      own_menu(window, d)
+
+fn take_along(window: Window, d: Direct)
+  if platform() == "windows"
+    let spot = bytes(8)
+    w_mouse(spot)
+    w_let_go()
+    # For Windows, this is a press on its own title bar. It gives back when the mouse lets go.
+    w_say(window.handle, 161, 2, bit_or(shift_left(bit_and(get_int32(spot, 4), 65535), 16), bit_and(get_int32(spot, 0), 65535)))
+    # Windows kept that for itself.
+    mouse_presses(window, d, 514, 0, d.click_x, d.click_y)
+    return
+  if d.wayland
+    let y = d.wayland
+    if y.mac
+      mac_ask1(y.mac.window, "performWindowDragWithEvent:", mac_ask(the_app(), "currentEvent"))
+    else if y.toplevel != 0
+      # The desktop takes it along from here on, and says that the mouse left.
+      say(y, y.toplevel, 5, [y.seat, y.last_serial])
+      send_said(y, -1)
+
+fn own_menu(window: Window, d: Direct)
+  if platform() == "windows"
+    let spot = bytes(8)
+    w_mouse(spot)
+    title_menu(window, d, get_int32(spot, 0), get_int32(spot, 4))
+    return
+  if d.wayland
+    let y = d.wayland
+    if y.toplevel != 0
+      say(y, y.toplevel, 4, [y.seat, y.last_serial, int(y.x), int(y.y)])
+      send_said(y, -1)
+
+fn press_own_button(window: Window, d: Direct, which: int)
+  if which == close_button
+    note(d, close_event)
+    return
+  if platform() == "windows"
+    let what = 61472
+    if which == maximize_button
+      what = pick_int(w_is_large(window.handle) != 0, 61728, 61488)
+    w_say(window.handle, 274, what, 0)
+    return
+  if d.wayland
+    let y = d.wayland
+    if y.mac
+      if which == maximize_button
+        mac_ask1(y.mac.window, "performZoom:", 0)
+      else
+        mac_ask1(y.mac.window, "performMiniaturize:", 0)
+    else if y.toplevel != 0
+      if which == maximize_button
+        turn_large(y)
+      else
+        say(y, y.toplevel, 13, [])
+      send_said(y, -1)
+
+fn is_window_large(window: Window) -> bool
+  if window.direct
+    if window.direct.wayland
+      let y = window.direct.wayland
+      if y.mac
+        return is_mac_large(y.mac)
+      return y.large
+    if platform() == "windows"
+      return w_is_large(window.handle) != 0
+  return false
+
+fn is_window_active(window: Window) -> bool
+  if window.direct
+    if window.direct.wayland
+      # A window that only a script sees has no desktop that could say it.
+      return window.direct.wayland.active or window.direct.wayland.toplevel == 0
+    return window.direct.focused or window.direct.stays_hidden
+  return true
+
+fn do_bar_button(window: Window, ui: Ui, what: text, left: number, top: number, w: number, h: number) -> text
+  let which = find(["close", "maximize", "minimize"], what) + 1
+  if which == 0
+    stop(f"noice.bar_button knows \"close\", \"maximize\" and \"minimize\", and not \"{what}\"")
+  if not window.direct
+    return ""
+  let d = must_be_open(window)
+  if which == maximize_button and not d.resizes
+    return ""
+  push_all(d.bar_spots, [left, top, w, h])
+  if platform() == "windows" and d.bar_state != 0
+    let place = direct_place(window, d)
+    let from = seen_left(ui, left, w)
+    let area = bytes(16)
+    put_int32(area, 0, int(from * place[2] + place[0]))
+    put_int32(area, 4, int(top * place[2] + place[1]))
+    put_int32(area, 8, int((from + w) * place[2] + place[0]))
+    put_int32(area, 12, int((top + h) * place[2] + place[1]))
+    vk_copy_in(d.bar_state + which * 16, area, 16)
+  let name = ["Close", "Maximize", "Minimize"][which - 1]
+  if which == maximize_button and is_window_large(window)
+    name = "Restore"
+  say_part(ui, a_button, name, "", left, top, w, h)
+  let over = not ui.covered and inside([left, top, w, h], ui.mouse_x, ui.mouse_y)
+  if ui.click
+    if over
+      d.bar_held = which
+    else if d.bar_held == which
+      d.bar_held = 0
+  if d.bar_held == which and not ui.down
+    d.bar_held = 0
+    if over
+      press_own_button(window, d, which)
+  if over and d.bar_held == which
+    return "down"
+  if over and d.bar_held == 0
+    return "over"
+  return ""
+
+# As Windows draws them: the signs are 10 dots wide, and the one that closes gets red.
+fn do_bar_buttons(window: Window, ui: Ui)
+  if not window.direct or platform() == "mac" or platform() == "android"
+    return
+  let d = must_be_open(window)
+  if not d.bar_on or is_own_full(d)
+    return
+  let left = number(ui.w)
+  let large = is_window_large(window)
+  let quiet = ui.quiet
+  if is_window_active(window)
+    quiet = ui.front
+  for what in ["close", "maximize", "minimize"]
+    if what == "maximize" and not d.resizes
+      continue
+    left -= own_button_wide
+    let state = do_bar_button(window, ui, what, left, 0.0, own_button_wide, d.bar_high)
+    let ink = quiet
+    if state != ""
+      ink = ui.front
+      let much = 0.1
+      if state == "down"
+        much = 0.2
+      let under = faded(ui.front, much)
+      if what == "close"
+        ink = 16777215
+        under = faded(12856092, 1.1 - much)
+      box(ui, left, 0.0, own_button_wide, d.bar_high, under)
+    draw_own_sign(ui, what, large, left + own_button_wide / 2.0, d.bar_high / 2.0, ink)
+
+fn draw_own_sign(ui: Ui, what: text, large: bool, x: number, y: number, color: int)
+  let dot = one_dot(ui)
+  let thick = max(round(1.0 / dot), 1.0) * dot
+  # Straight lines begin at a whole dot, so that they are sharp.
+  let left = round((x - 5.0) / dot) * dot
+  let top = round((y - 5.0) / dot) * dot
+  let long = round(10.0 / dot) * dot
+  if what == "close"
+    line(ui, left, top, left + long, top + long, 1.1, color)
+    line(ui, left, top + long, left + long, top, 1.1, color)
+  else if what == "minimize"
+    box(ui, left, round(y / dot) * dot, long, thick, color)
+  else if large
+    let back = round(2.0 / dot) * dot
+    own_frame(ui, left, top + back, long - back, thick, color)
+    # Of the window behind it, only two sides are seen.
+    box(ui, left + back, top, long - back, thick, color)
+    box(ui, left + long - thick, top + thick, thick, long - back - thick, color)
+  else
+    own_frame(ui, left, top, long, thick, color)
+
+fn own_frame(ui: Ui, left: number, top: number, long: number, thick: number, color: int)
+  box(ui, left, top, long, thick, color)
+  box(ui, left, top + long - thick, long, thick, color)
+  box(ui, left, top + thick, thick, long - thick * 2.0, color)
+  box(ui, left + long - thick, top + thick, thick, long - thick * 2.0, color)

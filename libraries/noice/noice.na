@@ -1,7 +1,7 @@
 use look
 use faults
 use system
-# Needs Noira 0.3.59 or newer.
+# Needs Noira 0.3.157 or newer.
 # Noice: buttons, sliders, lists and text boxes, a pixel font, and a window to draw them in. A program says `use noice`
 # and writes `noice.` in front of these names. It can't see the names in the other files.
 # What takes more than a few lines is in one of those: `do_` and a name is what the function with that name here does.
@@ -14,6 +14,7 @@ use gif
 use glide
 use icons
 use lines
+use ownbar
 use plates
 use png
 use rich
@@ -3631,6 +3632,26 @@ fn set_full(window: Window, full: bool) -> bool
   if window.direct
     return set_direct_full(window, window.direct, full)
   return false
+
+# Lets the program draw the title bar itself, such as with tabs in it. Call it in each frame, before the widgets in the bar, which is `high` dots
+# high at the top of the window. The bar of the system is gone then. A press in it that hits no widget moves the window, and a double click
+# maximizes it. Gives how much room the buttons of the window need at the left and at the right: at the left on a Mac, which draws its own, and at
+# the right elsewhere, where the program calls `bar_buttons` or `bar_button`. Both are 0 when the window covers the whole screen.
+fn own_bar(window: Window, ui: Ui, high: number) -> [number]
+  return do_own_bar(window, ui, high)
+
+# The buttons that minimize, maximize and close the window, in a bar of `own_bar`. A Mac has its own, and nothing is drawn there.
+fn bar_buttons(window: Window, ui: Ui)
+  do_bar_buttons(window, ui)
+
+# One of them, for a program that draws it itself: "minimize", "maximize" or "close". It works and draws nothing. Gives "over" while the mouse is
+# over it, "down" while it is pressed, and "" otherwise.
+fn bar_button(window: Window, ui: Ui, what: text, left: number, top: number, w: number, h: number) -> text
+  return do_bar_button(window, ui, what, left, top, w, h)
+
+# Whether the window is maximized.
+fn is_maximized(window: Window) -> bool
+  return is_window_large(window)
 
 # Lends a part of the window to something that draws there itself, such as a web page. `place` is a left, top, width and height, as
 # `next_place` gives them. The rest is for a library that opens a window of the system inside of `window.handle`: it gets the same

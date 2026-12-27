@@ -267,6 +267,24 @@ The processor draws such a window twice to find out how much shows, so a large o
 
 On Windows, the screens are called `DISPLAY1`, `DISPLAY2` and so on, and `noice.screens` gives their places and sizes in dots and not in points. It has a new screen at once, but nothing wakes the program for it, so look again now and then. With `keeps`, Windows leaves the room free next to its own taskbar, and gives it back when the window closes. A strip with the level `"top"` goes below a window that fills the screen, such as a film, and `"overlay"` stays above it. The desktop shows through where `ui.back` is faded, and a click on a place with nothing in it goes to the window below. The processor always draws strips there, and nothing blurs what is behind them.
 
+A program can draw the title bar itself, for example to put tabs or a search box there. `noice.own_bar` takes the bar of the system away and says how much room the buttons of the window need at the left and at the right:
+
+```
+let room = noice.own_bar(window, ui, 40.0)
+let first = noice.place(ui, room[0] + 8.0, 6.0, 120.0, 34.0)
+if noice.pressed(ui, first)
+  app.name = "First"
+noice.draw_text(ui, "First", room[0] + 20.0, 14.0, 1.0, ui.front)
+noice.bar_buttons(window, ui)
+noice.start_place(ui, 20.0, 60.0, 300.0, 0.0, [])
+noice.words(ui, app.name, ui.front)
+noice.end_place(ui)
+```
+
+Call it in each frame, before the widgets in the bar. 40 is how high the bar is. It starts at the top of the window, and everything else in the program has to begin below it. Where the mouse hits no widget there, dragging moves the window, a double click maximizes it, and on Windows and Linux a right click opens the menu of the system. The window keeps its shadow and the edges to pull.
+
+`noice.bar_buttons` draws the buttons that minimize, maximize and close. For other ones, `noice.bar_button(window, ui, "maximize", left, top, w, h)` does the work of one and draws nothing. It gives `"over"` while the mouse is over it, `"down"` while it is pressed, and `""` otherwise. Windows 11 shows its layouts for windows at the button that maximizes. A Mac draws its own three buttons at the left, so nothing comes from Noice there. When the window covers the whole screen, no buttons are needed and the room is 0. Fingers press what is in the bar, but they don't move the window yet.
+
 A web page, a video player or something else that draws by itself can have a part of the window. `noice.lend_place` is for the library that brings it. The library opens a window of the system inside of `window.handle` and moves it in each frame to the place that it gets back, in dots of the screen:
 
 ```

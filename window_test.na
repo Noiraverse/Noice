@@ -17,6 +17,8 @@ library "user32.dll"
   fn front_there() -> int = "GetForegroundWindow"
   fn make_window(more: int32, kind: bytes, title: int, style: int, x: int32, y: int32, w: int32, h: int32, parent: int, menu: int, program: int, extra: int) -> int = "CreateWindowExW"
   fn keys_there() -> int = "GetFocus"
+  fn ask_there(window: int, kind: int32, what: int, where: int) -> int = "SendMessageW"
+  fn is_large_there(window: int) -> bool = "IsZoomed"
   fn give_keys(window: int) -> int = "SetFocus"
   fn shown_dots(window: int) -> int = "GetDC"
   fn end_dots(window: int, dots: int) -> int32 = "ReleaseDC"
@@ -83,6 +85,8 @@ fn main()
     strip_at_the_edge(t)
   if part == "" or part == "lent"
     lent_place(t)
+  if part == "" or part == "bar"
+    own_bar(t)
   if t.failed > 0
     exit(1)
   print("the window works")
@@ -1899,6 +1903,77 @@ fn lent_place(t: Test)
   noice.next_frame(window, ui, [])
   same(t, "whether wake_window brings a frame", text(clock() - before < 2000000), "true")
   noice.close_window(window)
+
+fn own_bar(t: Test)
+  let window = noice.open_app("Tabs", 400, 200)
+  let ui = noice.Ui()
+  let clicks = 0
+  let before = ""
+  let after = ""
+  let closed = true
+  for turn in 0..19
+    ui.soon = 1
+    if not noice.next_frame(window, ui, [])
+      break
+    if turn == 1
+      before = place_and_size(window.handle)
+    if turn < 2
+      continue
+    let room = noice.own_bar(window, ui, 40.0)
+    let me = noice.place(ui, 10.0, 8.0, 100.0, 32.0)
+    if noice.pressed(ui, me)
+      clicks += 1
+    noice.bar_buttons(window, ui)
+    if turn == 3
+      after = place_and_size(window.handle)
+      same(t, "the room for the buttons of a window", f"{room[0]} {room[1]}", "0 138")
+      let parts: [text] = []
+      for x in [60.0, 200.0, 400.0 - 115.0, 400.0 - 69.0, 400.0 - 23.0]
+        push(parts, text(part_at(window, x, 20.0)))
+      # The inside twice, and then the buttons that minimize, maximize and close.
+      same(t, "what Windows hears about a bar", join(parts, " "), "1 1 8 9 20")
+      same(t, "the edge above a bar", text(part_at(window, 200.0, 1.0)), "12")
+      press_there(window, 60.0, 20.0)
+    else if turn == 5
+      press_part(window, 9, 400.0 - 69.0)
+    else if turn == 7
+      same(t, "whether the button maximizes", f"{is_large_there(window.handle)} {noice.is_maximized(window)}", "true true")
+    else if turn == 9
+      # The buttons are further to the right now.
+      press_part(window, 9, number(window.w) - 69.0)
+    else if turn == 11
+      same(t, "whether the button brings the size back", f"{is_large_there(window.handle)} {place_and_size(window.handle) == after}", "false true")
+    else if turn == 13
+      press_part(window, 20, 400.0 - 23.0)
+    else if turn == 18
+      closed = false
+  same(t, "the inside of a window without its title bar", after, before)
+  same(t, "clicks on a tab in the bar", text(clicks), "1")
+  same(t, "whether the button closes", text(closed), "true")
+  noice.close_window(window)
+
+fn screen_spot(window: noice.Window, x: number, y: number) -> int
+  let spot = bytes(8)
+  corner_there(window.handle, spot)
+  let place = place_of(window)
+  return bit_or(bit_and(get_int32(spot, 0) + int(x * place[2] + place[0]), 65535), shift_left(bit_and(get_int32(spot, 4) + int(y * place[2] + place[1]), 65535), 16))
+
+fn part_at(window: noice.Window, x: number, y: number) -> int
+  return ask_there(window.handle, 132, 0, screen_spot(window, x, y))
+
+# As Windows says it for a part that isn't the inside. The button comes up inside, because the window has the mouse by then.
+fn press_part(window: noice.Window, part: int, x: number)
+  post(window.handle, 161, part, screen_spot(window, x, 20.0))
+  let place = place_of(window)
+  post(window.handle, 514, 0, int(x * place[2] + place[0]) + int(20.0 * place[2] + place[1]) * 65536)
+
+# Left, top, width and height of the inside.
+fn place_and_size(handle: int) -> text
+  let spot = bytes(8)
+  corner_there(handle, spot)
+  let area = bytes(16)
+  part_inside(handle, area)
+  return f"{get_int32(spot, 0)} {get_int32(spot, 4)} {get_int32(area, 8)} {get_int32(area, 12)}"
 
 fn strip_at_the_edge(t: Test)
   let front = front_there()

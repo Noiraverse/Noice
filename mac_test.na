@@ -45,6 +45,7 @@ fn main()
     try_emoji(t)
   else if length(args()) == 1 and args()[0] == "edge"
     try_edge(t)
+    try_own_bar(t)
   else
     try_window(t)
   if t.failed > 0
@@ -229,6 +230,37 @@ fn try_edge(t: Test)
     different[size] = true
   # 80 points, in steps of 20.
   same(t, "the widths while a corner is pulled: " + join(sizes, " "), text(length(different) >= 4 and window.w > w), "true")
+  noice.close_window(window)
+
+# The program draws up to the top of the window, which keeps its size, and a tab gets its clicks there.
+fn try_own_bar(t: Test)
+  let window = noice.open_app("Tabs", 300, 200)
+  let ui = noice.Ui()
+  let step = 0
+  let clicks = 0
+  let before = ""
+  let after = ""
+  let room: [number] = []
+  while noice.next_frame(window, ui, [])
+    noice.every(window, 0.05)
+    step += 1
+    if step == 4
+      before = f"{window.w}x{window.h}"
+    if step >= 5
+      room = noice.own_bar(window, ui, 40.0)
+      let me = noice.place(ui, 100.0, 8.0, 100.0, 32.0)
+      if noice.pressed(ui, me)
+        clicks += 1
+      noice.bar_buttons(window, ui)
+    if step == 9
+      after = f"{window.w}x{window.h}"
+      mouse(window, mouse_down, 150.0, 12.0)
+      mouse(window, mouse_up, 150.0, 12.0)
+    else if step == 14
+      break
+  same(t, "the size with a bar of the program", after, before)
+  same(t, "a click on a tab in the bar", text(clicks), "1")
+  same(t, "the room for the buttons", text(length(room) == 2 and room[0] > 30.0 and room[1] == 0.0), "true")
   noice.close_window(window)
 
 # Puts the mouse so many points to the right and down from where it was at first, and says that its button did this. The press is in the lower
