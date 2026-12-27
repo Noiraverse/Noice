@@ -254,7 +254,8 @@ fn wide(what: text) -> bytes
   let out: [int] = []
   let i = 0
   while i < length(what)
-    let size = first_end(slice(what, i, length(what)))
+    # A letter has up to 4 bytes. Looking at all of the rest each time would take minutes for a long text.
+    let size = first_end(slice(what, i, min(i + 5, length(what))))
     let c = what[i]
     if size == 2
       c = (c - 192) * 64 + what[i + 1] - 128
@@ -1291,12 +1292,22 @@ fn put_on_clipboard(what: text) -> bool
     return keep_copy(replace(what, "\r\n", "\n"), false)
   let all = wide(replace(replace(what, "\r\n", "\n"), "\n", "\r\n"))
   let room = w_room(2, length(all))
-  if room == 0 or not wait_for_clipboard(0)
+  if room == 0
     return false
-  vk_copy_in(w_lock(room), all, length(all))
+  let place = w_lock(room)
+  if place == 0
+    global_free(room)
+    return false
+  vk_copy_in(place, all, length(all))
   w_unlock(room)
+  if not wait_for_clipboard(0)
+    global_free(room)
+    return false
   w_empty_clipboard()
+  # After that, the memory belongs to Windows.
   let good = w_set_clipboard(13, room) != 0
+  if not good
+    global_free(room)
   w_close_clipboard()
   return good
 
