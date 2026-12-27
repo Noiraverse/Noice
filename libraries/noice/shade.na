@@ -1,0 +1,162 @@
+# Soft shadows. What one looks like is worked out once, as a quarter of it in the picture that holds the letters, and then drawn from
+# nine pieces, as a round box is.
+use font
+use letters
+use noice
+use rounds
+use shapes
+use signs
+
+# How far a shadow reaches in both directions from the edge of its box, in widths of its bell curve. What is further out is too pale to see.
+const bell_reach = 2.5
+# A wide shadow changes slowly, so it needs only so many dots of the picture for each width of its curve.
+const bell_dots = 20.0
+
+# On paper, and when the picture of the letters is full, boxes in this number take the place of the quarter.
+const shadow_boxes = 16
+
+fn draw_shadow(ui: Ui, left: number, top: number, w: number, h: number, radius: number, blur: number, color: int)
+  if w <= 0.0 or h <= 0.0
+    return
+  let r = clamp(radius, 0.0, min(w, h) / 2.0)
+  # As in CSS, the curve is half as wide as what the program calls the blur.
+  let wide = blur / 2.0
+  if wide / one_dot(ui) < 0.25
+    round_box(ui, left, top, w, h, r, color)
+    return
+  if ui.marks or ui.by_corners
+    stack_shadow(ui, left, top, w, h, r, wide, color)
+    return
+  let font = shape_font(ui)
+  if not is_shadow_drawn(ui, font, left, top, w, h, r, wide, color)
+    stack_shadow(ui, left, top, w, h, r, wide, color)
+
+fn is_shadow_drawn(ui: Ui, font: Font, left: number, top: number, w: number, h: number, r: number, wide: number, color: int) -> bool
+  let scale = 1.0 / one_dot(ui)
+  let out = wide * bell_reach
+  let at = length(ui.clip) - 4
+  if at >= 0 and (left + w + out <= ui.clip[at] or left - out >= ui.clip[at + 2] or top + h + out <= ui.clip[at + 1] or top - out >= ui.clip[at + 3])
+    return true
+  # In dots of the screen. A shadow that moves a little in its size takes the same quarter.
+  let bell = max(round(wide * scale * 4.0), 1.0) / 4.0
+  let corner = round(r * scale * 2.0) / 2.0
+  let reach = bell * bell_reach
+  # Half of the box as far as it matters. What is further inside is all full.
+  let inner = floor(corner + reach) + 1.0
+  let half_w = min(max(round(w * scale), 1.0) / 2.0, inner)
+  let half_h = min(max(round(h * scale), 1.0) / 2.0, inner)
+  if bell > 1000.0 or inner > 2000.0
+    return false
+  let finer = min(1.0, bell_dots / bell)
+  let across = (reach + half_w) * finer
+  let down = (reach + half_h) * finer
+  let place = shadow_place(ui, font, bell, corner, half_w, half_h, finer, int(across) + 2, int(down) + 2)
+  if place < 0
+    return false
+  let part = 1.0 / number(font.side)
+  let u = (number(place % 65536) + 0.5 + inwards) * part
+  let v = (number(place // 65536) + 0.5 + inwards) * part
+  let u_end = u + across * part
+  let v_end = v + down * part
+  let xs = [left - out, left + min(w / 2.0, inner / scale), left + w - min(w / 2.0, inner / scale), left + w + out]
+  let ys = [top - out, top + min(h / 2.0, inner / scale), top + h - min(h / 2.0, inner / scale), top + h + out]
+  let from = length(ui.runs)
+  for row in 0..3
+    for column in 0..3
+      if xs[column + 1] > xs[column] and ys[row + 1] > ys[row]
+        let us = [u, u_end, u_end, u]
+        let vs = [v, v_end, v_end, v]
+        add_letter(ui, xs[column], ys[row], xs[column + 1], ys[row + 1], us[column], vs[row], us[column + 1], vs[row + 1])
+  if ui.mirror > 0.0
+    if length(ui.clip) > 0
+      cut_letters(ui, from)
+    mirror_runs(ui, from)
+    note_letters(ui, from, font.texture, color)
+    return true
+  end_letters(ui, from, font.texture, color)
+  return true
+
+# Where the quarter is on the picture, as y * 65536 + x, or -1 when there is no room for it.
+fn shadow_place(ui: Ui, font: Font, bell: number, corner: number, half_w: number, half_h: number, finer: number, w: int, h: int) -> int
+  renew_font(ui, font)
+  # Far below 0, where neither round shapes nor lines have their numbers.
+  let key = -((int(bell * 4.0) * 4096 + int(corner * 2.0)) * 8192 + int(half_w * 2.0)) * 8192 - int(half_h * 2.0)
+  if not contains(font.rounds, key)
+    let place = Sign()
+    if length(font.rounds) >= most_rounds or not has_room(ui, font, place, w, h)
+      return -1
+    into_font(ui, font, Dots(texture=font.texture, x=place.x, y=place.y, w=w, h=h, dots=shadow_dots(bell, corner, half_w, half_h, finer, w, h)))
+    font.rounds[key] = Quarter(x=place.x, y=place.y)
+  let quarter = font.rounds[key]
+  return quarter.y * 65536 + quarter.x
+
+# The quarter at the top left. For each dot, the rows of the box are added up, each as much as the curve says. How much of a row is
+# seen from a place has a formula, so only the way down needs steps.
+fn shadow_dots(bell: number, corner: number, half_w: number, half_h: number, finer: number, w: int, h: int) -> bytes
+  let out = bytes(w * h * 4)
+  let steps = 12
+  let reach = bell * bell_reach
+  for y in 0..h
+    # From the middle of the box.
+    let at_y = number(y) / finer - reach - half_h
+    let low = max(at_y - bell * 3.0, -half_h)
+    let high = min(at_y + bell * 3.0, half_h)
+    let step = (high - low) / number(steps)
+    let much: [number] = []
+    let sides: [number] = []
+    if step > 0.0
+      for i in 0..steps
+        let row = low + (number(i) + 0.5) * step
+        let deep = max(abs(row) - (half_h - corner), 0.0)
+        push(much, bell_at((row - at_y) / bell) * step / bell)
+        push(sides, half_w - corner + sqrt(max(corner * corner - deep * deep, 0.0)))
+    for x in 0..w
+      let at_x = number(x) / finer - reach - half_w
+      let sum = 0.0
+      for i, side in sides
+        sum += much[i] * (bell_before((side - at_x) / bell) - bell_before((-side - at_x) / bell))
+      put_int32(out, (y * w + x) * 4, 16777215 + int(clamp(sum, 0.0, 1.0) * 255.0 + 0.5) * 16777216)
+  return out
+
+# The height of the bell curve at this place.
+fn bell_at(x: number) -> number
+  let out = max(1.0 - x * x / 512.0, 0.0)
+  for i in 0..8
+    out *= out
+  return out * 0.3989423
+
+# How much of it is before this place, from 0 to 1.
+fn bell_before(x: number) -> number
+  let far = abs(x) * 0.7071068
+  let below = 1.0 + (0.278393 + (0.230389 + (0.000972 + 0.078108 * far) * far) * far) * far
+  below *= below
+  let rest = 0.5 / (below * below)
+  if x < 0.0
+    return rest
+  return 1.0 - rest
+
+# From the outside to the inside, each box adds what is missing there.
+fn stack_shadow(ui: Ui, left: number, top: number, w: number, h: number, r: number, wide: number, color: int)
+  # The middle of a small box isn't full either.
+  let full = alpha_of(color) * (2.0 * bell_before(w / 2.0 / wide) - 1.0) * (2.0 * bell_before(h / 2.0 / wide) - 1.0)
+  let before = 0.0
+  for i in 0..shadow_boxes
+    let far = bell_reach - (number(i) + 0.5) * 2.0 * bell_reach / number(shadow_boxes)
+    let much = full * bell_before(-far)
+    let grow = far * wide
+    if w + grow * 2.0 > 0.0 and h + grow * 2.0 > 0.0 and before < 1.0
+      round_box(ui, left - grow, top - grow, w + grow * 2.0, h + grow * 2.0, max(r + wide + grow, 0.0), faded(color % 16777216, (much - before) / (1.0 - before)))
+      before = much
+
+fn test_shadow_dots()
+  # The middle of a wide box is full, its straight edge half, and nothing is left where the picture ends.
+  let dots = shadow_dots(4.0, 0.0, 30.0, 30.0, 1.0, 42, 42)
+  expect(abs(get_byte(dots, (41 * 42 + 41) * 4 + 3) - 255) <= 1)
+  expect(abs(get_byte(dots, (41 * 42 + 10) * 4 + 3) - 128) <= 2)
+  expect(get_byte(dots, (41 * 42) * 4 + 3) <= 3)
+  # At a sharp corner, both directions count.
+  expect(abs(get_byte(dots, (10 * 42 + 10) * 4 + 3) - 64) <= 2)
+  # A box that is small next to its blur never gets full.
+  let small = shadow_dots(8.0, 4.0, 4.0, 4.0, 1.0, 25, 25)
+  let middle = get_byte(small, (24 * 25 + 24) * 4 + 3)
+  expect(middle > 15 and middle < 50)

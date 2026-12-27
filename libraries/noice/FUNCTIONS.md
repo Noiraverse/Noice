@@ -446,6 +446,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `blend_box(ui, left, top, w, h, above: int, below: int)`: from one color at the top to another at the bottom
 - `round_box(ui, left, top, w, h, radius, color: int)`: with round corners
 - `round_frame(ui, left, top, w, h, radius, thick, color: int)`: its line
+- `shadow(ui, left, top, w, h, radius, blur, color: int)`: the soft shadow of such a box, to draw before it
 - `line(ui, x, y, to_x, to_y, thick, color: int)`: from one point to another
 - `lines_through(ui, points: [number], closed: bool, thick, color: int)`: x and y in turn. `closed` goes back to the first point
 - `bend(ui, points: [number], thick, color: int)`: a curve. The two points in the middle pull it

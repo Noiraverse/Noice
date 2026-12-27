@@ -18,6 +18,7 @@ use plates
 use png
 use rich
 use rounds
+use shade
 use strips
 use stuck
 use sheet
@@ -739,6 +740,10 @@ fn round_frame(ui: Ui, left: number, top: number, w: number, h: number, radius: 
   if inner > half and thick >= one_dot(ui) and is_round_drawn(ui, left, top, w, h, inner + half, thick, color)
     return
   stroke(ui, round_points(ui, left + half, top + half, w - thick, h - thick, radius - half), true, thick, color)
+
+# The soft shadow of a round box at this place. Draw it before the box. `blur` is how far its soft edge reaches out, as in CSS. For light from above, give it a `top` a little further down than the box has, and a color such as `faded(0, 0.3)`.
+fn shadow(ui: Ui, left: number, top: number, w: number, h: number, radius: number, blur: number, color: int)
+  draw_shadow(ui, left, top, w, h, radius, blur, color)
 
 # A box that goes from one color at the top to another at the bottom.
 fn blend_box(ui: Ui, left: number, top: number, w: number, h: number, above: int, below: int)

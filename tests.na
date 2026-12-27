@@ -9192,3 +9192,43 @@ fn test_faults()
     noice.finish(ui)
     expect((length(noice.faults(ui)) == 1) == (calls == ""))
     calls = "Name"
+
+# A soft shadow comes from the picture of the letters, and looks like one of many boxes, also at the edge of a clip.
+fn test_shadows()
+  if platform() != "windows" and environment("NOICE_SCRIPT") == ""
+    return
+  let window = noice.open_quick("Shadows", 300, 200)
+  let ui = noice.Ui()
+  let input = noice.Input()
+  expect(noice.next_input(window, input, 1))
+  let plain: [int] = []
+  for round in 0..3
+    ui.by_corners = round == 0
+    if round == 2
+      ui.font = noice.system_letters(window, 20.0)
+    for again in 0..2
+      noice.begin(ui, input)
+      ui.back = 16777215
+      noice.shadow(ui, 40.0, 40.0, 120.0, 80.0, 12.0, 30.0, 0)
+      noice.shadow(ui, 220.0, 40.0, 20.0, 12.0, 6.0, 16.0, 0)
+      noice.start_clip(ui, 200.0, 100.0, 60.0, 60.0)
+      noice.shadow(ui, 190.0, 110.0, 40.0, 90.3, 4.0, 10.0, 0)
+      noice.end_clip(ui)
+      noice.finish(ui)
+      expect((length(ui.corners) == 0) == (round > 0))
+      noice.clear(window, 16777215)
+      noice.draw_boxes(window, ui)
+      if again == 1
+        try noice.save_window(window, f"build/shadow{round}.png")
+      noice.show(window)
+    let seen = try noice.load_painting(window, f"build/shadow{round}.png")
+    for y in 0..seen.h
+      for x in 0..seen.w
+        let red = noice.dot_at(seen, x, y) // 65536 % 256
+        if round == 0
+          push(plain, red)
+        else if abs(red - plain[y * seen.w + x]) > 45
+          print(f"{x} {y}: {red} instead of {plain[y * seen.w + x]}")
+          expect(false)
+    noice.free_painting(window, seen)
+  noice.close_window(window)

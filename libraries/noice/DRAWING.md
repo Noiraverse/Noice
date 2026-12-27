@@ -83,6 +83,8 @@ noice.frame(ui, 10.0, 40.0, 50.0, 20.0, noice.edge(), noice.panel())
 noice.blend_box(ui, 10.0, 70.0, 50.0, 20.0, red, noice.night())
 noice.round_box(ui, 70.0, 10.0, 50.0, 20.0, 6.0, noice.faded(red, 0.5))
 noice.round_frame(ui, 70.0, 40.0, 50.0, 20.0, 6.0, 2.0, red)
+noice.shadow(ui, 70.0, 74.0, 50.0, 20.0, 6.0, 12.0, noice.faded(0, 0.4))
+noice.round_box(ui, 70.0, 70.0, 50.0, 20.0, 6.0, noice.panel())
 noice.line(ui, 130.0, 10.0, 180.0, 60.0, 2.0, red)
 noice.lines_through(ui, [130.0, 60.0, 150.0, 20.0, 180.0, 40.0], false, 2.0, red)
 noice.bend(ui, [130.0, 80.0, 150.0, 40.0, 160.0, 120.0, 180.0, 80.0], 2.0, red)
@@ -99,6 +101,8 @@ noice.end_top(ui)
 ```
 
 What is between `start_top` and `end_top` is drawn over everything else.
+
+`noice.shadow` is the soft shadow of a round box, and comes before the box. The numbers are the place and size of the box, its radius, and how far the soft edge reaches out, as in CSS. Move it down a little for light from above, as here. What it looks like is worked out only once, so many boxes can have one, and it can move in every frame.
 
 `noice.end_of` keeps the end of a text that is too long, which says more for a path. Shapes of your own in `pixel_letters` have numbers from 1 to 31, and `noice.shape(ui, font, 1, 20.0, 20.0, 2.0, noice.cream())` draws one.
 
