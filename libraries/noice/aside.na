@@ -1,0 +1,120 @@
+# While someone holds the title bar of a window, Windows moves it in a loop of its own and gives back only when the mouse lets go. So
+# that the program goes on meanwhile, that loop gets a stack of its own, which Windows calls a fiber: a clock of the window interrupts the loop
+# about 60 times in a second and goes back to the program, and the program goes on with the loop when it would wait for something to happen. All of
+# it is one thread, and only one of the two runs at a time.
+use direct
+use noice
+use ownbar
+use vulkan
+use window
+
+library "kernel32.dll"
+  fn w_begin_fibers(with: int) -> int = "ConvertThreadToFiber"
+  fn w_end_fibers() -> int32 = "ConvertFiberToThread"
+  fn w_new_fiber(size: int, start: int, with: int) -> int = "CreateFiber"
+  fn w_go_to(fiber: int) = "SwitchToFiber"
+  fn w_drop_fiber(fiber: int) = "DeleteFiber"
+
+library "user32.dll"
+  fn w_begin_clock(window: int, which: int, time: int32, function: int) -> int = "SetTimer"
+  fn w_end_clock(window: int, which: int) -> int32 = "KillTimer"
+
+# In the memory of the window, after what ownbar.na has there: the fiber of the program, whether the loop of Windows runs, whether it is done,
+# whether something asked for a frame, and the message that begins the loop, with its window.
+const at_program = 64
+const at_runs = 72
+const at_done = 76
+const at_woken = 80
+const at_message = 88
+const hold_clock = 7001
+
+# Sends a message to the window that Windows only answers when the mouse lets go. Gives back before that, with `d.loop` set.
+fn hold_window(window: Window, d: Direct, kind: int, what: int, where: int)
+  if d.loop != 0
+    return
+  if d.beside
+    # shortcut: only the first window asks Windows for messages, so for another one the program stands still as before.
+    w_say(window.handle, kind, what, where)
+    mouse_came_up(window, d)
+    return
+  answers_for(window.handle, d)
+  let own = w_begin_fibers(0)
+  let loop = 0
+  if own != 0
+    loop = w_new_fiber(0, address_of(work_loop), d.bar_state)
+  if loop == 0
+    if own != 0
+      w_end_fibers()
+    w_say(window.handle, kind, what, where)
+    mouse_came_up(window, d)
+    return
+  let state = bytes(56)
+  put_address(state, 0, own)
+  put_int32(state, at_runs - at_program, 1)
+  put_address(state, at_message - at_program, window.handle)
+  put_int32(state, at_message - at_program + 8, kind)
+  put_address(state, at_message - at_program + 16, what)
+  put_address(state, at_message - at_program + 24, where)
+  vk_copy_in(d.bar_state + at_program, state, 56)
+  d.loop = loop
+  # Windows makes it 16 milliseconds, or a little less.
+  w_begin_clock(window.handle, hold_clock, 10, 0)
+  go_on_with_loop(window, d)
+
+# Lets Windows work the mouse until its clock comes or the mouse lets go.
+fn go_on_with_loop(window: Window, d: Direct)
+  w_go_to(d.loop)
+  let state = bytes(12)
+  vk_copy_out(state, d.bar_state + at_runs, 12)
+  if get_int32(state, at_woken - at_runs) != 0
+    vk_copy_in(d.bar_state + at_woken, bytes(4), 4)
+    note(d, woken)
+  if get_int32(state, at_done - at_runs) == 0
+    return
+  w_end_clock(window.handle, hold_clock)
+  w_drop_fiber(d.loop)
+  w_end_fibers()
+  d.loop = 0
+  vk_copy_in(d.bar_state + at_program, bytes(56), 56)
+  mouse_came_up(window, d)
+
+# Windows kept that for itself.
+fn mouse_came_up(window: Window, d: Direct)
+  if d.buttons != 0
+    mouse_presses(window, d, 514, 0, d.click_x, d.click_y)
+
+# Before the window closes. Windows ends its loop when it is told to (31).
+fn end_loop(window: Window, d: Direct)
+  let tries = 0
+  while d.loop != 0 and tries < 100
+    w_say(window.handle, 31, 0, 0)
+    go_on_with_loop(window, d)
+    tries += 1
+
+callback fn work_loop(place: int)
+  let state = bytes(56)
+  vk_copy_out(state, place + at_program, 56)
+  let from = at_message - at_program
+  w_say(address_in(state, from), get_int32(state, from + 8), address_in(state, from + 16), address_in(state, from + 24))
+  let done = bytes(8)
+  put_int32(done, 4, 1)
+  vk_copy_in(place + at_runs, done, 8)
+  w_go_to(address_in(state, 0))
+
+# What the function of the window does with a message that belongs to this file. False when it isn't one.
+fn is_loop_message(place: int, kind: int, what: int) -> bool
+  if kind != 275 and kind != own_message or place == 0
+    return false
+  let state = bytes(12)
+  vk_copy_out(state, place + at_program, 12)
+  if get_int32(state, at_runs - at_program) == 0
+    return false
+  if kind == 275 and what == hold_clock
+    w_go_to(address_in(state, 0))
+    return true
+  if kind == own_message and bit_and(what, 65535) == woken
+    let yes = bytes(4)
+    put_int32(yes, 0, 1)
+    vk_copy_in(place + at_woken, yes, 4)
+    return true
+  return false

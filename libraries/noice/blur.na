@@ -29,6 +29,8 @@ fn do_blur_behind(window: Window, how: text) -> bool
   d.blurs = false
   if platform() == "windows"
     d.blurs = is_glass_set(window, d, which)
+    if not d.over
+      hide_buttons(window, d)
   else if d.wayland
     let y = d.wayland
     if y.mac

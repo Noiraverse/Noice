@@ -1,6 +1,7 @@
 # A window whose title bar the program draws itself, so that it can have tabs or a search box in it. The window keeps its edges, its shadow, its
 # round corners and all that the system does with it. `bar.na` is something else: the bar that Noice draws on Linux when the desktop leaves it to the
 # program.
+use aside
 use bar
 use dates
 use direct
@@ -24,6 +25,8 @@ const mac_lights_wide = 78.0
 # whether the program draws the bar, then how deep the edge at the top is that resizes the window, and from 16 on the left, top, right and bottom
 # of the buttons that close, maximize and minimize.
 const bar_state_size = 64
+# With what aside.na keeps behind it.
+const all_state_size = 128
 
 const close_button = 1
 const maximize_button = 2
@@ -79,15 +82,13 @@ fn take_bar_away(window: Window, d: Direct)
     let handle = window.handle
     let spot = client_spot(handle)
     let size = client_size(handle)
-    # 64 is for memory that is empty and stays where it is.
-    d.bar_state = w_room(64, bar_state_size)
+    answers_for(handle, d)
     let state = bytes(4)
     put_int32(state, 0, pick_int(is_own_full(d), 0, 1))
     vk_copy_in(d.bar_state, state, 4)
-    w_set_style(handle, -21, d.bar_state)
-    w_set_style(handle, -4, address_of(answer_windows))
     # Windows asks for the edges again, and leaves the size, the place, the order and the keys.
     w_move(handle, 0, 0, 0, 0, 0, 55)
+    hide_buttons(window, d)
     if not is_own_full(d) and w_is_large(handle) == 0 and w_is_small(handle) == 0
       resize_client(handle, size[0], size[1])
       move_client(handle, spot[0], spot[1])
@@ -104,8 +105,32 @@ fn take_bar_away(window: Window, d: Direct)
     limit_size(y)
     renew_bar(y)
 
+# Behind a window that blurs, Windows still draws its own buttons, and they would show through under those of the program. They go away with the
+# menu of the window (524288), which `title_menu` brings back for a moment.
+fn hide_buttons(window: Window, d: Direct)
+  let hides = d.bar_on and d.blurs
+  if hides == (bit_and(d.style, 524288) == 0)
+    return
+  d.style = bit_xor(d.style, 524288)
+  if length(d.before_full) == 0
+    # Whether it is shown, minimized or maximized stays.
+    w_set_style(window.handle, -16, bit_xor(w_style(window.handle, -16), 524288))
+    w_move(window.handle, 0, 0, 0, 0, 0, 55)
+
+# From here on, Windows asks `answer_windows` about this window.
+fn answers_for(handle: int, d: Direct)
+  if d.bar_state != 0
+    return
+  # 64 is for memory that is empty and stays where it is.
+  d.bar_state = w_room(64, all_state_size)
+  w_set_style(handle, -21, d.bar_state)
+  w_set_style(handle, -4, address_of(answer_windows))
+
 # Windows asks this function about everything that happens to the window.
 callback fn answer_windows(window: int, kind: int32, what: int, where: int) -> int
+  if kind == 275 or kind == own_message
+    if is_loop_message(w_style(window, -21), kind, what)
+      return 0
   if kind != 131 and kind != 132
     return w_usual(window, kind, what, where)
   let state = bytes(bar_state_size)
@@ -207,10 +232,8 @@ fn take_along(window: Window, d: Direct)
     let spot = bytes(8)
     w_mouse(spot)
     w_let_go()
-    # For Windows, this is a press on its own title bar. It gives back when the mouse lets go.
-    w_say(window.handle, 161, 2, bit_or(shift_left(bit_and(get_int32(spot, 4), 65535), 16), bit_and(get_int32(spot, 0), 65535)))
-    # Windows kept that for itself.
-    mouse_presses(window, d, 514, 0, d.click_x, d.click_y)
+    # For Windows, this is a press on its own title bar.
+    hold_window(window, d, 161, 2, bit_or(shift_left(bit_and(get_int32(spot, 4), 65535), 16), bit_and(get_int32(spot, 0), 65535)))
     return
   if d.wayland
     let y = d.wayland

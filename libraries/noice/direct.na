@@ -21,6 +21,7 @@ use over
 use ownbar
 use pads
 use portal
+use aside
 use bus
 use desktop
 use plain
@@ -202,6 +203,9 @@ record Direct
   # For ownbar.na: whether the program draws the title bar and how high that is, the memory that Windows' questions are answered from, where
   # the bar was pressed, its buttons, which of them is held, and whether its menu opens when the right button comes up.
   bar_on=false
+  # For aside.na: the loop in which Windows moves the window, and whether this is a window beside the first one.
+  loop=0
+  beside=false
   bar_high=0.0
   bar_state=0
   bar_from:[number]
@@ -709,7 +713,9 @@ fn note(d: Direct, kind: int)
 # Puts the next event into `event`. False when nothing happened.
 fn direct_event(window: Window, d: Direct, event: bytes) -> bool
   if platform() == "windows"
-    while length(d.waiting) == 0 and w_peek(d.message, 0, 0, 0, 1) != 0
+    if d.loop != 0 and length(d.waiting) == 0
+      go_on_with_loop(window, d)
+    while d.loop == 0 and length(d.waiting) == 0 and w_peek(d.message, 0, 0, 0, 1) != 0
       hear_message(window, d)
     if length(d.waiting) == 0
       look_around(window, d)
@@ -757,6 +763,9 @@ fn direct_wait(window: Window, d: Direct, event: bytes, longest: int) -> bool
       left = (until - clock() + 999) // 1000
       if left <= 0
         return false
+    if d.loop != 0
+      # The loop of Windows waits.
+      continue
     let most = pad_wait(d, left)
     if most > 0 and most <= 20 and is_clock_set(d, pick_int(most == left, until - clock(), most * 1000))
       w_wait(1, vk_address(d.clocks, d.clocks, 0), most + 20, 1279, 4)
@@ -905,6 +914,7 @@ fn tell_other(first: Window, window: Window)
   let own = window.direct
   if not from or not own
     return
+  own.beside = true
   look_at_size(window.handle, own)
   # The first window has them already.
   own.waiting = []
@@ -916,6 +926,7 @@ fn tell_other(first: Window, window: Window)
   if at < 0
     at = length(from.others)
     let d = Direct(said=bytes(8), message=bytes(48), dots=Stream(), number=own.number, resizes=own.resizes, w=own.w, h=own.h)
+    d.beside = true
     let made = Window(handle=window.handle)
     made.direct = d
     push(from.others, made)
@@ -1246,7 +1257,13 @@ fn files_come(window: Window, d: Direct, drop: int)
 # The menu of the title bar. Windows would show it by itself, but then "Close" ends the window before the program can ask.
 fn title_menu(window: Window, d: Direct, x: int, y: int) -> int
   let handle = window.handle
+  let style = w_style(handle, -16)
+  let has_none = bit_and(style, 524288) == 0
+  if has_none
+    w_set_style(handle, -16, style + 524288)
   let menu = w_menu(handle, 0)
+  if has_none
+    w_set_style(handle, -16, style)
   let large = w_is_large(handle) != 0
   let small = w_is_small(handle) != 0
   # Back to the size before, move, size, and the whole screen. 1 is gray.
@@ -1283,6 +1300,9 @@ fn edge_pressed(window: Window, d: Direct, kind: int, part: int)
       return
     if kind == 162
       return
+  if part == 2 and kind == 161
+    hold_window(window, d, kind, part, address_in(d.message, 24))
+    return
   w_dispatch(d.message)
 
 # 10 is the left edge, 11 the right one, 12 to 14 are at the top and 15 to 17 at the bottom, with the left and the right corner after
@@ -1699,6 +1719,7 @@ fn close_direct(window: Window, d: Direct)
       return
     close_wayland(wayland_of(window))
     return
+  end_loop(window, d)
   free_direct_mouse(d)
   end_over(window.handle, d)
   if d.vulkan

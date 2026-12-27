@@ -14,6 +14,8 @@ library "user32.dll"
   fn style_there(window: int, which: int32) -> int = "GetWindowLongPtrW"
   fn setting_there(which: int32, more: int32, out: bytes, how: int32) -> bool = "SystemParametersInfoW"
   fn size_there(which: int32) -> int32 = "GetSystemMetrics"
+  fn put_mouse(x: int32, y: int32) -> int32 = "SetCursorPos"
+  fn kept_mouse() -> int = "GetCapture"
   fn front_there() -> int = "GetForegroundWindow"
   fn make_window(more: int32, kind: bytes, title: int, style: int, x: int32, y: int32, w: int32, h: int32, parent: int, menu: int, program: int, extra: int) -> int = "CreateWindowExW"
   fn keys_there() -> int = "GetFocus"
@@ -87,6 +89,9 @@ fn main()
     lent_place(t)
   if part == "" or part == "bar"
     own_bar(t)
+  if part == "" or part == "hold"
+    held_title(t, false)
+    held_title(t, true)
   if t.failed > 0
     exit(1)
   print("the window works")
@@ -1951,6 +1956,51 @@ fn own_bar(t: Test)
   same(t, "clicks on a tab in the bar", text(clicks), "1")
   same(t, "whether the button closes", text(closed), "true")
   noice.close_window(window)
+
+# Frames go on while the title bar is held, and a window can close then. This would wait forever if Windows kept the program in its loop.
+fn held_title(t: Test, closes: bool)
+  let window = noice.open_app("Held", 400, 200)
+  let ui = noice.Ui()
+  let spot = bytes(8)
+  let keeps = false
+  let ends = false
+  let before = ""
+  let after = ""
+  for turn in 0..130
+    # Windows needs a moment to pass on what the mouse does.
+    ui.soon = 1
+    if not noice.next_frame(window, ui, [])
+      break
+    if turn == 3
+      if front_there() != window.handle
+        print("the window isn't in front, so its title bar wasn't tried")
+        break
+      corner_there(window.handle, spot)
+      before = f"{get_int32(spot, 0)} {get_int32(spot, 4)}"
+      put_mouse(get_int32(spot, 0) + 60, get_int32(spot, 4) - 12)
+    else if turn == 6
+      move_hand(2, 0, 0, 0, 0)
+    else if turn == 10 or turn == 40 or turn == 70
+      put_mouse(get_int32(spot, 0) + 60 + turn // 7 * 3, get_int32(spot, 4) - 12 + turn * 2 // 7)
+    else if turn == 100
+      keeps = kept_mouse() == window.handle
+      if closes
+        break
+      move_hand(4, 0, 0, 0, 0)
+    else if turn == 129
+      ends = kept_mouse() == 0
+      spot = bytes(8)
+      corner_there(window.handle, spot)
+      after = f"{get_int32(spot, 0)} {get_int32(spot, 4)}"
+  noice.close_window(window)
+  if closes
+    move_hand(4, 0, 0, 0, 0)
+  if before == ""
+    return
+  same(t, "whether Windows held the window while frames went on", text(keeps), "true")
+  same(t, "whether it let go", f"{ends} {kept_mouse()}", f"{not closes} 0")
+  if not closes
+    same(t, "whether the window went along with the mouse", text(after != before), "true")
 
 fn screen_spot(window: noice.Window, x: number, y: number) -> int
   let spot = bytes(8)
