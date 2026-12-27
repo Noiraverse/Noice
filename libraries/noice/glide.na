@@ -1,4 +1,5 @@
 # Numbers that go to a new value little by little.
+use direct
 use laid
 use noice
 
@@ -26,7 +27,7 @@ fn do_smooth(ui: Ui, name: text, to: number, seconds: number) -> number
     way.to = to
     way.since = now
     left = 1.0
-    if not (seconds > 0.0)
+    if not (seconds > 0.0) or does_move_less(ui)
       at = to
       way.from = to
   if way.from == way.to or left <= 0.0
@@ -46,3 +47,9 @@ fn forget_ways(ui: Ui)
       push(old, key)
   for key in old
     remove(ui.ways, key)
+
+# Tests and scripts are the same on every computer, so they only ask `ui.motion`.
+fn does_move_less(ui: Ui) -> bool
+  if ui.motion != ""
+    return ui.motion == "less"
+  return not ui.tells and is_system_calm()

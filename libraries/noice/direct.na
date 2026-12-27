@@ -37,6 +37,7 @@ library "kernel32.dll"
   fn w_program(name: int) -> int = "GetModuleHandleW"
 
 library "user32.dll"
+  fn w_ask_system(what: int32, more: int32, out: bytes, how: int32) -> int32 = "SystemParametersInfoW"
   fn w_register(about: bytes) -> int32 = "RegisterClassExW"
   fn w_create(more: int32, kind: bytes, title: bytes, style: int, x: int32, y: int32, w: int32, h: int32, parent: int, menu: int, program: int, extra: int) -> int = "CreateWindowExW"
   fn w_destroy(window: int) -> int32 = "DestroyWindow"
@@ -307,6 +308,18 @@ fn is_windows_light() -> bool
   if w_setting(-2147483647, "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "AppsUseLightTheme", 16, 0, value, size) != 0
     return true
   return get_int32(value, 0) != 0
+
+# Whether the person turned the animations of the system off.
+fn is_system_calm() -> bool
+  if platform() == "mac"
+    return is_mac_calm()
+  if platform() == "linux"
+    return is_linux_calm()
+  if platform() != "windows"
+    return false
+  let moves = bytes(4)
+  # 4162 is SPI_GETCLIENTAREAANIMATION.
+  return w_ask_system(4162, 0, moves, 0) != 0 and get_int32(moves, 0) == 0
 
 # Opens a window, or gives back none when Windows gives none. With `plain`, or without Vulkan, the processor draws. `scenes` is for a
 # window with shaders, which scenes.na goes on with.

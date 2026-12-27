@@ -167,6 +167,8 @@ record Input
   tells=false
   # How far the clock of a script is ahead, in microseconds.
   skipped=0
+  # What the step `motion` of a script says, for `Ui.motion`.
+  motion=""
   tapped=-1
   brief=false
   # Whether a click elsewhere or the like comes next, so that a box which waits for its end gives what is in it now.
@@ -297,6 +299,8 @@ record Ui
   copied=""
   pointer=Pointer.arrow
   patience=0.5
+  # "less" when parts of the window should jump instead of moving, "full" when they should move, and "" for what the system says.
+  motion=""
   open=-1
   modal=-1
   # The rest is for the widgets themselves. The text box: how far its text is moved to the left, the text that it gave back
@@ -3196,6 +3200,12 @@ fn save_pdf(window: Window, paper: Paper, file: text) or mistake
 #     let wide = noice.smooth(ui, "side", side_width, 0.2)
 fn smooth(ui: Ui, name: text, to: number, seconds: number) -> number
   return do_smooth(ui, name, to, seconds)
+
+# Whether things should jump to their place instead of moving there, because motion makes some people sick. `smooth` does it by
+# itself, so ask this only before something that moves in another way. It follows the settings of Windows, macOS and Linux desktops,
+# and `ui.motion` goes before them: "less" or "full", for an app that has a switch of its own.
+fn moves_less(ui: Ui) -> bool
+  return does_move_less(ui)
 
 # True once in so many seconds, the first time right away. The window waits for exactly that long, so a clock or a chart that
 # changes once a second costs next to nothing. Call it in every frame.

@@ -210,6 +210,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `frame_seconds(window) -> number`: since the last frame, for what moves
 - `screen_rate(window) -> int`: how many pictures a second the screen shows, such as 60 or 120. 0 when the system doesn't say it
 - `smooth(ui, name: text, to, seconds) -> number`: goes to a new value in so many seconds instead of jumping there
+- `moves_less(ui) -> bool`: whether the person asked for less motion. `smooth` follows it by itself
 - `set_name(ui, name: text)`: says which thing the next widgets belong to, for rows that come and go
 - `start_off(ui, off: bool)`, `end_off(ui)`: the widgets up to `end_off` are gray and don't work while `off` is true
 - `start_still(ui, part: Still, what: text) -> bool`, `end_still(ui, part: Still)`: builds a part of the window only when `what` changed. See [WIDGETS.md](WIDGETS.md#parts-that-stay-as-they-are)

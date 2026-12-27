@@ -129,6 +129,12 @@ fn main()
 
 A part that is 0.0 wide takes the rest of the row, so the closed one is left out. The first time, the value is there right away, so nothing moves when the window opens. Each value has a name of its own, and in a list `set_name` tells the rows apart. For a color, use it as the way between two: `noice.mixed(ui.raised, ui.main, noice.smooth(ui, "on", 1.0, 0.15))`.
 
+### Less motion
+
+Things that move make some people dizzy or sick, so Windows, macOS and Linux desktops have a switch for less motion. `smooth` follows it and gives the new value at once. For what moves in another way, such as with `frame_seconds`, ask `noice.moves_less(ui)` first and show the end of the animation right away.
+
+An app with a switch of its own sets `ui.motion` to `"less"` or `"full"`, which goes before what the system says. On Android, that is the only way for now. To see it in a script, use the step `motion less`.
+
 ## A loop of your own
 
 `open_app` and `next_frame` are enough for most programs. A loop of your own is for several windows, and for games that decide themselves when to draw:

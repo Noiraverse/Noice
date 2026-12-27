@@ -176,6 +176,7 @@ fn try_desk(t: Test) or mistake
     if not told
       told = true
       same(t, "that the person likes dark apps", text(noice.system_is_light()), "false")
+      same(t, "that the person wants less motion", text(noice.moves_less(noice.Ui())), "true")
       same(t, "a message", text(noice.tell_person(window, "Export", "1 < 2 & more")), "true")
       same(t, "another message", text(noice.tell_person(window, "", "đỏ")), "true")
     let now = noice.tray_menu(window, "samples/cat.png", "My clock", ["Open", "-", "Sound_off", "Quit"])

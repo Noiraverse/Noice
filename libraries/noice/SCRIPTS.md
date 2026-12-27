@@ -23,6 +23,7 @@ A script does what a person would do. The environment variable `NOICE_SCRIPT` na
 | `turn 30,-5` | Moves the mouse 30 steps to the right and 5 up while the program holds it with `noice.hold_mouse` |
 | `wait 500` | Lets milliseconds go by, for something that loads or moves, or for a program that saves by itself |
 | `skip 60000` | Moves the clock of `noice.every` and `noice.frame_seconds` ahead by so many milliseconds, without waiting. `clock()` stays as it is |
+| `motion less`, `motion full` | As if the person had asked the system for [less motion](WINDOWS.md#less-motion), or not. A script begins with `full`, whatever the computer says |
 | `size 800 600` | Makes the window another size, in the dots that the program counts with. In a loop of your own, `window.w` and `ui.w` follow it only after `noice.fit_window`, as when a person does it |
 | `drop 120,40 cat.png` | Drops a file from another program at this place |
 | `window Tools` | All steps after it, `show` and `save` too, are for the window with this title. `window 1` goes back to the first one, which `skip` and `tray` need |

@@ -796,6 +796,14 @@ fn is_mac_light() -> bool
   o_end(pool)
   return out
 
+fn is_mac_calm() -> bool
+  if platform() != "mac"
+    return false
+  let pool = o_begin()
+  let out = is_so(mac_ask(mac_class("NSWorkspace"), "sharedWorkspace"), "accessibilityDisplayShouldReduceMotion")
+  o_end(pool)
+  return out
+
 # Such as "vi_VN", from "vi-VN" or "zh-Hans-CN".
 fn mac_language() -> text
   if platform() != "mac"

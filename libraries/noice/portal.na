@@ -29,28 +29,56 @@ fn is_linux_light() -> bool
   let waits = light_waits
   let bus = open_bus()
   if bus
-    let body: [int] = []
-    add_word(body, "org.freedesktop.appearance")
-    add_word(body, "color-scheme")
     let time = 100
     if first
       time = 500
-    let answer = ask_bus(bus, "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Settings", "Read", "ss", body, time)
-    if answer
-      # The value is in a box in a box.
-      let kind = signs_in(answer)
-      while kind == "v"
-        kind = signs_in(answer)
-      # 1 is dark, 2 is light, and 0 means that the person didn't say.
-      if kind == "u"
-        light = whole_in(answer) != 1
-        waits = light_counts
+    # 1 is dark, 2 is light, and 0 means that the person didn't say.
+    let answer = ask_setting(bus, "org.freedesktop.appearance", "color-scheme", time)
+    if answer >= 0
+      light = answer != 1
+      waits = light_counts
     close_bus(bus)
   let word = "light"
   if not light
     word = "dark"
   set_variable("NOICE_LIGHT", f"{word} {clock() + waits}")
   return light
+
+# A number or a yes or no from the settings of the desktop, or -1 when it doesn't have that one.
+fn ask_setting(bus: Bus, group: text, name: text, time: int) -> int
+  let body: [int] = []
+  add_word(body, group)
+  add_word(body, name)
+  let answer = ask_bus(bus, "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", "org.freedesktop.portal.Settings", "Read", "ss", body, time)
+  if not answer
+    return -1
+  # The value is in a box in a box.
+  let kind = signs_in(answer)
+  while kind == "v"
+    kind = signs_in(answer)
+  if kind != "u" and kind != "b"
+    return -1
+  return whole_in(answer)
+
+# Whether the person wants less motion. The answer counts for a while, because this is asked when something begins to move.
+fn is_linux_calm() -> bool
+  let known = split(c_variable("NOICE_CALM"), " ")
+  if length(known) == 2
+    let until = int(known[1]) else 0
+    if clock() < until
+      return known[0] == "yes"
+  let word = "no"
+  let bus = open_bus()
+  if bus
+    let less = ask_setting(bus, "org.freedesktop.appearance", "reduced-motion", 100)
+    if less == 1
+      word = "yes"
+    else if less < 0 and ask_setting(bus, "org.gnome.desktop.interface", "enable-animations", 100) == 0
+      # Desktops from before 2025 only have the switch of Gnome.
+      word = "yes"
+    close_bus(bus)
+  set_variable("NOICE_CALM", f"{word} {clock() + light_waits}")
+  return word == "yes"
 
 # The connection stays open, because some desktops take the message away when the program is gone.
 fn tell_on_linux(window: Window, title: text, what: text) -> bool
