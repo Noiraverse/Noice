@@ -2611,6 +2611,28 @@ fn may_lock_phone() -> bool
 fn ask_to_lock_phone() -> bool
   return asked_apps(ask_to_lock_there, "") != ""
 
+# What the bar at the top of an Android phone shows, and how its switches are. `battery` is in percent. `wifi` and `bluetooth` say whether they are
+# on, and `by_wifi` and `by_mobile` how the phone is in the internet now. The bars go from 0 to 4, and `mobile_bars` is -1 without a SIM card.
+# `turns` is whether the picture turns with the phone, `sound` is "on", "vibrate" or "silent", and `volume` is that of music. This and `brightness`
+# go from 0 to 1. `may_change` says whether the person lets this app change `brightness` and `turns`.
+record PhoneSwitches battery=0 charging=false saver=false airplane=false wifi=false by_wifi=false wifi_bars=0 by_mobile=false mobile_bars=-1 bluetooth=false has_torch=false torch=false turns=false sound="on" volume=0.0 brightness=0.0 may_change=false
+
+# How they are now. None until Android answered, which takes a moment after the first call, and on other systems. A change wakes the program
+# while the app can be seen. It needs `switches_phone` in `app.txt`.
+fn phone_switches(window: Window) -> PhoneSwitches?
+  return switches_of(window)
+
+# Changes one: "torch" and "turns" with 0 or 1, "sound" with 0 for silent, 1 for vibrate and 2 for on, and "volume" and "brightness" from 0 to 1.
+# It happens a moment later, and `phone_switches` then says how it is. False when the phone doesn't have it, or when the person has to allow
+# it first, on the page "change" of `open_phone_settings`. Android lets no app change the others.
+fn switch_phone(what: text, much: number) -> bool
+  return turn_phone_switch(what, much)
+
+# Opens a page of the settings of an Android phone: "internet", "bluetooth", "airplane", "battery", "all", or "change", where the person lets this app
+# change settings. False when it didn't work.
+fn open_phone_settings(page: text) -> bool
+  return open_settings_page(page)
+
 # A window that draws what a `Ui` wants, and tells it what the mouse, the keys and gamepads did. The widgets know
 # nothing of it.
 
@@ -2642,6 +2664,7 @@ fn ask_to_lock_phone() -> bool
 #                    but the person didn't choose anything
 #   went_home        on Android, for an app that is the home screen: true for one frame when the person goes there while it is
 #                    open already. `was_home` says whether it was in front before that, so the person didn't come from another app
+#   own_bar          on Android: hides the bar with the clock at the top while this app is in front, for a program that draws its own
 #   behind_bars, edges  on Android: with `behind_bars`, the window also has what is under the clock and under the buttons of the
 #                    phone. `edges` says how much that is on the left, at the top, on the right and at the bottom. Elsewhere it
 #                    is always four times 0
@@ -2678,6 +2701,7 @@ record Window
   was_home=false
   has_keys=false
   behind_bars=false
+  own_bar=false
   edges:[number]
   hidden=false
   tray: Tray

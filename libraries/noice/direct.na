@@ -20,6 +20,7 @@ use onto
 use pads
 use portal
 use bus
+use desktop
 use plain
 use png
 use records
@@ -95,7 +96,6 @@ library "user32.dll"
   fn w_screen(window: int, how: int32) -> int = "MonitorFromWindow"
   fn w_screen_at(area: bytes, how: int32) -> int = "MonitorFromRect"
   fn w_about_screen(screen: int, about: bytes) -> int32 = "GetMonitorInfoW"
-  fn w_open_clipboard(window: int) -> int32 = "OpenClipboard"
   fn w_close_clipboard() -> int32 = "CloseClipboard"
   fn w_empty_clipboard() -> int32 = "EmptyClipboard"
   fn w_clipboard(kind: int32) -> int = "GetClipboardData"
@@ -1264,7 +1264,7 @@ fn direct_clipboard() -> text
     return replace(asked_copies(paste_text, ""), "\r\n", "\n")
   if platform() != "windows"
     return replace(what_was_copied(false), "\r\n", "\n")
-  if w_open_clipboard(0) == 0
+  if not wait_for_clipboard(0)
     return ""
   # 13 is a text with two bytes for each letter.
   let room = w_clipboard(13)
@@ -1287,7 +1287,7 @@ fn put_on_clipboard(what: text) -> bool
     return keep_copy(replace(what, "\r\n", "\n"), false)
   let all = wide(replace(replace(what, "\r\n", "\n"), "\n", "\r\n"))
   let room = w_room(2, length(all))
-  if room == 0 or w_open_clipboard(0) == 0
+  if room == 0 or not wait_for_clipboard(0)
     return false
   vk_copy_in(w_lock(room), all, length(all))
   w_unlock(room)

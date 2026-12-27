@@ -103,6 +103,7 @@ const widget_changed = 5
 const widget_added = 6
 const own_words = 7
 const app_changed = 8
+const switches_now = 9
 const ask_for_text = 1
 const ask_for_secret = 2
 const ask_to_close = 3
@@ -117,6 +118,8 @@ const show_widget = 11
 const touch_widget = 12
 const new_widget = 13
 const drop_widget = 14
+const own_bar_at_top = 15
+const hear_switches = 16
 
 # An event of its own, for `window.went_home`.
 const home_again = 40001
@@ -181,6 +184,10 @@ record Phone
   # What the button for going back does: whether a menu or a dialog is open, and whether the program wants it.
   open=false
   takes_back=false
+  # Whether Android's bar at the top is hidden. Then whether the program asked for the switches, and how they are once Android said it.
+  own_bar=false
+  asked_switches=false
+  switches:PhoneSwitches?
   # Whether the window has the whole screen, and what is under the bars of the phone, in its dots.
   behind=false
   under:[int]
@@ -638,6 +645,9 @@ fn take_keys(d: Direct, y: Wayland, phone: Phone, what: int, at: int, size: int)
     later(d, add_event(d, java_came), from_bytes(slice(phone.said, at, at + size)))
   else if what == app_changed and size > 0
     later(d, add_event(d, app_news), from_bytes(slice(phone.said, at, at + size)))
+  else if what == switches_now and size > 0
+    phone.switches = read_switches(from_bytes(slice(phone.said, at, at + size)))
+    note(d, 518)
   else if what == widget_added and size == 4
     let e = add_event(d, widget_came)
     put_int32(e, 24, said_number(phone, at))
@@ -674,6 +684,9 @@ fn linux_key(key: int) -> int
 # Takes what happened. Without a screen the app isn't seen, so the program rests here until it is.
 fn look_at_phone(window: Window, d: Direct, y: Wayland, phone: Phone)
   phone.takes_back = window.takes_back
+  if phone.own_bar != window.own_bar
+    phone.own_bar = window.own_bar
+    ask_keys(phone, own_bar_at_top, [pick_int(window.own_bar, 1, 0)])
   if phone.behind != window.behind_bars
     phone.behind = window.behind_bars
     fit_phone(d, y, phone)
@@ -919,6 +932,8 @@ const list_widgets = 18
 const look_of_widget = 19
 const picture_of_widget = 20
 const own_question = 21
+const turn_switch = 22
+const open_page = 23
 
 # Longer answers than this don't come.
 const largest_copy = 16777216
@@ -975,6 +990,81 @@ fn borrowed_picture(window: Window, number: int) -> Painting?
   # Without this, a smaller one would be read without mixing its dots. It has no copies at a half and so on.
   can_shrink(window, out.picture, false, true)
   return out
+
+# The first call asks for them, and Android answers a moment later.
+fn switches_of(window: Window) -> PhoneSwitches?
+  if platform() != "android" or not window.direct
+    return none
+  let phone = wayland_of(window).phone
+  if not phone
+    return none
+  if not phone.asked_switches
+    phone.asked_switches = true
+    ask_keys(phone, hear_switches, [])
+  return copy(phone.switches)
+
+# From the lines that `Switches.java` of Noira writes.
+fn read_switches(said: text) -> PhoneSwitches
+  let out = PhoneSwitches()
+  for line in lines(said)
+    let words = split(line, " ")
+    if length(words) != 2
+      continue
+    let word = words[0]
+    let much = int(words[1]) else 0
+    let on = much == 1
+    if word == "battery"
+      out.battery = much
+    else if word == "charging"
+      out.charging = on
+    else if word == "saver"
+      out.saver = on
+    else if word == "airplane"
+      out.airplane = on
+    else if word == "bluetooth"
+      out.bluetooth = on
+    else if word == "turns"
+      out.turns = on
+    else if word == "wifi"
+      out.wifi = on
+    else if word == "by_wifi"
+      out.by_wifi = on
+    else if word == "by_mobile"
+      out.by_mobile = on
+    else if word == "wifi_bars"
+      out.wifi_bars = much
+    else if word == "mobile_bars"
+      out.mobile_bars = much
+    else if word == "torch"
+      out.has_torch = much >= 0
+      out.torch = on
+    else if word == "sound"
+      out.sound = copy(["silent", "vibrate", "on"][clamp(much, 0, 2)])
+    else if word == "volume"
+      out.volume = number(much) / 1000.0
+    else if word == "brightness"
+      out.brightness = number(much) / 1000.0
+    else if word == "may_change"
+      out.may_change = on
+  return out
+
+fn turn_phone_switch(what: text, much: number) -> bool
+  let known = ["torch", "turns", "sound", "volume", "brightness"]
+  let at = find(known, what)
+  if at < 0
+    stop("noice.switch_phone knows " + join(known, ", ") + ", and not \"" + what + "\"")
+  let value = int(much + 0.5)
+  if at >= 3
+    value = int(clamp(much, 0.0, 1.0) * 1000.0 + 0.5)
+  let said = asked_java("NOIRA_APPS", turn_switch, f"{what} {value}")
+  return length(said) == 1
+
+fn open_settings_page(page: text) -> bool
+  let known = ["internet", "bluetooth", "airplane", "battery", "change", "all"]
+  if find(known, page) < 0
+    stop("noice.open_phone_settings knows " + join(known, ", ") + ", and not \"" + page + "\"")
+  let said = asked_java("NOIRA_APPS", open_page, page)
+  return length(said) == 1
 
 fn own_java(question: text) -> bytes
   return asked_java("NOIRA_APPS", own_question, question)
