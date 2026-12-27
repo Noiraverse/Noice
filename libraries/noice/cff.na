@@ -1,29 +1,37 @@
 # The outlines in most .otf files. Each letter is a small program that draws lines and bends, and shares parts with others.
-# Adobe's "The Type 2 Charstring Format" and "The Compact Font Format Specification" describe it.
+# Adobe's "The Type 2 Charstring Format" and "The Compact Font Format Specification" describe it. Fonts whose letters can be more or
+# less bold, such as the Chinese ones of new Androids, have a second form of it, CFF2:
+# https://learn.microsoft.com/en-us/typography/opentype/spec/cff2
 use font
 use files
 
 # Where the letters, the parts that all of them share, and the parts of each group of letters begin. `chosen` is where the
 # file says which group a letter is in, or 0 for a font with only one group. A list of parts at 0 is empty.
-record Outlines letters=0 shared=0 own:[int] chosen=0
+# `count_size` is how many bytes say how long a list is: 2, or 4 in the second form. There, `much` says for each group of numbers how
+# much of each change counts.
+record Outlines letters=0 shared=0 own:[int] chosen=0 count_size=2 much:[Changes]
+
+record Changes parts:[number]
 
 # While a letter is drawn. `stack` are the numbers that the next step works with, `m` is as in `add_outline`, and `left` is
 # how many steps a letter may still take, so that a broken file comes to an end.
-record Pen x=0.0 y=0.0 from_x=0.0 from_y=0.0 stems=0 left=100000 done=false stack:[number] m:[number]
+record Pen x=0.0 y=0.0 from_x=0.0 from_y=0.0 stems=0 left=100000 done=false changes=0 stack:[number] m:[number]
 
 # A list in the file: how many things are in it, how wide each place is, and then the places.
-fn count_in(data: text, at: int) -> int
+fn count_in(data: text, at: int, size: int) -> int
   if at <= 0
     return 0
+  if size == 4
+    return long_at(data, at)
   return short_at(data, at)
 
 # Where thing `i` of a list begins. The one after the last is the end of the list.
-fn thing_at(data: text, at: int, i: int) -> int
-  let count = count_in(data, at)
+fn thing_at(data: text, at: int, i: int, size: int) -> int
+  let count = count_in(data, at, size)
   if count == 0
-    return at + 2
-  let wide = byte_at(data, at + 2)
-  return at + 2 + (count + 1) * wide + wide_at(data, at + 3 + i * wide, wide)
+    return at + size
+  let wide = byte_at(data, at + size)
+  return at + size + (count + 1) * wide + wide_at(data, at + size + 1 + i * wide, wide)
 
 fn wide_at(data: text, at: int, wide: int) -> int
   let out = 0
@@ -38,7 +46,7 @@ fn numbers_of(data: text, from: int, to: int, which: int) -> [int]
   while i < min(to, length(data))
     let b = byte_at(data, i)
     i += 1
-    if b <= 21
+    if b <= 22 or b == 24
       let name = b
       if b == 12
         name = 1200 + byte_at(data, i)
@@ -74,16 +82,23 @@ fn numbers_of(data: text, from: int, to: int, which: int) -> [int]
 # Where the letters begin and end in the outlines of a large file, which are at `at` and have `size` bytes.
 fn find_gap(file: text, at: int, size: int, gap: [int])
   let data = bytes_in_file(file, at, min(size, 65536))
-  let names = byte_at(data, 2)
-  let tops = thing_at(data, names, count_in(data, names))
-  let found = numbers_of(data, thing_at(data, tops, 0), thing_at(data, tops, 1), 17)
+  let count_size = 2
+  let top = byte_at(data, 2)
+  let top_end = top + short_at(data, 3)
+  if byte_at(data, 0) == 2
+    count_size = 4
+  else
+    let tops = thing_at(data, top, count_in(data, top, 2), 2)
+    top = thing_at(data, tops, 0, 2)
+    top_end = thing_at(data, tops, 1, 2)
+  let found = numbers_of(data, top, top_end, 17)
   if length(found) == 0 or found[0] <= 0
     return
-  let head = bytes_in_file(file, at + found[0], 3)
-  let count = short_at(head, 0)
-  let wide = byte_at(head, 2)
-  let places = found[0] + 2 + (count + 1) * wide
-  let last = bytes_in_file(file, at + found[0] + 3 + count * wide, wide)
+  let head = bytes_in_file(file, at + found[0], count_size + 1)
+  let count = count_in(from_bytes([0]) + head, 1, count_size)
+  let wide = byte_at(head, count_size)
+  let places = found[0] + count_size + (count + 1) * wide
+  let last = bytes_in_file(file, at + found[0] + count_size + 1 + count * wide, wide)
   if count == 0 or last == ""
     return
   gap[0] = places + 1
@@ -95,13 +110,25 @@ fn past(gap: [int], at: int) -> int
     return at - gap[1] + gap[0]
   return at
 
-fn read_outlines(data: text, at: int, gap: [int]) -> Outlines or mistake
-  let names = at + byte_at(data, at + 2)
-  let tops = thing_at(data, names, count_in(data, names))
-  let texts = thing_at(data, tops, count_in(data, tops))
-  let out = Outlines(shared=thing_at(data, texts, count_in(data, texts)))
-  let top = thing_at(data, tops, 0)
-  let top_end = thing_at(data, tops, 1)
+# `places` are where a letter is between thin and bold, from `usual_weight`.
+fn read_outlines(data: text, at: int, gap: [int], places: [number]) -> Outlines or mistake
+  let out = Outlines()
+  let top = at + byte_at(data, at + 2)
+  let top_end = top + short_at(data, at + 3)
+  if byte_at(data, at) == 2
+    out.count_size = 4
+    out.shared = top_end
+    let store = numbers_of(data, top, top_end, 24)
+    if length(store) > 0
+      # Its length comes first.
+      out.much = changes_in(data, at + past(gap, store[0]) + 2, places)
+  else
+    let tops = thing_at(data, top, count_in(data, top, 2), 2)
+    let texts = thing_at(data, tops, count_in(data, tops, 2), 2)
+    out.shared = thing_at(data, texts, count_in(data, texts, 2), 2)
+    top = thing_at(data, tops, 0, 2)
+    top_end = thing_at(data, tops, 1, 2)
+  let size = out.count_size
   let letters = numbers_of(data, top, top_end, 17)
   if length(letters) == 0
     fail "the outlines in this font are broken"
@@ -111,11 +138,86 @@ fn read_outlines(data: text, at: int, gap: [int]) -> Outlines or mistake
     push(out.own, own_parts(data, at, top, top_end, gap))
     return out
   let list = at + past(gap, groups[0])
-  for i in 0..min(count_in(data, list), 256)
-    push(out.own, own_parts(data, at, thing_at(data, list, i), thing_at(data, list, i + 1), gap))
+  for i in 0..min(count_in(data, list, size), 256)
+    push(out.own, own_parts(data, at, thing_at(data, list, i, size), thing_at(data, list, i + 1, size), gap))
   let chosen = numbers_of(data, top, top_end, 1237)
   if length(chosen) > 0
     out.chosen = at + past(gap, chosen[0])
+  return out
+
+# How much each change counts, for each group of numbers in the list of changes at `at`. A change belongs to a region: it begins somewhere
+# between thin and bold, is there entirely at its peak, and is gone at its end.
+# https://learn.microsoft.com/en-us/typography/opentype/spec/otvarcommonformats
+fn changes_in(data: text, at: int, places: [number]) -> [Changes]
+  let regions = at + long_at(data, at + 2)
+  let ways = short_at(data, regions)
+  let all: [number] = []
+  for i in 0..min(short_at(data, regions + 2), 4096)
+    let much = 1.0
+    for k in 0..min(ways, 16)
+      let one = regions + 4 + (i * ways + k) * 6
+      let begin = number(signed_at(data, one)) / 16384.0
+      let peak = number(signed_at(data, one + 2)) / 16384.0
+      let end = number(signed_at(data, one + 4)) / 16384.0
+      let here = 0.0
+      if k < length(places)
+        here = places[k]
+      if peak == 0.0 or begin > peak or peak > end or begin < 0.0 and end > 0.0 or here == peak
+        continue
+      if here <= begin or here >= end
+        much = 0.0
+      else if here < peak
+        much *= (here - begin) / (peak - begin)
+      else
+        much *= (end - here) / (end - peak)
+    push(all, much)
+  let out: [Changes] = []
+  for i in 0..min(short_at(data, at + 6), 4096)
+    let group = at + long_at(data, at + 8 + i * 4)
+    let one = Changes()
+    for k in 0..min(short_at(data, group + 4), 512)
+      let region = short_at(data, group + 6 + k * 2)
+      if region < length(all)
+        push(one.parts, all[region])
+      else
+        push(one.parts, 0.0)
+    push(out, one)
+  return out
+
+# Where a font that can be more or less bold has its usual letters: for each way in which it can change, a number from -1 to 1, with 0 for
+# the letters that are in the file. `ways` is its part fvar, and `bends` its part avar, or 0.
+fn usual_weight(data: text, ways: int, bends: int) -> [number]
+  let out: [number] = []
+  if ways == 0
+    return out
+  let first = ways + short_at(data, ways + 4)
+  let count = min(short_at(data, ways + 8), 16)
+  let list = bends + 8
+  for i in 0..count
+    let at = first + i * short_at(data, ways + 10)
+    let place = 0.0
+    if slice(data, at, min(at + 4, length(data))) == "wght"
+      let low = number(signed_at(data, at + 4))
+      let usual = number(signed_at(data, at + 8))
+      let high = number(signed_at(data, at + 12))
+      if usual < 400.0 and high > usual
+        place = min((400.0 - usual) / (high - usual), 1.0)
+      else if usual > 400.0 and low < usual
+        place = max((400.0 - usual) / (usual - low), -1.0)
+    if bends != 0
+      # Pairs of numbers: a place, and where it goes.
+      let pairs = short_at(data, list)
+      let bent = place
+      for k in 1..min(pairs, 256)
+        let from = number(signed_at(data, list + 2 + k * 4 - 4)) / 16384.0
+        let to = number(signed_at(data, list + 2 + k * 4)) / 16384.0
+        if place >= from and place <= to and to > from
+          let from_goes = number(signed_at(data, list + 2 + k * 4 - 2)) / 16384.0
+          let to_goes = number(signed_at(data, list + 2 + k * 4 + 2)) / 16384.0
+          bent = from_goes + (to_goes - from_goes) * (place - from) / (to - from)
+      place = bent
+      list += 2 + pairs * 4
+    push(out, place)
   return out
 
 # The parts that only the letters of one group share.
@@ -134,6 +236,17 @@ fn group_of(data: text, o: Outlines, which: int) -> int
     return 0
   if byte_at(data, o.chosen) == 0
     return byte_at(data, o.chosen + 1 + which)
+  if byte_at(data, o.chosen) == 4
+    # The same as below with wider numbers.
+    let first = 0
+    let end = long_at(data, o.chosen + 1)
+    while first + 1 < end
+      let middle = (first + end) // 2
+      if long_at(data, o.chosen + 5 + middle * 6) <= which
+        first = middle
+      else
+        end = middle
+    return short_at(data, o.chosen + 9 + first * 6)
   # Ranges: the first letter of each, and its group.
   let low = 0
   let high = short_at(data, o.chosen + 1)
@@ -148,15 +261,15 @@ fn group_of(data: text, o: Outlines, which: int) -> int
 # Adds the lines of a letter, like `add_outline`.
 fn draw_steps(font: Font, o: Outlines, which: int, m: [number], lines: [number])
   let data = font.data
-  if which >= count_in(data, o.letters)
+  if which >= count_in(data, o.letters, o.count_size)
     return
   let own = 0
   let group = group_of(data, o, which)
   if group < length(o.own)
     own = o.own[group]
   let pen = Pen(m=copy(m))
-  let from = thing_at(data, o.letters, which)
-  let to = thing_at(data, o.letters, which + 1)
+  let from = thing_at(data, o.letters, which, o.count_size)
+  let to = thing_at(data, o.letters, which + 1, o.count_size)
   if font.file == ""
     take_steps(data, data, o, own, from, to, pen, lines, 0)
   else
@@ -197,7 +310,7 @@ fn take_steps(data: text, steps: text, o: Outlines, own: int, from: int, to: int
       let list = own
       if b == 29
         list = o.shared
-      let count = count_in(data, list)
+      let count = count_in(data, list, o.count_size)
       let part = -1
       if length(pen.stack) > 0
         part = int(pop(pen.stack)) + 107
@@ -206,10 +319,17 @@ fn take_steps(data: text, steps: text, o: Outlines, own: int, from: int, to: int
         else if count >= 1240
           part += 1131 - 107
       if part >= 0 and part < count and deep < 10
-        take_steps(data, data, o, own, thing_at(data, list, part), thing_at(data, list, part + 1), pen, lines, deep + 1)
+        take_steps(data, data, o, own, thing_at(data, list, part, o.count_size), thing_at(data, list, part + 1, o.count_size), pen, lines, deep + 1)
       continue
     if b == 11
       return
+    if o.count_size == 4 and b == 15
+      pen.changes = int(given(pen, length(pen.stack) - 1))
+      pen.stack = []
+      continue
+    if o.count_size == 4 and b == 16
+      change_numbers(pen, o)
+      continue
     if b == 14
       pen.done = true
       return
@@ -225,6 +345,24 @@ fn take_steps(data: text, steps: text, o: Outlines, own: int, from: int, to: int
     else
       draw_step(pen, lines, b)
     pen.stack = []
+
+# On the stack are some numbers, then the changes of the first one, those of the second one and so on, and then how many numbers there are.
+fn change_numbers(pen: Pen, o: Outlines)
+  if length(pen.stack) == 0
+    return
+  let count = int(pop(pen.stack))
+  let each = 0
+  if pen.changes >= 0 and pen.changes < length(o.much)
+    each = length(o.much[pen.changes].parts)
+  let first = length(pen.stack) - count * (each + 1)
+  if count < 0 or first < 0
+    pen.done = true
+    return
+  for i in 0..count
+    for k in 0..each
+      pen.stack[first + i] += pen.stack[first + count + i * each + k] * o.much[pen.changes].parts[k]
+  for i in 0..count * each
+    pop(pen.stack)
 
 # The number `i` of the step, and 0 for one that is missing.
 fn given(pen: Pen, i: int) -> number

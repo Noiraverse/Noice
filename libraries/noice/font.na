@@ -164,10 +164,14 @@ fn read_font(data: text, which: int, gap: [int]) -> Font or mistake
   if head == 0 or across == 0 or most == 0 or out.widths == 0
     fail "this isn't a .ttf or .otf file"
   let steps = part_at(data, start, "CFF ")
+  let places: [number] = []
+  if steps == 0
+    steps = part_at(data, start, "CFF2")
+    places = usual_weight(data, part_at(data, start, "fvar"), part_at(data, start, "avar"))
   if (out.outlines == 0 or out.places == 0) and out.strikes == 0 and part_at(data, start, "sbix") == 0
     if steps == 0
       fail "this font has no outlines that Noice can read"
-    out.steps = try read_outlines(data, steps, gap)
+    out.steps = try read_outlines(data, steps, gap, places)
   out.em = max(1, short_at(data, head + 18))
   out.heads = [head, across, most]
   out.long = short_at(data, head + 50) != 0
@@ -192,7 +196,7 @@ fn font_in(file: text, which: int) -> Font or mistake
   return try read_font(try read_file(file), which, [0, 0, 0])
 
 # The parts of a font that say something about all letters.
-const small_parts = "head hhea maxp cmap hmtx loca GSUB GPOS GDEF COLR CPAL CBLC kern"
+const small_parts = "head hhea maxp cmap hmtx loca GSUB GPOS GDEF COLR CPAL CBLC kern fvar avar"
 
 # The font in a large file without its outlines and pictures. `gap` gets where the outlines of an .otf file begin and end,
 # counted from the start of their part, and how much further they are in the file. "" when the file is broken, or when so
@@ -223,7 +227,7 @@ fn little_font(file: text, which: int, gap: [int]) -> text
     let from = long_at(list, i * 16 + 8)
     let size = long_at(list, i * 16 + 12)
     let part = ""
-    if name == "CFF "
+    if name == "CFF " or name == "CFF2"
       find_gap(file, from, size, gap)
       if gap[1] == 0
         return ""
