@@ -1,4 +1,5 @@
 use look
+use faults
 use system
 # Needs Noira 0.3.59 or newer.
 # Noice: buttons, sliders, lists and text boxes, a pixel font, and a window to draw them in. A program says `use noice`
@@ -646,6 +647,8 @@ record Ui
   icons:[Icon]
   icon_of:{text: int}
   said:[Said]
+  # The texts in widgets, which `said` leaves out.
+  inked:[Said]
   # Where the short messages begin and end in `said`, and those of the last frame while this one isn't finished.
   messages_from=0
   messages_to=0
@@ -2893,6 +2896,12 @@ fn must(worked: bool)
 #   button "Save" at 20,60 80x26, off
 fn describe(ui: Ui) -> text
   return described(ui.said)
+
+# What is wrong with the last frame of `ui`, one line for each: texts that are cut, widgets that lie on each other, go out of the
+# window, are too small to hit or have no name, and letters that the font lacks. Empty when all is well. It needs
+# `noice.Ui(tells=true)`. The step `faults` of a script also finds colors that are hard to read, because it has a picture.
+fn faults(ui: Ui) -> [text]
+  return faults_of(ui.said, number(ui.w), number(ui.h), ui.scale, ui.open >= 0)
 
 # Does one step in a test, in place of a person: it puts the step into `input` for the next `begin`. Widgets are found by
 # their name in the last frame, so `ui` has to be a `noice.Ui(tells=true)`. The program ends when nothing has that name.

@@ -247,7 +247,7 @@ fn put_line(ui: Ui, what: text, left: number, at: [number], size: number, color:
     # Before the widget that it may be the name of.
     told = length(ui.said)
     note_missing(ui, font_of(ui), what)
-    say_text(ui, what, seen_left(ui, left, width_of(font_of(ui), what) * size), at[1] + 1.0, width_of(font_of(ui), what) * size, line_high(font_of(ui)) * size)
+    say_text(ui, what, seen_left(ui, left, width_of(font_of(ui), what) * size), at[1] + 1.0, width_of(font_of(ui), what) * size, line_high(font_of(ui)) * size, color)
     if length(ui.said) == told
       told = -1
   push(level.late, Late(what=copy(what), left=left, top=at[1], size=size, color=color, told=told))

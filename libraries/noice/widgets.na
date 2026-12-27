@@ -680,6 +680,7 @@ fn do_pixel_color(ui: Ui, font: Shapes, color: int, left: number, top: number, w
   let high = h - 6.0 - box_high(font)
   let wide = w - 26.0
   put_widget(ui, a_color, "", left, top, wide, high)
+  say_name(ui, "Shades")
   if ui.click and ui.over == me
     ui.held = me
   if ui.held == me
@@ -695,6 +696,7 @@ fn do_pixel_color(ui: Ui, font: Shapes, color: int, left: number, top: number, w
         ui.step = 0
       tint[2] = to
   let bar = put_widget(ui, a_color, "", left + w - 20.0, top, 20.0, high)
+  say_name(ui, "Hues")
   if ui.click and ui.over == bar
     ui.held = bar
   if ui.held == bar
@@ -714,6 +716,8 @@ fn do_pixel_color(ui: Ui, font: Shapes, color: int, left: number, top: number, w
     typed = ui.hex
   let box_me = ui.count
   let now = pixel_edit(ui, font, typed, left + 32.0, top + h - box_high(font), w - 32.0)
+  if ui.tells
+    say_called(ui, "Color")
   if ui.focus == box_me
     ui.hex_of = box_me
     ui.hex = now

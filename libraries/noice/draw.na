@@ -32,6 +32,9 @@ fn before_drawing(window: Window, ui: Ui)
     let script = window.script
     for each in ui.said
       push(script.said, copy(each))
+    for each in ui.inked
+      push(script.inked, copy(each))
+    script.open = script.open or ui.open >= 0
   if window.lost or window.handle == 0
     return
   if length(ui.pictures) > 0
@@ -121,7 +124,7 @@ fn no_picture(ui: Ui, left: number, top: number, w: number, h: number)
   line(ui, x, y + high, x + wide, y, 1.5, ui.quiet)
   lines_through(ui, [x, y, x + wide, y, x + wide, y + high, x, y + high], true, 1.5, ui.quiet)
   if ui.tells
-    say_text(ui, "picture that can't be read", left, top, w, h)
+    say_text(ui, "picture that can't be read", left, top, w, h, -1)
 
 fn do_draw_picture(window: Window, which: int, left: number, top: number, w: number, h: number)
   if window.lost or window.handle == 0

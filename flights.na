@@ -10,6 +10,7 @@ fn main()
   let booked = ""
   while noice.next_frame(window, ui, [])
     kind = noice.dropdown(ui, ["one-way flight", "return flight"], kind)
+    noice.named(ui, "Kind of flight")
     noice.wrong_next(ui, day_of(start) == 0)
     start = noice.edit(ui, start, "Day.Month.Year")
     noice.start_off(ui, kind == 0)

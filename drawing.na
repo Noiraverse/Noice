@@ -68,8 +68,10 @@ fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Inp
 
   page.value = noice.pixel_slider(ui, font, "Amount", page.value, 0.0, 1.0, 20.0, 186.0, 210.0)
   page.name = noice.pixel_edit(ui, font, page.name, 20.0, 220.0, 210.0)
+  noice.named(ui, "Name")
   page.on = noice.pixel_check(ui, font, "Smooth letters", page.on, 20.0, 258.0)
   page.pick = noice.pixel_dropdown(ui, font, ["Cream", "Slate", "Night"], page.pick, 250.0, 186.0, 210.0)
+  noice.named(ui, "Color")
   noice.pixel_button(ui, font, "A button", noice.Look(main=true), 250.0, 220.0, 100.0)
   noice.pixel_button(ui, font, "Another", noice.Look(), 360.0, 220.0, 100.0)
   noice.finish(ui)

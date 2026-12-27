@@ -35,6 +35,7 @@ fn main()
     for i, each in app.all
       push(rows, [text(i + 1), each.name, noice.format_cents(total_of(each))])
     noice.table(ui, list, ["No.", "Customer", "Total"], rows)
+    noice.named(ui, "Invoices")
     noice.label(ui, app.said, 1.0)
     noice.end_column(ui)
     noice.start_column(ui, [])
@@ -93,7 +94,9 @@ fn page(window: noice.Window, ui: noice.Ui, app: App, it: Invoice, items: noice.
     # The person goes on in the new row.
     noice.focus_next(ui)
     app.adds = false
-  if noice.table(ui, items, ["What", "Count", "Price", "Total"], rows)
+  let changes = noice.table(ui, items, ["What", "Count", "Price", "Total"], rows)
+  noice.named(ui, "Items")
+  if changes
     for each in items.changes
       while each.row >= length(it.items)
         push(it.items, ["", "1", ""])

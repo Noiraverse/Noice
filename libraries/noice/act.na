@@ -35,11 +35,20 @@ record Said
   listed=false
   # All of a text that is cut on the screen, or "".
   whole=""
+  # For `faults`: what is left of a widget's text when it's cut, whether a text goes on behind the side of what holds it, the color of
+  # a text, or -1, and how large a widget is when all of it can be seen.
+  cut=""
+  sticks=false
+  color=-1
+  gray=false
+  wide=0.0
+  high=0.0
+  cell=false
 
 # In the order of their numbers in who.na.
 const kind_names = "area,button,slider,choice,check,text box,text area,tabs,number box,dropdown,menu,item,fold,table,color picker,divider,chart,reader,letters without a shape,tree,password box,link,date box,time box,shortcut box"
 
-fn say_widget(ui: Ui, kind: int, name: text, left: number, top: number, w: number, h: number)
+fn say_widget(ui: Ui, kind: int, name: text, left: number, top: number, w: number, h: number, wide: number, high: number)
   let off = false
   if ui.awake
     off = true
@@ -52,7 +61,7 @@ fn say_widget(ui: Ui, kind: int, name: text, left: number, top: number, w: numbe
     let beside = last.top < top + h and last.top + last.h > top and (last.left < left) == (ui.mirrored <= 0.0)
     if (above or beside) and not in_widget(ui.said, count - 1)
       called = copy(last.name)
-  push(ui.said, Said(kind=kind, name=called, left=left, top=top, w=w, h=h, widget=ui.count, off=off, front=ui.dialog >= 0))
+  push(ui.said, Said(kind=kind, name=called, left=left, top=top, w=w, h=h, widget=ui.count, off=off, front=ui.dialog >= 0, wide=wide, high=high))
 
 # Whether a text lies in the widget before it, such as one in a table.
 fn in_widget(said: [Said], which: int) -> bool
@@ -109,13 +118,15 @@ fn is_missing(font: Shapes, letter: int) -> bool
     return sign.from < 0 and length(sign.outlines) == 1 and sign.outlines[0] == 0
   return known(font, letter) == 0
 
-fn say_text(ui: Ui, what: text, left: number, top: number, w: number, h: number)
+# `color` is -1 when it has several.
+fn say_text(ui: Ui, what: text, left: number, top: number, w: number, h: number, color: int)
   if trim(what) == ""
     return
   let cut = length(ui.clip) - 4
   let middle = top + h / 2.0
   if cut >= 0 and (left >= ui.clip[cut + 2] or left + w <= ui.clip[cut] or middle < ui.clip[cut + 1] or middle > ui.clip[cut + 3])
     return
+  let sticks = cut >= 0 and (left + w > ui.clip[cut + 2] + 1.0 or left < ui.clip[cut] - 1.0)
   let inner = false
   let i = length(ui.said) - 1
   while i >= 0 and ui.said[i].kind < 0
@@ -128,11 +139,25 @@ fn say_text(ui: Ui, what: text, left: number, top: number, w: number, h: number)
     inner = x >= last.left and x <= last.left + last.w and y >= last.top and y <= last.top + last.h
     let whole = last.kind == a_button or last.kind == a_slider or last.kind == a_check or last.kind == an_edit or last.kind == a_password or last.kind == a_date or last.kind == a_time or last.kind == an_area or last.kind == a_number or last.kind == a_dropdown or last.kind == a_shortcut or last.kind == a_menu or last.kind == an_item or last.kind == a_fold
     if whole and inner
+      if ends_with(what, "...") and not ends_with(last.name, "...") and starts_with(last.name, slice(what, 0, length(what) - 3))
+        ui.said[i].cut = copy(what)
+      push(ui.inked, Said(kind=-1, name=copy(what), left=left, top=top, w=w, h=h, gray=is_gray(ui), front=ui.dialog >= 0, color=color_said(ui, color)))
       return
     if last.kind == a_place and inner and last.name == ""
       # A drawing is called by the first text in it, unless the program says its name.
       ui.said[i].name = copy(what)
-  push(ui.said, Said(kind=-1, name=copy(what), left=left, top=top, w=w, h=h, widget=ui.count, inner=inner, front=ui.dialog >= 0))
+  push(ui.said, Said(kind=-1, name=copy(what), left=left, top=top, w=w, h=h, widget=ui.count, inner=inner, gray=is_gray(ui), front=ui.dialog >= 0, sticks=sticks, color=color_said(ui, color)))
+
+fn is_gray(ui: Ui) -> bool
+  if ui.awake
+    return true
+  return false
+
+# On a board, texts are elsewhere on the screen than where they say.
+fn color_said(ui: Ui, color: int) -> int
+  if length(ui.boards) > 0
+    return -1
+  return color
 
 # The text that was just written is an item of an open menu or dropdown. `how` is "chosen" for the one that Enter takes,
 # and "shortcut" for the keys at the right of an item.
@@ -146,10 +171,19 @@ fn say_called(ui: Ui, name: text)
   if not ui.tells
     return
   let i = length(ui.said) - 1
-  while i >= 0 and ui.said[i].kind < 0
+  while i >= 0 and (ui.said[i].kind < 0 or ui.said[i].cell)
     i -= 1
   if i >= 0
     ui.said[i].name = copy(name)
+
+# The last widget is the text box over a cell. `named` after the table means the table.
+fn say_cell(ui: Ui)
+  let i = length(ui.said) - 1
+  while i >= 0 and ui.said[i].kind < 0
+    i -= 1
+  if ui.tells and i >= 0
+    ui.said[i].cell = true
+    ui.said[i].name = "Cell"
 
 # The text that was just written is the name over a column of a table.
 fn say_column(ui: Ui)
@@ -210,6 +244,8 @@ fn end_said(ui: Ui)
   for each in ui.icons
     if each.fault != ""
       push(ui.said, Said(kind=missing_letters, value=each.fault, widget=-1, front=true))
+  for each in ui.inked
+    each.behind = ui.modal >= 0 and not each.front
   for each in ui.said
     if length(ui.icons) > 0 and each.kind != missing_letters
       each.name = without_icons(ui, each.name)
@@ -552,7 +588,7 @@ fn act_on(said: [Said], input: Input, step: text)
     let_up(input, key_number(rest, said))
     note_down(input)
   else
-    give_up(f"\"{what}\" isn't a step. There are click, double, right, press, move, release, type, key, down, up, scroll and turn, and in a script also drag, drop, wait, skip, show, save, expect, missing, size, tray, window and close.", said)
+    give_up(f"\"{what}\" isn't a step. There are click, double, right, press, move, release, type, key, down, up, scroll and turn, and in a script also drag, drop, wait, skip, show, save, faults, expect, missing, size, tray, window and close.", said)
 
 fn pick_text(yes: bool, a: text, b: text) -> text
   if yes
@@ -590,8 +626,14 @@ fn read_script(window: Window)
 # The steps of a script, which one comes now, and how many frames to let go by first. `until` is the end of a "wait", `skips`
 # how much of a "skip" is left, and `skipped` how far the clock of Noice is ahead, in microseconds.
 # `acted` is when the last step did something. `target` is the title of the window that the steps are for, or "" for the first one,
-# and `heard` how many frames ago that window asked for its input.
-record Script steps:[text] next=0 rest=0 until=0 skips=0 skipped=0 acted=0 saves="" closed=false frames=0 said:[Said] target="" heard=0
+# and `heard` how many frames ago that window asked for its input. `inked` has the texts that `said` leaves out, `open` says whether
+# a menu is, `looks` that the next picture is for `faults`, and `wrong` counts what that found.
+record Script steps:[text] next=0 rest=0 until=0 skips=0 skipped=0 acted=0 saves="" closed=false frames=0 said:[Said] target="" heard=0 inked:[Said] open=false looks=false wrong=0
+
+fn forget_said(script: Script)
+  script.said = []
+  script.inked = []
+  script.open = false
 
 # A step as it is printed. What goes into a box for a password stays out of it.
 fn step_said(said: [Said], step: text) -> text
@@ -622,6 +664,12 @@ fn step_leaves(window: Window, script: Script, input: Input, step: text) -> bool
     return is_for_program(key, starts_with(lower(rest), "ctrl+"))
   return parts[0] == "close"
 
+# What `faults` found makes the program end with 1, but only after all steps, so that one run finds everything.
+fn end_with_faults(script: Script)
+  if script.wrong > 0
+    print_error(f"faults: {script.wrong}")
+    exit(1)
+
 # In place of what the person does. False when the script closes the window. `longest` is how many milliseconds without a
 # step make the window not busy, as they do without a person.
 fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
@@ -634,7 +682,7 @@ fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
   if script.rest > 0
     script.rest -= 1
     act_on([], input, "")
-    script.said = []
+    forget_said(script)
     return true
   if script.skips > 0
     # In small steps, so that something that happens every second happens each time.
@@ -643,7 +691,7 @@ fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
     script.skipped += much
     act_on([], input, "")
     rest_for(window, script, longest)
-    script.said = []
+    forget_said(script)
     return true
   while clock() >= script.until
     if script.next >= length(script.steps) and script.target != ""
@@ -654,6 +702,7 @@ fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
     if script.next >= length(script.steps)
       if script.closed
         exit(0)
+      end_with_faults(script)
       script.closed = true
       script.rest = 2
       return false
@@ -663,7 +712,7 @@ fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
       window.asked_out = true
       act_on([], input, "")
       input.leaves = true
-      script.said = []
+      forget_said(script)
       return true
     window.asked_out = false
     script.next += 1
@@ -694,7 +743,13 @@ fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
     else if what == "save"
       script.saves = rest
       script.rest = 1
-      script.said = []
+      forget_said(script)
+      act_on([], input, "")
+      return true
+    else if what == "faults"
+      script.looks = true
+      script.rest = 1
+      forget_said(script)
       act_on([], input, "")
       return true
     else if what == "tray"
@@ -713,7 +768,7 @@ fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
         give_up("\"drop\" needs a place and a file, such as \"drop 120,40 cat.png\".", script.said)
       act_on(script.said, input, "move " + parts[0])
       window.dropped = trim(slice(rest, length(parts[0]), length(rest)))
-      script.said = []
+      forget_said(script)
       script.rest = 1
       return true
     else if what == "size"
@@ -728,6 +783,8 @@ fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
           size_wayland(window, int(size[0] * times + 0.5), int(size[1] * times + 0.5))
       script.rest = 3
     else if what == "close"
+      if script.next >= length(script.steps)
+        end_with_faults(script)
       script.rest = 2
       return false
     else
@@ -735,7 +792,7 @@ fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
         step = "click " + rest
       act_on(script.said, input, step)
       script.acted = clock() + script.skipped
-      script.said = []
+      forget_said(script)
       # One frame to let go, and one that shows what came of it.
       script.rest = 2
       if what == "press" or what == "move" or what == "down"
@@ -743,10 +800,10 @@ fn next_step(window: Window, script: Script, input: Input, longest: int) -> bool
       return true
     if script.rest > 0
       act_on([], input, "")
-      script.said = []
+      forget_said(script)
       return true
   act_on([], input, "")
-  script.said = []
+  forget_said(script)
   wait_event(window, window.event, 10)
   rest_for(window, script, longest)
   return true
@@ -764,7 +821,7 @@ fn step_of_first(window: Window, script: Script, input: Input, longest: int) -> 
     exit(1)
   window.busy = true
   act_on([], input, "")
-  script.said = []
+  forget_said(script)
   return true
 
 # Another window of a program with a script. Its own only collects what it says and saves its pictures.
@@ -775,16 +832,20 @@ fn step_beside(window: Window, first: Window, script: Script, input: Input) -> b
   input.tells = true
   input.skipped = script.skipped
   own.skipped = script.skipped
+  script.wrong += own.wrong
+  own.wrong = 0
   if script.target == "" or script.target != title_of(window)
     act_on([], input, "")
-    own.said = []
+    forget_said(own)
     return true
   script.heard = 0
   let before = take script.said
   script.said = take own.said
   let out = next_step(window, script, input, 0)
   own.saves = copy(script.saves)
-  own.said = []
+  own.looks = script.looks
+  script.looks = false
+  forget_said(own)
   script.saves = ""
   script.said = before
   if not out

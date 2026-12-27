@@ -634,6 +634,7 @@ fn edit_cell(ui: Ui, font: Shapes, table: Table, me: int, left: number, top: num
       table.draft = table.typed
       table.typed = ""
   table.draft = pixel_edit(ui, font, table.draft, left, top, max(table.widths[table.column], 80.0))
+  say_cell(ui)
   if table.pointed and ui.focus == ui.count - 1
     # The cursor goes where the double click was.
     table.pointed = false

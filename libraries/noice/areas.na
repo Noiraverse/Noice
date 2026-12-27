@@ -162,7 +162,7 @@ fn do_text_area(ui: Ui, font: Shapes, value: text, language: text, from_left: nu
     for i in first..min(length(starts), first + int(high / each_high) + 2)
       if i == 0 or out[starts[i] - 1] == 10
         let digits = text(line_number(kept, i))
-        put_text(ui, font, digits, x - 12.0 - width_of(font, digits), y + number(i) * each_high - offset, 1.0, faded(ui.quiet, 0.7))
+        put_text(ui, font, digits, x - 12.0 - width_of(font, digits), y + number(i) * each_high - offset, 1.0, faded(ui.quiet, 0.85))
     end_clip(ui)
   start_clip(ui, x - 2.0, y, room + 6.0, high)
   for i in first..min(length(starts), first + int(high / each_high) + 2)

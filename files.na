@@ -70,7 +70,9 @@ fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Inp
   if page.papers
     noice.pixel_item(ui, font, "None yet", false, 26.0, y + 22.0, 104.0)
 
-  if noice.pixel_table(ui, font, table, ["Name", "By", "Year", "Pages"], rows, 140.0, 36.0, 330.0, 230.0)
+  let opens = noice.pixel_table(ui, font, table, ["Name", "By", "Year", "Pages"], rows, 140.0, 36.0, 330.0, 230.0)
+  noice.named(ui, "Books")
+  if opens
     opened(page, table, rows)
   chosen = noice.pixel_context(ui, font, ["Open", "Copy the names", "-", "Forget"], 140.0, 62.0, 330.0, 204.0)
   if chosen == 0

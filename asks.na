@@ -29,6 +29,7 @@ fn main()
     for each in past
       push(rows, [each.way, each.address])
     noice.table(ui, list, ["", "Asked before"], rows)
+    noice.named(ui, "Asked before")
     if list.chosen >= 0
       now = copy(past[list.chosen])
       list.chosen = -1
@@ -42,6 +43,7 @@ fn main()
     noice.start_column(ui, [-1.0, 150.0, -1.0, 0.0])
     noice.start_row(ui, [90.0, 0.0, 70.0])
     now.way = ways[noice.dropdown(ui, ways, max(find(ways, now.way), 0))]
+    noice.named(ui, "Way")
     now.address = noice.edit(ui, now.address, "https://")
     let sends = noice.entered(ui)
     if job != 0
@@ -85,7 +87,9 @@ fn main()
       noice.words_right(ui, f"{reply.status}   {reply.took} ms   {noice.format_size(reply.size)}   {reply.kind}", ui.quiet)
     noice.end_row(ui)
     if page == 0 and length(tree.names) > 0
-      if noice.tree(ui, tree)
+      let copies = noice.tree(ui, tree)
+      noice.named(ui, "Answer")
+      if copies
         noice.copy_text(value_in(tree.names[tree.chosen]))
         noice.notice(ui, "Copied")
     else

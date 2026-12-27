@@ -190,7 +190,7 @@ Then start the app with the name of that file in `NOICE_SCRIPT`. It needs no cha
 NOICE_SCRIPT=steps.txt ./tasks
 ```
 
-`show` prints each widget with its name, its value and its place, so it's the first thing to try when a click finds nothing. `save` makes a picture. `expect` ends the app with the exit code 1 when the text isn't on the screen. The other steps are in [SCRIPTS.md](SCRIPTS.md).
+`show` prints each widget with its name, its value and its place, so it's the first thing to try when a click finds nothing. `faults` finds texts that are cut, widgets that lie on each other and colors that are hard to read. `save` makes a picture. `expect` ends the app with the exit code 1 when the text isn't on the screen. The other steps are in [SCRIPTS.md](SCRIPTS.md).
 
 ```text
 text box "What is to do?" at 10,10 314x26, has the keys
@@ -666,6 +666,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 ### Tests
 
 - `describe(ui) -> text`: what is on the screen, as text
+- `faults(ui) -> [text]`: what is wrong with it, such as texts that are cut and widgets that lie on each other, one line for each. The step `faults` of a script finds colors that are hard to read, too
 - `named(ui, name: text)`: what a screen reader and `describe` call the last widget, for one without a name of its own: a text area, a dropdown, a choice, a table, a tree
 - `read_out(ui) -> text`: the same for a helper program, a line per widget and text with its number, id, kind, flags, place, cursor, name and value, with tabs between them
 - `press_next(ui, which: int)`: presses the widget with this number in the next frame, as a screen reader does

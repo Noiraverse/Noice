@@ -6,6 +6,7 @@ A script does what a person would do. The environment variable `NOICE_SCRIPT` na
 |---|---|
 | `show` | Prints what is on the screen: each widget with its name, what is in it, its place and its size, and each text |
 | `save after.png` | Saves the window as a picture |
+| `faults` | Prints [what is wrong with the window](#finding-mistakes-without-looking), such as a text that is cut. The program goes on, and ends with the exit code 1 after its last step |
 | `click Add` | Clicks the widget or the text with this name. A part of the name is enough when nothing else has it |
 | `click Delete #2` | The second one of several with the same name |
 | `click "Save"` | The same as without the quotes |
@@ -57,6 +58,35 @@ fn test_clear()
 ```
 
 `noira test main.na` runs all functions that begin with `test_`.
+
+## Finding mistakes without looking
+
+`faults` checks what is on the screen at that moment and prints a line for each mistake:
+
+```text
+> faults
+  button "Delete everything" at 10,10 80x26: only has room for "Delete ev..."
+  text area at 10,42 300x120: has no name, so nobody hears what it is for. Call noice.named(ui, "...") after it
+```
+
+It finds:
+
+- texts that are cut, outside of tables and trees
+- widgets and texts that lie on each other or go out of the window
+- widgets that are less than 16 dots wide or high
+- widgets without a name, which a screen reader can't say
+- letters that the font doesn't have
+- texts whose color is too close to what is behind them. The least contrast is 4.5, and 3.0 for letters 28 high or more. Texts on photos and on a board aren't checked, and neither is what is turned off
+
+A window often breaks only when it is small or has long texts in it. So use the step again after `size`, and after typing something long:
+
+```text
+faults
+size 420 300
+faults
+```
+
+In a test, `noice.faults(ui)` gives the same lines as a list. It has no picture, so it leaves out the colors.
 
 ## Screen readers
 

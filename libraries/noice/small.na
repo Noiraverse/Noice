@@ -260,7 +260,7 @@ fn do_write_centered(ui: Ui, what: text, x: number, y: number, size: number, col
   let left = x - number(letters(what) * 6 - 1) * size / 2.0
   let top = y - 3.5 * size
   if ui.tells
-    say_text(ui, what, left, top, (x - left) * 2.0, 7.0 * size)
+    say_text(ui, what, left, top, (x - left) * 2.0, 7.0 * size, color)
   for i in 0..length(what)
     let c = what[i]
     # The other bytes of a letter that isn't in ASCII.
@@ -304,7 +304,7 @@ fn put_widget(ui: Ui, kind: int, what: text, left: number, top: number, w: numbe
   push(ui.places, wide)
   push(ui.places, high)
   if ui.tells
-    say_widget(ui, kind, what, seen_left(ui, from_x, wide), from_y, wide, high)
+    say_widget(ui, kind, what, seen_left(ui, from_x, wide), from_y, wide, high, w, h)
   let area = length(ui.around) - 2
   if area >= 0
     push(ui.spots, ui.around[area])

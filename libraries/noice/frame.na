@@ -79,6 +79,7 @@ fn do_begin(ui: Ui, input: Input)
     if length(ui.messages) > 0 or ui.messages_to > ui.messages_from
       ui.messages = slice(ui.said, ui.messages_from, ui.messages_to)
     ui.said = []
+    ui.inked = []
     ui.missing = []
   empty(ui.corners)
   empty(ui.strips)

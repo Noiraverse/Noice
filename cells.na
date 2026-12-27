@@ -31,6 +31,7 @@ fn main()
     push(rows, row)
   while noice.next_frame(window, ui, [])
     let changed = noice.table(ui, table, names, rows)
+    noice.named(ui, "Cells")
     if table.begins
       table.draft = cells[table.chosen * columns + table.column - 1].source
     if changed

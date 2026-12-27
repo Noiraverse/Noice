@@ -24,6 +24,7 @@ fn draw(window: noice.Window, ui: noice.Ui, input: noice.Input, menu: Menu)
   menu.volume = noice.slider(ui, "VOLUME", menu.volume, 0.0, 1.0)
   ui.y = 118.0
   menu.level = noice.choice(ui, ["EASY", "NORMAL", "HARD"], menu.level)
+  noice.named(ui, "LEVEL")
   noice.finish(ui)
   noice.clear(window, noice.rgb(27, 27, 42))
   noice.draw_boxes(window, ui)

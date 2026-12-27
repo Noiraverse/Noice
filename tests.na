@@ -9143,3 +9143,41 @@ fn test_the_look_of_a_desktop()
     noice.finish(ui)
     push(places, copy(ui.last))
   expect(places[0] == places[1] and length(places[0]) > 0)
+
+record Mess title="Delete everything" wide=60.0 row=40.0
+
+fn mess(ui: noice.Ui, input: noice.Input, font: noice.Shapes, m: Mess)
+  noice.begin(ui, input)
+  noice.pixel_button(ui, font, m.title, noice.Look(), 10.0, 10.0, m.wide)
+  noice.pixel_button(ui, font, "Save", noice.Look(), 10.0, m.row, 60.0)
+  noice.finish(ui)
+
+# What `faults` finds in a window, and that it stays quiet about one where all is well.
+fn test_faults()
+  let ui = noice.Ui(tells=true)
+  let input = noice.Input(w=200, h=100)
+  let font = noice.pixel_letters("")
+  let m = Mess(wide=160.0)
+  mess(ui, input, font, m)
+  expect(length(noice.faults(ui)) == 0)
+  m.wide = 60.0
+  mess(ui, input, font, m)
+  let cut = noice.faults(ui)
+  expect(length(cut) == 1 and starts_with(cut[0], "button \"Delete everything\" at 10,10 60x26: only has room for"))
+  m.wide = 160.0
+  m.row = 25.0
+  mess(ui, input, font, m)
+  expect(noice.faults(ui) == ["button \"Save\" at 10,25 60x26: lies on button \"Delete everything\" at 10,10 160x26"])
+  m.row = 80.0
+  mess(ui, input, font, m)
+  expect(noice.faults(ui) == ["button \"Save\" at 10,80 60x26: goes out of the window"])
+  # A box to type in needs a name, and `named` gives it one.
+  let calls = ""
+  for i in 0..2
+    noice.begin(ui, input)
+    noice.pixel_edit(ui, font, "Mai", 10.0, 10.0, 100.0)
+    if calls != ""
+      noice.named(ui, calls)
+    noice.finish(ui)
+    expect((length(noice.faults(ui)) == 1) == (calls == ""))
+    calls = "Name"

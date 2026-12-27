@@ -1086,7 +1086,7 @@ fn show_laid(ui: Ui, kept: Rich, left: number, top: number) -> text
       let y = top + kept.block_places[i * 4 + 1]
       if what != "" and y < high and y + kept.block_places[i * 4 + 3] > low
         note_missing(ui, font, what)
-        say_text(ui, what, left + kept.block_places[i * 4], y, kept.block_places[i * 4 + 2], kept.block_places[i * 4 + 3])
+        say_text(ui, what, left + kept.block_places[i * 4], y, kept.block_places[i * 4 + 2], kept.block_places[i * 4 + 3], -1)
   let free = seen and not ui.covered and ui.count >= ui.modal and ui.mouse_y >= max(top, low) and ui.mouse_y < min(top + kept.high, high)
   if cut >= 0
     free = free and ui.mouse_x >= ui.clip[cut] and ui.mouse_x < ui.clip[cut + 2]

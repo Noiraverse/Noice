@@ -38,7 +38,9 @@ fn main()
     let does = bar(ui, app)
     noice.start_panels(ui, panels)
     if noice.start_panel(ui, panels, "Files", "left", [0.0, -1.0])
-      if noice.tree(ui, tree) and tree.chosen >= 0
+      let opens = noice.tree(ui, tree)
+      noice.named(ui, "Files")
+      if opens and tree.chosen >= 0
         want(ui, app, noice.entry_path(tree, tree.chosen))
       if noice.button(ui, "Other folder")
         picks = true
@@ -58,6 +60,7 @@ fn main()
       noice.start_off(ui, app.file == "")
       noice.history_next(ui, app.file)
       app.written = noice.code(ui, app.written, "text.md")
+      noice.named(ui, "Text")
       noice.end_off(ui)
       noice.end_panel(ui, panels)
     noice.end_panels(ui, panels)

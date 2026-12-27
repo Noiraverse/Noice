@@ -1,0 +1,227 @@
+# What is wrong with a frame, for whoever can't see it: texts that are cut, widgets that lie on each other, and colors that
+# are hard to read. The idea comes from the layout lint of Blood's `ui`.
+use act
+use models
+use noice
+use who
+
+# Smaller widgets than this are hard to hit, in dots of the screen.
+const least_side = 16.0
+
+# How much of one thing may lie on another, for frames that touch.
+const least_overlap = 2.0
+
+# What is wrong with places and names. `inked` has the texts in widgets, which `said` leaves out.
+fn faults_of(said: [Said], w: number, h: number, scale: number, menu: bool) -> [text]
+  let out: [text] = []
+  # What the last widget with a table, a tree or a drawing in it covers. Its texts have rules of their own.
+  let around = Said()
+  for each in said
+    if each.kind == missing_letters
+      push(out, said_line(each))
+      continue
+    if each.behind or each.w < 0.0 or each.kind < 0 and each.name == ""
+      continue
+    if each.kind >= 0
+      if has_own_rules(each.kind)
+        around = copy(each)
+      check_widget(out, each, w, h, scale)
+    else if not lies_in(around, each)
+      if each.whole != ""
+        push(out, fault_line(each, f"is cut. All of it is \"{short_value(each.whole)}\""))
+      else if each.sticks
+        push(out, fault_line(each, "is cut off at its side"))
+      else if is_outside(each, w, h)
+        push(out, fault_line(each, "goes out of the window"))
+  if not menu
+    # An open menu lies on what is below it, and has to.
+    find_overlaps(out, said)
+  return out
+
+fn fault_line(each: Said, what: text) -> text
+  return place_line(each) + ": " + what
+
+# Its line in `show`, without what is in it.
+fn place_line(each: Said) -> text
+  let short = copy(each)
+  short.value = ""
+  short.keys = false
+  short.off = false
+  short.name = short_value(each.name)
+  return said_line(short)
+
+fn has_own_rules(kind: int) -> bool
+  return kind == a_place or kind == a_table or kind == a_tree or kind == a_chart or kind == a_color or kind == a_reader or kind == an_area or kind == a_date or kind == a_time
+
+fn check_widget(out: [text], each: Said, w: number, h: number, scale: number)
+  if each.cut != ""
+    push(out, fault_line(each, f"only has room for \"{short_value(each.cut)}\""))
+  if is_outside(each, w, h)
+    push(out, fault_line(each, "goes out of the window"))
+  if each.kind != a_divider and each.kind != a_link and each.kind != a_place
+    let side = min(each.wide, each.high)
+    if each.wide > 0.0 and side * max(scale, 1.0) < least_side
+      push(out, fault_line(each, f"is only {int(side)} {side_name(each)}, which is hard to hit"))
+  if each.name == "" and needs_name(each.kind)
+    push(out, fault_line(each, "has no name, so nobody hears what it is for. Call noice.named(ui, \"...\") after it"))
+
+fn side_name(each: Said) -> text
+  if each.wide < each.high
+    return "wide"
+  return "high"
+
+fn needs_name(kind: int) -> bool
+  return kind != a_place and kind != a_divider and kind != a_chart and kind != a_reader and kind != a_tab
+
+fn is_outside(each: Said, w: number, h: number) -> bool
+  if w <= 0.0 or h <= 0.0
+    return false
+  return each.left < -1.0 or each.top < -1.0 or each.left + each.w > w + 1.0 or each.top + each.h > h + 1.0
+
+fn lies_in(outer: Said, inner: Said) -> bool
+  let x = inner.left + inner.w / 2.0
+  let y = inner.top + inner.h / 2.0
+  return outer.w > 0.0 and x >= outer.left and x <= outer.left + outer.w and y >= outer.top and y <= outer.top + outer.h
+
+fn find_overlaps(out: [text], said: [Said])
+  # Only so many, because one mistake in a list can move all of its rows.
+  let most = length(out) + 20
+  for i, one in said
+    if not can_overlap(one)
+      continue
+    for k in i + 1..length(said)
+      let other = said[k]
+      if not can_overlap(other) or one.front != other.front
+        continue
+      let across = min(one.left + one.w, other.left + other.w) - max(one.left, other.left)
+      let down = min(one.top + one.h, other.top + other.h) - max(one.top, other.top)
+      if across <= least_overlap or down <= least_overlap
+        continue
+      # A text is as high as its line, and its letters are lower.
+      if (one.kind < 0 or other.kind < 0) and down <= 5.0
+        continue
+      if holds(one, other) or holds(other, one)
+        continue
+      push(out, fault_line(other, "lies on " + place_line(one)))
+      if length(out) >= most
+        return
+
+fn can_overlap(each: Said) -> bool
+  return not each.behind and not each.inner and not each.listed and each.w > 0.0 and each.kind != missing_letters and (each.kind >= 0 or each.name != "")
+
+# Whether the second one belongs into the first one, such as a button in a drawing.
+fn holds(outer: Said, inner: Said) -> bool
+  return outer.kind >= 0 and has_own_rules(outer.kind) and inner.left >= outer.left - 1.0 and inner.top >= outer.top - 1.0 and inner.left + inner.w <= outer.left + outer.w + 1.0 and inner.top + inner.h <= outer.top + outer.h + 1.0
+
+# Texts whose color is too close to what is behind them, as they are on the picture of the frame. `scale` is how many of its dots
+# one dot of the program is.
+fn pale_of(texts: [Said], seen: Painting, scale: number) -> [text]
+  let out: [text] = []
+  let told: {text: bool} = {}
+  for each in texts
+    if each.color < 0 or each.behind or each.gray or each.w <= 0.0
+      continue
+    let back = back_of(each, seen, scale)
+    if back < 0
+      continue
+    let much = contrast_of(over(each.color, back), back)
+    let least = 4.5
+    if each.h >= 28.0
+      least = 3.0
+    if much >= least
+      continue
+    # The same two colors are the same mistake.
+    let key = f"{each.color} {back}"
+    if contains(told, key)
+      continue
+    told[key] = true
+    push(out, fault_line(each, f"is hard to read, with a contrast of {one_digit(much)}. {one_digit(least)} is the least"))
+  return out
+
+fn one_digit(x: number) -> text
+  let tenths = int(x * 10.0)
+  return f"{tenths // 10}.{tenths % 10}"
+
+# The color that most of the place of a text has, or -1 when the text isn't there, or lies on a picture.
+fn back_of(each: Said, seen: Painting, scale: number) -> int
+  let counts: {int: int} = {}
+  let from_x = max(int(each.left * scale), 0)
+  let from_y = max(int(each.top * scale), 0)
+  let to_x = min(int((each.left + each.w) * scale), seen.w)
+  let to_y = min(int((each.top + each.h) * scale), seen.h)
+  let all = 0
+  let back = -1
+  let most = 0
+  for y in from_y..to_y
+    for x in from_x..to_x
+      let color = dot_at(seen, x, y) % 16777216
+      let count = get(counts, color, 0) + 1
+      counts[color] = count
+      all += 1
+      if count > most
+        most = count
+        back = color
+  if most * 3 < all
+    return -1
+  # Something else may lie on the text, such as a menu.
+  let ink = over(each.color, back)
+  for color, count in counts
+    if color != back and far(color, ink) * 2 <= far(back, ink)
+      return back
+  return -1
+
+fn far(a: int, b: int) -> int
+  return abs(a // 65536 % 256 - b // 65536 % 256) + abs(a // 256 % 256 - b // 256 % 256) + abs(a % 256 - b % 256)
+
+# A color that lets something through, on what is behind it.
+fn over(color: int, back: int) -> int
+  let through = color // 16777216 % 256
+  let out = 0
+  for place in [65536, 256, 1]
+    let a = color // place % 256
+    let b = back // place % 256
+    out += (a + (b - a) * through // 255) * place
+  return out
+
+# How far apart two colors are for the eye, from 1 to 21, as WCAG 2 counts it.
+fn contrast_of(a: int, b: int) -> number
+  let one = light_of(a)
+  let other = light_of(b)
+  return (max(one, other) + 0.05) / (min(one, other) + 0.05)
+
+fn light_of(color: int) -> number
+  return 0.2126 * as_light(1.0 / 255.0 * number(color // 65536 % 256)) + 0.7152 * as_light(1.0 / 255.0 * number(color // 256 % 256)) + 0.0722 * as_light(1.0 / 255.0 * number(color % 256))
+
+# For the step `faults` of a script, when the picture of the frame is there.
+fn look_for_faults(window: Window, script: Script)
+  # Those of another window count for the first one, which ends the program.
+  let count = 0
+  for line in faults_of(script.said, number(window.w), number(window.h), scale_of(window), script.open)
+    print("  " + line)
+    count += 1
+  let texts = copy(script.inked)
+  for each in script.said
+    if each.kind < 0
+      push(texts, copy(each))
+  for line in pale_of(texts, look(window), scale_of(window))
+    print("  " + line)
+    count += 1
+  if count == 0
+    print("  nothing is wrong")
+  script.wrong += count
+
+# Black on white has the most contrast that there is, and gray on white is what WCAG says about it.
+fn test_contrast()
+  expect(abs(contrast_of(0, 16777215) - 21.0) < 0.01)
+  expect(abs(contrast_of(7829367, 16777215) - 4.48) < 0.01)
+  let seen = Painting(w=60, h=20, dots=bytes(4800))
+  fill_painting(seen, 16777215)
+  let ink = 11184810
+  for x in 10..40
+    set_dot(seen, x, 10, ink)
+  let said = [Said(kind=-1, name="Hello", w=60.0, h=16.0, color=ink)]
+  let wrong = pale_of(said, seen, 1.0)
+  expect(length(wrong) == 1 and contains(wrong[0], "a contrast of 2.3. 4.5 is the least"))
+  # What lies under something else, or belongs to something that is turned off, doesn't count.
+  fill_painting(seen, 16777215)
+  expect(length(pale_of(said, seen, 1.0)) == 0)

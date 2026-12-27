@@ -29,7 +29,9 @@ fn draw(window: noice.Window, font: noice.Shapes, ui: noice.Ui, input: noice.Inp
     choose(ui, font, page)
   else if page.tab == 1
     page.name = noice.pixel_edit(ui, font, page.name, 16.0, 54.0, 300.0)
+    noice.named(ui, "Name")
     page.notes = noice.pixel_area(ui, font, page.notes, 16.0, 88.0, 300.0, 170.0)
+    noice.named(ui, "Notes")
   else if page.tab == 2
     scroll(ui, font, page)
   else
@@ -50,7 +52,9 @@ fn choose(ui: noice.Ui, font: noice.Shapes, page: Page)
   page.sound = noice.pixel_check(ui, font, "Sound", page.sound, 16.0, 78.0)
   noice.tip(ui, font, "Turns all sounds of the program on or off")
   page.size = noice.pixel_choice(ui, font, ["Small", "Middle", "Large"], page.size, 16.0, 108.0, 200.0)
+  noice.named(ui, "Size")
   page.color = noice.pixel_dropdown(ui, font, ["Cream", "Slate", "Night", "Red", "Green", "Blue", "Yellow", "Purple", "Orange", "White"], page.color, 16.0, 186.0, 200.0)
+  noice.named(ui, "Color")
   page.lives = noice.pixel_number(ui, font, "Lives", page.lives, 0.0, 9.0, 1.0, 248.0, 54.0, 216.0)
   page.volume = noice.pixel_slider(ui, font, "Volume", page.volume, 0.0, 1.0, 248.0, 88.0, 216.0)
   noice.pixel_progress(ui, font, "Loading", page.volume, 248.0, 122.0, 216.0)

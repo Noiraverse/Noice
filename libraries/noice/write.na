@@ -80,7 +80,7 @@ fn put_text(ui: Ui, font: Shapes, what: text, left: number, top: number, size: n
       return
   if ui.tells
     note_missing(ui, font, what)
-    say_text(ui, what, left, top, width_of(font, what) * size, line_high(font) * size)
+    say_text(ui, what, left, top, width_of(font, what) * size, line_high(font) * size, color)
   if font.smooth
     # Where the pixel letters stand too.
     write_font(ui, font.smooth, what, left, top + (13.0 + feet_down(font)) * size, font.size * size, color)

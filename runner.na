@@ -35,6 +35,7 @@ fn main()
       if task.job != 0
         ui.soon = 100
     let starts = noice.table(ui, list, ["Command", "State"], rows)
+    noice.named(ui, "Commands")
     let one = list.chosen
     noice.start_row(ui, [])
     if noice.button(ui, "Add")

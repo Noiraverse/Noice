@@ -5,6 +5,7 @@ use dots
 use strips
 use fingers
 use act
+use faults
 use draw
 use files
 use gpu
@@ -486,6 +487,9 @@ fn put_on_screen(window: Window)
         print_error(problem.message)
         exit(1)
       script.saves = ""
+    if script.looks
+      script.looks = false
+      look_for_faults(window, script)
     script.frames += 1
   if window.kept
     do_look(window)
