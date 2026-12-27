@@ -411,7 +411,10 @@ fn hear_fingers(window: Window, d: Direct, y: Wayland, phone: Phone)
     let used = 0
     if a_kind(event) == 2
       hear_motion(window, d, y, phone, event)
-      used = 1
+      # A finger with a screen reader only hovers, and the Java side has to hear of that too: it says what is there.
+      let what = a_action(event) % 256
+      if what != 7 and what != 9 and what != 10
+        used = 1
     # Keys go on to the Java side, which knows their letters and sends them back. The one for going back leaves the app.
     a_done(phone.queue, event, used)
 
