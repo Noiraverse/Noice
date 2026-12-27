@@ -15,6 +15,8 @@ use window
 library "user32.dll"
   fn w_put_over(window: int, screen: int, spot: int, size: bytes, paper: int, from: bytes, key: int32, how: bytes, kind: int32) -> bool = "UpdateLayeredWindow"
   fn w_kind_of(window: int, out: bytes, room: int32) -> int32 = "GetClassNameW"
+  fn w_name_screen(zero: int, which: int32, out: bytes, how: int32) -> int32 = "EnumDisplayDevicesW"
+  fn w_measure_screen(name: bytes, which: int32, out: bytes, how: int32) -> int32 = "EnumDisplaySettingsExW"
 
 library "gdi32.dll"
   fn w_new_paper(like: int) -> int = "CreateCompatibleDC"
@@ -44,9 +46,8 @@ fn is_over(window: Window) -> bool
   return false
 
 fn open_over(title: text, strip: Strip) -> Window?
-  if platform() != "windows" or strip.screen != ""
+  if platform() != "windows" or (strip.screen != "" and not has_screen(strip.screen))
     return none
-  # shortcut: strips are on the first screen only. For others, `do_screens` has to list them on Windows first.
   let window = open_direct(title, max(strip.w, 1), max(strip.h, 1), to_fit, true, false)
   if not window
     return none
@@ -60,10 +61,51 @@ fn open_over(title: text, strip: Strip) -> Window?
   d.style = 2147483648
   w_set_style(window.handle, -16, d.style)
   tell_level(window.handle, strip)
+  go_to_screen(window.handle, strip.screen)
   if d.over
     place_over(window.handle, d, d.over)
   fit_over(window, d)
   return window
+
+# The screens that show something, in dots from the upper left corner of the first one. Windows calls them DISPLAY1, DISPLAY2 and so on.
+fn screens_of_windows() -> [Screen]
+  let out: [Screen] = []
+  let about = bytes(840)
+  put_int32(about, 0, 840)
+  let i = 0
+  while w_name_screen(0, i, about, 0) != 0
+    i += 1
+    # 1 is a part of the desktop, and 8 one that only copies another.
+    if bit_and(get_int32(about, 324), 9) != 1
+      continue
+    let name = bytes(66)
+    let count = 0
+    while count < 32 and get_byte(about, 4 + count * 2) + get_byte(about, 5 + count * 2) > 0
+      put_byte(name, count * 2, get_byte(about, 4 + count * 2))
+      put_byte(name, count * 2 + 1, get_byte(about, 5 + count * 2))
+      count += 1
+    let size = bytes(220)
+    put_byte(size, 68, 220)
+    if w_measure_screen(name, -1, size, 0) != 0
+      push(out, Screen(name=replace(usual_text(name, count), "\\\\.\\", ""), x=get_int32(size, 76), y=get_int32(size, 80), w=get_int32(size, 172), h=get_int32(size, 176)))
+  return out
+
+fn has_screen(name: text) -> bool
+  for screen in screens_of_windows()
+    if screen.name == name
+      return true
+  return false
+
+# Brings the window to the screen with this name, and `place_over` finds its place there. False when that screen is gone.
+fn go_to_screen(handle: int, name: text) -> bool
+  if name == ""
+    return true
+  for screen in screens_of_windows()
+    if screen.name == name
+      # 20 leaves the keyboard and the order of the windows.
+      w_move(handle, 0, screen.x, screen.y, 8, 8, 20)
+      return true
+  return false
 
 # Not in the bar of Windows (128), made of dots with an alpha (524288), and without the keyboard when nothing asks for it (134217728).
 fn tell_level(handle: int, strip: Strip)
@@ -77,6 +119,7 @@ fn change_over(window: Window, strip: Strip)
       over.strip = copy(strip)
       over.covered = false
       tell_level(window.handle, strip)
+      go_to_screen(window.handle, strip.screen)
       place_over(window.handle, d, over)
       fit_over(window, d)
       if d.shown and strip.keys == "all"
@@ -203,6 +246,10 @@ fn look_at_over(window: Window, d: Direct)
     return
   let over = d.over
   if screen_now(window.handle, d) != over.known
+    if over.strip and not go_to_screen(window.handle, over.strip.screen)
+      # It closes with its screen (16), as on Linux.
+      w_send_later(window.handle, 16, 0, 0)
+      return
     place_over(window.handle, d, over)
     fit_over(window, d)
   if not over.strip

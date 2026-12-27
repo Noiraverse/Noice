@@ -3631,14 +3631,13 @@ record Strip level="top" edges="" w=0 h=0 keeps=0 margin=0 keys="none" screen=""
 # A screen: its name, its place beside the others and its size, in the points of the desktop.
 record Screen name="" x=0 y=0 w=0 h=0
 
-# All screens, on Linux. When one is plugged in or out, `next_input` and `next_frame` don't wait any longer, and this has it. On Windows, there
-# are none in it.
+# All screens. When one is plugged in or out, `next_input` and `next_frame` don't wait any longer on Linux, and this has it. On Windows, look
+# again now and then. Places and sizes there are in dots and not in points, because each screen can have a scale of its own.
 fn screens(window: Window) -> [Screen]
   return do_screens(window)
 
 # Opens such a window for `next_frame`, or for a loop of your own. It has no title bar. The desktop finds its settings by `title`.
-# None on a desktop on Linux that has no such windows, such as GNOME, and when `strip.screen` isn't there. On Windows, it is always on the
-# first screen, and `screen` has to be empty.
+# None on a desktop on Linux that has no such windows, such as GNOME, and when `strip.screen` isn't there.
 #
 #   let panel = noice.open_strip("panel", noice.Strip(edges="bottom left right", h=48, keeps=48))
 fn open_strip(title: text, strip: Strip) -> Window?

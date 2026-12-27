@@ -1872,6 +1872,20 @@ fn strip_at_the_edge(t: Test)
   if kept != free
     same(t, "the room that the strip kept", text(free[3] - kept[3]), text(int(40.0 * scale + 0.5)))
   noice.close_window(bar)
+  let screens = noice.screens(bar)
+  if length(screens) == 0
+    same(t, "the screens on Windows", "none", "some")
+    return
+  let last = screens[length(screens) - 1]
+  same(t, "the name of a screen", text(starts_with(last.name, "DISPLAY") and length(last.name) < 11), "true")
+  let there = noice.open_strip("There", noice.Strip(screen=last.name, edges="top left", w=100, h=20))
+  if not there
+    same(t, "a strip on the last screen", "none", "opened")
+    return
+  noice.next_frame(there, ui, [])
+  whole_part(there.handle, area)
+  same(t, "whether a strip is on its screen", text(get_int32(area, 0) >= last.x and get_int32(area, 0) < last.x + last.w and get_int32(area, 4) >= last.y and get_int32(area, 4) < last.y + last.h), "true")
+  noice.close_window(there)
 
 # A PDF with letters, a link and pictures of both kinds.
 # The first address in a PDF, which is written there as two digits for each letter.

@@ -584,7 +584,9 @@ fn note_screens(d: Direct, y: Wayland)
 # A screen that the desktop hasn't described yet stays out.
 fn do_screens(window: Window) -> [Screen]
   let out: [Screen] = []
-  if platform() == "windows" or not window.direct
+  if platform() == "windows"
+    return screens_of_windows()
+  if not window.direct
     return out
   let y = wayland_of(window)
   if y.mac

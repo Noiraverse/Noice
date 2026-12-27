@@ -259,7 +259,7 @@ The processor draws such a window twice to find out how much shows, so a large o
 
 `change_strip` changes all of that later. The desktop finds its own settings for the window by the title. labwc, Sway, Hyprland and KDE have such windows. GNOME doesn't, and `open_strip` gives back none there.
 
-On Windows, a strip is on the first screen, and `screen` has to stay empty. With `keeps`, Windows leaves the room free next to its own taskbar, and gives it back when the window closes. A strip with the level `"top"` goes below a window that fills the screen, such as a film, and `"overlay"` stays above it. The desktop shows through where `ui.back` is faded, and a click on a place with nothing in it goes to the window below. The processor always draws strips there, and nothing blurs what is behind them.
+On Windows, the screens are called `DISPLAY1`, `DISPLAY2` and so on, and `noice.screens` gives their places and sizes in dots and not in points. It has a new screen at once, but nothing wakes the program for it, so look again now and then. With `keeps`, Windows leaves the room free next to its own taskbar, and gives it back when the window closes. A strip with the level `"top"` goes below a window that fills the screen, such as a film, and `"overlay"` stays above it. The desktop shows through where `ui.back` is faded, and a click on a place with nothing in it goes to the window below. The processor always draws strips there, and nothing blurs what is behind them.
 
 ## Sizes
 
