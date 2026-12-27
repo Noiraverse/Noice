@@ -3,9 +3,19 @@
 # is how round the corners are. Lines with `font` and `code_font` have the path of a font, and the first one that is there counts.
 use noice
 
+# Where a system for phones keeps its look, because nobody can set NOICE_THEME for an app there. Only the system can write to that place.
+const look_of_phone = "/product/media/norizon/theme"
+
+# The path of the file with the look, or "".
+fn look_file() -> text
+  let path = environment("NOICE_THEME")
+  if platform() == "android" and path == "" and exists(look_of_phone)
+    return look_of_phone
+  return path
+
 fn desktop_theme(otherwise: Theme) -> Theme
   let out = copy(otherwise)
-  let path = environment("NOICE_THEME")
+  let path = look_file()
   if path == ""
     return out
   # A desktop that lost its file isn't a reason to stop the program.
@@ -46,7 +56,7 @@ fn change_theme(theme: Theme, source: text)
 
 # The first font of the desktop that is there, or "". `kind` is "font", or "code_font" for letters that are all equally wide.
 fn desktop_font(kind: text) -> text
-  let path = environment("NOICE_THEME")
+  let path = look_file()
   if path == ""
     return ""
   let source = read_file(path) else ""

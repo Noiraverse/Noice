@@ -504,7 +504,7 @@ corner 9
 font /usr/share/fonts/opentype/inter/Inter-Regular.otf
 ```
 
-The colors have the names of the fields of `Theme`. What the file leaves out stays as it is. `code_font` is for `code_letters`, and of several lines with a font, the first one that is there counts. `noice.theme_of` reads such lines too, for a program that lets people choose its look.
+The colors have the names of the fields of `Theme`. What the file leaves out stays as it is. On Android, the file is `/product/media/norizon/theme`, where only the system can put it. `code_font` is for `code_letters`, and of several lines with a font, the first one that is there counts. `noice.theme_of` reads such lines too, for a program that lets people choose its look.
 
 Write with these colors too, so that the text fits every theme: `ui.back` is behind everything, `ui.front` is for text and `ui.quiet` for text that matters less. There are also `ui.panel`, `ui.raised`, `ui.edge`, `ui.rim` for the frame of what can be changed, `ui.main` and `ui.on_main`.
 

@@ -18,7 +18,7 @@ use windows
 fn do_begin(ui: Ui, input: Input)
   if not ui.dressed
     ui.dressed = true
-    if environment("NOICE_THEME") != ""
+    if look_file() != ""
       take_theme(ui, dark_theme())
   let seen = input.x
   let y = input.y
