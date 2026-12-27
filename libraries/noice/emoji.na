@@ -17,6 +17,9 @@ record Stop at=0.0 color:[number]
 # Paints inside each other, such as in a broken font that never ends.
 const deepest_paint = 24
 
+# How many paints one sign may have. A broken font can name the same ones again and again, which would never end.
+const most_paints = 4096
+
 fn signed_long_at(data: text, i: int) -> int
   let n = long_at(data, i)
   if n >= 2147483648
@@ -84,7 +87,7 @@ fn painted_sign(font: Font, which: int, size: number) -> Dots
   if paint == 0 or w <= 0 or h <= 0 or w > sheet or h > sheet
     return Dots()
   let board = PaintedDots(w=w, h=h, dots=filled(w * h * 4, 0.0))
-  paint_on(font, board, paint, [scale, 0.0, 0.0, -scale, -number(left), -number(top)], Stencil(), 0)
+  paint_on(font, board, paint, [scale, 0.0, 0.0, -scale, -number(left), -number(top)], Stencil(), 0, most_paints)
   let dots = bytes(w * h * 4)
   for i in 0..w * h
     let a = board.dots[i * 4 + 3]
@@ -100,18 +103,19 @@ fn painted_sign(font: Font, which: int, size: number) -> Dots
 fn both_ways(m: [number], inner: [number]) -> [number]
   return [m[0] * inner[0] + m[2] * inner[1], m[1] * inner[0] + m[3] * inner[1], m[0] * inner[2] + m[2] * inner[3], m[1] * inner[2] + m[3] * inner[3], m[0] * inner[4] + m[2] * inner[5] + m[4], m[1] * inner[4] + m[3] * inner[5] + m[5]]
 
-# Paints what is at `at`. Forms with an odd number can also change with the thickness of the letters, which stays as it is here.
-fn paint_on(font: Font, board: PaintedDots, at: int, m: [number], stencil: Stencil, deep: int)
+# Paints what is at `at`. `left` is how many paints there may still be, and what is left of that comes back. Forms with an odd number can also change with the thickness of the letters, which stays as it is here.
+fn paint_on(font: Font, board: PaintedDots, at: int, m: [number], stencil: Stencil, deep: int, left: int) -> int
   let data = font.data
   let form = byte_at(data, at)
-  if deep > deepest_paint or not stencil.all and stencil.w == 0
-    return
+  if left <= 0 or deep > deepest_paint or not stencil.all and stencil.w == 0
+    return left
+  left -= 1
   if form == 1
     # Several, each over the one before.
     let list = font.colors + long_at(data, font.colors + 18)
     let first = long_at(data, at + 2)
     for i in first..min(first + byte_at(data, at + 1), long_at(data, list))
-      paint_on(font, board, list + long_at(data, list + 4 + i * 4), m, stencil, deep + 1)
+      left = paint_on(font, board, list + long_at(data, list + 4 + i * 4), m, stencil, deep + 1, left)
   else if form == 2 or form == 3
     let color = light_color(font, short_at(data, at + 1), part_of_one(data, at + 3))
     fill_plain(board, stencil, color)
@@ -120,24 +124,25 @@ fn paint_on(font: Font, board: PaintedDots, at: int, m: [number], stencil: Stenc
   else if form == 10
     let lines: [number] = []
     add_outline(font, short_at(data, at + 4), m, lines, 0)
-    paint_on(font, board, at + far_at(data, at + 1), m, cut_out(board, stencil, lines), deep + 1)
+    left = paint_on(font, board, at + far_at(data, at + 1), m, cut_out(board, stencil, lines), deep + 1, left)
   else if form == 11
     let other = paint_of(font, short_at(data, at + 1))
     if other != 0
-      paint_on(font, board, other, m, stencil, deep + 1)
+      left = paint_on(font, board, other, m, stencil, deep + 1, left)
   else if form >= 12 and form <= 31
-    paint_on(font, board, at + far_at(data, at + 1), both_ways(m, change_at(data, at, form)), stencil, deep + 1)
+    left = paint_on(font, board, at + far_at(data, at + 1), both_ways(m, change_at(data, at, form)), stencil, deep + 1, left)
   else if form == 32
     # Two pictures of their own, put together.
     let over = PaintedDots(w=board.w, h=board.h, dots=filled(length(board.dots), 0.0))
     let under = PaintedDots(w=board.w, h=board.h, dots=filled(length(board.dots), 0.0))
-    paint_on(font, over, at + far_at(data, at + 1), m, Stencil(), deep + 1)
-    paint_on(font, under, at + far_at(data, at + 5), m, Stencil(), deep + 1)
+    left = paint_on(font, over, at + far_at(data, at + 1), m, Stencil(), deep + 1, left)
+    left = paint_on(font, under, at + far_at(data, at + 5), m, Stencil(), deep + 1, left)
     let mode = byte_at(data, at + 4)
     for i in 0..board.w * board.h
       let much = covered(board, stencil, i)
       if much > 0.0
         lay_over(board, i, lit_together(over, under, i, mode), much)
+  return left
 
 # How the paint at `at` moves, turns or stretches what is in it.
 fn change_at(data: text, at: int, form: int) -> [number]
@@ -268,6 +273,10 @@ fn fill_fade(font: Font, board: PaintedDots, at: int, m: [number], stencil: Sten
   let p: [number] = []
   for i in 0..6
     push(p, number(signed_at(data, at + 4 + i * 2)))
+  if form == 6 or form == 7
+    # The size of a circle is never below 0, so it can be twice as large.
+    p[2] = number(short_at(data, at + 8))
+    p[5] = number(short_at(data, at + 14))
   let way: [number] = []
   if form <= 5
     # The third point says how the lines of one color lie, so the fade goes straight across them.

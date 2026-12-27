@@ -8,8 +8,8 @@ use files
 # Where the letters, the parts that all of them share, and the parts of each group of letters begin. `chosen` is where the
 # file says which group a letter is in, or 0 for a font with only one group. A list of parts at 0 is empty.
 # `count_size` is how many bytes say how long a list is: 2, or 4 in the second form. There, `much` says for each group of numbers how
-# much of each change counts.
-record Outlines letters=0 shared=0 own:[int] chosen=0 count_size=2 much:[Changes]
+# much of each change counts, and `first_changes` which of them the letters of each group of letters begin with.
+record Outlines letters=0 shared=0 own:[int] first_changes:[int] chosen=0 count_size=2 much:[Changes]
 
 record Changes parts:[number]
 
@@ -65,7 +65,7 @@ fn numbers_of(data: text, from: int, to: int, which: int) -> [int]
       i += 4
     else if b == 30
       # A number with a point. None of the names that matter here has one.
-      while i < to and byte_at(data, i) % 16 != 15 and byte_at(data, i) // 16 != 15
+      while i < min(to, length(data)) and byte_at(data, i) % 16 != 15 and byte_at(data, i) // 16 != 15
         i += 1
       i += 1
       push(out, 0)
@@ -136,10 +136,12 @@ fn read_outlines(data: text, at: int, gap: [int], places: [number]) -> Outlines 
   let groups = numbers_of(data, top, top_end, 1236)
   if length(groups) == 0
     push(out.own, own_parts(data, at, top, top_end, gap))
+    push(out.first_changes, own_changes(data, at, top, top_end, gap))
     return out
   let list = at + past(gap, groups[0])
   for i in 0..min(count_in(data, list, size), 256)
     push(out.own, own_parts(data, at, thing_at(data, list, i, size), thing_at(data, list, i + 1, size), gap))
+    push(out.first_changes, own_changes(data, at, thing_at(data, list, i, size), thing_at(data, list, i + 1, size), gap))
   let chosen = numbers_of(data, top, top_end, 1237)
   if length(chosen) > 0
     out.chosen = at + past(gap, chosen[0])
@@ -231,6 +233,17 @@ fn own_parts(data: text, at: int, from: int, to: int, gap: [int]) -> int
     return 0
   return start + parts[0]
 
+# Which group of changes these letters begin with. Only the second form has them.
+fn own_changes(data: text, at: int, from: int, to: int, gap: [int]) -> int
+  let where = numbers_of(data, from, to, 18)
+  if length(where) < 2
+    return 0
+  let start = at + past(gap, where[1])
+  let found = numbers_of(data, start, start + where[0], 22)
+  if length(found) == 0
+    return 0
+  return found[0]
+
 fn group_of(data: text, o: Outlines, which: int) -> int
   if o.chosen == 0
     return 0
@@ -263,11 +276,12 @@ fn draw_steps(font: Font, o: Outlines, which: int, m: [number], lines: [number])
   let data = font.data
   if which >= count_in(data, o.letters, o.count_size)
     return
+  let pen = Pen(m=copy(m))
   let own = 0
   let group = group_of(data, o, which)
   if group < length(o.own)
     own = o.own[group]
-  let pen = Pen(m=copy(m))
+    pen.changes = o.first_changes[group]
   let from = thing_at(data, o.letters, which, o.count_size)
   let to = thing_at(data, o.letters, which + 1, o.count_size)
   if font.file == ""
