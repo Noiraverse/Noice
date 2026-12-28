@@ -31,6 +31,7 @@ const hebrew = 1
 const arabic = 2
 const thai = 3
 const lao = 4
+const latin = 5
 const indian = 100
 
 fn script_of(code: int) -> int
@@ -48,7 +49,33 @@ fn script_of(code: int) -> int
 
 # Whether a text isn't simply one letter after the other. In a line from right to left, no text is.
 fn is_laid(font: Font, what: text) -> bool
-  return font.way == 1 or needs_order(what)
+  return font.way == 1 or needs_order(what) or font.ties and is_tied(font, what)
+
+# The features that make one shape of several letters, or take another shape for one between others.
+fn tying() -> [text]
+  return ["ccmp", "locl", "rlig", "calt", "clig", "liga", "rclt"]
+
+# Whether the font has other shapes for a text than one for each letter.
+fn is_tied(font: Font, what: text) -> bool
+  if length(what) < 2 or length(what) > 2000
+    return false
+  if contains(font.tied, what)
+    return font.tied[what]
+  if length(font.tied) > 5000
+    font.tied = {}
+  let codes = codes_of(what)
+  let out = false
+  if has_all(font, codes)
+    let row = Row()
+    for i, code in codes
+      add_shape(row, outline_of(font, code), i)
+    run_features(font, false, "latn", tying(), row, 0)
+    out = length(row.shapes) != length(codes)
+    for i, shape in row.shapes
+      if not out and shape != outline_of(font, codes[i])
+        out = true
+  font.tied[what] = out
+  return out
 
 fn laid(font: Font, what: text) -> Laid
   if font.way < 0
@@ -110,7 +137,9 @@ fn lay_part(font: Font, all: Laying, out: Laid, from: int, to: int, back: bool)
     let n = k
     if back
       n = length(scripts) - 1 - k
-    if scripts[n] == 0
+    if scripts[n] == 0 and font.ties and not back and has_all(font, slice(all.codes, begins[n], begins[n + 1]))
+      lay_shapes(font, font, -1, all, out, begins[n], begins[n + 1], back, latin)
+    else if scripts[n] == 0
       lay_letters(font, all, out, begins[n], begins[n + 1], back)
     else
       lay_joined(font, all, out, begins[n], begins[n + 1], back, scripts[n])
@@ -319,6 +348,14 @@ fn shapes_for(font: Font, codes: [int], of: [int], script: int) -> Row
     return india_shapes(font, codes, of, script - indian)
   if script == thai or script == lao
     return thai_shapes(font, codes, of, script)
+  if script == latin
+    let plain = Row()
+    for i, code in codes
+      add_shape(plain, outline_of(font, code), of[i])
+    run_features(font, false, "latn", tying(), plain, 0)
+    move_shapes(font, "latn", plain)
+    plain.joins = filled(length(plain.shapes), false)
+    return plain
   let row = Row(back=true)
   let forms = filled(length(codes), 0)
   if script == arabic

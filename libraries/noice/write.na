@@ -1,5 +1,6 @@
 # Fonts, and writing a line of text with them.
 use reset
+use rules
 use accents
 use act
 use font
@@ -28,6 +29,32 @@ fn do_smooth_letters(window: Window, file: text, size: number, more: text) -> Sh
   out.made = clock()
   return out
 
+# Letters from what is in a file, without a window. They get a picture in `do_add_letters`.
+fn do_read_letters(data: text, size: number) -> Shapes or mistake
+  let font = try read_font(data, 0, [0, 0, 0])
+  font.ties = length(rules_of(data, font.changes, "latn", tying())) > 0
+  let out = pixel_letters("")
+  out.smooth = font
+  out.size = size
+  out.made = clock()
+  return out
+
+fn do_add_letters(window: Window, font: Shapes)
+  let smooth = font.smooth
+  if smooth and smooth.texture == 0
+    park_letters(window)
+    smooth.texture = letters_picture(window, smooth.side)
+
+fn do_add_font_data(font: Shapes, data: text) or mistake
+  if not font.smooth
+    fail "`noice.add_font_data` needs smooth letters"
+  let smooth = font.smooth
+  push(smooth.others, try read_font(data, 0, [0, 0, 0]))
+  let name = f":{length(smooth.others)}"
+  smooth.tried[name] = length(smooth.others) - 1
+  push(smooth.added, name)
+  forget_letters(font, smooth)
+
 fn do_add_font(font: Shapes, file: text) or mistake
   if not font.smooth
     fail "`noice.add_font` needs smooth letters, from `noice.smooth_letters` or `noice.system_letters`"
@@ -35,8 +62,14 @@ fn do_add_font(font: Shapes, file: text) or mistake
   if other_font(smooth, file) < 0
     fail file + ": this isn't a .ttf or .otf file that Noice can read"
   push(smooth.added, copy(file))
+  forget_letters(font, smooth)
+
+fn forget_letters(font: Shapes, smooth: Font)
   # Letters that came from elsewhere until now, or from nowhere.
   smooth.signs = []
+  smooth.pieces = {}
+  smooth.laid = {}
+  smooth.tied = {}
   smooth.known_signs = {}
   smooth.quick = filled(128, -1)
   smooth.strides = filled(9312, 1000.0)
@@ -140,6 +173,8 @@ fn plain_end(font: Font, what: text, room: number, size: number) -> int
 fn do_width_of(font: Shapes, what: text) -> number
   if font.smooth
     let smooth = font.smooth
+    if smooth.ties and is_laid(smooth, what)
+      return laid(smooth, what).wide * font.size
     let plain = plain_width(smooth, what)
     if plain >= 0.0
       return plain * font.size

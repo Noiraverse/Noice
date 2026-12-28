@@ -7013,6 +7013,43 @@ fn test_paintings_in_the_memory()
       went = false
     expect(not went)
 
+# samples/ties.ttf has the letters a, e, s and v, 600 wide each, and one shape for "save", 1000 wide.
+fn test_letters_in_the_memory()
+  let data = try read_file("samples/ties.ttf")
+  let font = try noice.read_letters(data, 10.0)
+  expect(noice.width_of(font, "saves") == 16.0)
+  expect(noice.width_of(font, "vase") == 24.0)
+  for bad in ["", from_bytes([0, 1, 0, 0]), slice(data, 0, 200)]
+    let went = true
+    noice.read_letters(bad, 10.0) else problem
+      went = false
+    expect(not went)
+  let plain = try noice.read_letters(data, 10.0)
+  try noice.add_font_data(plain, data)
+  expect(noice.width_of(plain, "saves") == 16.0)
+  if platform() != "windows" and environment("NOICE_SCRIPT") == ""
+    return
+  let window = noice.open_quick("Letters", 300, 200)
+  noice.add_letters(window, font)
+  let ui = noice.Ui()
+  let input = noice.Input()
+  expect(noice.next_input(window, input, 1))
+  noice.begin(ui, input)
+  noice.write(ui, font, "save", 20.0, 40.0, 5.0, noice.rgb(255, 255, 255))
+  noice.finish(ui)
+  noice.clear(window, 0)
+  noice.draw_boxes(window, ui)
+  try noice.save_window(window, "build/ties.png")
+  let seen = try noice.load_painting(window, "build/ties.png")
+  let light = 0
+  for x in 20..70
+    if noice.dot_at(seen, x, 60) // 256 % 256 > 128
+      light += 1
+  # A box all over the shape, and not four letters with room between them.
+  expect(light > 40)
+  noice.free_painting(window, seen)
+  noice.close_window(window)
+
 fn test_read_out_and_press_next()
   let ui = noice.Ui(tells=true)
   let font = noice.pixel_letters("")

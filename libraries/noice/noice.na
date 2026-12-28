@@ -1203,6 +1203,20 @@ fn smooth_letters(window: Window, file: text, size: number, more: text) -> Shape
 fn add_font(font: Shapes, file: text) or mistake
   try do_add_font(font, file)
 
+# Smooth letters from what is in a .ttf or .otf file, such as one from the internet, without a window. `width_of` works with them
+# right away, and `add_letters` lets a window draw them. If the font has shapes for several letters together, such as f and i,
+# it uses those too, as fonts with icons need: their name becomes the icon.
+fn read_letters(data: text, size: number) -> Shapes or mistake
+  return try do_read_letters(data, size)
+
+# Gives letters from `read_letters` a place on the graphics card.
+fn add_letters(window: Window, font: Shapes)
+  do_add_letters(window, font)
+
+# The same as `add_font` for what is in a file.
+fn add_font_data(font: Shapes, data: text) or mistake
+  try do_add_font_data(font, data)
+
 # Smooth letters in the font of the system, `size` dots large, or the pixel letters when there is none. The shortest way to
 # smooth letters:
 #

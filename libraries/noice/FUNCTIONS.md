@@ -518,6 +518,9 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `smooth_letters(window, file: text, size, more: text) -> Shapes or mistake`: from a .ttf or .otf file
 - `pixel_letters(more: text) -> Shapes`: small letters made of squares, which look the same everywhere. `more` has shapes of your own, or ""
 - `add_font(font, file: text) or mistake`: another file for letters that the font lacks
+- `read_letters(data: text, size) -> Shapes or mistake`: from what is in a .ttf or .otf file, without a window
+- `add_letters(window, font)`: lets a window draw what `read_letters` gave
+- `add_font_data(font, data: text) or mistake`: `add_font` with what is in a file
 - `system_font() -> text`: the file of the system's font, or ""
 - `write(ui, font, what: text, left, top, size, color: int)`: text at a place of your own, in any font. A size of 1.0 is as large as the font, and 2.0 twice that
 - `width_of(font, what: text) -> number`: how wide it is
