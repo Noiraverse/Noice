@@ -92,12 +92,17 @@ fn run_features(font: Font, moves: bool, script: text, names: [text], row: Row, 
         done = run_rule(font, all, which, row, i, moves, 0)
       i += max(done, 1)
 
+# How many rules all features of a font can name.
+const most_named = 100000
+
 # The numbers of the rules that belong to features with these names, in the order in which they count. A font can have features
 # for each script, such as "arab". Without one, those of all scripts count.
 fn rules_of(data: text, all: int, script: text, names: [text]) -> [int]
   let used: [int] = []
   if all == 0
     return used
+  let seen: {int: bool} = {}
+  let steps = 0
   let features = all + short_at(data, all + 6)
   for i in features_of(data, all, script, short_at(data, features))
     let at = features + 2 + i * 6
@@ -106,8 +111,13 @@ fn rules_of(data: text, all: int, script: text, names: [text]) -> [int]
     if find(names, slice(data, at, at + 4)) >= 0
       let feature = features + short_at(data, at + 4)
       for k in 0..short_at(data, feature + 2)
+        # A broken font can name the same feature again and again.
+        steps += 1
+        if steps > most_named
+          break
         let which = short_at(data, feature + 4 + k * 2)
-        if find(used, which) < 0
+        if not contains(seen, which)
+          seen[which] = true
           push(used, which)
   sort(used)
   return used

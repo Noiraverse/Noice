@@ -352,7 +352,7 @@ fn outline_at(font: Font, which: int) -> [int]
   return [font.outlines + from, font.outlines + max(to, from)]
 
 # The most points of a letter with all of its parts.
-const most_points = 60000
+const most_points = 20000
 
 # Adds the lines of an outline to `lines`, with 4 numbers each: where it starts and where it ends, in units of the file and
 # with y going up. `m` turns, scales and moves it: x is m[0] * x + m[2] * y + m[4].
@@ -585,6 +585,9 @@ fn add_edge(sums: [number], w: int, h: int, a_x: number, a_y: number, b_x: numbe
       sums[at + dot] += share * part
       sums[at + dot + 1] += share * (1.0 - part)
 
+# How many numbers all lines of a sign can have, with 4 for each line.
+const most_drawn = 600000
+
 # Puts a sign into the picture of the font, for a size in quarters of a dot. `from` is the font that has it.
 fn draw_sign(ui: Ui, font: Font, from: Font, sign: Sign, quarters: int)
   let size = number(quarters) / 4.0
@@ -600,7 +603,11 @@ fn draw_sign(ui: Ui, font: Font, from: Font, sign: Sign, quarters: int)
     lean = 0.2 * scale
   let lines: [[number]] = []
   let colors: [int] = []
+  # What a broken font asks for beyond this is left out.
+  let shown_lines = 0
   for n, which in sign.outlines
+    if shown_lines > most_drawn
+      break
     let a = x + number(sign.moves[n * 3]) * scale
     let b = -number(sign.moves[n * 3 + 1]) * scale
     let shape: [int] = []
@@ -610,14 +617,18 @@ fn draw_sign(ui: Ui, font: Font, from: Font, sign: Sign, quarters: int)
       return
     let layers = layers_of(from, which)
     for i in 0..length(layers) // 2
+      if shown_lines > most_drawn
+        break
       let part: [number] = []
       add_outline(from, layers[i * 2], [scale, 0.0, 0.0, -scale, a, b], part, 0)
+      shown_lines += length(part)
       push(lines, part)
       push(colors, color_in(from, layers[i * 2 + 1]))
       sign.colored = true
     if length(layers) == 0
       let part: [number] = []
       add_outline(from, which, [scale, 0.0, lean, -scale, a + number(sign.moves[n * 3 + 1]) * lean, b], part, 0)
+      shown_lines += length(part)
       push(lines, part)
       # White, which the color of the text goes on.
       push(colors, 4294967295)
@@ -717,6 +728,9 @@ fn draw_font_pictures(ui: Ui, font: Font, from: Font, sign: Sign, size: number)
   let x = 0.0
   let area = [0, 0, 0, 0]
   for i, which in sign.outlines
+    if i >= 32
+      # Each can take long to unpack, and no real sign has so many.
+      break
     let shape: [int] = []
     let picture = picture_in(from, which, shape)
     let one = Dots()

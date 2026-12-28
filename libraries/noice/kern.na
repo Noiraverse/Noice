@@ -148,17 +148,25 @@ fn old_pair(font: Font, one: int, two: int) -> int
     at += max(short_at(data, at + 2), 6)
   return 0
 
+# How many of those a font can have.
+const most_pair_parts = 20000
+
 # The parts of GPOS that belong to "kern" and are for pairs. Two numbers for each: which rule it is in, and where it begins.
 fn pair_parts_in(data: text, all: int) -> [int]
   let out: [int] = []
   if all == 0
     return out
   let list = all + short_at(data, all + 8)
+  let steps = 0
   for which in rules_of(data, all, "", ["kern"])
     if which >= short_at(data, list)
       continue
     let rule = list + short_at(data, list + 2 + which * 2)
     for k in 0..short_at(data, rule + 4)
+      # In a broken font, many rules can share the same parts.
+      steps += 1
+      if steps > most_pair_parts
+        return out
       let kind = short_at(data, rule)
       let part = rule + short_at(data, rule + 6 + k * 2)
       if kind == 9

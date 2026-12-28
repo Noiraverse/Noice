@@ -109,7 +109,8 @@ fn paint_on(font: Font, board: PaintedDots, at: int, m: [number], stencil: Stenc
   let form = byte_at(data, at)
   if left <= 0 or deep > deepest_paint or not stencil.all and stencil.w == 0
     return left
-  left -= 1
+  # Large ones take longer, and count for more.
+  left -= 1 + board.w * board.h // 65536
   if form == 1
     # Several, each over the one before.
     let list = font.colors + long_at(data, font.colors + 18)
@@ -132,7 +133,10 @@ fn paint_on(font: Font, board: PaintedDots, at: int, m: [number], stencil: Stenc
   else if form >= 12 and form <= 31
     left = paint_on(font, board, at + far_at(data, at + 1), both_ways(m, change_at(data, at, form)), stencil, deep + 1, left)
   else if form == 32
-    # Two pictures of their own, put together.
+    # Two pictures of their own, put together. Those take memory, also while others are inside of them.
+    left -= board.w * board.h // 2048
+    if left <= 0
+      return left
     let over = PaintedDots(w=board.w, h=board.h, dots=filled(length(board.dots), 0.0))
     let under = PaintedDots(w=board.w, h=board.h, dots=filled(length(board.dots), 0.0))
     left = paint_on(font, over, at + far_at(data, at + 1), m, Stencil(), deep + 1, left)
