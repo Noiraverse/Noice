@@ -77,6 +77,8 @@ fn wait_and_look(window: Window, event: bytes, longest: int) -> bool
       if wayland_of(window).woken
         # The program has something to read, or another window does.
         return false
+    else if window.direct and window.direct.woken
+      return false
     let chosen = false
     let tray = window.tray
     if tray

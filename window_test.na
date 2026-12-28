@@ -32,6 +32,8 @@ library "gdi32.dll"
   fn dot_there(dots: int, x: int32, y: int32) -> int32 = "GetPixel"
 
 library "kernel32.dll"
+  fn new_clock(safety: int, whole: int32, name: int) -> int = "CreateWaitableTimerW"
+  fn set_clock(which: int, when: bytes, again: int32, done: int, value: int, wakes: int32) -> int32 = "SetWaitableTimer"
   fn this_process() -> int = "GetCurrentProcess"
   fn memory_of(process: int, out: bytes, size: int32) -> int32 = "K32GetProcessMemoryInfo"
 
@@ -85,6 +87,8 @@ fn main()
     held_mouse(t)
   if part == "" or part == "strip"
     strip_at_the_edge(t)
+  if part == "" or part == "waits"
+    waits_for_a_clock(t)
   if part == "" or part == "lent"
     lent_place(t)
   if part == "" or part == "bar"
@@ -1863,6 +1867,45 @@ fn free_area() -> [int]
   return [get_int32(area, 0), get_int32(area, 4), get_int32(area, 8), get_int32(area, 12)]
 
 # A bar at the lower edge, for which other windows leave room while it is there.
+# A clock of the system that goes off after a third of a second, while the window would wait for five. The second time, a program of its
+# own runs beside it, and then it waits in another way.
+fn waits_for_a_clock(t: Test)
+  let window = noice.open_quick("Waits", 300, 200)
+  let input = noice.Input()
+  let clock_there = new_clock(0, 0, 0)
+  let before = noice.next_input(window, input, 1)
+  for again in 0..10
+    noice.clear(window, 0)
+    noice.show(window)
+    noice.next_input(window, input, 100)
+  same(t, "a window that waits for a clock", text(before and noice.also_wait(window, clock_there)), "true")
+  for turn in 0..2
+    let job = 0
+    if turn == 1
+      job = noice.start_program(window, ["ping", "-n", "5", "127.0.0.1"], "") else 0
+      same(t, "a program beside it", text(job != 0), "true")
+      noice.next_input(window, input, 100)
+    let begun = clock()
+    let when = bytes(8)
+    # 10 millionths of a second, from now on when it is below 0.
+    put_int32(when, 0, -3000000)
+    put_int32(when, 4, -1)
+    set_clock(clock_there, when, 0, 0, 0, 0)
+    let time = 0
+    while time < 250
+      # What ping says comes too.
+      noice.next_input(window, input, 5000)
+      time = (clock() - begun) // 1000
+    same(t, f"how long it waited, which was {time} ms", text(time < 700), "true")
+    if job != 0
+      noice.stop_program(window, job, true)
+  noice.stop_waiting(window, clock_there)
+  noice.next_input(window, input, 100)
+  let begun = clock()
+  noice.next_input(window, input, 400)
+  same(t, "whether it still waits for the clock", text(clock() - begun > 350000), "true")
+  noice.close_window(window)
+
 # A window of the system inside of a window of Noice: neither draws over the other, and the keys go to the one that was clicked.
 fn lent_place(t: Test)
   let window = noice.open_app("Lent", 300, 200)

@@ -174,6 +174,10 @@ record Direct
   closed=false
   waiting:[bytes]
   waiting_said:[text]
+  # What `also_wait` got on Windows.
+  awaited:[int]
+  # Whether that ended the last wait.
+  woken=false
   said:bytes
   message:bytes
   # For the window that waits for all of them: the others, as far as it needs them to understand their messages. `tell_other` keeps
@@ -748,6 +752,7 @@ fn direct_event(window: Window, d: Direct, event: bytes) -> bool
 # nothing of the processor meanwhile.
 fn direct_wait(window: Window, d: Direct, event: bytes, longest: int) -> bool
   let until = clock() + longest * 1000
+  d.woken = false
   while not direct_event(window, d, event)
     if platform() != "windows"
       let time = longest
@@ -769,10 +774,36 @@ fn direct_wait(window: Window, d: Direct, event: bytes, longest: int) -> bool
       # The loop of Windows waits.
       continue
     let most = pad_wait(d, left)
+    # The clock of the window, if it has to be so exact, and then what `also_wait` got.
+    let whom = bytes(8 * length(d.awaited) + 8)
+    let count = 0
     if most > 0 and most <= 20 and is_clock_set(d, pick_int(most == left, until - clock(), most * 1000))
-      w_wait(1, vk_address(d.clocks, d.clocks, 0), most + 20, 1279, 4)
-    else
-      w_wait(0, 0, most, 1279, 4)
+      put_address(whom, 0, address_in(d.clocks, 0))
+      count = 1
+      most += 20
+    let first = count
+    for each in d.awaited
+      put_address(whom, count * 8, each)
+      count += 1
+    let which = w_wait(count, vk_address(whom, whom, 0), most, 1279, 4)
+    if which >= first and which < count
+      d.woken = true
+      return false
+  return true
+
+# For `also_wait` and `stop_waiting`.
+fn wait_for_object(window: Window, object: int, waits: bool) -> bool
+  if not window.direct or object == 0 or object == -1
+    return false
+  let d = window.direct
+  let at = find(d.awaited, object)
+  # Windows waits for 63 at most, with the messages.
+  if waits and at < 0 and length(d.awaited) >= 60
+    return false
+  if waits and at < 0
+    push(d.awaited, object)
+  else if not waits and at >= 0
+    remove(d.awaited, at)
   return true
 
 # Makes the clock of the window go off after so many millionths of a second. Windows from before 2018 doesn't have one that is so exact.

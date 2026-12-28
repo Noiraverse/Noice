@@ -3832,17 +3832,20 @@ fn key_label(keys: Keyboard, code: int) -> text
 
 # Ends the waiting of `next_frame` and `next_input` also when there is something to read from this file or socket, which is its number
 # in the system. The program reads it itself in the frame that comes then. Until it did, and also when the other side is gone, no
-# frame waits any more. Only on Linux, and false on Windows.
+# frame waits any more. On Windows, it takes the handle of something that Windows can wait for, such as an event or a process, but no
+# file and no socket.
 #
 #   noice.also_wait(window, socket)
 fn also_wait(window: Window, file: int) -> bool
   if platform() == "windows"
-    return false
+    return wait_for_object(window, file, true)
   return wait_for_file(window, file, true)
 
 # Ends that, which has to happen before the program closes the file.
 fn stop_waiting(window: Window, file: int)
-  if platform() != "windows"
+  if platform() == "windows"
+    wait_for_object(window, file, false)
+  else
     wait_for_file(window, file, false)
 
 # From here on, the program ignores NOICE_SCRIPT. An app for others can call it before `open_window`, so that nobody works it

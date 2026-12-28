@@ -618,7 +618,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `take_sheet(window, block: bytes) -> bool`: puts its picture into `block` after `draw_boxes`, as blue, green, red and alpha
 - `keyboard(layout: text, variant: text) -> Keyboard or mistake`: a layout from the files of the system on Linux, for a program that gets the numbers of keys itself. `layout_text` in it is the whole layout for other programs
 - `key_moved(keys: Keyboard, code: int, down: bool)`, `key_text(keys: Keyboard, code: int) -> text`, `key_label(keys: Keyboard, code: int) -> text`: that a key went down or up, what it types, and its name for shortcuts
-- `also_wait(window, file: int) -> bool`, `stop_waiting(window, file: int)`: `next_frame` and `next_input` also come back when there is something to read from this file or socket, on Linux
+- `also_wait(window, file: int) -> bool`, `stop_waiting(window, file: int)`: `next_frame` and `next_input` also come back when there is something to read from this file or socket. On Windows, it takes the handle of an event, a process or something else that Windows can wait for
 - `set_pointer(window, pointer: Pointer)`: the mouse pointer, one of `arrow`, `text`, `wait`, `cross`, `hand`, `move`, `wide`, `high` and `refused`. `next_frame` does it
 - `save_window(window, file: text) or mistake`, `close_window(window)`: as a PNG, before `show`
 - `open_window(title: text, w: int, h: int, flags: int) -> Window`: a window for a loop of your own. `flags` is `noice.resizable` or 0
