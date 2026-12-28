@@ -4120,6 +4120,10 @@ fn load_painting(window: Window, file: text) -> Painting or mistake
 fn read_painting(data: text, most: int) -> Painting or mistake
   return do_read_painting(try image_in(data, most, 0, 0))
 
+# The same, but an .svg file is drawn large enough to cover this size, so that it stays sharp there. Other pictures keep their own.
+fn read_painting_for(data: text, most: int, w: int, h: int) -> Painting or mistake
+  return do_read_painting(try image_in(data, most, w, h))
+
 # Another one with this size.
 fn painting_sized(painting: Painting, w: int, h: int) -> Painting
   let from = Image(w=painting.w, h=painting.h, dots=copy(painting.dots))

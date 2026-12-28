@@ -7451,6 +7451,12 @@ fn test_svg_fillings()
   # The viewBox is high and the picture is wide: what lies beside the viewBox still shows, and the rest of the picture stays clear.
   let beside = try noice.read_painting("<svg width='30' height='10' viewBox='0 0 10 10'><path d='M-5 0h30v10h-30z' fill='red'/></svg>", 1000000)
   expect(noice.dot_at(beside, 2, 5) // 16777216 == 255 and noice.dot_at(beside, 7, 5) == noice.rgb(255, 0, 0) and noice.dot_at(beside, 28, 5) == noice.rgb(255, 0, 0))
+  # A symbol is fitted into the room that it gets, and so is a drawing in another one.
+  let fitted = try noice.read_painting("<svg width='40' height='20'><symbol id='a' viewBox='0 0 100 100'><path d='M0 0h50v100h-50z' fill='red'/></symbol><use href='#a'/><use href='#a' x='30' width='10' height='10'/><svg x='30' y='10' width='10' height='10' viewBox='5 5 2 2'><path d='M6 5h1v2h-1z' fill='blue'/></svg></svg>", 1000000)
+  # The first is 20 wide and stands in the middle, from 10 on.
+  expect(noice.dot_at(fitted, 8, 10) // 16777216 == 255 and noice.dot_at(fitted, 11, 18) == noice.rgb(255, 0, 0) and noice.dot_at(fitted, 21, 10) // 16777216 == 255)
+  expect(noice.dot_at(fitted, 31, 8) == noice.rgb(255, 0, 0) and noice.dot_at(fitted, 36, 8) // 16777216 == 255)
+  expect(noice.dot_at(fitted, 33, 15) // 16777216 == 255 and noice.dot_at(fitted, 37, 15) == noice.rgb(0, 0, 255))
   # A color that asks for itself is none.
   noice.read_painting("<svg><linearGradient id='a'><stop stop-color='url(#a)'/></linearGradient><path d='M0 0h9v9' fill='url(#a)'/></svg>", 1000000) else problem
     expect(contains(problem.message, "no shapes"))

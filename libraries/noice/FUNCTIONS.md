@@ -481,6 +481,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `new_painting(window, w: int, h: int) -> Painting`: a picture whose dots the program sets
 - `load_painting(window, file: text) -> Painting or mistake`: one from a file
 - `read_painting(data: text, most: int) -> Painting or mistake`: one from the bytes of a PNG, JPEG, GIF, WebP, BMP or SVG, with at most so many dots. It needs no window
+- `read_painting_for(data: text, most: int, w: int, h: int) -> Painting or mistake`: the same, but an SVG is drawn large enough to cover this size, so that it stays sharp there
 - `png_of_painting(painting: Painting) -> text`: the bytes of a PNG with its dots
 - `painting_sized(painting: Painting, w: int, h: int) -> Painting`: another one with this size
 - `add_painting(window, painting: Painting)`: gives one of these two a `picture`

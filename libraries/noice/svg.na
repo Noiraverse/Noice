@@ -34,6 +34,12 @@ record Paint
   fill_name=""
   line_name=""
   place:[number]
+  # The room that widths in % count from.
+  w=0.0
+  h=0.0
+  # What a <use> says about the size of the <symbol> or <svg> that comes next.
+  use_w=""
+  use_h=""
 
 record SvgFile
   source=""
@@ -100,8 +106,9 @@ fn read_svg(source: text) -> Drawing or mistake
     fail "this is no .svg file"
   let about = tag_at(source, start)
   let box = all_numbers(get(about, "viewBox", ""))
-  let wide = length_in(get(about, "width", ""), 0.0)
-  let high = length_in(get(about, "height", ""), 0.0)
+  # Nothing is around it that a width in % could count from.
+  let wide = part_or_length(get(about, "width", ""), 0.0)
+  let high = part_or_length(get(about, "height", ""), 0.0)
   if length(box) != 4 or box[2] <= 0.0 or box[3] <= 0.0
     if wide <= 0.0 or high <= 0.0
       wide = 300.0
@@ -119,7 +126,7 @@ fn read_svg(source: text) -> Drawing or mistake
   svg.w = box[2]
   svg.h = box[3]
   read_classes(svg)
-  let paint = Paint()
+  let paint = Paint(w=box[2], h=box[3])
   paint.place = [1.0, 0.0, 0.0, 1.0, -box[0], -box[1]]
   try walk(svg, start, paint, 0)
   if length(svg.parts) == 0
@@ -272,6 +279,8 @@ fn walk(svg: SvgFile, start: int, from: Paint, deep: int) or mistake
     let whole = end > i and end < length(source) and source[end - 1] == 47
     if name == "defs" or name == "symbol" and i != start or name == "clipPath" or name == "mask" or name == "pattern" or name == "marker" or name == "style" or name == "text" or name == "metadata" or name == "title" or name == "desc" or name == "script" or name == "foreignObject" or name == "filter"
       paint.off = true
+    if name == "symbol" and i == start or name == "svg" and (i != start or deep > 0)
+      open_box(about, paint, name == "svg")
     if not paint.off
       if name == "use" and deep < 8
         try walk_use(svg, about, paint, deep)
@@ -299,7 +308,63 @@ fn walk_use(svg: SvgFile, about: {text: text}, paint: Paint, deep: int) or mista
     fail "this .svg file has too many shapes"
   let place = [1.0, 0.0, 0.0, 1.0, length_in(get(about, "x", ""), 0.0), length_in(get(about, "y", ""), 0.0)]
   paint.place = place_on(paint.place, place)
+  paint.use_w = get(about, "width", "")
+  paint.use_h = get(about, "height", "")
   try walk(svg, at, paint, deep + 1)
+
+# A <symbol>, or an <svg> in another one, has a room of its own, and its `viewBox` is fitted into that.
+fn open_box(about: {text: text}, paint: Paint, moves: bool)
+  let sizes = [paint.w, paint.h]
+  for i, name in ["width", "height"]
+    let said = get(about, name, "")
+    let asked = pick_text(i == 0, paint.use_w, paint.use_h)
+    if asked != "" and asked != "auto"
+      said = asked
+    if said != "" and said != "auto"
+      sizes[i] = part_or_length(said, sizes[i])
+  paint.use_w = ""
+  paint.use_h = ""
+  let across = 0.0
+  let down = 0.0
+  if moves
+    across = part_or_length(get(about, "x", "0"), paint.w)
+    down = part_or_length(get(about, "y", "0"), paint.h)
+  let w = sizes[0]
+  let h = sizes[1]
+  if not (w > 0.0 and h > 0.0 and w < far_out and h < far_out)
+    paint.off = true
+    return
+  let box = all_numbers(get(about, "viewBox", ""))
+  if length(box) != 4
+    paint.w = w
+    paint.h = h
+    paint.place = place_on(paint.place, [1.0, 0.0, 0.0, 1.0, across, down])
+    return
+  if not (box[2] >= 0.0001 and box[3] >= 0.0001 and box[2] <= 1000000.0 and box[3] <= 1000000.0 and abs(box[0]) <= 1000000.0 and abs(box[1]) <= 1000000.0)
+    paint.off = true
+    return
+  let wide = w / box[2]
+  let high = h / box[3]
+  let how = get(about, "preserveAspectRatio", "")
+  if not starts_with(trim(how), "none")
+    if contains(how, "slice")
+      wide = max(wide, high)
+    else
+      wide = min(wide, high)
+    high = wide
+    let left = w - box[2] * wide
+    let over = h - box[3] * high
+    if contains(how, "xMax")
+      across += left
+    else if not contains(how, "xMin")
+      across += left / 2.0
+    if contains(how, "YMax")
+      down += over
+    else if not contains(how, "YMin")
+      down += over / 2.0
+  paint.w = box[2]
+  paint.h = box[3]
+  paint.place = place_on(paint.place, [wide, 0.0, 0.0, high, across - box[0] * wide, down - box[1] * high])
 
 # Where the tag with this name, such as "#a", begins, or -1.
 fn tag_called(svg: SvgFile, name: text) -> int
@@ -619,8 +684,8 @@ fn add_tag(svg: SvgFile, name: text, about: {text: text}, paint: Paint) or mista
   else if name == "rect"
     let x = length_in(get(about, "x", ""), 0.0)
     let y = length_in(get(about, "y", ""), 0.0)
-    let w = part_or_length(get(about, "width", ""), svg.w)
-    let h = part_or_length(get(about, "height", ""), svg.h)
+    let w = part_or_length(get(about, "width", ""), paint.w)
+    let h = part_or_length(get(about, "height", ""), paint.h)
     if w <= 0.0 or h <= 0.0
       return
     let rx = length_in(get(about, "rx", ""), -1.0)
