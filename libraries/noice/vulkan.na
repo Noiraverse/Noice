@@ -141,7 +141,8 @@ const thousand_as_bits = 1148846080
 
 # Memory on the card that this program can write to. `used` is how much of it this frame has taken, and
 # `number` is another one for each, because Vulkan may give the same `buffer` again.
-record Memory buffer=0 memory=0 place=0 size=0 used=0 number=0
+# `busy` is when a frame last used much of it.
+record Memory buffer=0 memory=0 place=0 size=0 used=0 number=0 busy=0
 
 # What this program works on while the card draws the frame before. `turn` is the number of its last frame. In `rooms` is the memory
 # for the lists of a frame, and then the one for new dots of pictures. `since` is when the card got it.
@@ -805,6 +806,18 @@ fn free_old(v: Vulkan, before: int)
   reverse(kept)
   v.old = kept
 
+# The memory for new dots grows with the frame that has the most of them, such as one in which a page with many pictures comes. Without this
+# it would stay that large for as long as the window is open. A film needs it for each of its pictures, so it goes only after a while.
+fn give_back_news(v: Vulkan, room: Memory)
+  if room.size <= small_news
+    return
+  if room.used * 4 >= room.size
+    room.busy = clock()
+  else if clock() - room.busy > 1000000
+    drop_room(v, room)
+
+const small_news = 1048576
+
 # So many bytes in the memory of this frame, beginning at a multiple of 256. Gives back where they begin in `room.buffer`, or -1.
 fn take_room(v: Vulkan, room: Memory, size: int, what_for: int, wishes: [int]) -> int
   let at = (room.used + 255) // 256 * 256
@@ -833,6 +846,7 @@ fn commands_of(v: Vulkan) -> int
       oldest = min(oldest, each.turn)
   free_old(v, oldest)
   slot.rooms[0].used = 0
+  give_back_news(v, slot.rooms[1])
   slot.rooms[1].used = 0
   if slot.old_sets or length(slot.list_sets) > most_list_sets
     vk(v, reset_set_pool, [v.device, slot.sets, 0])
