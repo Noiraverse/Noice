@@ -395,6 +395,9 @@ shader fn is_right(which: int, d: Whole) -> bool
   let seven = given.seven
   let less = given.less
   let place = given.place
+  # These compare pixels next to each other, so all of them have to work it out, and not only the one that looks at it.
+  let across = ddx(d.position.x)
+  let along = ddx(d.at).x * 64.0
   if which == 0
     return less // 2 == -4 and seven // -2 == -4 and seven // 2 == 3 and less // -2 == 3 and less // 3 == -3
   if which == 1
@@ -447,7 +450,7 @@ shader fn is_right(which: int, d: Whole) -> bool
   if which == 17
     return is_near(sample_level(checker, smooth, vec2(0.25, 0.5), 0.0).r, 1.0) and is_near(sample(checker, smooth, vec2(0.75, 0.5)).g, 1.0)
   if which == 18
-    return is_near(ddx(d.position.x), 1.0) and is_near(ddx(d.at).x * 64.0, 1.0)
+    return is_near(across, 1.0) and is_near(along, 1.0)
   if which == 19
     let sum = 0
     for i in 3..seven
