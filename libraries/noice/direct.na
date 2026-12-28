@@ -2349,7 +2349,7 @@ fn note_paper(window: Window, d: Direct)
   d.brush = brush
 
 fn show_first(window: Window, d: Direct)
-  if d.shown or d.stays_hidden
+  if d.shown or d.stays_hidden or window.hidden
     return
   # Only now, with a picture in it, or it would be empty for a moment.
   d.shown = true
