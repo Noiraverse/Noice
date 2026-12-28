@@ -1080,11 +1080,15 @@ fn draw_areas(dots: bytes, w: int, h: int, from: Drawing, edge: int, text_color:
         fill_with(dots, w, h, lines, from, part.blend, part.solid, part.even, scale, left, top)
         continue
     fill_shape(dots, w, h, lines, 0, 0, color % 16777216 + int(part.solid + 0.5) * 16777216, k == 0, part.even)
-  # What is outside of the picture isn't a part of it.
-  let from_x = int(floor(left + 0.01))
-  let to_x = int(round_up(left + from.w * scale - 0.01))
-  let from_y = int(floor(top + 0.01))
-  let to_y = int(round_up(top + from.h * scale - 0.01))
+  # What is outside of the picture isn't a part of it. The `viewBox` can have another shape than the picture, and what lies beside it still
+  # shows.
+  let whole = min(number(w - edge * 2) / from.wide, number(h - edge * 2) / from.high)
+  let room_w = max(from.wide * whole, from.w * scale)
+  let room_h = max(from.high * whole, from.h * scale)
+  let from_x = int(floor((number(w) - room_w) / 2.0 + 0.01))
+  let to_x = int(round_up((number(w) + room_w) / 2.0 - 0.01))
+  let from_y = int(floor((number(h) - room_h) / 2.0 + 0.01))
+  let to_y = int(round_up((number(h) + room_h) / 2.0 - 0.01))
   for y in 0..h
     let gone = y < from_y or y >= to_y
     for x in 0..w
