@@ -169,16 +169,23 @@ fn open_mp3(m: Music) -> Mp3 or mistake
   if m.total < 1
     d.skip = 0
     m.total = d.frames * long
-  # As in the table of the format: 8 rows of rates.
-  let index = get_byte(d.head, 2) // 4 % 4
-  d.row = max(index + (get_byte(d.head, 1) // 8 % 2 + get_byte(d.head, 1) // 16 % 2) * 3 - 1, 0)
+  note_mp3_row(d)
   make_mp3_tables(d)
   return d
 
+fn note_mp3_row(d: Mp3)
+  # As in the table of the format: 8 rows of rates.
+  let index = get_byte(d.head, 2) // 4 % 4
+  d.row = max(index + (get_byte(d.head, 1) // 8 % 2 + get_byte(d.head, 1) // 16 % 2) * 3 - 1, 0)
+
 fn start_mp3(m: Music, d: Mp3, first: int)
-  d.head = bytes_from(m, first, 4)
+  note_head(d, bytes_from(m, first, 4))
+
+fn note_head(d: Mp3, take head: bytes)
+  d.head = head
   d.rate = mp3_rate(d.head)
   d.channels = 2
+  d.halves = 2
   if is_mono(d.head)
     d.channels = 1
   if not is_mpeg1(d.head)
@@ -339,15 +346,18 @@ fn step_over(m: Music, d: Mp3) -> bool
 fn next_mp3(m: Music, d: Mp3, out: bytes, done: int) -> bool
   if not step_over(m, d)
     return false
+  # `step_over` went over it already, and `last` is where it began.
+  unpack_mp3_frame(d, bytes_from(m, d.last, d.at - d.last), d.at - d.last, out, done)
+  return true
+
+# Unpacks one whole frame that has `size` bytes.
+fn unpack_mp3_frame(d: Mp3, take data_in: bytes, size: int, out: bytes, done: int)
   let long = d.halves * 576 * d.channels
   for i in 0..long // 2
     put_int32(out, (done * d.channels + i * 2) * 2, 0)
   if d.channels == 1 and long % 2 == 1
     put_byte(out, (done + long - 1) * 2, 0)
-  # `step_over` went over it already, and `last` is where it began.
-  let start = d.last
-  let size = d.at - start
-  let b = Mp3Bits(data=bytes_from(m, start, size), size=size, at=4)
+  let b = Mp3Bits(data=data_in, size=size, at=4)
   let frame = b.data
   # A sum for checks comes first, and nobody needs it.
   if get_byte(frame, 1) % 2 == 0
@@ -355,7 +365,7 @@ fn next_mp3(m: Music, d: Mp3, out: bytes, done: int) -> bool
   let back = read_side(d, frame, b)
   if back < 0 or bit_place(b) > size * 8
     d.rest_size = 0
-    return true
+    return
   let from = bit_place(b) // 8
   # The data begin `back` bytes before this frame.
   let had = min(d.rest_size, back)
@@ -379,7 +389,49 @@ fn next_mp3(m: Music, d: Mp3, out: bytes, done: int) -> bool
   d.rest_size = whole - ends
   for i in 0..d.rest_size
     put_byte(d.rest, i, get_byte(main, ends + i))
-  return true
+
+# One frame of a stream that comes in pieces, or nothing when it isn't one.
+fn do_unpack_frame(f: Frames, frame: bytes) -> bytes
+  let size = length(frame)
+  if size < 8
+    return bytes(0)
+  let head = bytes(4)
+  put_int32(head, 0, get_int32(frame, 0))
+  if not is_mp3_head(head) or mp3_size(head) > size
+    return bytes(0)
+  let whole = mp3_size(head)
+  if length(f.inner) == 0
+    push(f.inner, Mp3())
+  let d = f.inner[0]
+  if length(d.head) == 0 or not fits_mp3(d.head, head)
+    note_head(d, head)
+    note_mp3_row(d)
+    if length(d.codes) == 0
+      make_mp3_tables(d)
+    while length(d.x) < d.channels
+      push(d.x, [])
+      push(d.overlap, [])
+      push(d.waves, [])
+      push(d.places, [])
+    forget_mp3(d)
+    f.rate = d.rate
+    f.channels = d.channels
+  let out = bytes(d.halves * 1152 * d.channels)
+  unpack_mp3_frame(d, copy(frame), whole, out, 0)
+  return out
+
+fn do_frame_size(data: bytes, at: int) -> int
+  if at < 0 or at + 4 > length(data)
+    return 0
+  let head = bytes(4)
+  put_int32(head, 0, get_int32(data, at))
+  if not is_mp3_head(head)
+    return 0
+  return mp3_size(head)
+
+fn do_forget_frames(f: Frames)
+  if length(f.inner) > 0 and length(f.inner[0].head) > 0
+    forget_mp3(f.inner[0])
 
 # Reads what the halves of a frame look like into `granules`. Gives back how many bytes before the frame their data begin, or -1.
 fn read_side(d: Mp3, h: bytes, b: Mp3Bits) -> int

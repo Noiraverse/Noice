@@ -67,6 +67,7 @@ use paths
 use obj
 use preview
 use sound
+use mp3
 use music
 use tags
 use gpu
@@ -4325,6 +4326,22 @@ fn set_stream(speaker: Speaker, stream: Flow, volume: number, speed: number)
 fn close_stream(speaker: Speaker, stream: Flow)
   do_hold_stream(speaker, stream, true)
   do_empty_stream(speaker, stream)
+
+# Unpacks .mp3 sound that comes in pieces, for a stream. `rate` and `channels` are known after the first frame.
+record Frames rate=0 channels=0 inner:[Mp3]
+
+# One whole frame of an .mp3 file, from its four bytes of head on, as 16-bit numbers. It is empty when this isn't a frame. A frame needs
+# the ones before it, so after a jump the first three or so sound wrong.
+fn unpack_frame(frames: Frames, frame: bytes) -> bytes
+  return do_unpack_frame(frames, frame)
+
+# How many bytes the frame at `at` has, or 0 when none begins there.
+fn frame_size(data: bytes, at: int) -> int
+  return do_frame_size(data, at)
+
+# Before a jump: nothing that came earlier counts any more.
+fn forget_frames(frames: Frames)
+  do_forget_frames(frames)
 
 # Shaders: small programs in HLSL that run on the graphics card for each dot of the window. They need a window from
 # `open_shader_window`. The buttons and the text of a `Ui` can be drawn over them.

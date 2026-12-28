@@ -517,6 +517,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `hold_stream(speaker: Speaker, stream: Flow, held: bool)`: a new one is held. `empty_stream(speaker: Speaker, stream: Flow)`: forgets what is in it
 - `frames_heard(stream: Flow) -> int`, `frames_waiting(stream: Flow) -> int`
 - `set_stream(speaker: Speaker, stream: Flow, volume, speed)`
+- `unpack_frame(frames: Frames, frame: bytes) -> bytes`: one frame of an .mp3 file that comes in pieces, for a stream. `Frames()` keeps what the next one needs, and has the `rate` and the `channels`. `frame_size(data: bytes, at: int) -> int`: how many bytes the frame there has, or 0. `forget_frames(frames: Frames)`: before a jump
 - `set_pitch(speaker: Speaker, playing: int, pitch)`: 2.0 is twice as fast and higher
 - `set_loudness(speaker: Speaker, volume)`, `free_sound(speaker: Speaker, sound: Sound)`: of everything
 

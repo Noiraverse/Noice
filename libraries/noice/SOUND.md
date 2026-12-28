@@ -77,3 +77,5 @@ let now = number(noice.frames_heard(stream)) / 48000.0
 ```
 
 Keep some tenths of a second in it, which `frames_waiting` tells. When it runs empty, it is silent until the next piece. Without a speaker, `frames_heard` stays at 0, so a program that shows pictures needs the clock then.
+
+An .mp3 file from the internet can go into a stream while it still comes. `frame_size` says where each of its frames ends, and `unpack_frame` gives the numbers for `feed_stream`.

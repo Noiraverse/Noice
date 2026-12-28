@@ -230,6 +230,7 @@ fn other_files_work(speaker: noice.Speaker) or mistake
   expect(loud > length(a) * 2000 and off * 10 < loud)
   # These are numbers of the file that it was made from.
   expect(a[2000] == 9447 and a[2001] == 3176 and a[30000] == -11048)
+  try test_frames(b)
   for file in ["samples/song.flac", "samples/song.mp3"]
     let song = try noice.repeat_music(speaker, file, 0.5)
     expect(abs(noice.sound_length(speaker, song) - 0.8) < 0.001)
@@ -248,6 +249,39 @@ fn other_files_work(speaker: noice.Speaker) or mistake
       broken = noice.play_music(speaker, "build/broken", 0.1) else 0
       noice.stop_sound(speaker, broken)
   try delete_file("build/broken")
+
+# One frame after the other gives the same sound as the whole file, behind what the format adds at the start.
+fn test_frames(right: [int]) or mistake
+  let file = try read_file("samples/song.mp3")
+  let data = bytes(length(file))
+  for i in 0..length(file)
+    put_byte(data, i, file[i])
+  let at = 10 + file[8] * 128 + file[9]
+  let frames = noice.Frames()
+  let all: [int] = []
+  while noice.frame_size(data, at) > 0 and at + noice.frame_size(data, at) <= length(file)
+    let size = noice.frame_size(data, at)
+    let one = bytes(size)
+    for i in 0..size
+      put_byte(one, i, get_byte(data, at + i))
+    let out = noice.unpack_frame(frames, one)
+    for i in 0..length(out) // 2
+      let n = get_byte(out, i * 2) + get_byte(out, i * 2 + 1) * 256
+      if n >= 32768
+        n -= 65536
+      push(all, n)
+    at += size
+  expect(frames.rate == 22050 * 2 or frames.rate == 22050)
+  let fits = false
+  for skip in 0..5000
+    if skip + length(right) <= length(all) and not fits
+      fits = all[skip + 2000] == right[2000] and all[skip + 30000] == right[30000] and all[skip + 20001] == right[20001]
+      if fits
+        for i in 0..length(right)
+          expect(all[skip + i] == right[i])
+  expect(fits)
+  expect(length(noice.unpack_frame(frames, bytes(3))) == 0 and length(noice.unpack_frame(frames, bytes(400))) == 0)
+  noice.forget_frames(frames)
 
 fn numbers_of(sound: noice.Sound) -> [int]
   let what = bytes(sound.size)
