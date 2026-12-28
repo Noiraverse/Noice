@@ -4089,6 +4089,24 @@ fn fill_painting(painting: Painting, color: int)
 fn load_painting(window: Window, file: text) -> Painting or mistake
   return try do_load_painting(window, file)
 
+# The same for a picture that is in the memory already, such as one from the internet, without a window. It can have `most` dots.
+# `add_painting` puts it on the graphics card.
+fn read_painting(data: text, most: int) -> Painting or mistake
+  return do_read_painting(try image_in(data, most, 0, 0))
+
+# Another one with this size.
+fn painting_sized(painting: Painting, w: int, h: int) -> Painting
+  let from = Image(w=painting.w, h=painting.h, dots=copy(painting.dots))
+  return do_read_painting(image_sized(from, max(w, 1), max(h, 1)))
+
+# Gives a painting without a picture one, so that `picture` can draw it.
+fn add_painting(window: Window, painting: Painting)
+  if window.lost or painting.picture != 0 or painting.w < 1 or painting.h < 1 or length(painting.dots) < painting.w * painting.h * 4
+    return
+  painting.picture = empty_picture(window, painting.w, painting.h)
+  can_shrink(window, painting.picture, false, false)
+  update_painting(window, painting)
+
 # Saves it as a PNG.
 fn save_painting(painting: Painting, file: text) or mistake
   try may_write(file)

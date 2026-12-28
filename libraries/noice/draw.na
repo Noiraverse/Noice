@@ -259,6 +259,13 @@ fn painting_from(window: Window, from: Image, file: text) -> Painting or mistake
   update_painting(window, out)
   return out
 
+# The dots of a picture can be a little longer than it is, and those of a painting can't.
+fn do_read_painting(from: Image) -> Painting
+  let out = Painting(w=from.w, h=from.h, dots=bytes(from.w * from.h * 4))
+  for i in 0..out.w * out.h
+    put_int32(out.dots, i * 4, get_int32(from.dots, i * 4))
+  return out
+
 fn do_forget_picture(window: Window, picture: int)
   if picture == 0
     return

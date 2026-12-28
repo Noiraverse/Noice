@@ -479,6 +479,9 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `forget_previews(window)`: frees them all, and shows files that changed
 - `new_painting(window, w: int, h: int) -> Painting`: a picture whose dots the program sets
 - `load_painting(window, file: text) -> Painting or mistake`: one from a file
+- `read_painting(data: text, most: int) -> Painting or mistake`: one from the bytes of a PNG, JPEG, GIF, WebP, BMP or SVG, with at most so many dots. It needs no window
+- `painting_sized(painting, w: int, h: int) -> Painting`: another one with this size
+- `add_painting(window, painting)`: gives one of these two a `picture`
 - `set_dot(painting: Painting, x: int, y: int, color: int)`: the color of a dot
 - `dot_at(painting: Painting, x: int, y: int) -> int`: gives it
 - `fill_painting(painting: Painting, color: int)`: gives all dots one color

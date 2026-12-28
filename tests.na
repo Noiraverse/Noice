@@ -6993,6 +6993,25 @@ fn test_filling_a_painting()
   noice.fill_painting(art, noice.faded(0, 0.0))
   expect(noice.dot_at(art, 2, 1) == noice.faded(0, 0.0))
 
+fn test_paintings_in_the_memory()
+  let art = noice.Painting(w=4, h=2, dots=bytes(32))
+  noice.fill_painting(art, noice.rgb(255, 128, 3))
+  noice.set_dot(art, 1, 1, noice.faded(0, 0.0))
+  let file = "build/in_the_memory.png"
+  noice.save_painting(art, file) else problem
+    expect(problem.message == "")
+  let data = read_file(file) else ""
+  let seen = noice.read_painting(data, 100) else noice.Painting()
+  expect(seen.w == 4 and seen.h == 2 and seen.picture == 0 and list_of(seen.dots, 32) == list_of(art.dots, 32))
+  let small = noice.painting_sized(seen, 2, 1)
+  expect(small.w == 2 and small.h == 1 and length(small.dots) == 8 and noice.dot_at(small, 1, 0) == noice.rgb(255, 128, 3))
+  for bad in ["", "GIF89a", slice(data, 0, length(data) - 20), data]
+    let went = true
+    # The last one has too many dots.
+    noice.read_painting(bad, 7) else problem
+      went = false
+    expect(not went)
+
 fn test_read_out_and_press_next()
   let ui = noice.Ui(tells=true)
   let font = noice.pixel_letters("")
