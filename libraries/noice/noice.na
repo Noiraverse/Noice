@@ -3544,6 +3544,10 @@ fn json_quoted(what: text) -> text
 fn app_folder(app: text) -> text or mistake
   return try do_app_folder(app)
 
+# The language that the person chose for this computer, such as "vi", "ja_JP" or "en_US", or "" when the system doesn't say.
+fn language_of_person() -> text
+  return language_now()
+
 # What is new in a file: `text`, the `place` to go on from the next time, and `again`, which is true when the file has become
 # shorter than it was, so that `text` is all of it.
 record Grown text="" place=0 again=false
