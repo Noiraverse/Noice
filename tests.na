@@ -7003,6 +7003,7 @@ fn test_paintings_in_the_memory()
   let data = read_file(file) else ""
   let seen = noice.read_painting(data, 100) else noice.Painting()
   expect(seen.w == 4 and seen.h == 2 and seen.picture == 0 and list_of(seen.dots, 32) == list_of(art.dots, 32))
+  expect(noice.png_of_painting(seen) == data)
   let small = noice.painting_sized(seen, 2, 1)
   expect(small.w == 2 and small.h == 1 and length(small.dots) == 8 and noice.dot_at(small, 1, 0) == noice.rgb(255, 128, 3))
   for bad in ["", "GIF89a", slice(data, 0, length(data) - 20), data]

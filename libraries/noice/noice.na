@@ -3544,6 +3544,13 @@ fn json_quoted(what: text) -> text
 fn app_folder(app: text) -> text or mistake
   return try do_app_folder(app)
 
+# A folder of the person: "home", "desktop", "documents" or "downloads", or "" when there is none.
+fn folder_of_person(which: text) -> text
+  for i, name in ["home", "desktop", "documents", "downloads"]
+    if name == which
+      return tidy(own_folder(i))
+  return ""
+
 # The language that the person chose for this computer, such as "vi", "ja_JP" or "en_US", or "" when the system doesn't say.
 fn language_of_person() -> text
   return language_now()
@@ -4111,6 +4118,10 @@ fn add_painting(window: Window, painting: Painting)
 fn save_painting(painting: Painting, file: text) or mistake
   try may_write(file)
   try save_image(Image(w=painting.w, h=painting.h, dots=copy(painting.dots)), file)
+
+# The bytes of such a file, without writing one.
+fn png_of_painting(painting: Painting) -> text
+  return png_of(Image(w=painting.w, h=painting.h, dots=copy(painting.dots)))
 
 # Frees a picture of `load_picture`. A program that shows one file after another needs this. When this frame draws the picture
 # already, that still works, because it is only freed after the frame.

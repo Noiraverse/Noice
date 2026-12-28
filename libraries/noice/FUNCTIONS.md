@@ -357,6 +357,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `set_setting(settings: Settings, name: text, value: text)`: changes it. The same value again costs nothing
 - `open_settings_in(window, file: text) -> Settings`: the same with a file of your own
 - `app_folder(app: text) -> text or mistake`: a folder of the user for the app's own files
+- `folder_of_person(which: text) -> text`: the `home`, `desktop`, `documents` or `downloads` of the person, or "" when there is none
 - `language_of_person() -> text`: the language that the person chose for the computer, such as `vi` or `en_US`, or ""
 - `save_text(file: text, what: text) or mistake`: writes a file. The old one stays whole when something goes wrong
 - `read_from(file: text, place: int) -> Grown or mistake`: what came to a file after `place`, such as in a log
@@ -480,6 +481,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `new_painting(window, w: int, h: int) -> Painting`: a picture whose dots the program sets
 - `load_painting(window, file: text) -> Painting or mistake`: one from a file
 - `read_painting(data: text, most: int) -> Painting or mistake`: one from the bytes of a PNG, JPEG, GIF, WebP, BMP or SVG, with at most so many dots. It needs no window
+- `png_of_painting(painting) -> text`: the bytes of a PNG with its dots
 - `painting_sized(painting, w: int, h: int) -> Painting`: another one with this size
 - `add_painting(window, painting)`: gives one of these two a `picture`
 - `set_dot(painting: Painting, x: int, y: int, color: int)`: the color of a dot
