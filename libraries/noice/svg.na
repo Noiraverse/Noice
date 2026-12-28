@@ -6,6 +6,7 @@ use font
 use noice
 use pixel
 use signs
+use system
 use tools
 
 # One closed area. `lines` has 4 numbers for each line around it. `color` can also be `as_text`, and `solid` goes up to 255.
@@ -19,7 +20,7 @@ record Cut parts:[Area] light=false above=0 room:[number]
 
 # The areas of a file, from the lowest to the highest, between 0 and `w` and `h`. The file wants to be `wide` by `high` dots
 # large. `plain` ones have no color of their own. The first of the `cuts` is none.
-record Drawing w=0.0 h=0.0 wide=0.0 high=0.0 plain=false parts:[Area] blends:[Blend] images:[Image] cuts:[Cut]
+record Drawing w=0.0 h=0.0 wide=0.0 high=0.0 view_box:[number] plain=false parts:[Area] blends:[Blend] images:[Image] cuts:[Cut]
 
 # How what is inside a tag looks.
 record Paint
@@ -166,7 +167,7 @@ fn read_svg(source: text) -> Drawing or mistake
     let c = each.color
     if each.blend > 0 or c != first or c >= 0 and not (c // 65536 == c // 256 % 256 and c % 256 == c // 256 % 256)
       plain = false
-  return Drawing(w=box[2], h=box[3], wide=wide, high=high, plain=plain, parts=copy(svg.parts), blends=take svg.blends, images=take svg.images, cuts=take svg.cuts)
+  return Drawing(w=box[2], h=box[3], wide=wide, high=high, view_box=box, plain=plain, parts=copy(svg.parts), blends=take svg.blends, images=take svg.images, cuts=take svg.cuts)
 
 # Where a tag that begins at `start` ends: the place of its ">", or the end of the text.
 fn tag_end(source: text, start: int) -> int
@@ -1253,12 +1254,16 @@ record Filling
   top=0.0
   text_color=0
   filled=0
+  # A small block still counts the whole painting toward the work limit.
+  work_dots=0
+  skips:[bool]
   # What the last cut lets through, from 0 to 255 for each dot.
   cut=0
   lets:bytes
 
 fn draw_cut_parts(dots: bytes, w: int, h: int, from: Drawing, parts: [Area], how: Filling, deep: int)
   let scale = how.scale
+  let work_dots = max(w * h, how.work_dots)
   # What the dots were before the areas that share a cut.
   let before = bytes(0)
   let cut = 0
@@ -1268,11 +1273,21 @@ fn draw_cut_parts(dots: bytes, w: int, h: int, from: Drawing, parts: [Area], how
         keep_inside(dots, before, w, h, from, cut, how, deep)
       cut = part.cut
       if cut > 0
-        how.filled += w * h * 2
+        how.filled += work_dots * 2
         if how.filled <= most_filled
           before = copy(dots)
     # It has to be cut, and there is no time left for that.
     if cut > 0 and how.filled > most_filled
+      continue
+    let blended = part.blend > 0 and not from.plain
+    if blended
+      # Many large ones on top of each other get one color, so that no file takes forever.
+      how.filled += work_dots
+      let which = from.blends[part.blend].image
+      if which > 0
+        # It is made smaller each time.
+        how.filled += from.images[which - 1].w * from.images[which - 1].h
+    if cut == 0 and k < length(how.skips) and how.skips[k]
       continue
     let lines = filled(length(part.lines), 0.0)
     for i in 0..length(lines) // 2
@@ -1284,16 +1299,9 @@ fn draw_cut_parts(dots: bytes, w: int, h: int, from: Drawing, parts: [Area], how
     let color = part.color
     if color == as_text or from.plain and how.text_color != 0 and deep == 0
       color = how.text_color
-    if part.blend > 0 and not from.plain
-      # Many large ones on top of each other get one color, so that no file takes forever.
-      how.filled += w * h
-      let which = from.blends[part.blend].image
-      if which > 0
-        # It is made smaller each time.
-        how.filled += from.images[which - 1].w * from.images[which - 1].h
-      if how.filled <= most_filled
-        fill_with(dots, w, h, lines, from, part.blend, part.solid, part.even, scale, how.left, how.top)
-        continue
+    if blended and how.filled <= most_filled
+      fill_with(dots, w, h, lines, from, part.blend, part.solid, part.even, scale, how.left, how.top)
+      continue
     fill_shape(dots, w, h, lines, 0, 0, color % 16777216 + int(part.solid + 0.5) * 16777216, k == 0, part.even)
   if cut > 0
     keep_inside(dots, before, w, h, from, cut, how, deep)
@@ -1333,7 +1341,7 @@ fn let_through(w: int, h: int, from: Drawing, cut: int, how: Filling, deep: int)
     put_byte(out, i, 255)
   let which = cut
   while which > 0
-    how.filled += w * h * 2
+    how.filled += max(w * h, how.work_dots) * 2
     # Without time for all of it, nothing shows.
     if how.filled > most_filled or deep > 8
       return bytes(w * h)
@@ -1341,7 +1349,7 @@ fn let_through(w: int, h: int, from: Drawing, cut: int, how: Filling, deep: int)
     let own = bytes(w * h * 4)
     for i in 0..w * h
       put_int32(own, i * 4, 16777215)
-    let inner = Filling(scale=how.scale, left=how.left, top=how.top, text_color=how.text_color, filled=how.filled)
+    let inner = Filling(scale=how.scale, left=how.left, top=how.top, text_color=how.text_color, filled=how.filled, work_dots=how.work_dots)
     draw_cut_parts(own, w, h, from, one.parts, inner, deep + 1)
     how.filled = inner.filled
     for i in 0..w * h
@@ -1357,11 +1365,17 @@ fn let_through(w: int, h: int, from: Drawing, cut: int, how: Filling, deep: int)
 # As large as fits, in the middle and with `edge` empty dots on each side. `text_color` is for areas that take the color of the
 # text, and for all of a plain drawing if it isn't black.
 fn draw_areas(dots: bytes, w: int, h: int, from: Drawing, edge: int, text_color: int)
+  let how = svg_filling(w, h, from, edge, text_color)
+  draw_cut_parts(dots, w, h, from, from.parts, how, 0)
+  clear_svg_margin(dots, w, h, svg_margin(w, h, from, edge, how.scale), 0, 0)
+
+fn svg_filling(w: int, h: int, from: Drawing, edge: int, text_color: int) -> Filling
   let scale = min(number(w - edge * 2) / from.w, number(h - edge * 2) / from.h)
   let left = (number(w) - from.w * scale) / 2.0
   let top = (number(h) - from.h * scale) / 2.0
-  let how = Filling(scale=scale, left=left, top=top, text_color=text_color)
-  draw_cut_parts(dots, w, h, from, from.parts, how, 0)
+  return Filling(scale=scale, left=left, top=top, text_color=text_color)
+
+fn svg_margin(w: int, h: int, from: Drawing, edge: int, scale: number) -> [int]
   # What is outside of the picture isn't a part of it. The `viewBox` can have another shape than the picture, and what lies beside it still
   # shows.
   let whole = min(number(w - edge * 2) / from.wide, number(h - edge * 2) / from.high)
@@ -1371,10 +1385,13 @@ fn draw_areas(dots: bytes, w: int, h: int, from: Drawing, edge: int, text_color:
   let to_x = int(round_up((number(w) + room_w) / 2.0 - 0.01))
   let from_y = int(floor((number(h) - room_h) / 2.0 + 0.01))
   let to_y = int(round_up((number(h) + room_h) / 2.0 - 0.01))
+  return [from_x, from_y, to_x, to_y]
+
+fn clear_svg_margin(dots: bytes, w: int, h: int, room: [int], left: int, top: int)
   for y in 0..h
-    let gone = y < from_y or y >= to_y
+    let gone = y + top < room[1] or y + top >= room[3]
     for x in 0..w
-      if gone or x < from_x or x >= to_x
+      if gone or x + left < room[0] or x + left >= room[2]
         put_int32(dots, (y * w + x) * 4, 16777215)
 
 # How large a file wants to be, in dots.
@@ -1383,3 +1400,167 @@ fn svg_size(from: Drawing, least_w: int, least_h: int) -> [int]
   if least_w > 0 and least_h > 0
     much = max(number(least_w) / from.wide, number(least_h) / from.high)
   return [max(int(from.wide * much + 0.5), 1), max(int(from.high * much + 0.5), 1)]
+
+fn do_redraw(sketch: Sketch, data: text, most: int, w: int, h: int) -> [int] or mistake
+  let from = try read_svg(data)
+  let size = svg_size(from, w, h)
+  let wide = size[0]
+  let high = size[1]
+  try check_size(wide, high, most)
+  let how = svg_filling(wide, high, from, 0, 0)
+  let room = svg_margin(wide, high, from, 0, how.scale)
+  let old = sketch.drawing
+  let painting = sketch.painting
+  if old and painting and painting.w == wide and painting.h == high and length(painting.dots) == wide * high * 4
+    if same_svg_fillings(old, from)
+      let area = svg_redraw_area(old, from, how, wide, high)
+      if length(area) == 0
+        sketch.drawing = from
+        return area
+      if area[2] * area[3] <= wide * high // 2 and not sketch.ran_out
+        if draw_svg_patch(painting, from, how, room, area)
+          sketch.drawing = from
+          return area
+  let dots = bytes(wide * high * 4)
+  for i in 0..wide * high
+    put_int32(dots, i * 4, 16777215)
+  draw_cut_parts(dots, wide, high, from, from.parts, how, 0)
+  clear_svg_margin(dots, wide, high, room, 0, 0)
+  if painting and painting.w == wide and painting.h == high
+    painting.dots = dots
+  else
+    sketch.painting = Painting(w=wide, h=high, dots=dots)
+  sketch.ran_out = how.filled > most_filled
+  sketch.drawing = from
+  return [0, 0, wide, high]
+
+fn same_svg_part(a: Area, b: Area) -> bool
+  return a.color == b.color and a.solid == b.solid and a.even == b.even and a.blend == b.blend and a.cut == b.cut and a.lines == b.lines
+
+fn same_svg_fillings(a: Drawing, b: Drawing) -> bool
+  if a.w != b.w or a.h != b.h or a.wide != b.wide or a.high != b.high or a.plain != b.plain or not (a.view_box == b.view_box)
+    return false
+  if length(a.blends) != length(b.blends) or length(a.images) != length(b.images) or length(a.cuts) != length(b.cuts)
+    return false
+  for i, one in a.blends
+    let other = b.blends[i]
+    if one.round != other.round or one.again != other.again or one.image != other.image or not (one.back == other.back and one.colors == other.colors and one.places == other.places)
+      return false
+  for i, one in a.images
+    let other = b.images[i]
+    if one.w != other.w or one.h != other.h or length(one.dots) != length(other.dots) or not is_equal(one.dots, other.dots, length(one.dots))
+      return false
+  for i, one in a.cuts
+    let other = b.cuts[i]
+    if one.light != other.light or one.above != other.above or length(one.parts) != length(other.parts) or not (one.room == other.room)
+      return false
+    for k, part in one.parts
+      if not same_svg_part(part, other.parts[k])
+        return false
+  return true
+
+fn svg_part_box(part: Area, how: Filling, left: int, top: int) -> [number]
+  let ends = [far_out, far_out, -far_out, -far_out]
+  let moved_left = how.left - number(left)
+  let moved_top = how.top - number(top)
+  for i in 0..length(part.lines) // 2
+    let x = part.lines[i * 2]
+    let y = part.lines[i * 2 + 1]
+    let sx = x * how.scale
+    let sy = y * how.scale
+    let px = sx + how.left
+    let py = sy + how.top
+    if not (abs(x) < far_out and abs(y) < far_out and abs(px) < far_out and abs(py) < far_out)
+      return []
+    if not (abs(sx + moved_left) < far_out and abs(sy + moved_top) < far_out)
+      return []
+    ends[0] = min(ends[0], px)
+    ends[1] = min(ends[1], py)
+    ends[2] = max(ends[2], px)
+    ends[3] = max(ends[3], py)
+  return ends
+
+fn svg_cut_joins(parts: [Area], first: int, end: int) -> bool
+  if first == 0 or end == length(parts)
+    return false
+  let cut = parts[first - 1].cut
+  if cut == 0 or parts[end].cut != cut
+    return false
+  for i in first..end
+    if parts[i].cut != cut
+      return false
+  return true
+
+fn svg_redraw_area(old: Drawing, from: Drawing, how: Filling, w: int, h: int) -> [int]
+  let first = 0
+  let old_end = length(old.parts)
+  let new_end = length(from.parts)
+  let same_count = old_end == new_end
+  if not same_count
+    while first < min(old_end, new_end) and same_svg_part(old.parts[first], from.parts[first])
+      first += 1
+    while old_end > first and new_end > first and same_svg_part(old.parts[old_end - 1], from.parts[new_end - 1])
+      old_end -= 1
+      new_end -= 1
+    # Joining or splitting a cut can change dots elsewhere in the group.
+    if svg_cut_joins(old.parts, first, old_end) != svg_cut_joins(from.parts, first, new_end)
+      return [0, 0, w, h]
+  let ends = [far_out, far_out, -far_out, -far_out]
+  let differs = false
+  let after_same = 0
+  for i in first..max(old_end, new_end)
+    if same_count and same_svg_part(old.parts[i], from.parts[i])
+      if after_same < i and svg_cut_joins(old.parts, after_same, i) != svg_cut_joins(from.parts, after_same, i)
+        return [0, 0, w, h]
+      after_same = i + 1
+      continue
+    differs = true
+    if i < old_end
+      let box = svg_part_box(old.parts[i], how, 0, 0)
+      if length(box) == 0
+        return [0, 0, w, h]
+      ends = [min(ends[0], box[0]), min(ends[1], box[1]), max(ends[2], box[2]), max(ends[3], box[3])]
+    if i < new_end
+      let box = svg_part_box(from.parts[i], how, 0, 0)
+      if length(box) == 0
+        return [0, 0, w, h]
+      ends = [min(ends[0], box[0]), min(ends[1], box[1]), max(ends[2], box[2]), max(ends[3], box[3])]
+  if not differs
+    return []
+  let left = clamp(int(floor(ends[0])) - 1, 0, w)
+  let top = clamp(int(floor(ends[1])) - 1, 0, h)
+  let right = clamp(int(round_up(ends[2])) + 1, 0, w)
+  let bottom = clamp(int(round_up(ends[3])) + 1, 0, h)
+  if right <= left or bottom <= top
+    # Something changed outside of the painting. That can still count toward the work limit.
+    return [0, 0, w, h]
+  return [left, top, right - left, bottom - top]
+
+fn draw_svg_patch(painting: Painting, from: Drawing, how: Filling, room: [int], area: [int]) -> bool
+  # Whole rows, because a line that crosses the side of a block gets other edges there.
+  let left = 0
+  let top = area[1]
+  let w = painting.w
+  let h = area[3]
+  let skips = filled(length(from.parts), false)
+  for i, part in from.parts
+    let box = svg_part_box(part, how, left, top)
+    if length(box) == 0
+      return false
+    skips[i] = part.cut == 0 and (box[2] < number(left) or box[3] < number(top) or box[0] >= number(left + w) or box[1] >= number(top + h))
+  for cut in from.cuts
+    for part in cut.parts
+      if length(svg_part_box(part, how, left, top)) == 0
+        return false
+  let dots = bytes(w * h * 4)
+  for i in 0..w * h
+    put_int32(dots, i * 4, 16777215)
+  let shifted = Filling(scale=how.scale, left=how.left - number(left), top=how.top - number(top), work_dots=painting.w * painting.h, skips=skips)
+  draw_cut_parts(dots, w, h, from, from.parts, shifted, 0)
+  if shifted.filled > most_filled
+    return false
+  clear_svg_margin(dots, w, h, room, left, top)
+  for y in 0..h
+    for x in 0..w
+      put_int32(painting.dots, ((top + y) * painting.w + left + x) * 4, get_int32(dots, (y * w + x) * 4))
+  return true

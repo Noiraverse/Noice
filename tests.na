@@ -7554,6 +7554,46 @@ fn test_svg_cuts()
   try noice.read_painting("<svg width='900' height='900'><clipPath id='a' clip-path='url(#a)'><rect width='900' height='900' clip-path='url(#a)'/></clipPath><clipPath id='b'><path d='M0 0h800v900z'/></clipPath>" + join(filled(2000, "<path clip-path='url(#b)' d='M0 0h900v900'/><path clip-path='url(#a)' d='M0 0h900v900'/>"), "") + "</svg>", 1000000)
   expect(clock() - begun < 20000000)
 
+# Moving one path leaves the rest of the painting alone.
+fn test_redrawing_an_svg()
+  let sketch = noice.Sketch()
+  let start = "<svg width='120' height='80' viewBox='0 0 120 60'>"
+  start += "<defs><linearGradient id='a'><stop stop-color='red'/><stop offset='1' stop-color='blue'/></linearGradient><clipPath id='b'><path d='M12 8h20l-6 20H12z'/></clipPath></defs>"
+  start += "<path fill='url(#a)' d='M0 8h70v24H0z'/>"
+  for i in 0..8
+    start += f"<path fill='green' d='M{i * 12} 42h8v8h-8z'/>"
+  let end = "<path clip-path='url(#b)' fill='yellow' d='M8 10h30v10H8z'/><path fill='blue' fill-opacity='.5' d='M10 14h30v9H10z'/></svg>"
+  for step in 0..11
+    let source = start + f"<path fill='orange' d='M{12 + step} 9h7v14h-7z'/>" + end
+    let area = try noice.redraw(sketch, source, 1000000, 180, 100)
+    let whole = try noice.read_painting_for(source, 1000000, 180, 100)
+    if step == 0
+      expect(area == [0, 0, whole.w, whole.h])
+    else
+      expect(length(area) == 4)
+      if length(area) == 4
+        expect(area[2] * area[3] > 0 and area[2] * area[3] < whole.w * whole.h)
+    let painting = sketch.painting
+    if painting
+      expect(painting.w == whole.w and painting.h == whole.h and length(painting.dots) == length(whole.dots))
+      let same = length(painting.dots) == length(whole.dots)
+      for i in 0..min(length(painting.dots), length(whole.dots))
+        if abs(get_byte(painting.dots, i) - get_byte(whole.dots, i)) > 1
+          same = false
+          break
+      expect(same)
+    else
+      expect(false)
+
+fn test_redrawing_the_same_svg()
+  let sketch = noice.Sketch()
+  let source = "<svg width='40' height='30' viewBox='0 0 40 30'><path fill='red' d='M8 8h5v5H8z'/></svg>"
+  expect(try noice.redraw(sketch, source, 1000000, 0, 0) == [0, 0, 40, 30])
+  let same = try noice.redraw(sketch, source, 1000000, 0, 0)
+  expect(length(same) == 0)
+  let moved = "<svg width='40' height='30' viewBox='1 0 40 30'><path fill='red' d='M8 8h5v5H8z'/></svg>"
+  expect(try noice.redraw(sketch, moved, 1000000, 0, 0) == [0, 0, 40, 30])
+
 # Small files that ask for the same part again and again end with a message, and soon.
 fn test_svg_that_never_ends()
   let start = clock()

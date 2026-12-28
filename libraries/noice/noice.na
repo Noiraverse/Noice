@@ -13,6 +13,7 @@ use direct
 use gif
 use glide
 use icons
+use svg
 use lines
 use flows
 use ownbar
@@ -4134,6 +4135,13 @@ fn read_painting(data: text, most: int) -> Painting or mistake
 # The same, but an .svg file is drawn large enough to cover this size, so that it stays sharp there. Other pictures keep their own.
 fn read_painting_for(data: text, most: int, w: int, h: int) -> Painting or mistake
   return do_read_painting(try image_in(data, most, w, h))
+
+# An .svg painting and the drawing it came from.
+record Sketch painting:Painting drawing:Drawing ran_out=false
+
+# Draws what changed, and gives its left, top, width and height. Nothing changed gives an empty list.
+fn redraw(sketch: Sketch, data: text, most: int, w: int, h: int) -> [int] or mistake
+  return try do_redraw(sketch, data, most, w, h)
 
 # Another one with this size.
 fn painting_sized(painting: Painting, w: int, h: int) -> Painting
