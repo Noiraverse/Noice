@@ -9,6 +9,16 @@ library "user32.dll"
 
 record Test failed=0
 
+# What the checks of `shaders_in_noira` count with. It comes from the program, so that the card has to work everything out by itself.
+record Given place:vec3 half=0.5 turn:mat4 seven=7 less=-7 color:vec2 many:ivec4
+record Pair at:vec3 count=0 more:vec2
+record Whole position:vec4 at:vec2 number=0
+
+bind given: Given at 0
+bind pairs: [Pair] at 1
+bind checker: picture at 2
+bind smooth: reader at 3
+
 fn main()
   # 8 hides the window.
   let window = noice.open_shader_window("Noice", 320, 180, 8)
@@ -51,6 +61,7 @@ fn main()
   moving_models(t, window)
   same(t, "the shaders for models that need the compiler", text(by_compiler(window) - parts), "0")
   own_passes(t, window)
+  shaders_in_noira(t, window)
   light_for_the_screen(t, window)
   freed_early(t, window)
   thousands(t, window)
@@ -344,6 +355,167 @@ fn language_of_macs(t: Test, window: noice.Window)
 
 # Passes of the program itself: two squares, each in a layer of a plate for depth, the shadow of one of them in light that is stronger than 1, and
 # that light as colors for the screen. samples/plates/plates.hlsl has the shaders.
+# One triangle over all of the plate.
+vertex fn whole_plate(vertex_index: int) -> Whole
+  let at = vec2(number(bit_and(shift_left(vertex_index, 1), 2)), number(bit_and(vertex_index, 2)))
+  return Whole(position=vec4(at * 2.0 - 1.0, 0.5, 1.0), at=at, number=given.seven)
+
+shader fn is_near(a: number, b: number) -> bool
+  return abs(a - b) < 0.0001
+
+shader fn add_to(p: Pair, by: int)
+  p.count += by
+  p.more.y = number(p.count)
+
+shader fn count_up(p: Pair) -> bool
+  p.count += 1
+  return true
+
+# Leaves both loops from inside.
+shader fn first_product(wanted: int) -> int
+  for i in 1..10
+    for k in 1..10
+      if i * k == wanted
+        return i * 100 + k
+  return 0
+
+shader fn skipped(limit: int) -> int
+  let sum = 0
+  let i = 0
+  while true
+    i += 1
+    if i % 2 == 0
+      continue
+    if i > limit
+      break
+    sum += i
+  return sum
+
+shader fn is_right(which: int, d: Whole) -> bool
+  let seven = given.seven
+  let less = given.less
+  let place = given.place
+  if which == 0
+    return less // 2 == -4 and seven // -2 == -4 and seven // 2 == 3 and less // -2 == 3 and less // 3 == -3
+  if which == 1
+    return less % 3 == 2 and seven % -3 == -2 and seven % 3 == 1 and -6 % (seven - 4) == 0
+  if which == 2
+    return is_near(seven / 2, 3.5) and is_near(-7.5 % (given.half * 4.0), 0.5)
+  if which == 3
+    return round(given.half * 5.0) == 3.0 and round(given.half * -5.0) == -3.0 and round(given.half * 0.8) == 0.0 and round(given.half) == 1.0
+  if which == 4
+    return int(given.half * -5.0) == -2 and floor(given.half * -5.0) == -3.0
+  if which == 5
+    return unsigned_shift_right(less, 28) == 15 and shift_right(less, 1) == -4 and unsigned_less(seven, less) and bit_xor(seven, 2) == 5
+  if which == 6
+    return as_int(given.half) == 1056964608 and as_number(1065353216 + seven - 7) == 1.0
+  if which == 7
+    let v = place
+    v.xy = v.yx
+    v.z += 1.0
+    v[seven - 7] *= 10.0
+    return v == vec3(20.0, 1.0, 4.0) and v.bgr == vec3(4.0, 1.0, 20.0) and v[seven - 6] == 1.0
+  if which == 8
+    # Both names are for the same record, and a function changes it.
+    let p = pairs[1]
+    let same = p
+    add_to(p, 5)
+    return same.count == 25 and same.more.y == 25.0 and pairs[1].count == 20
+  if which == 9
+    # The right side doesn't run when the left one settles it, and runs once otherwise.
+    let p = Pair()
+    let no = seven == 8 and count_up(p)
+    let yes = seven == 7 or count_up(p)
+    let both = seven == 7 and count_up(p)
+    return not no and yes and both and p.count == 1
+  if which == 10
+    return first_product(seven * 3) == 307 and skipped(seven) == 16
+  if which == 11
+    let moved = given.turn * vec4(place, 1.0)
+    let back = vec4(place, 1.0) * transpose(given.turn)
+    return moved == vec4(11.0, 22.0, 33.0, 1.0) and back == moved and given.turn[3].xyz == vec3(10.0, 20.0, 30.0)
+  if which == 12
+    return pairs[0].at == vec3(1.0, 2.0, 3.0) and pairs[1].at.y == 5.0 and pairs[1].more == vec2(8.0, 9.0) and pairs[seven - 6].count == 20
+  if which == 13
+    return given.color == vec2(0.25, 0.75) and given.many == ivec4(1, 2, 3, -4) and given.many.zw * 2 == ivec2(6, -8)
+  if which == 14
+    return is_near(length(vec2(3.0, 4.0)), 5.0) and cross(vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0)) == vec3(0.0, 0.0, 1.0) and is_near(dot(place, place), 14.0) and is_near(hypot(3.0, 4.0), 5.0)
+  if which == 15
+    return is_near(lerp(1.0, 3.0, given.half), 2.0) and clamp(seven, 0, 5) == 5 and max(place, 2.0) == vec3(2.0, 2.0, 3.0) and min(less, 3) == -7 and sign(less) == -1
+  if which == 16
+    return d.number == 7 and is_near(d.at.x * 64.0, 16.5) and picture_size(checker, 0) == ivec2(2, 1)
+  if which == 17
+    return is_near(sample_level(checker, smooth, vec2(0.25, 0.5), 0.0).r, 1.0) and is_near(sample(checker, smooth, vec2(0.75, 0.5)).g, 1.0)
+  if which == 18
+    return is_near(ddx(d.position.x), 1.0) and is_near(ddx(d.at).x * 64.0, 1.0)
+  if which == 19
+    let sum = 0
+    for i in 3..seven
+      let from = i
+      i = 0
+      sum += from + i
+    return sum == 18
+  if which == 20
+    return ivec3(vec3(1.9, -1.9, 0.0)) == ivec3(1, -1, 0) and vec2(pick(seven > 8, 1.0, 2.0)) == vec2(2.0) and mat3(given.turn) * place == place
+  if which == 21
+    discard()
+  return which > 21
+
+pixel fn checked(d: Whole) -> vec4
+  if is_right(int(d.position.x), d)
+    return vec4(0.0, 1.0, 0.0, 1.0)
+  return vec4(1.0, 0.0, 0.0, 1.0)
+
+fn put_all(block: bytes, at: int, list: [number])
+  for i, n in list
+    put_number(block, at + i * 4, n)
+
+# Each dot of the first row is one thing that a shader in Noira works out: green when it is right. The one that is left out stays blue.
+fn shaders_in_noira(t: Test, window: noice.Window)
+  let plate = noice.new_plate(window, "color", 64, 64, 1, 1)
+  let look = noice.new_plate(window, "color", 2, 1, 1, 1)
+  let stage = noice.new_stage(window, noice.StagePlan(corners=spirv(whole_plate), corners_begin="whole_plate", dots=spirv(checked), dots_begin="checked", reads=["values list picture reader"]))
+  same(t, "a stage with shaders in Noira", stage.mistakes, "")
+  let about = bytes(112)
+  put_all(about, 0, [1.0, 2.0, 3.0, 0.5, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 10.0, 20.0, 30.0, 1.0])
+  put_int32(about, 80, 7)
+  put_int32(about, 84, -7)
+  put_all(about, 88, [0.25, 0.75])
+  for i, n in [1, 2, 3, -4]
+    put_int32(about, 96 + i * 4, n)
+  # Three numbers and an int, then two numbers and room for two more.
+  let two = bytes(64)
+  put_all(two, 0, [1.0, 2.0, 3.0])
+  put_int32(two, 12, 10)
+  put_all(two, 32, [4.0, 5.0, 6.0])
+  put_int32(two, 44, 20)
+  put_all(two, 48, [8.0, 9.0])
+  let values = noice.new_block(window, 112)
+  noice.fill_block(window, values, about)
+  let list = noice.new_block(window, 64)
+  noice.fill_block(window, list, two)
+  # Red and green together are yellow.
+  noice.start_plates(window, look, noice.Plate(), noice.Plate(), 0, [1.0, 1.0, 0.0, 1.0])
+  noice.finish_plates(window)
+  let inputs = noice.Inputs()
+  noice.add_values_of(inputs, values)
+  noice.add_list(inputs, list)
+  noice.add_plate(inputs, look)
+  noice.add_reader(inputs, "smooth")
+  noice.start_plates(window, plate, noice.Plate(), noice.Plate(), 0, [0.0, 0.0, 1.0, 1.0])
+  noice.use_inputs(window, 0, inputs)
+  noice.draw_stage(window, stage, 3, 0, 1, 0)
+  noice.finish_plates(window)
+  noice.clear(window, 0)
+  noice.draw_picture(window, plate.picture, 0.0, 0.0, 64.0, 64.0)
+  for i in 0..23
+    let wanted = "0 255 0"
+    if i == 21
+      wanted = "0 0 255"
+    same(t, f"check {i} of the shaders in Noira", color_at(window, i, 8), wanted)
+  noice.free_inputs(window, inputs)
+  noice.free_stage(window, stage)
+
 fn own_passes(t: Test, window: noice.Window)
   let far = noice.new_plate(window, "depth", 64, 64, 2, 1)
   let fine = noice.new_plate(window, "bright", 64, 64, 1, 4)

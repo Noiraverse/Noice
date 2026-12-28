@@ -15,8 +15,8 @@ env:
   # Otherwise a mistake waits for somebody to click it away.
   NOICE_QUIET: 1
   NOIRA: https://github.com/Noiraverse/Noira/releases/download/compiler-v0.3.59
-  # Noira 0.3.157, which has no release yet, so the last release builds it first.
-  NOIRA_COMMIT: 2737fe41c72f0a88b2aa73203258aae16f6ed3360d496b1b295ad9e8b36ef364
+  # Noira 0.3.163, which has no release yet, so the last release builds it first.
+  NOIRA_COMMIT: 57c684c4feea6487014dd7b58e4ad28b351a4197b6a5c72aa1cea73143781961
 
 defaults:
   run:
@@ -29,7 +29,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - name: Build Noira 0.3.157
+      - name: Build Noira 0.3.163
         run: |
           mkdir -p build
           curl -fsSL -o build/old.exe "$NOIRA/noira.exe"
@@ -87,7 +87,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - name: Build Noira 0.3.157
+      - name: Build Noira 0.3.163
         run: |
           mkdir -p build
           curl -fsSL -o build/old "$NOIRA/noira"
@@ -165,7 +165,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - name: Build Noira 0.3.157
+      - name: Build Noira 0.3.163
         run: |
           mkdir -p build
           curl -fsSL -o build/old "$NOIRA/noira-mac"

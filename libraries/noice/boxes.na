@@ -1,0 +1,227 @@
+# What the graphics card runs for the lists of a Ui, with one record for each box, letter, triangle, piece of a line or picture.
+#
+# On a Mac, the .metal files with the names of these functions are the same. tools/metal.sh makes them again after a change here.
+
+# `area` goes from the size that the program draws in to that of the window, from -1 to 1: how much larger, then the place of 0, 0.
+# `from` has the first record of this draw, where the records begin, and how the picture is read: 1 when its colors have their alpha in
+# them, and 2 when it has none. The last one is where the table of letters begins, for records that have the rest in them.
+# `dots` is half of the size that is drawn into, in its own dots, and 1 when each dot is drawn from several samples.
+record BoxFrame area:vec4 from:ivec4 dots:vec4
+
+# Four numbers at each place. A record has what it is and where its numbers begin, its color, and two more for a line.
+bind box_lists: [ivec4] at 0, 0
+bind box_frame: BoxFrame at 1, 0
+bind box_picture: picture at 2, 0
+# The one that records of whole pictures show, between letters from the first one.
+bind box_whole: picture at 3, 0
+
+# What a dot is part of. How the picture is read comes on top of that, times 8.
+const from_picture = 0
+const without_picture = 1
+const from_round_box = 2
+# All of `box_whole`.
+const from_whole = 3
+
+# What goes from the corners to the dots. It is little, because cards take as long for these as for the rest of a small box.
+# `at` is the place on the picture. Or how far a dot is from the corner of a round box, and the size of that, both as on the picture.
+# `what` says what it is and how it is read. Then where the corner of a round box begins on the picture, with 16 bits each, and how far it
+# reaches there.
+record BoxDot position:vec4 at:vec4 color:vec4 what:ivec3
+
+# The same for letters, boxes, lines and triangles alone. Some cards draw them much faster when they have nothing else to think of.
+# `at` is the place on the picture, and 1 for what has none.
+record LightDot position:vec4 at:vec3 color:vec4
+
+shader fn four_at(place: int) -> vec4
+  return as_number(box_lists[place])
+
+# Two numbers from 0 to 65535 in one int, as a place on a picture.
+shader fn two_halves(at: int) -> vec2
+  return vec2(ivec2(bit_and(at, 65535), unsigned_shift_right(at, 16))) / 65536.0
+
+# The first byte says how much of the color is missing.
+shader fn box_color(color: int) -> vec4
+  return vec4(three_bytes(color), 1.0 - number(unsigned_shift_right(color, 24)) / 255.0)
+
+shader fn three_bytes(color: int) -> vec3
+  return vec3(bit_and(shift_right(ivec3(color), ivec3(16, 8, 0)), 255)) / 255.0
+
+shader fn on_screen(spot: vec2) -> vec4
+  return vec4(spot * box_frame.area.xy + box_frame.area.zw, 0.0, 1.0)
+
+# The way out of the line in a record of `ui.packed`.
+shader fn way_out(place: int) -> vec2
+  let along = as_number(box_lists[place + 1].xy) - as_number(box_lists[place].zw)
+  return vec2(along.y, -along.x) / max(length(along), 0.000001)
+
+# A record of `ui.packed`, as packs.na writes it. Each four corners are two triangles, and up to four of those are for letters.
+# The card reads the record before it comes here, which is quicker than doing it for each corner. Only with `every` may it be a round box
+# or a whole picture.
+shader fn box_corner(i: int, n: int, what: ivec4, rest: ivec4, every: bool) -> BoxDot
+  let kind = unsigned_shift_right(what.x, 28)
+  if kind >= 12
+    # A triangle with one color, and 12 bits of alpha for each corner.
+    if i >= 4
+      return BoxDot()
+    let at = what.zw
+    let much = bit_and(what.x, 4095)
+    if i == 1
+      at = rest.xy
+      much = bit_and(shift_right(what.x, 12), 4095)
+    else if i > 1
+      at = rest.zw
+      much = bit_and(shift_right(what.x, 24), 15) + unsigned_shift_right(what.y, 24) * 16
+    return BoxDot(position=on_screen(as_number(at)), color=vec4(three_bytes(what.y), number(much) / 4095.0), what=ivec3(without_picture, 0, 0))
+  if kind >= 8
+    # One of up to four letters. In the table are where it begins from its place in the record, its size, and both ends on the picture.
+    let which = bit_and(shift_right(what.w, i // 4 * 8), 255)
+    let letter = box_frame.from.w + (bit_and(what.x, 2147483647) + which) * 2
+    let first = box_lists[letter]
+    let second = box_lists[letter + 1]
+    let start = as_number(ivec2(rest[i // 4], what.z)) + as_number(first.yz)
+    what.zw = as_int(start)
+    rest.xy = as_int(start + pick(which != 0, as_number(ivec2(first.w, second.x)), vec2(0.0)))
+    rest.zw = second.yz
+    what.x = 0
+    kind = 1
+  else if kind == 0 and what.x != 0
+    # The edges of a frame, 2 wide and with open corners: left, right, top and bottom.
+    let box = as_number(ivec4(what.zw, rest.xy))
+    let edge = i // 4
+    if edge < 2
+      box = vec4(pick(edge == 1, box.x + box.z - 2.0, box.x), box.y + 2.0, 2.0, box.w - 4.0)
+    else
+      box = vec4(box.x + 2.0, pick(edge == 3, box.y + box.w - 2.0, box.y), box.z - 4.0, 2.0)
+    # One that is smaller than its corners has none.
+    if box.z <= 0.0 or box.w <= 0.0
+      return BoxDot()
+    what.zw = as_int(box.xy)
+    rest.xy = as_int(box.zw)
+  else if i >= 4
+    # The others have only two triangles.
+    return BoxDot()
+  let right = bit_and(i, 1) == 1
+  let below = bit_and(i, 2) == 2
+  let way = vec2(pick(right, 1.0, 0.0), pick(below, 1.0, 0.0))
+  let a = as_number(what.zw)
+  let b = as_number(rest.xy)
+  let spot = vec2(pick(right, b.x, a.x), pick(below, b.y, a.y))
+  let d = BoxDot(at=vec4(way, 0.0, 0.0), color=box_color(what.y), what=ivec3(from_picture, 0, 0))
+  if kind == 0
+    d.what.x = without_picture
+    spot = a + way * b
+  else if every and kind == 1 and bit_and(what.x, 1) == 1
+    d.what.x = from_whole + 8 * box_frame.from.z
+  else if kind == 1
+    let first = two_halves(rest.z)
+    let end = two_halves(rest.w)
+    d.at.xy = vec2(pick(right, end.x, first.x), pick(below, end.y, first.y))
+  else if every and kind == 2
+    let reach = number(bit_and(what.x, 1048575)) / 65536.0
+    d.what = ivec3(from_round_box, rest.z, as_int(reach))
+    # Half a dot around it is for soft edges. At whole dots, the middles of the outer ones are right at the end, where nothing can be seen.
+    let less = (0.5 - way) / 32.0 / (box_frame.area.xy * box_frame.dots.xy)
+    spot += less
+    d.at = vec4(way * (b - a) + less, b - a) * (reach / as_number(rest.w))
+  else
+    # A line: which way it goes, and how far it reaches to each side. 4 and 6 go on from the one before, 5 and 6 into the next one,
+    # and 7 is the gap between the two.
+    let here = box_frame.from.y + n * 2
+    let other = pick(right, here + 2, here - 2)
+    let side = vec2(0.0)
+    if kind == 7
+      side = way_out(other)
+    else
+      side = way_out(here)
+      if right and kind >= 5 or not right and (kind == 4 or kind == 6)
+        side = (side + way_out(other)) / 2.0
+        side *= min(1.0 / max(dot(side, side), 0.000001), 3.0)
+    side *= as_number(rest.w)
+    spot = pick(right, b, a) + pick(below, side, -side)
+    d.at.xy = two_halves(rest.z) + vec2(pick(below, number(bit_and(what.x, 1048575)) / 65536.0, 0.0), 0.0)
+  d.position = on_screen(spot)
+  return d
+
+vertex fn packed_corners(vertex_index: int, instance_index: int, what: ivec4, rest: ivec4) -> BoxDot
+  return box_corner(vertex_index, instance_index, what, rest, true)
+
+vertex fn light_corners(vertex_index: int, instance_index: int, what: ivec4, rest: ivec4) -> LightDot
+  let d = box_corner(vertex_index, instance_index, what, rest, false)
+  return LightDot(position=d.position, at=vec3(d.at.xy, pick(d.what.x == without_picture, 1.0, 0.0)), color=d.color)
+
+pixel fn light_dots(d: LightDot) -> vec4
+  if d.at.z > 0.5
+    return d.color
+  return d.color * sample_level(box_picture, d.at.xy, 0.0)
+
+# The corners for the records that records.na writes.
+vertex fn list_corners(vertex_index: int, instance_index: int) -> BoxDot
+  let what = box_lists[box_frame.from.y + box_frame.from.x + instance_index]
+  let kind = bit_and(what.x, 7)
+  let place = unsigned_shift_right(what.x, 3)
+  # The corners of its two triangles: left top, right top, left bottom, right bottom.
+  let right = bit_and(vertex_index, 1) == 1
+  let below = vertex_index >= 2
+  let way = vec2(pick(right, 1.0, 0.0), pick(below, 1.0, 0.0))
+  let spot = vec2(0.0)
+  let read = 8 * box_frame.from.z
+  let d = BoxDot(at=vec4(way, 0.0, 0.0), color=box_color(what.y), what=ivec3(pick(kind == 0, without_picture, from_picture) + read, 0, 0))
+  if kind == 1
+    # A letter: left, top, right and bottom, and the same on its picture.
+    let box = four_at(place)
+    let part = four_at(place + 1)
+    spot = vec2(pick(right, box.z, box.x), pick(below, box.w, box.y))
+    d.at.xy = vec2(pick(right, part.z, part.x), pick(below, part.w, part.y))
+    if part.w < 0.0
+      # A round box. The picture has a quarter of a circle, from its outer edge to its middle.
+      let first = ivec2(part.xy * 65536.0 + 0.5)
+      d.what = ivec3(from_round_box + read, first.x + shift_left(first.y, 16), as_int(part.z))
+      d.at = vec4(way * (box.zw - box.xy), box.zw - box.xy) * (part.z / -part.w)
+  else if kind == 2 or kind == 4
+    # A triangle, with a color at each corner. The second one is nothing.
+    let k = place + min(vertex_index, 2) * 2
+    let a = four_at(k)
+    let b = four_at(k + 1)
+    spot = a.xy
+    d.color = vec4(a.zw, b.xy)
+    d.at.xy = b.zw
+    if kind == 4
+      d.what.x = without_picture
+  else if kind == 3
+    # A piece of a line: four corners, and a row of dots in the picture that goes across it.
+    let two = four_at(place + pick(below, 1, 0))
+    spot = pick(right, two.zw, two.xy)
+    let side = number(bit_and(what.w, 65535))
+    let x = number(unsigned_shift_right(what.z, 16)) + 0.5
+    if below
+      x += number(unsigned_shift_right(what.w, 16))
+    d.at.xy = vec2(x, number(bit_and(what.z, 65535)) + 0.5) / side
+  else
+    # A box or a whole picture: left, top, width and height.
+    let box = four_at(place)
+    spot = box.xy + way * box.zw
+  d.position = on_screen(spot)
+  return d
+
+pixel fn box_dots(d: BoxDot) -> vec4
+  # Letters and boxes are nearly all there is in most windows, so they come first.
+  if d.what.x == from_picture
+    return d.color * sample_level(box_picture, d.at.xy, 0.0)
+  let kind = bit_and(d.what.x, 7)
+  let read = unsigned_shift_right(d.what.x, 3)
+  if kind == without_picture
+    return d.color
+  let at = d.at.xy
+  if kind == from_round_box
+    # The four corners are the same, and between them it stays as at their end.
+    at = two_halves(d.what.y) + min(min(at, d.at.zw - at), as_number(d.what.z))
+  let color = vec4(0.0)
+  if kind == from_whole
+    color = sample_level(box_whole, at, 0.0)
+  else
+    color = sample_level(box_picture, at, 0.0)
+  if read == 2
+    color.a = 1.0
+  else if read == 1
+    color.rgb /= max(color.a, 0.001)
+  return d.color * color

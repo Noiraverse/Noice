@@ -4,8 +4,8 @@
 # of vulkan.na with their blocks of values, and does with Metal what Vulkan would do. It only knows what Noice asks for.
 #
 # What the numbers in those blocks mean is in the headers of Vulkan. What Vulkan calls a barrier isn't needed here, because Metal looks
-# after that itself. The shaders are those of records.hlsl, turned into Metal's own language by `spirv-cross --msl --msl-version 20300`,
-# with `--flip-vert-y` for those with corners in records.hlsl, because Metal counts from the bottom to the top there. Those of model.hlsl and bones.hlsl count that way too. `packed` is a word of that language, so it is `packed_corners` here.
+# after that itself. The shaders are those of boxes.na, turned into Metal's own language by tools/metal.sh. Those of model.hlsl and bones.hlsl
+# went through `spirv-cross --msl --msl-version 20300`.
 # The values of model-vs are in `buffer(1)`, where `metal_sets` puts them. The Mac compiles all of them when a program needs them.
 use direct
 use mac
@@ -70,7 +70,7 @@ const ask_colors_shift = 10
 fn metal_names() -> [text]
   return ["setVertexBuffer:offset:atIndex:", "setFragmentTexture:atIndex:", "setFragmentSamplerState:atIndex:", "setRenderPipelineState:", "setScissorRect:", "setViewport:", "drawIndexedPrimitives:indexCount:indexType:indexBuffer:indexBufferOffset:instanceCount:baseVertex:baseInstance:", "drawPrimitives:vertexStart:vertexCount:instanceCount:baseInstance:", "setFragmentBuffer:offset:atIndex:", "setVertexBufferOffset:atIndex:", "setFragmentBufferOffset:atIndex:"]
 
-# The lists for the corners come after those that records.hlsl reads itself.
+# The lists for the corners come after those that boxes.na reads itself.
 const first_corners = 2
 
 # As `start_vulkan`.
@@ -116,10 +116,10 @@ fn metal_boxes(v: Vulkan, which: int) -> int
   if platform() != "mac"
     return 0
   if which == all_records
-    return shape_pipeline(v, [embed("records-packed.metal"), embed("records-ps.metal")], ["packed_corners", "ps"], record_input(v))
+    return shape_pipeline(v, [embed("packed_corners.metal"), embed("box_dots.metal")], ["packed_corners", "box_dots"], record_input(v))
   if which == light_records
-    return shape_pipeline(v, [embed("records-light.metal"), embed("records-light-ps.metal")], ["light", "light_dot"], record_input(v))
-  return shape_pipeline(v, [embed("records-vs.metal"), embed("records-ps.metal")], ["vs", "ps"], block_of(v, 48, [0, 19]))
+    return shape_pipeline(v, [embed("light_corners.metal"), embed("light_dots.metal")], ["light_corners", "light_dots"], record_input(v))
+  return shape_pipeline(v, [embed("list_corners.metal"), embed("box_dots.metal")], ["list_corners", "box_dots"], block_of(v, 48, [0, 19]))
 
 # As `has_images`. A window has one picture here, which stands for another one of macOS in each frame.
 fn has_metal_image(v: Vulkan) -> bool
@@ -681,7 +681,7 @@ fn metal_pipeline(v: Vulkan, m: Metal, about: int) -> CardThing
     for i in 0..number_at(v, input + 32)
       let part = mac_ask1(mac_ask(corners, "attributes"), "objectAtIndexedSubscript:", number_at(v, parts + i * 16))
       # Two to four numbers, and four whole ones, of which those with one or two bytes can be from 0 to 1.
-      let forms = {100: 28, 103: 29, 106: 30, 109: 31, 98: 36, 101: 37, 107: 39, 37: 9, 95: 15, 91: 21}
+      let forms = {100: 28, 103: 29, 106: 30, 109: 31, 98: 36, 101: 37, 107: 39, 108: 35, 37: 9, 95: 15, 91: 21}
       mac_ask1(part, "setFormat:", forms[number_at(v, parts + i * 16 + 8)])
       mac_ask1(part, "setOffset:", number_at(v, parts + i * 16 + 12))
       mac_ask1(part, "setBufferIndex:", first_corners + number_at(v, parts + i * 16 + 4))

@@ -166,7 +166,7 @@ fn add_pieces(ui: Ui, left: number, top: number, right: number, bottom: number, 
     if not is_line and x_end > x and y_end > y
       add_letter(ui, x, y, x_end, y_end, 0.0, 0.0, 0.0, 0.0)
 
-# Only the shader in records.hlsl draws a round box from one entry of `ui.runs`, which has the size of a corner below 0 as its last
+# Only the shader in boxes.na draws a round box from one entry of `ui.runs`, which has the size of a corner below 0 as its last
 # number. For everything else, those entries go to the end of the list as pieces. A line gets a middle here too, where its
 # quarter has faded out.
 fn cut_wholes(ui: Ui)

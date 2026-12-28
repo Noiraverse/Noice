@@ -79,7 +79,7 @@ On Android, a program is an app with one window that fills the screen, and `noir
 
 ## Tests
 
-With [Noira](https://github.com/Noiraverse/Noira) 0.3.157 or later, which has no release yet, so [build it yourself](https://github.com/Noiraverse/Noira#readme):
+With [Noira](https://github.com/Noiraverse/Noira) 0.3.160 or later, which has no release yet, so [build it yourself](https://github.com/Noiraverse/Noira#readme):
 
 ```sh
 noira build tests.na --out build/tests.exe
@@ -91,7 +91,7 @@ Then run `build/tests.exe`. `noira test tests.na` runs the tests of the newer wi
 
 Noice is written in Noira. These parts aren't:
 
-- The shaders in `libraries/noice` are HLSL, the language for programs on the graphics card, because Noira makes none for it. Those that end in `.metal` are in Metal's language, the only one that macOS takes.
+- The shaders for 3D models and those that a program brings as a text are HLSL, a language for programs on the graphics card. The ones for boxes, letters, lines and pictures are in Noira, in `boxes.na`. Files that end in `.metal` are the same shaders in Metal's language, the only one that macOS takes. SPIRV-Cross made them, and `tools/metal.sh` is the shell script for that.
 - `access` is a small helper for screen readers in Rust, because it uses the library AccessKit.
 - `bench/rivals` has the same small apps in C++, to compare Noice with Dear ImGui, Qt, raylib and Win32.
 - Some tools are Python from before: `bench/measure.py`, the ones in `access`, and `pixels.py`, `worm.py`, `hand.py` and `desk.py` in `tools`. No program needs them, and new tools are in Noira.

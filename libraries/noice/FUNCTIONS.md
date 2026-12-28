@@ -675,7 +675,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `picture_of_plate(plate: Plate) -> Picture`: the plate as a picture for `draw_shader`
 - `new_block(window, size: int) -> Block`, `fill_block(window, block: Block, what: bytes)`, `free_block(window, block: Block)`: memory on the card for values, corners and their order
 - `add_values_of(inputs: Inputs, block: Block)`, `add_list(inputs: Inputs, block: Block)`, `add_plate(inputs: Inputs, plate: Plate)`, `add_picture(inputs: Inputs, picture: Picture)`, `add_reader(inputs: Inputs, how: text)`, `free_inputs(window, inputs: Inputs)`: what a shader reads, in the order of its bindings
-- `new_stage(window, plan: StagePlan) -> Stage`, `free_stage(window, stage: Stage)`: a pair of shaders as SPIR-V, with what they read and draw into
+- `new_stage(window, plan: StagePlan) -> Stage`, `free_stage(window, stage: Stage)`: a pair of shaders as SPIR-V, such as [those in Noira](3D.md#shaders-in-noira), with what they read and draw into
 - `start_plates(window, color: Plate, even: Plate, depth: Plate, layer: int, back: [number])`, `finish_plates(window)`: a pass into plates. `back` is the color that it begins with, or empty to keep what is there
 - `start_window_plates(window, depth: Plate, back: [number]) -> bool`: begins a pass straight into the picture that the window shows next. False when that isn't possible for this frame
 - `measure_passes(window)`, `pass_times(window) -> [number]`: how many thousandths of a second each pass of a frame took on the card

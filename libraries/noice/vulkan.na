@@ -4,6 +4,7 @@
 # A program has to start on a PC without Vulkan too, so nothing here is linked to it. Windows gives the address of each function,
 # and `DispCallFunc`, a part of Windows, calls it.
 
+use boxes
 use card
 use metal
 use scenes
@@ -589,7 +590,7 @@ fn is_device_made(v: Vulkan) -> bool
 
 # The passes, the pipeline and what else stays until the end.
 fn are_parts_made(v: Vulkan) -> bool
-  # What records.hlsl reads: its lists, its values and two pictures, in a set each.
+  # What boxes.na reads: its lists, its values and two pictures, in a set each.
   v.list_layout = set_layout(v, 7, 1)
   v.value_layout = set_layout(v, 8, 1)
   v.picture_layout = set_layout(v, 1, 16)
@@ -679,7 +680,7 @@ fn is_window_clear() -> bool
 # Each record of packs.na has two times four whole numbers, for all of its corners.
 fn record_input(v: Vulkan) -> int
   let lists = block_of(v, 12, [0, 0, 4, 32, 8, 1])
-  let parts = block_of(v, 32, [8, 107, 16, 1, 24, 107, 28, 16])
+  let parts = block_of(v, 32, [8, 108, 16, 1, 24, 108, 28, 16])
   return block_of(v, 48, [0, 19, 20, 1, 24, lists, 32, 2, 40, parts])
 
 const all_records = 0
@@ -694,12 +695,12 @@ fn box_pipeline(v: Vulkan, which: int) -> int
     if platform() == "mac"
       v.pipelines[at] = metal_boxes(v, which)
     else if which == all_records
-      v.pipelines[at] = shape_pipeline(v, [embed("records-packed.spv"), embed("records-ps.spv")], ["packed", "ps"], record_input(v))
+      v.pipelines[at] = shape_pipeline(v, [spirv(packed_corners), spirv(box_dots)], ["packed_corners", "box_dots"], record_input(v))
     else if which == light_records
-      v.pipelines[at] = shape_pipeline(v, [embed("records-light.spv"), embed("records-light-ps.spv")], ["light", "light_dot"], record_input(v))
+      v.pipelines[at] = shape_pipeline(v, [spirv(light_corners), spirv(light_dots)], ["light_corners", "light_dots"], record_input(v))
     else
       # No corners come from a list.
-      v.pipelines[at] = shape_pipeline(v, [embed("records-vs.spv"), embed("records-ps.spv")], ["vs", "ps"], block_of(v, 48, [0, 19]))
+      v.pipelines[at] = shape_pipeline(v, [spirv(list_corners), spirv(box_dots)], ["list_corners", "box_dots"], block_of(v, 48, [0, 19]))
   return v.pipelines[at]
 
 fn shape_pipeline(v: Vulkan, code: [text], begins: [text], input: int) -> int

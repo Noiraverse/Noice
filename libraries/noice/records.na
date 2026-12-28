@@ -1,5 +1,5 @@
 # Drawing with the graphics card: the lists of a `Ui` go to the card as they are, with one record of 16 bytes for each box,
-# letter, triangle, piece of a line or picture. The shader in records.hlsl finds the rest in the lists.
+# letter, triangle, piece of a line or picture. The shader in boxes.na finds the rest in the lists.
 use direct
 use gpu
 use packs

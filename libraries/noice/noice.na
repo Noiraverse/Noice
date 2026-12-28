@@ -3918,7 +3918,7 @@ record CornerList size=0 by_copy=false fields:[Field]
 # "3 numbers", "4 numbers", "int", "2 ints", "4 ints" or "color" for 4 bytes from 0 to 1.
 record Field place=0 at=0 form="number"
 
-# What `new_stage` makes a stage of. `corners` and `dots` are shaders as SPIR-V, such as `embed("sun.spv")`, and `corners_begin` and `dots_begin` the names of
+# What `new_stage` makes a stage of. `corners` and `dots` are shaders as SPIR-V, such as `spirv(sky)` or `embed("sun.spv")`, and `corners_begin` and `dots_begin` the names of
 # their functions. Without `dots`, only the depth is drawn.
 record StagePlan
   corners=""
