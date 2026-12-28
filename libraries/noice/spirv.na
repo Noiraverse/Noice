@@ -8,6 +8,7 @@ use tools
 # `code` has the words of the file, `made` the place of the step that makes a number, `marks` what is said about numbers and their parts,
 # such as "7 offset 0", and `says` how a pointer or a picture is written. `turned` has the pointers to matrices that lie in rows, and `inside` the
 # type that a pointer leads to in memory of the card. `ends` are the blocks that a `break` leads to, the innermost last.
+# `gives` is the type of what the function gives back, or "" for nothing.
 record SpirvIn
   code:[int]
   made:{int: int}
@@ -18,7 +19,7 @@ record SpirvIn
   ends:[int]
   opened:[int]
   leaps=0
-  gives=false
+  gives=""
   first:[text]
   out:[text]
   words=0
@@ -476,6 +477,10 @@ fn glsl_step(s: SpirvIn, at: int)
     cant(s, f"it has a function of the kind {which}")
     return
   let what = s.glsl[which]
+  # Metal has `sign` only for numbers with a dot.
+  if which == 7
+    let whole = said_type(s, s.code[at + 1])
+    what = f"{whole}(A > 0) - {whole}(A < 0)"
   # Metal has these only for vectors.
   if sv_kind(s, type_of(s, s.code[at + 5])) == 22
     if which == 66
@@ -748,9 +753,13 @@ fn write_blocks(s: SpirvIn, start: int, next: int)
     else if op == 253 or op == 252 or op == 4416
       if op != 253
         say_step(s, "discard_fragment();")
-      if s.gives
+      if s.gives == ""
+        say_step(s, "return;")
+      else if op == 253
         cant(s, "a function that gives something can end without it")
-      say_step(s, "return;")
+      else
+        # Metal goes on after a pixel is left out, and nobody looks at this value.
+        say_step(s, f"return {s.gives}();")
     return
 
 fn write_steps(s: SpirvIn, label: int)
@@ -834,7 +843,9 @@ fn write_function(s: SpirvIn, at: int) -> text
   s.out = []
   s.ends = []
   s.opened = []
-  s.gives = sv_kind(s, c[at + 1]) != 19
+  s.gives = ""
+  if sv_kind(s, c[at + 1]) != 19
+    s.gives = said_type(s, c[at + 1])
   write_blocks(s, c[next + 1], -1)
   let out = f"  {said_type(s, c[at + 1])} f{c[at + 2]}({join(takes, ", ")})\n" + "  {\n    int leaves = 0;\n"
   return out + join(s.first, "") + join(s.out, "") + "  }\n\n"
