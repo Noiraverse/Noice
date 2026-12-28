@@ -667,7 +667,7 @@ fn connected(path: text) -> int
 fn open_wayland(title: text, w: int, h: int, flags: int, take d: Direct, strip: Strip?) -> Window?
   if platform() == "android"
     return open_phone(title, w, h, d)
-  d.stays_hidden = environment("NOICE_SCRIPT") != "" or flags != to_fit and bit_and(flags, 8) != 0
+  d.stays_hidden = variable("NOICE_SCRIPT") != "" or flags != to_fit and bit_and(flags, 8) != 0
   d.resizes = flags == to_fit or bit_and(flags, resizable) != 0
   if platform() == "mac" and not d.stays_hidden
     if strip

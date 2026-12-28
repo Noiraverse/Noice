@@ -471,7 +471,7 @@ fn do_open_file(file: text) -> bool
   return open_address(all)
 
 fn open_address(address: text) -> bool
-  if environment("NOICE_SCRIPT") != ""
+  if variable("NOICE_SCRIPT") != ""
     print("(opens " + address + ")")
     return true
   return open_outside(address)

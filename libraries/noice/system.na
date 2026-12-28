@@ -493,15 +493,15 @@ fn open_outside(address: text) -> bool
     return w_open(0, 0, wide_path(address), 0, 0, 1) > 32
   return is_opened_on_linux(address)
 
-# Changes a variable of this program, which `environment` gives from then on.
+# Changes a variable of this program, which `variable` gives from then on.
 fn set_variable(name: text, value: text)
   if platform() == "windows"
     set_note_of_process(name, value)
   else
     c_setenv(name, value, 1)
 
-# A variable of the program. On Android, only the C library knows them.
+# A variable of the program. `environment` only knows what a program was started with, except on Windows, so the C library is asked.
 fn variable(name: text) -> text
-  if platform() == "android"
+  if platform() == "linux" or platform() == "linux-arm" or platform() == "mac" or platform() == "android"
     return c_variable(name)
   return environment(name)

@@ -397,7 +397,7 @@ fn open_direct(title: text, w: int, h: int, flags: int, plain: bool, scenes: boo
   w_wants_fingers(handle, 3)
   d.number = number_from(handle)
   d.dpi = dpi_of(handle, d.dpi_place)
-  d.stays_hidden = environment("NOICE_SCRIPT") != "" or flags != to_fit and bit_and(flags, 8) != 0
+  d.stays_hidden = variable("NOICE_SCRIPT") != "" or flags != to_fit and bit_and(flags, 8) != 0
   # shortcut: a window of `open_app` in a loop without `next_frame` doesn't grow on a screen with another scale.
   let size = 1.0
   if flags != to_fit

@@ -599,7 +599,7 @@ fn pick_text(yes: bool, a: text, b: text) -> text
 
 # Reads the script that the environment variable NOICE_SCRIPT names. It has one step on each line.
 fn read_script(window: Window)
-  let file = environment("NOICE_SCRIPT")
+  let file = variable("NOICE_SCRIPT")
   if file == ""
     return
   let steps = lines(read_file(file)) else problem

@@ -89,7 +89,7 @@ fn is_on_one(places: [Said], x: int, y: int) -> bool
 
 # Whether this program runs with a script that wanders. It may press "Delete" anywhere then, so files have to be safe from it.
 fn is_wandering() -> bool
-  let file = environment("NOICE_SCRIPT")
+  let file = variable("NOICE_SCRIPT")
   if file == ""
     return false
   let steps = read_file(file) else ""
