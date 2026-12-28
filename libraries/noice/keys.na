@@ -157,6 +157,24 @@ fn head_keys(ui: Ui, table: Table, me: int, names: int, count: int)
 # widgets that it belongs to, and the keys are for it alone.
 record Kept ok=false space=false escape=false left=false right=false step=0 jump=0 next=0 typed="" key=""
 
+fn do_has_all_keys(ui: Ui) -> bool
+  let me = ui.count - 1
+  if me < 0 or ui.focus != me or ui.covered or me < ui.modal
+    if ui.typing == me
+      ui.typing = -1
+    return false
+  # As in a text box, only a click takes the keys away.
+  ui.typing = me
+  ui.ok = false
+  ui.space = false
+  ui.escape = false
+  ui.left = false
+  ui.right = false
+  ui.step = 0
+  ui.jump = 0
+  ui.next = 0
+  return true
+
 fn keep_keys(ui: Ui)
   ui.kept_keys = Kept(ok=ui.ok, space=ui.space, escape=ui.escape, left=ui.left, right=ui.right, step=ui.step, jump=ui.jump, next=ui.next, typed=ui.typed, key=ui.key)
   ui.ok = false

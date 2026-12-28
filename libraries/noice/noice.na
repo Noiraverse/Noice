@@ -1325,6 +1325,12 @@ fn bare_edit(ui: Ui, font: Shapes, value: text, hint: text, left: number, top: n
 fn has_keys(ui: Ui) -> bool
   return ui.count > 0 and ui.focus == ui.count - 1
 
+# The same for a `place` in which the program uses every key itself, such as a web page or a terminal. While it has the keys, Tab, Enter,
+# Space, Escape and the arrows do nothing else, and they stay there when the mouse moves away. `ui.key` and `ui.typed` say what was
+# pressed. Set `ui.next` to 1 or -1 after it to go on to the next widget or the one before. Call it right after `place`.
+fn has_all_keys(ui: Ui) -> bool
+  return do_has_all_keys(ui)
+
 # A text box with several lines, which breaks long ones. Enter starts a new line, and Tab goes on to the next widget.
 fn pixel_area(ui: Ui, font: Shapes, value: text, left: number, top: number, w: number, h: number) -> text
   return text_area(ui, font, value, "", left, top, w, h)

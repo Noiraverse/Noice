@@ -9193,7 +9193,6 @@ fn test_faults()
     expect((length(noice.faults(ui)) == 1) == (calls == ""))
     calls = "Name"
 
-# A soft shadow comes from the picture of the letters, and looks like one of many boxes, also at the edge of a clip.
 fn test_bare_edit()
   let ui = noice.Ui()
   let font = noice.pixel_letters("")
@@ -9222,6 +9221,34 @@ fn test_bare_edit()
   expect(plain.colors == written.colors)
   expect(plain.boxes == written.boxes)
 
+fn test_all_keys()
+  let ui = noice.Ui()
+  let font = noice.pixel_letters("")
+  let got = ""
+  let has: [bool] = []
+  let clicked = 0
+  let click = noice.Input(x=50.0, y=150.0, click=true, down=true)
+  let away = noice.Input(x=30.0, y=20.0)
+  let inputs = [noice.Input(), click, away, noice.Input(x=30.0, y=20.0, next=1, key="Tab"), noice.Input(x=30.0, y=20.0, ok=true, key="Return"), noice.Input(x=30.0, y=20.0, typed="a", key="A"), noice.Input(x=30.0, y=20.0, typed="q", key="Q", next=1), noice.Input(x=30.0, y=20.0, typed="b")]
+  for input in inputs
+    noice.begin(ui, input)
+    if noice.pixel_button(ui, font, "One", noice.Look(), 10.0, 10.0, 100.0)
+      clicked += 1
+    noice.place(ui, 10.0, 100.0, 100.0, 100.0)
+    let mine = noice.has_all_keys(ui)
+    push(has, mine)
+    if mine
+      got += ui.typed
+      if ui.key == "Q"
+        ui.next = 1
+    noice.pixel_button(ui, font, "Two", noice.Look(), 10.0, 250.0, 100.0)
+    noice.finish(ui)
+  expect(has == [false, true, true, true, true, true, true, false])
+  expect(got == "aq")
+  expect(clicked == 0)
+  expect(ui.focus == 2)
+
+# A soft shadow comes from the picture of the letters, and looks like one of many boxes, also at the edge of a clip.
 fn test_shadows()
   if platform() != "windows" and environment("NOICE_SCRIPT") == ""
     return

@@ -50,6 +50,17 @@ app.search = noice.bare_edit(ui, font, app.search, "Search or type an address", 
 app.typing = noice.has_keys(ui)
 ```
 
+A part of your own can also use every key, such as a terminal or a map. Call `has_all_keys` right after `place`. While the part has the keys, Tab, Enter and the arrows don't go to other widgets:
+
+```
+noice.place(ui, 20.0, 120.0, 260.0, 100.0)
+if noice.has_all_keys(ui)
+  app.notes += ui.typed
+  if ui.key == "Tab" and ui.ctrl
+    # Goes on to the next widget.
+    ui.next = 1
+```
+
 A part that scrolls, a question and a dialog of your own. Dialogs come after all other widgets:
 
 ```
