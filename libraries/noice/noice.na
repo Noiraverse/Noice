@@ -4143,6 +4143,12 @@ fn add_painting(window: Window, painting: Painting)
   can_shrink(window, painting.picture, false, false)
   update_painting(window, painting)
 
+# From now on, this painting is mixed from the dots beside each place where it is drawn larger than it is. Without it, its dots become
+# squares, as pixel art wants them. Call it before the painting is drawn for the first time.
+fn enlarge_smoothly(window: Window, painting: Painting)
+  if contains(window.smaller, painting.picture)
+    window.smaller[painting.picture].soft = true
+
 # Saves it as a PNG.
 fn save_painting(painting: Painting, file: text) or mistake
   try may_write(file)

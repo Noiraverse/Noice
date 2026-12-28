@@ -242,6 +242,23 @@ fn draw_look(window: Window, glass: Glass, picture: int, x: int, y: int, w: int,
   if wide <= 0
     return
   let step = look.w * 65536 // w
+  if look.smooth and (w > look.w or h > look.h)
+    # Larger than it is, and mixed from the dots beside each place.
+    let down = look.h * 65536 // h
+    for row in max(y, glass.top)..min(y + h, glass.bottom)
+      let count = pick_int(look.w == 1, 1, wide)
+      # With only one row of dots, the first time is enough.
+      if look.h > 1 or row == max(y, glass.top)
+        smooth_turned_row(glass.row, look.dots, look.w, look.h, step // 2 + (first - x) * step, down // 2 + (row - y) * down, step, 0, count)
+        if count < wide
+          let one = get_int32(glass.row, 0)
+          for i in 1..wide
+            put_int32(glass.row, i * 4, one)
+      if look.mode == 0
+        copy_row(glass.dots, (row * glass.w + first) * 4, glass.row, 0, wide)
+      else
+        mix_row(glass.dots, (row * glass.w + first) * 4, glass.row, 0, wide)
+    return
   let known = -1
   for row in max(y, glass.top)..min(y + h, glass.bottom)
     let from = ((row - y) * 2 + 1) * look.h // (h * 2)

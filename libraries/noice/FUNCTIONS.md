@@ -491,6 +491,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `fill_painting(painting: Painting, color: int)`: gives all dots one color
 - `update_painting(window, painting: Painting)`: shows what changed
 - `update_part(window, painting: Painting, left: int, top: int, w: int, h: int)`: the same for a part, for a brush on a large painting
+- `enlarge_smoothly(window, painting: Painting)`: from now on, mixes its dots where it is drawn larger than it is, instead of showing them as squares. Call it before the painting is drawn for the first time
 - `save_painting(painting: Painting, file: text) or mistake`, `free_painting(window, painting: Painting)`: as a PNG
 - `new_canvas(window, w: int, h: int) -> Canvas`: a picture that the program draws into
 - `start_canvas(window, canvas: Canvas, view: View, back: int)`, `finish_canvas(window)`: what is drawn goes there. `back` is a color, or -1 to keep what is in it

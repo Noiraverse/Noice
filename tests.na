@@ -5468,6 +5468,56 @@ fn test_large_pictures_keep_thin_lines()
   noice.free_painting(window, small)
   noice.close_window(window)
 
+# A small painting that goes from black to white, drawn much larger: squares without `enlarge_smoothly`, and every shade between with it.
+fn test_enlarged_paintings()
+  if platform() != "windows" and environment("NOICE_SCRIPT") == ""
+    return
+  let window = noice.open_window("Enlarged", 200, 200, 0)
+  let ui = noice.Ui()
+  let input = noice.Input()
+  let scale = noice.scale_of(window)
+  for wide in [2, 1]
+    for smooth in [false, true]
+      let art = noice.new_painting(window, wide, 2)
+      for x in 0..wide
+        noice.set_dot(art, x, 0, noice.rgb(0, 0, 0))
+        noice.set_dot(art, x, 1, noice.rgb(255, 255, 255))
+      noice.update_painting(window, art)
+      if smooth
+        noice.enlarge_smoothly(window, art)
+      show_one(window, ui, input, art.picture, 100.0 / scale, 100.0 / scale)
+      try noice.save_window(window, "build/enlarged.png")
+      let large = try noice.load_painting(window, "build/enlarged.png")
+      let steps = 0
+      for y in 1..99
+        let now = noice.dot_at(large, 50, y) % 256
+        let before = noice.dot_at(large, 50, y - 1) % 256
+        expect(now >= before)
+        if now != before
+          steps += 1
+      expect(steps == 1 and not smooth or steps > 40 and smooth)
+      noice.free_painting(window, large)
+      noice.free_painting(window, art)
+  # An oval whose first and last corners are in the same place, as those of half circles are. No dot may be covered twice.
+  let art = noice.new_painting(window, 4, 4)
+  noice.fill_painting(art, noice.rgb(255, 255, 255))
+  noice.update_painting(window, art)
+  noice.next_input(window, input, 0)
+  noice.begin(ui, input)
+  let points = [0.0, 100.0, 50.0, 0.0, 50.0, 0.0, 100.0, 100.0, 0.0, 100.0]
+  noice.picture_shape(ui, art.picture, [0.0, 0.0, 1.0, 1.0], points, 0.0, 0.0, 100.0, 100.0, noice.faded(noice.rgb(255, 255, 255), 0.5))
+  noice.finish(ui)
+  noice.clear(window, 0)
+  noice.draw_boxes(window, ui)
+  try noice.save_window(window, "build/enlarged.png")
+  let shape = try noice.load_painting(window, "build/enlarged.png")
+  let most = 0
+  for y in 0..100
+    for x in 0..100
+      most = max(most, noice.dot_at(shape, x, y) % 256)
+  expect(most > 120 and most < 136)
+  noice.close_window(window)
+
 fn preview_frame(window: noice.Window, ui: noice.Ui, input: noice.Input, file: text, w: number) -> bool
   noice.next_input(window, input, 0)
   noice.begin(ui, input)

@@ -404,7 +404,13 @@ fn do_round_picture(ui: Ui, which: int, area: [number], left: number, top: numbe
       add_corner(ui, x, y, paint, number(1 - k % 2), a + x * b, c + y * d)
   end_shape(ui, from, which)
 
-fn do_picture_shape(ui: Ui, which: int, area: [number], points: [number], left: number, top: number, w: number, h: number, color: int)
+fn do_picture_shape(ui: Ui, which: int, area: [number], given: [number], left: number, top: number, w: number, h: number, color: int)
+  # Two corners in the same place have no direction between them, and their soft edges would lie on top of each other.
+  let points: [number] = []
+  for i in 0..length(given) // 2
+    let last = (i + length(given) // 2 - 1) % (length(given) // 2)
+    if abs(given[i * 2] - given[last * 2]) > 0.001 or abs(given[i * 2 + 1] - given[last * 2 + 1]) > 0.001
+      push(points, given[i * 2], given[i * 2 + 1])
   let count = length(points) // 2
   if ui.marks
     do_picture_part(ui, which, area, left, top, w, h, 0.0, color)
