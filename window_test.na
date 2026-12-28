@@ -1850,6 +1850,8 @@ fn next_to_the_clock(t: Test)
   let window = noice.open_quick("Clock", 320, 180)
   let ui = noice.Ui()
   same(t, "hiding a window without an icon", f"{noice.hide_window(window)}", "false")
+  same(t, "hiding it anyway", f"{noice.hide_anyway(window)} {window.hidden}", "true true")
+  noice.show_window(window)
   for turn in 0..3
     noice.next_frame(window, ui, [])
     ui.soon = 1

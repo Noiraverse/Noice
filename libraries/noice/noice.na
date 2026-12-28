@@ -3684,6 +3684,11 @@ fn tray_menu(window: Window, file: text, tip: text, items: [text]) -> int
 fn hide_window(window: Window) -> bool
   return do_hide_window(window)
 
+# Hides the window also without an icon, for an app that comes back some other way, such as when somebody starts it again. Without such a way,
+# nobody could end the app anymore.
+fn hide_anyway(window: Window) -> bool
+  return do_hide_anyway(window)
+
 # Brings a hidden or minimized window back, in front of the others.
 fn show_window(window: Window)
   do_show_window(window)

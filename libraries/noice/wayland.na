@@ -747,6 +747,11 @@ fn is_surface_made(window: Window, d: Direct, y: Wayland, title: text, strip: St
     y.scale = max(y.scale, screen.scale * 120)
   if strip
     return is_strip_made(y, strip, title)
+  become_window(y, title)
+  return true
+
+# Makes the surface a window with a title.
+fn become_window(y: Wayland, title: text)
   y.role = new_thing(y, Thing.role)
   say(y, y.base, 2, [y.role, y.surface])
   y.toplevel = new_thing(y, Thing.toplevel)
@@ -756,11 +761,20 @@ fn is_surface_made(window: Window, d: Direct, y: Wayland, title: text, strip: St
   if y.decorations != 0
     y.edges = new_thing(y, Thing.edges)
     say(y, y.decorations, 1, [y.edges, y.toplevel])
-    # 2 asks the desktop for the title and the edges.
-    say(y, y.edges, 1, [2])
+    # 2 asks the desktop for the title and the edges, and 1 leaves them to the program.
+    say(y, y.edges, 1, [pick_int(y.no_bar, 1, 2)])
   else
     y.own_edges = y.parts_of_window != 0
-  return true
+
+# Without that, some desktops still list the window among those that are open, such as in the dock of GNOME.
+fn end_window(y: Wayland)
+  for each in [y.edges, y.toplevel, y.role]
+    if each != 0
+      say(y, each, 0, [])
+      y.things[each] = Thing.nothing
+  y.edges = 0
+  y.toplevel = 0
+  y.role = 0
 
 # The surface of the window, with what belongs to it for scales such as 1.5.
 fn new_surface(y: Wayland)
@@ -787,11 +801,10 @@ fn map_wayland(window: Window, d: Direct, shows: bool)
   if y.hidden or y.gone or shows == y.maps or y.lock != 0
     return
   y.maps = shows
-  if shows and y.toplevel == 0
+  if shows and y.strip
     tell_strip(y)
   else if shows
-    title_wayland(y, y.title)
-    say_with(y, y.toplevel, 3, [], name_of_program(), [])
+    become_window(y, y.title)
     limit_size(y)
     if y.large
       say(y, y.toplevel, 9, [])
@@ -802,6 +815,8 @@ fn map_wayland(window: Window, d: Direct, shows: bool)
     y.ready = false
     y.shown = false
   say(y, y.surface, 6, [])
+  if not shows and not y.strip
+    end_window(y)
   send_said(y, -1)
 
 fn title_wayland(y: Wayland, title: text)
@@ -858,7 +873,8 @@ fn take_size(window: Window, d: Direct, y: Wayland, serial: int)
   if y.lock != 0
     word = 1
   say(y, y.role, word, [serial])
-  y.ready = true
+  # A size that was on its way when the program hid the window doesn't bring it back.
+  y.ready = y.maps
   let was = [d.w, d.h]
   let w = y.next_w
   let h = y.next_h

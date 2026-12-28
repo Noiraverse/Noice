@@ -590,7 +590,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `wake_window(handle: int)`: asks for the next frame right away, for a function that the system calls. `handle` is `window.handle`
 - `hold_mouse(window, holds: bool) -> bool`: hides the mouse and keeps it in the window, and `input.turn_x` and `input.turn_y` say how far it moved
 - `tray_menu(window, file: text, tip: text, items: [text]) -> int`: an icon next to the clock with a menu. Gives which item was chosen, or -1
-- `hide_window(window) -> bool`, `show_window(window)`: the app goes on without its window, and brings it back
+- `hide_window(window) -> bool`, `show_window(window)`: the app goes on without its window, and brings it back. `hide_anyway(window) -> bool` hides it without an icon too
 - `apps() -> [Installed]`: the other apps of an Android phone, each with `name`, `id` and `paused`, for a home screen. Empty on other systems
 - `app_icon(window, id: text, size: int) -> Painting?`: the icon of one, `size` dots of the screen wide and high
 - `whole_app_icon(window, id: text, size: int) -> Painting?`: the same without the shape that the phone cuts icons into

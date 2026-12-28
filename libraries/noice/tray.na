@@ -111,7 +111,12 @@ fn has_tray(window: Window) -> bool
   return window.script or tray.handle != 0
 
 fn do_hide_window(window: Window) -> bool
-  if window.handle == 0 or not has_tray(window)
+  if not has_tray(window)
+    return false
+  return do_hide_anyway(window)
+
+fn do_hide_anyway(window: Window) -> bool
+  if window.handle == 0
     return false
   window.closes = false
   if window.direct
