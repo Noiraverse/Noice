@@ -709,6 +709,10 @@ fn fill_shape(dots: bytes, w: int, h: int, lines: [number], left: int, top: int,
       let much = min(inside, 1.0) * solid
       if much < 0.5
         continue
+      if much > 254.99
+        # Most dots of a large shape are like this, and nothing shows through.
+        put_int32(dots, i * 4, plain + 4278190080)
+        continue
       if first
         put_int32(dots, i * 4, plain + int(much + 0.5) * 16777216)
         continue
