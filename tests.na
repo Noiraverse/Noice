@@ -9288,6 +9288,45 @@ fn test_shadows()
     noice.free_painting(window, seen)
   noice.close_window(window)
 
+# A picture that is drawn smaller than it is looks the same when a clip cuts it at any side.
+fn test_cut_pictures()
+  if platform() != "windows" and environment("NOICE_SCRIPT") == ""
+    return
+  let window = noice.open_quick("Cut pictures", 300, 200)
+  let ui = noice.Ui()
+  let input = noice.Input()
+  expect(noice.next_input(window, input, 1))
+  let size = try noice.picture_size("assets/logo/noice_logo.png")
+  let which = try noice.load_picture(window, "assets/logo/noice_logo.png", size[0], size[1])
+  for again in 0..2
+    noice.begin(ui, input)
+    noice.picture(ui, which, 10.0, 40.0, 100.0, 100.0)
+    noice.start_clip(ui, 170.0, 70.0, 60.0, 30.0)
+    noice.picture(ui, which, 150.0, 40.0, 100.0, 100.0)
+    noice.end_clip(ui)
+    noice.finish(ui)
+    noice.clear(window, 0)
+    noice.draw_boxes(window, ui)
+    if again == 1
+      try noice.save_window(window, "build/cut.png")
+    noice.show(window)
+  let seen = try noice.load_painting(window, "build/cut.png")
+  let other = 0
+  let light = 0
+  for y in 71..99
+    for x in 171..229
+      let a = noice.dot_at(seen, x, y) // 256 % 256
+      let b = noice.dot_at(seen, x - 140, y) // 256 % 256
+      light += b
+      if abs(a - b) > 40
+        other += 1
+  expect(light > 0)
+  if other > 40
+    print(f"{other} dots differ")
+  expect(other <= 40)
+  noice.free_painting(window, seen)
+  noice.close_window(window)
+
 # What a library cuts out of a web page that lies over everything else.
 fn test_what_is_above()
   let ui = noice.Ui(font=noice.pixel_letters(""), w=300, h=200)

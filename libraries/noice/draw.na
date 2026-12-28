@@ -352,8 +352,7 @@ fn do_round_picture(ui: Ui, which: int, area: [number], left: number, top: numbe
   let x_2 = left + w - r
   let y_1 = top + r
   let y_2 = top + h - r
-  # The middle from top to bottom, and what is beside it between the corners. The first triangle has to be a straight one, because
-  # `size_by_corners` finds out from it how large the picture is.
+  # The middle from top to bottom, and what is beside it between the corners.
   for box in [[x_1, top + half, x_2, top + h - half], [left + half, y_1, x_1, y_2], [x_2, y_1, left + w - half, y_2]]
     for k in [0, 1, 2, 2, 1, 3]
       let x = box[k % 2 * 2]
