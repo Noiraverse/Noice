@@ -1,0 +1,417 @@
+# What fills shapes of .svg files besides plain colors: changes from one color to the next, and pictures.
+use font
+use gpu
+use noice
+use png
+use svg
+use tools
+
+# Something that fills an area. `back` leads from a place in the drawing to one in here: along a change of color, the first number goes
+# from 0 to 1, and in a circle both together do. A picture goes from 0 to 1 across and down.
+record Blend back:[number] colors:[int] places:[number] round=false again=0 image=0
+
+# The colors of a gradient, each with its alpha in front, and what its tag says.
+record Stops about:{text: text} colors:[int] places:[number]
+
+const again_mirrored = 1
+const again_repeated = 2
+
+# How many dots the pictures inside of a file can have, and how many dots all these fillings can take in one drawing.
+const most_inner = 16777216
+const most_filled = 400000000
+
+fn stops_of(svg: SvgFile, name: text, deep: int) -> Stops
+  if contains(svg.stops, name)
+    return svg.stops[name]
+  # One that asks for itself finds this, and nothing in it.
+  svg.stops[name] = Stops()
+  let out = Stops()
+  let at = tag_called(svg, name)
+  if at >= 0
+    out.about = tag_at(svg.source, at)
+    let kind = out.about[""]
+    let i = tag_end(svg.source, at) + 1
+    if svg.source[max(i - 2, 0)] != 47
+      let end = find_from(svg.source, "</" + kind, i)
+      let stop = find_from(svg.source, "<stop", i)
+      svg.work += max(end, stop) - i
+      while stop < end and svg.work <= most_work
+        # A quote that never ends makes a tag as long as the rest of the file.
+        svg.work += tag_end(svg.source, stop) - stop + tag_work
+        let paint = Paint(fill=0)
+        let place = 0.0
+        for key, value in tag_at(svg.source, stop)
+          if key == "stop-color" or key == "stop-opacity"
+            stop_color(svg, paint, key + ":" + value)
+          else if key == "offset"
+            place = share_in(value)
+          else if key == "style"
+            stop_color(svg, paint, value)
+          else if key == "class" and contains(svg.classes, "." + value)
+            for rule in svg.classes["." + value]
+              if svg.work <= most_work
+                stop_color(svg, paint, svg.rules[rule])
+        if paint.fill >= 0
+          if length(out.places) > 0
+            place = max(place, out.places[length(out.places) - 1])
+          push(out.colors, paint.fill + int(paint.fill_much * 255.0 + 0.5) * 16777216)
+          push(out.places, place)
+        stop = find_from(svg.source, "<stop", stop + 5)
+    if contains(out.about, "href") and deep < 8
+      # What it doesn't say itself comes from another one.
+      let other = stops_of(svg, out.about["href"], deep + 1)
+      if length(out.colors) == 0
+        out.colors = copy(other.colors)
+        out.places = copy(other.places)
+      for key, value in other.about
+        if not contains(out.about, key) and key != "id"
+          out.about[key] = value
+  svg.stops[name] = out
+  return out
+
+fn stop_color(svg: SvgFile, paint: Paint, rules: text)
+  svg.work += length(rules) + tag_work
+  for each in split(rules, ";")
+    let colon = find(each, ":")
+    if colon <= 0
+      continue
+    let name = trim(slice(each, 0, colon))
+    let value = trim(slice(each, colon + 1, length(each)))
+    if name == "stop-color"
+      paint.fill = paint_in(svg, value, 0, as_text)
+      if alpha_in(value) < 1.0
+        paint.fill_much = alpha_in(value)
+    if name == "stop-opacity"
+      paint.fill_much = share_in(value)
+
+# One color for all of it, for where only one fits.
+fn gradient_color(svg: SvgFile, name: text) -> int
+  let stops = stops_of(svg, name, 0)
+  let count = length(stops.colors)
+  if count == 0
+    if get(stops.about, "", "") == "pattern" and length(picture_tag(svg, name)) > 0
+      return 8421504
+    return no_paint
+  let sums = [0, 0, 0]
+  for color in stops.colors
+    sums[0] += color // 65536 % 256
+    sums[1] += color // 256 % 256
+    sums[2] += color % 256
+  return sums[0] // count * 65536 + sums[1] // count * 256 + sums[2] // count
+
+# The filling with this name for a shape with these points, by its number, or 0 when it's only one color. `place` is where the shape goes.
+fn blend_for(svg: SvgFile, name: text, points: [number], place: [number]) -> int
+  let stops = stops_of(svg, name, 0)
+  let about = copy(stops.about)
+  let kind = get(about, "", "")
+  if length(points) < 4
+    return 0
+  let left = points[0]
+  let top = points[1]
+  let right = left
+  let bottom = top
+  for i in 0..length(points) // 2
+    left = min(left, points[i * 2])
+    right = max(right, points[i * 2])
+    top = min(top, points[i * 2 + 1])
+    bottom = max(bottom, points[i * 2 + 1])
+  let around = [right - left, 0.0, 0.0, bottom - top, left, top]
+  if kind == "pattern"
+    return picture_filling(svg, name, about, place_on(place, around))
+  if length(stops.colors) < 2
+    return 0
+  let whole = copy(place)
+  let wide = svg.w
+  let high = svg.h
+  if get(about, "gradientUnits", "") != "userSpaceOnUse"
+    whole = place_on(place, around)
+    wide = 1.0
+    high = 1.0
+  if contains(about, "gradientTransform")
+    whole = place_on(whole, turned_by(about["gradientTransform"]))
+  let out = Blend(colors=copy(stops.colors), places=copy(stops.places))
+  if kind == "radialGradient"
+    out.round = true
+    let r = part_or_length(get(about, "r", "50%"), sqrt((wide * wide + high * high) / 2.0))
+    whole = place_on(whole, [r, 0.0, 0.0, r, part_or_length(get(about, "cx", "50%"), wide), part_or_length(get(about, "cy", "50%"), high)])
+  else
+    let x = part_or_length(get(about, "x1", "0"), wide)
+    let y = part_or_length(get(about, "y1", "0"), high)
+    let dx = part_or_length(get(about, "x2", "100%"), wide) - x
+    let dy = part_or_length(get(about, "y2", "0"), high) - y
+    whole = place_on(whole, [dx, dy, -dy, dx, x, y])
+  let way = get(about, "spreadMethod", "")
+  if way == "reflect"
+    out.again = again_mirrored
+  if way == "repeat"
+    out.again = again_repeated
+  return add_blend(svg, out, whole)
+
+fn add_blend(svg: SvgFile, take blend: Blend, whole: [number]) -> int
+  let size = whole[0] * whole[3] - whole[1] * whole[2]
+  # Not a number isn't more than anything either.
+  if not (abs(size) > 0.000000001 and abs(size) < 1000000000000000.0) or length(svg.blends) > 20000
+    return 0
+  let a = whole[3] / size
+  let b = -whole[1] / size
+  let c = -whole[2] / size
+  let d = whole[0] / size
+  blend.back = [a, b, c, d, -(a * whole[4] + c * whole[5]), -(b * whole[4] + d * whole[5])]
+  if length(svg.blends) == 0
+    push(svg.blends, Blend())
+  push(svg.blends, blend)
+  return length(svg.blends) - 1
+
+# The tag of the picture in a pattern that has one and nothing else that matters, which is how some drawing programs save photos. What
+# moves it is under "moved".
+fn picture_tag(svg: SvgFile, name: text) -> {text: text}
+  let nothing: {text: text} = {}
+  let at = tag_called(svg, name)
+  if at < 0
+    return nothing
+  let start = tag_end(svg.source, at) + 1
+  let end = find_from(svg.source, "</pattern", start)
+  let use_at = find_from(svg.source, "<use", start)
+  let image_at = find_from(svg.source, "<image", start)
+  svg.work += end - start + tag_work
+  let moved = ""
+  if use_at < end
+    let one = tag_at(svg.source, use_at)
+    moved = get(one, "transform", "")
+    image_at = tag_called(svg, get(one, "href", ""))
+  else if image_at >= end
+    return nothing
+  if image_at < 0
+    return nothing
+  let out = tag_at(svg.source, image_at)
+  svg.work += tag_work
+  if out[""] != "image"
+    return nothing
+  if use_at < end
+    out["moved"] = moved + " " + get(out, "transform", "")
+  else
+    out["moved"] = get(out, "transform", "")
+  return out
+
+fn picture_filling(svg: SvgFile, name: text, about: {text: text}, whole: [number]) -> int
+  if get(about, "patternContentUnits", "") != "objectBoundingBox" or part_or_length(get(about, "width", ""), 1.0) != 1.0 or part_or_length(get(about, "height", ""), 1.0) != 1.0
+    return 0
+  let tag = picture_tag(svg, name)
+  if length(tag) == 0
+    return 0
+  let which = inner_picture(svg, get(tag, "href", ""))
+  if which == 0
+    return 0
+  let place = place_on(whole, turned_by(tag["moved"]))
+  return add_blend(svg, Blend(image=which), place_on(place, picture_room(svg, tag, which)))
+
+# Where a picture goes in the room that its tag gives it, with its own shape unless the tag says something else.
+fn picture_room(svg: SvgFile, about: {text: text}, which: int) -> [number]
+  let own_w = number(svg.images[which - 1].w)
+  let own_h = number(svg.images[which - 1].h)
+  let w = part_or_length(get(about, "width", ""), svg.w)
+  let h = part_or_length(get(about, "height", ""), svg.h)
+  if w <= 0.0 and h <= 0.0
+    w = own_w
+    h = own_h
+  else if w <= 0.0
+    w = h * own_w / own_h
+  else if h <= 0.0
+    h = w * own_h / own_w
+  let x = part_or_length(get(about, "x", ""), svg.w)
+  let y = part_or_length(get(about, "y", ""), svg.h)
+  let way = get(about, "preserveAspectRatio", "")
+  if starts_with(way, "none")
+    return [w, 0.0, 0.0, h, x, y]
+  let much = min(w / own_w, h / own_h)
+  if contains(way, "slice")
+    much = max(w / own_w, h / own_h)
+  return [own_w * much, 0.0, 0.0, own_h * much, x + (w - own_w * much) / 2.0, y + (h - own_h * much) / 2.0]
+
+# The number of a picture that is written into the file, from 1 on, or 0. Files don't get to load others.
+fn inner_picture(svg: SvgFile, address: text) -> int
+  if contains(svg.image_at, address)
+    return svg.image_at[address]
+  let out = 0
+  let comma = find(address, ",")
+  if starts_with(address, "data:image/") and comma > 0 and ends_with(slice(address, 0, comma), ";base64")
+    svg.work += length(address) * 2
+    let data = from_letters(address, comma + 1)
+    if not is_svg(data)
+      let image = image_in(data, most_inner, 0, 0) else Image()
+      svg.inner += image.w * image.h
+      if image.w > 0 and image.h > 0 and svg.inner <= most_inner
+        push(svg.images, image)
+        out = length(svg.images)
+  svg.image_at[address] = out
+  return out
+
+# What is written in base64.
+fn from_letters(what: text, start: int) -> text
+  let out: [int] = []
+  let held = 0
+  let count = 0
+  for i in start..length(what)
+    let c = what[i]
+    let value = -1
+    if c >= 65 and c <= 90
+      value = c - 65
+    else if c >= 97 and c <= 122
+      value = c - 71
+    else if c >= 48 and c <= 57
+      value = c + 4
+    else if c == 43 or c == 45
+      value = 62
+    else if c == 47 or c == 95
+      value = 63
+    if value < 0
+      continue
+    held = held * 64 + value
+    count += 1
+    if count == 4
+      push(out, held // 65536)
+      push(out, held // 256 % 256)
+      push(out, held % 256)
+      held = 0
+      count = 0
+  if count == 3
+    push(out, held // 1024)
+    push(out, held // 4 % 256)
+  if count == 2
+    push(out, held // 16)
+  return from_bytes(out)
+
+# The room of an `<image>`, with the picture in it.
+fn add_picture_area(svg: SvgFile, about: {text: text}, paint: Paint) or mistake
+  let which = inner_picture(svg, get(about, "href", ""))
+  if which == 0
+    return
+  let place = picture_room(svg, about, which)
+  let x = place[4]
+  let y = place[5]
+  let right = x + place[0]
+  let bottom = y + place[3]
+  if contains(get(about, "preserveAspectRatio", ""), "slice")
+    x = part_or_length(get(about, "x", ""), svg.w)
+    y = part_or_length(get(about, "y", ""), svg.h)
+    right = x + part_or_length(get(about, "width", ""), svg.w)
+    bottom = y + part_or_length(get(about, "height", ""), svg.h)
+  let blend = add_blend(svg, Blend(image=which), place_on(paint.place, place))
+  if blend == 0
+    return
+  let lines: [number] = []
+  add_around(lines, [x, y, right, y, right, bottom, x, bottom], paint.place)
+  try add_area(svg, lines, 8421504, paint.much, false, blend)
+
+# Draws an area with what fills it over what is there. `lines` are in dots, and the drawing is `scale` times as large as it says, from
+# `left` and `top` on.
+fn fill_with(dots: bytes, w: int, h: int, lines: [number], from: Drawing, which: int, solid: number, even: bool, scale: number, left: number, top: number)
+  let blend = from.blends[which]
+  let ends = [1000000.0, 1000000.0, -1000000.0, -1000000.0]
+  for i in 0..length(lines) // 2
+    ends[0] = min(ends[0], lines[i * 2])
+    ends[1] = min(ends[1], lines[i * 2 + 1])
+    ends[2] = max(ends[2], lines[i * 2])
+    ends[3] = max(ends[3], lines[i * 2 + 1])
+  let from_x = clamp(int(floor(ends[0])), 0, w)
+  let from_y = clamp(int(floor(ends[1])), 0, h)
+  let wide = clamp(int(floor(ends[2])) + 1, 0, w) - from_x
+  let high = clamp(int(floor(ends[3])) + 1, 0, h) - from_y
+  if wide <= 0 or high <= 0
+    return
+  # How solid each dot is, as the alpha of a white shape.
+  let shape = bytes(wide * high * 4)
+  fill_shape(shape, wide, high, lines, from_x, from_y, 4294967295, true, even)
+  let m = blend.back
+  let image = Image()
+  if blend.image > 0
+    # About as large as it will be, so that no dots are left out.
+    let own = from.images[blend.image - 1]
+    let long = max(sqrt(m[0] * m[0] + m[2] * m[2]) / scale, 0.000001)
+    let tall = max(sqrt(m[1] * m[1] + m[3] * m[3]) / scale, 0.000001)
+    image = Image(w=own.w, h=own.h, dots=copy(own.dots))
+    image = image_sized(image, clamp(int(1.0 / long + 0.5), 1, own.w), clamp(int(1.0 / tall + 0.5), 1, own.h))
+  for row in 0..high
+    let y = (number(from_y + row) + 0.5 - top) / scale
+    for column in 0..wide
+      let inside = bit_and(get_int32(shape, (row * wide + column) * 4), 4294967295) // 16777216
+      if inside == 0
+        continue
+      let x = (number(from_x + column) + 0.5 - left) / scale
+      let u = m[0] * x + m[2] * y + m[4]
+      let v = m[1] * x + m[3] * y + m[5]
+      let color = 0
+      if blend.image > 0
+        if u >= -0.001 and v >= -0.001 and u <= 1.001 and v <= 1.001
+          color = color_between(image, u * number(image.w) - 0.5, v * number(image.h) - 0.5)
+      else
+        if blend.round
+          u = sqrt(u * u + v * v)
+        color = turned_color(blend_color(blend, u))
+      let i = ((from_y + row) * w + from_x + column) * 4
+      let much = number(inside) * number(color // 16777216) * solid / 65025.0
+      if much < 0.5
+        continue
+      put_int32(dots, i, color_over(bit_and(get_int32(dots, i), 4294967295), color % 16777216, much / 255.0))
+
+# Blue is the first byte of a color, and the last one of a picture's.
+fn turned_color(color: int) -> int
+  return color // 16777216 * 16777216 + color % 256 * 65536 + color // 256 % 256 * 256 + color // 65536 % 256
+
+fn color_over(under: int, color: int, a: number) -> int
+  let b = number(under // 16777216) / 255.0 * (1.0 - a)
+  let whole = a + b
+  let out = int(whole * 255.0 + 0.5)
+  for step in [65536, 256, 1]
+    out = out * 256 + int((number(color // step % 256) * a + number(under // step % 256) * b) / whole + 0.5)
+  return out
+
+fn blend_color(blend: Blend, place: number) -> int
+  let at = clamp(place, -1000000.0, 1000000.0)
+  if blend.again != 0
+    let turn = floor(at)
+    at -= turn
+    if blend.again == again_mirrored and int(turn) % 2 != 0
+      at = 1.0 - at
+  let last = length(blend.places) - 1
+  if at <= blend.places[0]
+    return blend.colors[0]
+  for i in 1..last + 1
+    if at < blend.places[i]
+      return mixed_color(blend.colors[i - 1], blend.colors[i], (at - blend.places[i - 1]) / (blend.places[i] - blend.places[i - 1]))
+  return blend.colors[last]
+
+fn mixed_color(a: int, b: int, part: number) -> int
+  let out = 0
+  for step in [16777216, 65536, 256, 1]
+    let from = number(a // step % 256)
+    out = out * 256 + int(from + (number(b // step % 256) - from) * part + 0.5)
+  return out
+
+# The color between four dots of a picture.
+fn color_between(image: Image, x: number, y: number) -> int
+  let left = int(floor(x))
+  let top = int(floor(y))
+  let part_x = x - floor(x)
+  let part_y = y - floor(y)
+  let sums = [0.0, 0.0, 0.0, 0.0]
+  for k in 0..4
+    let share = 1.0 - part_x
+    if k % 2 == 1
+      share = part_x
+    if k // 2 == 1
+      share *= part_y
+    else
+      share *= 1.0 - part_y
+    let color = bit_and(get_int32(image.dots, (clamp(top + k // 2, 0, image.h - 1) * image.w + clamp(left + k % 2, 0, image.w - 1)) * 4), 4294967295)
+    share *= number(color // 16777216)
+    sums[3] += share
+    sums[0] += share * number(color % 256)
+    sums[1] += share * number(color // 256 % 256)
+    sums[2] += share * number(color // 65536 % 256)
+  if sums[3] < 0.5
+    return 0
+  let out = int(sums[3] + 0.5)
+  for k in [2, 1, 0]
+    out = out * 256 + int(sums[k] / sums[3] + 0.5)
+  return out

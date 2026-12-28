@@ -120,7 +120,7 @@ Measured on Windows with v0.0.249, in ms for a frame, and what was found so far:
 ## Wishes
 
 - Recording from a microphone, and pictures from a camera.
-- Real gradients in .svg pictures, and turning photos in .webp by what the camera noted.
+- Turning photos in .webp by what the camera noted.
 - Glass, lights from the file, and lines and points in 3D models.
 - Undo for the visibility and strength of layers in `photo.na`.
 - Letters that the pixel font doesn't have, for Serbian and Kazakh.

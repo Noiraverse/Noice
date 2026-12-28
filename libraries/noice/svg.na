@@ -1,5 +1,6 @@
 # Pictures from .svg files: shapes instead of dots, so they are sharp in every size. This reads what icons and logos are made
-# of. A gradient becomes one color, and texts, filters, masks and dashes are left out.
+# of. Texts, filters, masks and dashes are left out. blends.na has the changes of color, and the pictures inside of them.
+use blends
 use files
 use font
 use noice
@@ -8,12 +9,12 @@ use signs
 use tools
 
 # One closed area. `lines` has 4 numbers for each line around it. `color` can also be `as_text`, and `solid` goes up to 255.
-# With `even`, what is inside twice is a hole.
-record Area lines:[number] color=0 solid=255.0 even=false
+# With `even`, what is inside twice is a hole. `blend` is the number of what fills it, if that isn't one color.
+record Area lines:[number] color=0 solid=255.0 even=false blend=0
 
 # The areas of a file, from the lowest to the highest, between 0 and `w` and `h`. The file wants to be `wide` by `high` dots
 # large. `plain` ones have no color of their own.
-record Drawing w=0.0 h=0.0 wide=0.0 high=0.0 plain=false parts:[Area]
+record Drawing w=0.0 h=0.0 wide=0.0 high=0.0 plain=false parts:[Area] blends:[Blend] images:[Image]
 
 # How what is inside a tag looks.
 record Paint
@@ -29,6 +30,9 @@ record Paint
   even=false
   off=false
   color=-1
+  # The names of what fills it and its line, such as "#a", when they aren't one color.
+  fill_name=""
+  line_name=""
   place:[number]
 
 record SvgFile
@@ -36,7 +40,12 @@ record SvgFile
   # What the rules of <style> say, and which of them belong to a name.
   rules:[text]
   classes:{text: [int]}
-  gradients:{text: int}
+  stops:{text: Stops}
+  blends:[Blend]
+  images:[Image]
+  image_at:{text: int}
+  # How many dots those pictures have together.
+  inner=0
   # Where the tags with a name begin, once somebody asked for one.
   ids:{text: int}
   knows_ids=false
@@ -120,9 +129,9 @@ fn read_svg(source: text) -> Drawing or mistake
   let first = svg.parts[0].color
   for each in svg.parts
     let c = each.color
-    if c != first or c >= 0 and not (c // 65536 == c // 256 % 256 and c % 256 == c // 256 % 256)
+    if each.blend > 0 or c != first or c >= 0 and not (c // 65536 == c // 256 % 256 and c % 256 == c // 256 % 256)
       plain = false
-  return Drawing(w=box[2], h=box[3], wide=wide, high=high, plain=plain, parts=copy(svg.parts))
+  return Drawing(w=box[2], h=box[3], wide=wide, high=high, plain=plain, parts=copy(svg.parts), blends=take svg.blends, images=take svg.images)
 
 # Where a tag that begins at `start` ends: the place of its ">", or the end of the text.
 fn tag_end(source: text, start: int) -> int
@@ -353,11 +362,13 @@ fn set_look(svg: SvgFile, paint: Paint, name: text, value: text)
     return
   if name == "fill"
     paint.fill = paint_in(svg, value, paint.fill, paint.color)
-    if starts_with(value, "rgba") or starts_with(value, "#")
+    paint.fill_name = named_in(value)
+    if starts_with(value, "rgba") or starts_with(value, "hsla") or starts_with(value, "#")
       paint.fill_much = alpha_in(value)
   else if name == "stroke"
     paint.line = paint_in(svg, value, paint.line, paint.color)
-    if starts_with(value, "rgba") or starts_with(value, "#")
+    paint.line_name = named_in(value)
+    if starts_with(value, "rgba") or starts_with(value, "hsla") or starts_with(value, "#")
       paint.line_much = alpha_in(value)
   else if name == "color"
     paint.color = paint_in(svg, value, paint.color, paint.color)
@@ -443,17 +454,41 @@ fn paint_in(svg: SvgFile, value: text, before: int, current: int) -> int
         much = much * 2.55
       out = out * 256 + int(clamp(much, 0.0, 255.0) + 0.5)
     return out
+  if starts_with(what, "hsl")
+    return hsl_color(what, before)
   if starts_with(what, "url(")
-    let name = replace(replace(replace(trim(value), "url(", ""), "\"", ""), "'", "")
-    let close = find(name, ")")
-    if close < 0
+    let name = named_in(value)
+    if name == ""
       return before
-    return gradient_color(svg, slice(name, 0, close), 0)
+    return gradient_color(svg, name)
   if length(svg.colors) == 0
     let words = split(trim(embed("colors.txt")), " ")
     for i in 0..length(words) // 2
       svg.colors[words[i * 2]] = hex_number(words[i * 2 + 1])
   return get(svg.colors, what, before)
+
+# The name in `url(#name)`, with its sign, or "".
+fn named_in(value: text) -> text
+  if not starts_with(lower(trim(value)), "url(")
+    return ""
+  let name = replace(replace(slice(trim(value), 4, length(trim(value))), "\"", ""), "'", "")
+  return trim(slice(name, 0, max(find(name, ")"), 0)))
+
+# `hsl(120, 50%, 50%)`, also with spaces and with an alpha.
+fn hsl_color(what: text, before: int) -> int
+  let parts = all_numbers(slice(what, find(what, "(") + 1, length(what)))
+  if length(parts) < 3
+    return before
+  let turn = clamp(parts[0], -100000.0, 100000.0) / 30.0
+  let strong = clamp(parts[1] / 100.0, 0.0, 1.0)
+  let light = clamp(parts[2] / 100.0, 0.0, 1.0)
+  let out = 0
+  for from in [0.0, 8.0, 4.0]
+    let k = from + turn
+    k -= floor(k / 12.0) * 12.0
+    let much = light - strong * min(light, 1.0 - light) * clamp(min(k - 3.0, 9.0 - k), -1.0, 1.0)
+    out = out * 256 + int(clamp(much, 0.0, 1.0) * 255.0 + 0.5)
+  return out
 
 # How solid the color is, from "#rrggbbaa" and "rgba(…)".
 fn alpha_in(value: text) -> number
@@ -477,54 +512,6 @@ fn hex_number(digits: text) -> int
       return -1
     out = out * 16 + digit
   return out
-
-# The middle of all colors of a gradient.
-fn gradient_color(svg: SvgFile, name: text, deep: int) -> int
-  if contains(svg.gradients, name)
-    return svg.gradients[name]
-  let out = no_paint
-  let at = tag_called(svg, name)
-  if at >= 0
-    let about = tag_at(svg.source, at)
-    let kind = about[""]
-    let sums = [0, 0, 0, 0]
-    let i = tag_end(svg.source, at) + 1
-    if svg.source[max(i - 2, 0)] != 47
-      let end = find_from(svg.source, "</" + kind, i)
-      let stop = find_from(svg.source, "<stop", i)
-      svg.work += max(end, stop) - i
-      while stop < end and svg.work <= most_work
-        # A quote that never ends makes a tag as long as the rest of the file.
-        svg.work += tag_end(svg.source, stop) - stop + tag_work
-        let paint = Paint(fill=0)
-        for key, value in tag_at(svg.source, stop)
-          if key == "stop-color"
-            paint.fill = paint_in(svg, value, 0, as_text)
-          else if key == "style"
-            stop_color(svg, paint, value)
-          else if key == "class" and contains(svg.classes, "." + value)
-            for rule in svg.classes["." + value]
-              if svg.work <= most_work
-                stop_color(svg, paint, svg.rules[rule])
-        if paint.fill >= 0
-          sums[0] += paint.fill // 65536
-          sums[1] += paint.fill // 256 % 256
-          sums[2] += paint.fill % 256
-          sums[3] += 1
-        stop = find_from(svg.source, "<stop", stop + 5)
-    if sums[3] > 0
-      out = sums[0] // sums[3] * 65536 + sums[1] // sums[3] * 256 + sums[2] // sums[3]
-    else if contains(about, "href") and deep < 8
-      out = gradient_color(svg, about["href"], deep + 1)
-  svg.gradients[name] = out
-  return out
-
-fn stop_color(svg: SvgFile, paint: Paint, rules: text)
-  svg.work += length(rules) + tag_work
-  for each in split(rules, ";")
-    let colon = find(each, ":")
-    if colon > 0 and trim(slice(each, 0, colon)) == "stop-color"
-      paint.fill = paint_in(svg, slice(each, colon + 1, length(each)), 0, as_text)
 
 # All numbers of a text. "1-2.5.5" is 1, -2.5 and 0.5, as in paths.
 fn all_numbers(what: text) -> [number]
@@ -681,6 +668,9 @@ fn add_tag(svg: SvgFile, name: text, about: {text: text}, paint: Paint) or mista
         trace_to(trace, n[i * 2], n[i * 2 + 1])
     if name == "polygon"
       close_line(trace)
+  else if name == "image"
+    try add_picture_area(svg, about, paint)
+    return
   else
     return
   if length(trace.points) > most_lines * 2
@@ -693,7 +683,10 @@ fn add_tag(svg: SvgFile, name: text, about: {text: text}, paint: Paint) or mista
       if i + 1 < length(trace.starts)
         end = trace.starts[i + 1]
       add_around(lines, slice(trace.points, start, end), paint.place)
-    try add_area(svg, lines, paint.fill, paint.fill_much * paint.much, paint.even)
+    let blend = 0
+    if paint.fill_name != ""
+      blend = blend_for(svg, paint.fill_name, trace.points, paint.place)
+    try add_area(svg, lines, paint.fill, paint.fill_much * paint.much, paint.even, blend)
   if paint.line != no_paint and paint.line_much * paint.much > 0.0 and paint.thick > 0.0 and paint.thick < far_out
     let lines: [number] = []
     for i, start in trace.starts
@@ -701,20 +694,23 @@ fn add_tag(svg: SvgFile, name: text, about: {text: text}, paint: Paint) or mista
       if i + 1 < length(trace.starts)
         end = trace.starts[i + 1]
       add_stroke(lines, slice(trace.points, start, end), trace.closed[i], paint)
-    try add_area(svg, lines, paint.line, paint.line_much * paint.much, false)
+    let blend = 0
+    if paint.line_name != ""
+      blend = blend_for(svg, paint.line_name, trace.points, paint.place)
+    try add_area(svg, lines, paint.line, paint.line_much * paint.much, false, blend)
 
 fn part_or_length(value: text, whole: number) -> number
   if contains(value, "%")
     return length_in(value, 0.0) * whole
   return length_in(value, 0.0)
 
-fn add_area(svg: SvgFile, lines: [number], color: int, much: number, even: bool) or mistake
+fn add_area(svg: SvgFile, lines: [number], color: int, much: number, even: bool, blend: int) or mistake
   if length(lines) == 0
     return
   svg.count += length(lines) // 4
   if svg.count > most_lines
     fail "this .svg file has too many lines"
-  push(svg.parts, Area(lines=copy(lines), color=color, solid=much * 255.0, even=even))
+  push(svg.parts, Area(lines=copy(lines), color=color, solid=much * 255.0, even=even, blend=blend))
 
 # The lines around these points, each moved to where it belongs in the picture.
 fn add_around(lines: [number], points: [number], place: [number])
@@ -1061,6 +1057,7 @@ fn draw_areas(dots: bytes, w: int, h: int, from: Drawing, edge: int, text_color:
   let scale = min(number(w - edge * 2) / from.w, number(h - edge * 2) / from.h)
   let left = (number(w) - from.w * scale) / 2.0
   let top = (number(h) - from.h * scale) / 2.0
+  let filled_dots = 0
   for k, part in from.parts
     let lines = filled(length(part.lines), 0.0)
     for i in 0..length(lines) // 2
@@ -1072,6 +1069,12 @@ fn draw_areas(dots: bytes, w: int, h: int, from: Drawing, edge: int, text_color:
     let color = part.color
     if color == as_text or from.plain and text_color != 0
       color = text_color
+    if part.blend > 0 and not from.plain
+      # Many large ones on top of each other get one color, so that no file takes forever.
+      filled_dots += w * h
+      if filled_dots <= most_filled
+        fill_with(dots, w, h, lines, from, part.blend, part.solid, part.even, scale, left, top)
+        continue
     fill_shape(dots, w, h, lines, 0, 0, color % 16777216 + int(part.solid + 0.5) * 16777216, k == 0, part.even)
   # What is outside of the picture isn't a part of it.
   let from_x = int(floor(left + 0.01))

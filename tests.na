@@ -7442,6 +7442,23 @@ fn test_svg_pictures()
   try delete_file(base)
   noice.close_window(window)
 
+# Changes of color, colors in `hsl` and pictures inside of a .svg file.
+fn test_svg_fillings()
+  let photo = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR4nGP4zwAE/wEHAAH/4iOeWQAAAABJRU5ErkJggg=="
+  let source = "<svg width='100' height='40'><defs><linearGradient id='a'><stop stop-color='red'/><stop offset='1' stop-color='#00f'/></linearGradient><linearGradient id='b' href='#a' x2='0' y2='1'/><radialGradient id='c'><stop stop-color='#fff'/><stop offset='1' stop-opacity='0'/></radialGradient><pattern id='d' patternContentUnits='objectBoundingBox' width='1' height='1'><use href='#e' transform='scale(.5 1)'/></pattern><image id='e' width='2' height='1' href='" + photo + "'/></defs><rect width='20' height='20' fill='url(#a)'/><rect x='20' width='20' height='20' fill='url(#b)'/><rect x='40' width='20' height='20' fill='url(#c)'/><rect x='60' width='20' height='20' fill='url(#d)'/><rect x='80' width='20' height='20' fill='hsl(120 100% 25%)'/><image y='20' width='20' height='20' preserveAspectRatio='none' href='" + photo + "'/><image y='20' x='20' width='20' height='20' href='nothing.png'/></svg>"
+  let art = try noice.read_painting(source, 1000000)
+  expect(art.w == 100 and art.h == 40)
+  # A color that asks for itself is none.
+  noice.read_painting("<svg><linearGradient id='a'><stop stop-color='url(#a)'/></linearGradient><path d='M0 0h9v9' fill='url(#a)'/></svg>", 1000000) else problem
+    expect(contains(problem.message, "no shapes"))
+  expect(noice.dot_at(art, 0, 5) == noice.rgb(249, 0, 6) and noice.dot_at(art, 19, 5) == noice.rgb(6, 0, 249) and noice.dot_at(art, 10, 5) == noice.rgb(121, 0, 134))
+  expect(noice.dot_at(art, 25, 0) == noice.rgb(249, 0, 6) and noice.dot_at(art, 35, 19) == noice.rgb(6, 0, 249))
+  # In the corners there is nothing, and in the middle nearly all of it.
+  expect(noice.dot_at(art, 40, 0) // 16777216 == 255 and noice.dot_at(art, 50, 10) // 16777216 < 30)
+  expect(noice.dot_at(art, 61, 10) == noice.rgb(255, 0, 0) and noice.dot_at(art, 78, 10) == noice.rgb(0, 0, 255))
+  expect(noice.dot_at(art, 90, 10) == noice.rgb(0, 128, 0))
+  expect(noice.dot_at(art, 1, 30) == noice.rgb(255, 0, 0) and noice.dot_at(art, 18, 30) == noice.rgb(0, 0, 255) and noice.dot_at(art, 30, 30) // 16777216 == 255)
+
 # Small files that ask for the same part again and again end with a message, and soon.
 fn test_svg_that_never_ends()
   let start = clock()

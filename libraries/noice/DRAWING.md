@@ -221,7 +221,7 @@ app.said = f"{size[0]} by {size[1]} dots"
 
 A .gif or .webp with several frames moves by itself while it is drawn, as often as its file says, and stands still when nothing draws it. In `photo`, previews and paintings it is its first frame. Nothing else is different, so `cat.gif` would move in the example above. One with more than 4 million dots, such as 2048 by 2048, only shows its first frame, and one that is slow to read stops after a few, so that the app stays quick.
 
-A .svg file has shapes and no dots, so load it in the size in which you draw it, times `window.scale`. Not every one is square: `noice.picture_size` says how wide and how high it wants to be, to keep its form. A file that would take many seconds to draw, as somebody can make on purpose, ends with a message. A gradient in it becomes one color, and texts, filters, masks and dashed lines are left out. For icons beside a text, `noice.icon` is [shorter](WIDGETS.md#icons).
+A .svg file has shapes and no dots, so load it in the size in which you draw it, times `window.scale`. Not every one is square: `noice.picture_size` says how wide and how high it wants to be, to keep its form. A file that would take many seconds to draw, as somebody can make on purpose, ends with a message. Changes of color work, and so do photos that are written into the file. Texts, filters, masks and dashed lines are left out. For icons beside a text, `noice.icon` is [shorter](WIDGETS.md#icons).
 
 `load_picture` is fast for small pictures of large .jpg files too, because it reads them at a half, a quarter or an eighth of their size.
 
