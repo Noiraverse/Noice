@@ -779,6 +779,11 @@ fn picture_part(ui: Ui, which: int, area: [number], left: number, top: number, w
 fn round_picture(ui: Ui, which: int, area: [number], left: number, top: number, w: number, h: number, radius: number, color: int)
   do_round_picture(ui, which, area, left, top, w, h, radius, color)
 
+# A picture that fills a shape without dents, whose corners are x and y in turn. The whole picture would be at this left, top, width and
+# height. On paper, it isn't cut.
+fn picture_shape(ui: Ui, which: int, area: [number], points: [number], left: number, top: number, w: number, h: number, color: int)
+  do_picture_shape(ui, which, area, points, left, top, w, h, color)
+
 # In a window with `ui.from_right`, what comes up to `end_unturned` stays as it is: a clock, a painting, or the progress of a
 # song. Both the mouse and the places that `next_place` gives go from left to right there. Everywhere else, it changes nothing.
 fn start_unturned(ui: Ui)

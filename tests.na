@@ -7518,6 +7518,11 @@ fn test_svg_that_never_ends()
     shapes += "<path class='a' d='M0 0h9v9'/>"
   expect(try svg_mistake(f"<svg><defs><g id='a'>{tags}</g></defs>{uses}{part}</svg>") == "this .svg file takes too long to draw")
   expect(try svg_mistake(f"<svg><style>{rules}</style>{shapes}</svg>") == "this .svg file takes too long to draw")
+  # Lines don't count as uses.
+  let zigzag = "M0 0"
+  for i in 0..12000
+    zigzag += "h1v1"
+  expect(try svg_mistake(f"<svg><path id='z' d='{zigzag}z'/><use href='#z'/></svg>") == "")
   # Many names that aren't there cost nothing.
   uses = ""
   for i in 0..5000

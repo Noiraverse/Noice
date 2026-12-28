@@ -472,6 +472,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `picture(ui, which: int, left, top, w, h)`: draws it
 - `picture_part(ui, which: int, area: [number], left, top, w, h, turn, color: int)`: draws a part of it, turned by degrees and tinted. `area` goes from 0 to 1
 - `round_picture(ui, which: int, area: [number], left, top, w, h, radius, color: int)`: the same with round corners, and not turned
+- `picture_shape(ui, which: int, area: [number], points: [number], left, top, w, h, color: int)`: a picture that fills a shape without dents, such as an oval. `points` has its corners as x and y in turn, and the whole picture would be at `left`, `top`, `w` and `h`
 - `draw_picture(window, picture: int, left, top, w, h)`: draws it over what `draw_boxes` drew
 - `forget_picture(window, picture: int)`: frees it
 - `picture_size(file: text) -> [int] or mistake`: width and height of a file without loading it

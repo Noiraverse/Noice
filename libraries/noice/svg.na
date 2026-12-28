@@ -79,7 +79,9 @@ record SvgFile
   work=0
   w=0.0
   h=0.0
+  # How many lines there are, and how often <use> drew something once more.
   count=0
+  used=0
   parts:[Area]
   cuts:[Cut]
   # The numbers of those that were asked for already, by name and place.
@@ -382,8 +384,8 @@ fn walk_use(svg: SvgFile, about: {text: text}, paint: Paint, deep: int) or mista
   let at = tag_called(svg, get(about, "href", ""))
   if at < 0
     return
-  svg.count += 1
-  if svg.count > 20000
+  svg.used += 1
+  if svg.used > 20000
     fail "this .svg file has too many shapes"
   let place = [1.0, 0.0, 0.0, 1.0, length_in(get(about, "x", ""), 0.0), length_in(get(about, "y", ""), 0.0)]
   paint.place = place_on(paint.place, place)

@@ -404,6 +404,61 @@ fn do_round_picture(ui: Ui, which: int, area: [number], left: number, top: numbe
       add_corner(ui, x, y, paint, number(1 - k % 2), a + x * b, c + y * d)
   end_shape(ui, from, which)
 
+fn do_picture_shape(ui: Ui, which: int, area: [number], points: [number], left: number, top: number, w: number, h: number, color: int)
+  let count = length(points) // 2
+  if ui.marks
+    do_picture_part(ui, which, area, left, top, w, h, 0.0, color)
+    return
+  if count < 3 or w <= 0.0 or h <= 0.0 or which <= 0 and which > wished_from
+    return
+  if ui.mirror > 0.0
+    let x_there = start_left(ui, left, w)
+    let moved: [number] = []
+    for i in 0..count
+      push(moved, points[i * 2] + x_there - left, points[i * 2 + 1])
+    do_picture_shape(ui, which, area, moved, x_there, top, w, h, color)
+    end_left(ui)
+    return
+  let from = length(ui.corners)
+  let paint = ink(color)
+  let b = (area[2] - area[0]) / w
+  let d = (area[3] - area[1]) / h
+  let a = area[0] - left * b
+  let c = area[1] - top * d
+  # The edge fades out over one dot, so each corner is there twice, a little further in and a little further out.
+  let turn = 0.0
+  for i in 0..count
+    let k = (i + 1) % count
+    turn += points[i * 2] * points[k * 2 + 1] - points[k * 2] * points[i * 2 + 1]
+  let half = one_dot(ui) / 2.0
+  if turn < 0.0
+    half = 0.0 - half
+  let inner: [number] = []
+  let outer: [number] = []
+  for i in 0..count
+    let before = (i + count - 1) % count
+    let next = (i + 1) % count
+    let x = points[next * 2 + 1] - points[before * 2 + 1]
+    let y = points[before * 2] - points[next * 2]
+    let long = max(sqrt(x * x + y * y), 0.0001)
+    push(inner, points[i * 2] - x / long * half, points[i * 2 + 1] - y / long * half)
+    push(outer, points[i * 2] + x / long * half, points[i * 2 + 1] + y / long * half)
+  for i in 0..count
+    let k = (i + 1) % count
+    if i > 0 and k > 0
+      for one in [0, i, k]
+        add_corner(ui, inner[one * 2], inner[one * 2 + 1], paint, 1.0, a + inner[one * 2] * b, c + inner[one * 2 + 1] * d)
+    # Inside, outside, inside of the next, and once more.
+    for part in 0..6
+      let one = i
+      if part == 2 or part == 3 or part == 5
+        one = k
+      if part == 1 or part >= 4
+        add_corner(ui, outer[one * 2], outer[one * 2 + 1], paint, 0.0, a + outer[one * 2] * b, c + outer[one * 2 + 1] * d)
+      else
+        add_corner(ui, inner[one * 2], inner[one * 2 + 1], paint, 1.0, a + inner[one * 2] * b, c + inner[one * 2 + 1] * d)
+  end_shape(ui, from, which)
+
 fn picture_corner(ui: Ui, x: number, y: number, red: number, green: number, blue: number, alpha: number, u: number, v: number)
   push(ui.corners, x)
   push(ui.corners, y)
