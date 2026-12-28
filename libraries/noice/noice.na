@@ -14,6 +14,7 @@ use gif
 use glide
 use icons
 use lines
+use flows
 use ownbar
 use plates
 use png
@@ -4270,6 +4271,49 @@ fn set_loudness(speaker: Speaker, volume: number)
   speaker.loudness = max(volume, 0.0)
   for playing, voice in speaker.voices
     set_gain(speaker, voice, voice.volume * voice.less * speaker.loudness)
+
+# A sound without a file, which the program hands over piece by piece while it plays, such as that of a film or a call. A frame
+# has one number for each channel. The rest is for Noice itself.
+record Flow line=0 how:bytes volume=1.0 speed=1.0 pieces:[FlowPiece] at=0 put=0
+
+record FlowPiece room=0 first=0 count=0
+
+# `rate` is how many frames a second has. It is held until `hold_stream`, so that there can be something in it before it starts.
+# `close_stream` ends it, before `close_speaker`.
+fn open_stream(speaker: Speaker, rate: int, channels: int) -> Flow
+  let how = bytes(12)
+  put_int32(how, 0, short_waves)
+  put_int32(how, 4, clamp(channels, 1, 8))
+  put_int32(how, 8, clamp(rate, 1000, 200000))
+  return Flow(how=how)
+
+# Adds `count` frames at the end, each number of them with 16 bits. False when 60 pieces wait already, and then nothing was added. When
+# all of it was heard, the stream is silent and goes on with the next piece.
+fn feed_stream(speaker: Speaker, stream: Flow, data: bytes, count: int) -> bool
+  return do_feed_stream(speaker, stream, data, count)
+
+# How many frames were heard since the start or since `empty_stream`, for showing pictures at the right moment.
+fn frames_heard(stream: Flow) -> int
+  return place_in_stream(stream)
+
+fn frames_waiting(stream: Flow) -> int
+  return stream.put - place_in_stream(stream)
+
+# Stops it where it is, or lets it go on.
+fn hold_stream(speaker: Speaker, stream: Flow, held: bool)
+  do_hold_stream(speaker, stream, held)
+
+# Forgets all that is in it, and counts from 0 again.
+fn empty_stream(speaker: Speaker, stream: Flow)
+  do_empty_stream(speaker, stream)
+
+# A `speed` of 2 plays it twice as fast and higher.
+fn set_stream(speaker: Speaker, stream: Flow, volume: number, speed: number)
+  do_set_stream(speaker, stream, volume, speed)
+
+fn close_stream(speaker: Speaker, stream: Flow)
+  do_hold_stream(speaker, stream, true)
+  do_empty_stream(speaker, stream)
 
 # Shaders: small programs in HLSL that run on the graphics card for each dot of the window. They need a window from
 # `open_shader_window`. The buttons and the text of a `Ui` can be drawn over them.

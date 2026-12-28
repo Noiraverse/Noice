@@ -510,6 +510,11 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `pause_sound(speaker: Speaker, playing: int, paused: bool)`
 - `is_playing(speaker: Speaker, playing: int) -> bool`
 - `set_volume(speaker: Speaker, playing: int, volume)`: of one that plays
+- `open_stream(speaker: Speaker, rate: int, channels: int) -> Flow`, `close_stream(speaker: Speaker, stream: Flow)`: sound that the program hands over while it plays
+- `feed_stream(speaker: Speaker, stream: Flow, data: bytes, count: int) -> bool`: `count` frames more, with 16 bits for each channel. False when 60 pieces wait already
+- `hold_stream(speaker: Speaker, stream: Flow, held: bool)`: a new one is held. `empty_stream(speaker: Speaker, stream: Flow)`: forgets what is in it
+- `frames_heard(stream: Flow) -> int`, `frames_waiting(stream: Flow) -> int`
+- `set_stream(speaker: Speaker, stream: Flow, volume, speed)`
 - `set_pitch(speaker: Speaker, playing: int, pitch)`: 2.0 is twice as fast and higher
 - `set_loudness(speaker: Speaker, volume)`, `free_sound(speaker: Speaker, sound: Sound)`: of everything
 

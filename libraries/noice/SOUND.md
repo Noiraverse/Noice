@@ -62,3 +62,18 @@ noice.label(ui, f"{tags.title} by {tags.artist}, {int(tags.seconds)} seconds", 1
 ```
 
 These texts come from whoever made the file, so don't use them as the name of a file.
+
+## Sound that comes in pieces
+
+A film, a call or a radio station has no file to load. For these, open a stream and hand over what is there, each piece as 16-bit numbers. Pictures can follow the sound, because `frames_heard` says how far it is:
+
+```
+# A tenth of a second with two channels, from wherever the sound comes.
+let piece = bytes(4800 * 4)
+let stream = noice.open_stream(speaker, 48000, 2)
+noice.feed_stream(speaker, stream, piece, 4800)
+noice.hold_stream(speaker, stream, false)
+let now = number(noice.frames_heard(stream)) / 48000.0
+```
+
+Keep some tenths of a second in it, which `frames_waiting` tells. When it runs empty, it is silent until the next piece. Without a speaker, `frames_heard` stays at 0, so a program that shows pictures needs the clock then.

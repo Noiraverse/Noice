@@ -1,0 +1,86 @@
+# Sound that a program makes or receives while it plays: see `open_stream` in noice.na. A stream is one line of lines.na at a time. While it
+# is held it has none, and a new one goes on with the pieces that nobody has heard yet.
+use lines
+use mixer
+use noice
+use sound
+use system
+use vulkan
+
+fn do_feed_stream(speaker: Speaker, stream: Flow, data: bytes, count: int) -> bool
+  drop_heard(stream)
+  let each = bytes_in_frame(stream.how)
+  if count <= 0 or length(data) < count * each
+    return true
+  if length(stream.pieces) >= most_pieces
+    return false
+  if speaker.device == 0
+    return true
+  let room = new_room(count * each)
+  if room == 0
+    return false
+  vk_copy_in(room, data, count * each)
+  push(stream.pieces, FlowPiece(room=room, first=stream.put, count=count))
+  stream.put += count
+  if stream.line != 0
+    queue_piece(stream.line, room, count, -1)
+  return true
+
+fn place_in_stream(stream: Flow) -> int
+  if stream.line != 0
+    return min(frame_of_line(stream.line), stream.put)
+  return stream.at
+
+# Frees what was heard. XAudio2 still reads a piece until it is no longer among those that wait.
+fn drop_heard(stream: Flow)
+  let waits = 0
+  if stream.line != 0
+    waits = state_of_line(stream.line)[0]
+  let place = place_in_stream(stream)
+  while length(stream.pieces) > waits and stream.pieces[0].first + stream.pieces[0].count <= place
+    end_room(stream.pieces[0].room)
+    remove(stream.pieces, 0)
+
+fn do_hold_stream(speaker: Speaker, stream: Flow, held: bool)
+  if held
+    if stream.line != 0
+      stream.at = place_in_stream(stream)
+      # shortcut: it stops without fading out, so a loud tone can crack.
+      finish_line(stream.line)
+      stream.line = 0
+      drop_heard(stream)
+    return
+  if stream.line != 0 or speaker.device == 0
+    return
+  stream.line = new_line(speaker.device, stream.how, stream.speed, stream.at, 0)
+  if stream.line == 0
+    return
+  gain_line(stream.line, stream.volume * speaker.loudness)
+  let each = bytes_in_frame(stream.how)
+  for one in stream.pieces
+    let heard = clamp(stream.at - one.first, 0, one.count)
+    if heard < one.count
+      queue_piece(stream.line, one.room + heard * each, one.count - heard, -1)
+  begin_line(stream.line, 0)
+
+fn do_empty_stream(speaker: Speaker, stream: Flow)
+  let held = stream.line == 0
+  do_hold_stream(speaker, stream, true)
+  for one in stream.pieces
+    end_room(one.room)
+  stream.pieces = []
+  stream.at = 0
+  stream.put = 0
+  if not held
+    do_hold_stream(speaker, stream, false)
+
+fn do_set_stream(speaker: Speaker, stream: Flow, volume: number, speed: number)
+  stream.volume = max(volume, 0.0)
+  if stream.line != 0
+    gain_line(stream.line, stream.volume * speaker.loudness)
+  if stream.speed == speed
+    return
+  stream.speed = clamp(speed, 0.01, 100.0)
+  if stream.line != 0 and not pitch_line(stream.line, stream.speed)
+    do_hold_stream(speaker, stream, true)
+    do_hold_stream(speaker, stream, false)

@@ -11,6 +11,38 @@ fn child()
     noice.close_window(opened)
   noice.close_speaker(speaker)
 
+fn test_stream(speaker: noice.Speaker)
+  let stream = noice.open_stream(speaker, 48000, 2)
+  let piece = bytes(4800 * 4)
+  for i in 0..4800
+    let one = bit_and(int(sin(number(i) * 0.0785398) * 8000.0), 65535)
+    put_int32(piece, i * 4, bit_and(one + one * 65536, 4294967295))
+  for i in 0..5
+    expect(noice.feed_stream(speaker, stream, piece, 4800))
+  sleep(50000)
+  expect(noice.frames_heard(stream) == 0 and noice.frames_waiting(stream) == 24000)
+  noice.hold_stream(speaker, stream, false)
+  sleep(200000)
+  noice.hold_stream(speaker, stream, true)
+  let at = noice.frames_heard(stream)
+  expect(at > 2000 and at < 24000)
+  sleep(50000)
+  expect(noice.frames_heard(stream) == at)
+  noice.set_stream(speaker, stream, 0.5, 2.0)
+  noice.hold_stream(speaker, stream, false)
+  sleep(700000)
+  expect(noice.frames_heard(stream) == 24000 and noice.frames_waiting(stream) == 0)
+  # It goes on after it ran empty.
+  expect(noice.feed_stream(speaker, stream, piece, 4800))
+  sleep(300000)
+  expect(noice.frames_heard(stream) == 28800)
+  noice.empty_stream(speaker, stream)
+  expect(noice.frames_heard(stream) == 0 and noice.frames_waiting(stream) == 0)
+  for i in 0..60
+    expect(noice.feed_stream(speaker, stream, piece, 480))
+  expect(not noice.feed_stream(speaker, stream, piece, 480))
+  noice.close_stream(speaker, stream)
+
 fn main()
   if length(args()) > 0 and args()[0] == "child"
     child()
@@ -23,6 +55,7 @@ fn main()
   let waves: [number] = []
   for i in 0..4410
     push(waves, sin(number(i) * 0.0627) * 0.5)
+  test_stream(speaker)
   let short = noice.make_sound(waves)
   expect(abs(short.seconds - 0.1) < 0.001)
   let once = noice.play_sound(speaker, short, 1.0)
