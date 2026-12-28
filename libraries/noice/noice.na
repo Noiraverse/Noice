@@ -3308,6 +3308,10 @@ fn now() -> Moment
 fn file_time(file: text) -> int
   return time_of_file(file)
 
+# How many bytes a file has, or 0 when it isn't there or isn't a file. A program can look at that before it reads one that is too large.
+fn file_size(file: text) -> int
+  return size_of_file(file)
+
 # One file or folder in a folder. `size` is in bytes, and 0 for a folder. `time` is when it was changed, for `moment_of`.
 # `hidden` is whether the system hides it from people. `link` is whether it only leads to a file or folder somewhere else, and
 # the rest is about what is there then.

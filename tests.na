@@ -5240,6 +5240,7 @@ fn test_save_text()
   try noice.save_text(file, "one\n")
   expect((try read_file(file)) == "one\n")
   let now = noice.now()
+  expect(noice.file_size(file) == length(try read_file(file)) and noice.file_size(file + "-not") == 0)
   let then = noice.moment_of(noice.file_time(file))
   expect(now.year >= 2026 and then.year == now.year and now.weekday >= 1 and now.weekday <= 7)
   if platform() == "windows"

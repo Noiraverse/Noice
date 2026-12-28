@@ -192,7 +192,7 @@ fn read_font(data: text, which: int, gap: [int]) -> Font or mistake
 # Chinese have 20 MB.
 fn font_in(file: text, which: int) -> Font or mistake
   let gap: [int] = []
-  if file_size(file) >= 1000000
+  if size_of_file(file) >= 1000000
     let little = little_font(file, which, gap)
     if little != ""
       let out = try read_font(little, 0, gap)
@@ -226,7 +226,7 @@ fn little_font(file: text, which: int, gap: [int]) -> text
   for i in 0..count
     if contains(small_parts, slice(list, i * 16, i * 16 + 4))
       needed += long_at(list, i * 16 + 12)
-  if needed > file_size(file) // 3
+  if needed > size_of_file(file) // 3
     return ""
   for i in 0..count
     let name = slice(list, i * 16, i * 16 + 4)

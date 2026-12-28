@@ -33,14 +33,14 @@ library "libc.so.6", "libSystem.B.dylib"
 # As many bytes as a file of a model may have.
 const largest_file = 1073741824
 
-# How many bytes a file has, or 0 when it isn't there or has more than 2 GB.
-fn file_size(file: text) -> int
+# How many bytes a file has, or 0 when it isn't there or isn't a file.
+fn size_of_file(file: text) -> int
   let info = bytes(40)
   if not path_info(file, info)
     return 0
-  if get_int32(info, 12) != 0
+  if get_int32(info, 0) != 1
     return 0
-  return max(get_int32(info, 8), 0)
+  return address_in(info, 8)
 
 # Reads a file that a model names. Something without an end, such as /dev/zero, is no file here.
 fn read_part(file: text) -> text or mistake
