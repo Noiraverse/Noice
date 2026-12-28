@@ -124,3 +124,7 @@ Measured on Windows with v0.0.249, in ms for a frame, and what was found so far:
 - Glass, lights from the file, and lines and points in 3D models.
 - Undo for the visibility and strength of layers in `photo.na`.
 - Letters that the pixel font doesn't have, for Serbian and Kazakh.
+
+## Known mistakes
+
+- On Linux, a program without a window that opens the speaker and plays its first sound more than a second later loses parts of it. PulseAudio takes at most 10.9 seconds ahead of what it plays, and Noice sends up to 10 seconds ahead of its own clock, which runs while the server still waits for the first sound. `sound_test.na` shows it with `sleep(1500000)` in front of the first sound.

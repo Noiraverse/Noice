@@ -55,7 +55,6 @@ fn main()
   let waves: [number] = []
   for i in 0..4410
     push(waves, sin(number(i) * 0.0627) * 0.5)
-  test_stream(speaker)
   let short = noice.make_sound(waves)
   expect(abs(short.seconds - 0.1) < 0.001)
   let once = noice.play_sound(speaker, short, 1.0)
@@ -148,6 +147,7 @@ fn main()
   expect(not noice.is_playing(speaker, ticks))
   try music_works(speaker)
   try other_files_work(speaker)
+  test_stream(speaker)
   noice.close_speaker(speaker)
   print("the sound works")
 
