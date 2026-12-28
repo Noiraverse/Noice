@@ -2,7 +2,7 @@ Noice and what it contains from others. Put this file next to a program that use
 
 1. Noice, and Noira, which built the program: Apache License 2.0, number 6 below, with the exception of the LLVM
    project, number 1 below. Because of it, our own code in your program asks nothing of you. The others still do.
-   https://github.com/Noiraverse/Noice and https://github.com/Noiraverse/Noira
+   https://github.com/kynthesis/Noice and https://github.com/kynthesis/Noira
 2. Ark Pixel, the font behind the pixel letters in letters.txt: SIL Open Font License 1.1. Noice keeps its shapes in
    a form of its own, and some signs, such as the one for the euro, were added.
 3. The Unicode Character Database 15.1, for signs.txt, mirrors.txt and accents.na, which keep parts of it in a form

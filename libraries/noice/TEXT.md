@@ -2,7 +2,7 @@
 
 [Text boxes](#text-boxes) · [undo](#undo) · [Find](#find) · [programs and logs](#programs-and-logs) · [letters](#letters) · [languages](#languages)
 
-[editor.na](https://github.com/Noiraverse/Noice/blob/main/editor.na) is a whole editor with all of this.
+[editor.na](https://github.com/kynthesis/Noice/blob/main/editor.na) is a whole editor with all of this.
 
 ## Text boxes
 

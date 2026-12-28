@@ -1,11 +1,11 @@
 # Widgets
 
-<p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/widgets.png" alt="Four windows with widgets: an open dropdown, a question with two buttons, a text box with a selected word, and a list that scrolls" width="640"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/kynthesis/Noice/main/assets/widgets.png" alt="Four windows with widgets: an open dropdown, a question with two buttons, a text box with a selected word, and a list that scrolls" width="640"></p>
 
 - [Layouts](#layouts), [text boxes and states](#text-boxes-and-states), [dates and times](#dates-and-times), [Markdown](#markdown), [dialogs](#dialogs), [short messages](#short-messages)
 - [Which widget is which](#which-widget-is-which), [another order](#another-order), [keys](#keys), [themes](#themes), [menus of games](#menus-of-games)
 
-[files.na](https://github.com/Noiraverse/Noice/blob/main/files.na) and [notes.na](https://github.com/Noiraverse/Noice/blob/main/notes.na) are small apps with most of this.
+[files.na](https://github.com/kynthesis/Noice/blob/main/files.na) and [notes.na](https://github.com/kynthesis/Noice/blob/main/notes.na) are small apps with most of this.
 
 ## Layouts
 
@@ -42,7 +42,7 @@ noice.start_row(ui, [])
 if noice.menu(ui, "File", ["Save", "Quit"]) == 0
   save(app)
 if noice.menu(ui, "Help", ["Website"]) == 0
-  noice.open_link("https://github.com/Noiraverse/Noice")
+  noice.open_link("https://github.com/kynthesis/Noice")
 noice.end_row(ui)
 noice.start_row(ui, [160.0, 0.0])
 noice.start_list(ui)

@@ -1,10 +1,10 @@
 # Drawing, and places of your own
 
-<p align="center"><img src="https://raw.githubusercontent.com/Noiraverse/Noice/main/assets/drawing.png" alt="A window with smooth letters, three circles that show through each other, a ring, two lines, a round box with a picture, and widgets" width="640"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/kynthesis/Noice/main/assets/drawing.png" alt="A window with smooth letters, three circles that show through each other, a ring, two lines, a round box with a picture, and widgets" width="640"></p>
 
 [Widgets at places of your own](#widgets-at-places-of-your-own) · [text and shapes](#text-and-shapes) · [boards that move](#boards-that-move) · [a widget that you draw](#a-widget-that-you-draw) · [pictures](#pictures) · [photos](#photos) · [paintings](#paintings) · [canvases](#canvases) · [when the graphics card starts again](#when-the-graphics-card-starts-again)
 
-[drawing.na](https://github.com/Noiraverse/Noice/blob/main/drawing.na) is the window above, and [widgets.na](https://github.com/Noiraverse/Noice/blob/main/widgets.na) has widgets at places of their own.
+[drawing.na](https://github.com/kynthesis/Noice/blob/main/drawing.na) is the window above, and [widgets.na](https://github.com/kynthesis/Noice/blob/main/widgets.na) has widgets at places of their own.
 
 ## Widgets at places of your own
 
@@ -22,7 +22,7 @@ app.volume = noice.pixel_slider(ui, font, "Volume", app.volume, 0.0, 1.0, 240.0,
 app.lives = noice.pixel_number(ui, font, "Lives", app.lives, 0.0, 9.0, 1.0, 240.0, 170.0, 160.0)
 noice.pixel_progress(ui, font, "Loading", 0.4, 240.0, 200.0, 160.0)
 if noice.pixel_menu(ui, font, "Help", ["Website"], 0.0, 0.0) == 0
-  noice.open_link("https://github.com/Noiraverse/Noice")
+  noice.open_link("https://github.com/kynthesis/Noice")
 if noice.pixel_context(ui, font, ["Copy"], 20.0, 90.0, 200.0, 100.0) == 0
   noice.copy_text(app.notes)
 ```
@@ -150,7 +150,7 @@ while noice.next_frame(window, ui, [0.0])
 
 `ui.over == board.me` is true where no widget is, and `drags` lets the left button move the board until it comes up. `board.x` and `board.y` are the place at the top left, and `board.zoom` is between `least` and `most`, which are 0.1 and 10. A game that follows its hero sets them itself, with `moves=false`. `fit_board` makes nothing larger than it is. Keep a `Board` in a variable of its own and not in another record.
 
-[diagram.na](https://github.com/Noiraverse/Noice/blob/main/diagram.na) is an editor for boxes and arrows with it.
+[diagram.na](https://github.com/kynthesis/Noice/blob/main/diagram.na) is an editor for boxes and arrows with it.
 
 ## A widget that you draw
 
@@ -283,7 +283,7 @@ if noice.dot_at(art, 0, 0) == noice.cream()
 
 When a brush changes a little of a large painting, `noice.update_part(window, art, left, top, w, h)` shows only that part. In a photo of 12 million dots, that is about 20 times as fast. `noice.fill_painting(art, noice.rgb(255, 255, 255))` gives all dots one color.
 
-`set_dot` and `dot_at` are quick enough for a brush. For all dots of a photo, such as making it lighter, go through `art.dots` instead, which has 4 bytes for each: red, green, blue and alpha, from 0 to 255. The dot at `x` and `y` begins at byte `(y * art.w + x) * 4`, and `get_byte(art.dots, at)` gives its red. `cut` and `put` in [photo.na](https://github.com/Noiraverse/Noice/blob/main/photo.na) keep a part of a picture for "Undo".
+`set_dot` and `dot_at` are quick enough for a brush. For all dots of a photo, such as making it lighter, go through `art.dots` instead, which has 4 bytes for each: red, green, blue and alpha, from 0 to 255. The dot at `x` and `y` begins at byte `(y * art.w + x) * 4`, and `get_byte(art.dots, at)` gives its red. `cut` and `put` in [photo.na](https://github.com/kynthesis/Noice/blob/main/photo.na) keep a part of a picture for "Undo".
 
 `noice.free_painting(window, art)` frees it. Pictures can have up to 67 million dots, such as 8192 by 8192, and larger ones are a mistake before they take any memory. For more, set `window.most_dots` before loading them, and set it lower in a program that shows files from strangers: 67 million dots take up to 1.2 GB while they are read. `save_painting` and `save_window` write a new file first, so the old one stays whole when something goes wrong. For lines and circles, a canvas is easier.
 

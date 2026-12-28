@@ -238,7 +238,7 @@ noice.reader(ui, app.log)
 - A `.bat` or `.cmd` file on Windows can't take a text with a quote, `%`, `&`, `|`, `<`, `>`, `^`, `!` or a new line, because `cmd` would read them as orders. `start_program` fails then.
 - Noira has no threads, so an app with long work of its own can start itself once more, with a word that `args()` finds.
 
-[runner.na](https://github.com/Noiraverse/Noice/blob/main/runner.na) is a whole app with it.
+[runner.na](https://github.com/kynthesis/Noice/blob/main/runner.na) is a whole app with it.
 
 ## The web
 
@@ -246,7 +246,7 @@ noice.reader(ui, app.log)
 
 ```
 if app.job == 0 and noice.button(ui, "Look")
-  app.job = noice.ask_web(window, "https://api.github.com/repos/Noiraverse/Noice") else problem
+  app.job = noice.ask_web(window, "https://api.github.com/repos/kynthesis/Noice") else problem
     app.said = problem.message
     return
 let answer = noice.web_answer(window, app.job)
@@ -284,7 +284,7 @@ for day in noice.json_all(data, noice.json_at(data, 0, "days"))
 let body = "{\"name\": " + noice.json_quoted(app.name) + f", \"page\": {app.page}" + "}"
 ```
 
-`json_lines(data, 0)` gives it back with a line for each value, for people to read. [asks.na](https://github.com/Noiraverse/Noice/blob/main/asks.na) is a whole app for trying out web services.
+`json_lines(data, 0)` gives it back with a line for each value, for people to read. [asks.na](https://github.com/kynthesis/Noice/blob/main/asks.na) is a whole app for trying out web services.
 
 `noice.copy_text` and `noice.copied_text` use the clipboard, and `noice.open_link` opens a page in the browser or a new mail. It does nothing with other addresses. `noice.open_file("report.pdf")` opens a file or a folder with the program that the system has for it. That starts programs too, so don't give it a name that came from someone else.
 

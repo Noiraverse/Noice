@@ -10,7 +10,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-release=${1:-https://github.com/Noiraverse/Noice/releases/download/access-$version}
+release=${1:-https://github.com/kynthesis/Noice/releases/download/access-$version}
 home=${CARGO_HOME:-$HOME/.cargo}
 # No folder names of this machine in the files.
 export RUSTFLAGS="--remap-path-prefix=$home=/cargo --remap-path-prefix=$(pwd)=/noice_access --remap-path-prefix=$(rustc --print sysroot)=/rust"

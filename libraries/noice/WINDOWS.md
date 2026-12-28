@@ -303,7 +303,7 @@ A web page, a video player or something else that draws by itself can have a par
 let at = noice.lend_place(window, noice.next_place(ui, 0.0, 0.0))
 ```
 
-Noice doesn't draw over that part, and what is there lies above everything in the window, also above menus and dialogs. `noice.above(ui)` says where those are, so the library can cut these places out of its window. The keyboard goes to the part that was clicked last, and `noice.take_back_keys(window)` takes it back. A function that Windows calls can ask for the next frame with `noice.wake_window(window.handle)`. All of this only works on Windows so far, and elsewhere the list is empty. [Nofu](https://github.com/Noiraverse/Nofu) shows web pages this way.
+Noice doesn't draw over that part, and what is there lies above everything in the window, also above menus and dialogs. `noice.above(ui)` says where those are, so the library can cut these places out of its window. The keyboard goes to the part that was clicked last, and `noice.take_back_keys(window)` takes it back. A function that Windows calls can ask for the next frame with `noice.wake_window(window.handle)`. All of this only works on Windows so far, and elsewhere the list is empty. [Nofu](https://github.com/kynthesis/Nofu) shows web pages this way.
 
 ## Sizes
 
@@ -385,7 +385,7 @@ On Android, a program has one window, which fills the screen between the bar wit
 - The button for going back closes an open menu or dialog, and otherwise leaves the app, which goes on where it was when the person comes back. While `window.takes_back` is true, it is the key "Escape" for the program instead. Set it while the program shows something that going back should close.
 - `window.went_home` is true for one frame when the program is the home screen and the person goes there while it is already open. `window.was_home` says whether it was in front already, so the person pressed Home there and didn't come from another app.
 
-A home screen shows the other apps. `app.txt` next to the program needs the line `home` for that, as [Noira's docs](https://github.com/Noiraverse/Noira/blob/main/FEATURES.md#apps-for-android) say, and Noira 0.3.29 or newer:
+A home screen shows the other apps. `app.txt` next to the program needs the line `home` for that, as [Noira's docs](https://github.com/kynthesis/Noira/blob/main/FEATURES.md#apps-for-android) say, and Noira 0.3.29 or newer:
 
 ```
 for one in noice.apps()
@@ -412,7 +412,7 @@ if window.new_phone_widget > 0
 
 Save the numbers, because they stay the same. In each frame, `noice.phone_widget_picture(window, number, w, h)` gives a picture for `noice.picture`, or 0 until there is one. Android draws a widget into it only when something changes. While a finger moves something else, and for a moment after that, a new picture waits, so that no frame is late. `noice.touch_phone_widget` hands a finger over to the widget, and the program decides which ones are meant for it. Widgets have no shadows, and moving parts in them aren't as smooth as on a home screen made for Android.
 
-An app that needs a part in Java can talk to it. [Noira's docs](https://github.com/Noiraverse/Noira/blob/main/FEATURES.md#apps-for-android) say how to put both into one app, with Noira 0.3.99 or newer. `noice.ask_java("open 12")` sends a question and waits for the answer, which is `bytes`. Without such a part, the answer is empty. What the Java part says by itself is in `window.java_says` for one frame:
+An app that needs a part in Java can talk to it. [Noira's docs](https://github.com/kynthesis/Noira/blob/main/FEATURES.md#apps-for-android) say how to put both into one app, with Noira 0.3.99 or newer. `noice.ask_java("open 12")` sends a question and waits for the answer, which is `bytes`. Without such a part, the answer is empty. What the Java part says by itself is in `window.java_says` for one frame:
 
 ```
 for line in window.java_says
@@ -421,7 +421,7 @@ for line in window.java_says
 
 Java can also lend the program a picture that is in the memory of the graphics card, such as one of the screen of another app. With `HardwareBuffer` pictures, nothing is copied, so even large ones don't hold up a frame. `lend(buffer)` gives a number there, and `noice.lent_picture(window, number)` a `Painting` for it, once for each number. Noira closes the buffer in Java once the program has it. Without Vulkan or on old phones it gives `none`, and Java has to send the dots in an answer. It needs Noira 0.3.111 or newer, and an activity of its own that extends `noira.Phone`.
 
-An app can also control the whole phone, for a mode that leaves only a few apps. `app.txt` needs the line `owner` for that, and someone with a computer has to make the app the owner of the phone once, as [Noira's docs](https://github.com/Noiraverse/Noira/blob/main/FEATURES.md#apps-for-android) say. `noice.owns_phone()` is true from then on. It needs Noira 0.3.64 or newer.
+An app can also control the whole phone, for a mode that leaves only a few apps. `app.txt` needs the line `owner` for that, and someone with a computer has to make the app the owner of the phone once, as [Noira's docs](https://github.com/kynthesis/Noira/blob/main/FEATURES.md#apps-for-android) say. `noice.owns_phone()` is true from then on. It needs Noira 0.3.64 or newer.
 
 ```
 let ids: [text] = []
