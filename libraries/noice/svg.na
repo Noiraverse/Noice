@@ -1,5 +1,5 @@
 # Pictures from .svg files: shapes instead of dots, so they are sharp in every size. This reads what icons and logos are made
-# of. Texts, filters, masks and dashes are left out. blends.na has the changes of color, and the pictures inside of them.
+# of. Texts, filters and dashes are left out. blends.na has the changes of color, and the pictures inside of them.
 use blends
 use files
 use font
@@ -9,12 +9,17 @@ use signs
 use tools
 
 # One closed area. `lines` has 4 numbers for each line around it. `color` can also be `as_text`, and `solid` goes up to 255.
-# With `even`, what is inside twice is a hole. `blend` is the number of what fills it, if that isn't one color.
-record Area lines:[number] color=0 solid=255.0 even=false blend=0
+# With `even`, what is inside twice is a hole. `blend` is the number of what fills it, if that isn't one color. `cut` is the number of
+# what cuts it, or 0.
+record Area lines:[number] color=0 solid=255.0 even=false blend=0 cut=0
+
+# Lets areas show only where its own `parts` are. With `light`, dark parts let less through than bright ones. `above` is the number of
+# another one that cuts too. A `room` is a box that stands straight, from its left upper corner to its right lower one.
+record Cut parts:[Area] light=false above=0 room:[number]
 
 # The areas of a file, from the lowest to the highest, between 0 and `w` and `h`. The file wants to be `wide` by `high` dots
-# large. `plain` ones have no color of their own.
-record Drawing w=0.0 h=0.0 wide=0.0 high=0.0 plain=false parts:[Area] blends:[Blend] images:[Image]
+# large. `plain` ones have no color of their own. The first of the `cuts` is none.
+record Drawing w=0.0 h=0.0 wide=0.0 high=0.0 plain=false parts:[Area] blends:[Blend] images:[Image] cuts:[Cut]
 
 # How what is inside a tag looks.
 record Paint
@@ -27,9 +32,22 @@ record Paint
   much=1.0
   fill_much=1.0
   line_much=1.0
+  # How solid the colors themselves are.
+  fill_solid=1.0
+  line_solid=1.0
+  color_solid=1.0
   even=false
   off=false
   color=-1
+  # What cuts it, with the names in its tag, and whether it is inside of a <clipPath>, where only shapes count.
+  cut=0
+  clip_name=""
+  mask_name=""
+  cutting=false
+  cut_even=false
+  by_alpha=false
+  # What sticks out of a drawing in this one still shows.
+  sticks_out=false
   # The names of what fills it and its line, such as "#a", when they aren't one color.
   fill_name=""
   line_name=""
@@ -63,6 +81,11 @@ record SvgFile
   h=0.0
   count=0
   parts:[Area]
+  cuts:[Cut]
+  # The numbers of those that were asked for already, by name and place.
+  cut_at:{text: int}
+  # What cuts the areas of the current tag.
+  cut=0
 
 const as_text = -1
 const no_paint = -2
@@ -79,6 +102,8 @@ const most_svg = 33554432
 const most_work = 200000000
 # What a tag or a rule costs besides its letters.
 const tag_work = 40
+# How many cuts a file can have. Each keeps its own shapes.
+const most_cuts = 20000
 
 fn is_svg(data: text) -> bool
   let i = 0
@@ -126,6 +151,7 @@ fn read_svg(source: text) -> Drawing or mistake
   svg.w = box[2]
   svg.h = box[3]
   read_classes(svg)
+  push(svg.cuts, Cut())
   let paint = Paint(w=box[2], h=box[3])
   paint.place = [1.0, 0.0, 0.0, 1.0, -box[0], -box[1]]
   try walk(svg, start, paint, 0)
@@ -138,7 +164,7 @@ fn read_svg(source: text) -> Drawing or mistake
     let c = each.color
     if each.blend > 0 or c != first or c >= 0 and not (c // 65536 == c // 256 % 256 and c % 256 == c // 256 % 256)
       plain = false
-  return Drawing(w=box[2], h=box[3], wide=wide, high=high, plain=plain, parts=copy(svg.parts), blends=take svg.blends, images=take svg.images)
+  return Drawing(w=box[2], h=box[3], wide=wide, high=high, plain=plain, parts=copy(svg.parts), blends=take svg.blends, images=take svg.images, cuts=take svg.cuts)
 
 # Where a tag that begins at `start` ends: the place of its ">", or the end of the text.
 fn tag_end(source: text, start: int) -> int
@@ -277,10 +303,15 @@ fn walk(svg: SvgFile, start: int, from: Paint, deep: int) or mistake
     if svg.work > most_work
       fail "this .svg file takes too long to draw"
     let whole = end > i and end < length(source) and source[end - 1] == 47
-    if name == "defs" or name == "symbol" and i != start or name == "clipPath" or name == "mask" or name == "pattern" or name == "marker" or name == "style" or name == "text" or name == "metadata" or name == "title" or name == "desc" or name == "script" or name == "foreignObject" or name == "filter"
+    if name == "defs" or (name == "symbol" or name == "clipPath" or name == "mask") and i != start or name == "pattern" or name == "marker" or name == "style" or name == "text" or name == "metadata" or name == "title" or name == "desc" or name == "script" or name == "foreignObject" or name == "filter"
       paint.off = true
     if name == "symbol" and i == start or name == "svg" and (i != start or deep > 0)
-      open_box(about, paint, name == "svg")
+      try open_box(svg, about, paint, name == "svg")
+    if not paint.off and deep < 8
+      try cut_by_names(svg, paint, deep)
+    paint.clip_name = ""
+    paint.mask_name = ""
+    svg.cut = paint.cut
     if not paint.off
       if name == "use" and deep < 8
         try walk_use(svg, about, paint, deep)
@@ -298,6 +329,54 @@ fn walk(svg: SvgFile, start: int, from: Paint, deep: int) or mistake
 fn drop_last(paints: [Paint])
   pop(paints)
 
+# What `clip-path` and `mask` of a tag say.
+fn cut_by_names(svg: SvgFile, paint: Paint, deep: int) or mistake
+  for i, name in [copy(paint.clip_name), copy(paint.mask_name)]
+    if name == ""
+      continue
+    let at = tag_called(svg, name)
+    if at < 0
+      continue
+    let about = tag_at(svg.source, at)
+    if about[""] != pick_text(i == 0, "clipPath", "mask") or get(about, "clipPathUnits", "") == "objectBoundingBox" or get(about, "maskContentUnits", "") == "objectBoundingBox"
+      # TODO: units of the shape itself need the size of all that is inside of the tag.
+      continue
+    let key = f"{name} {paint.cut} {i}"
+    for each in paint.place
+      key += f" {each}"
+    if contains(svg.cut_at, key)
+      paint.cut = svg.cut_at[key]
+      continue
+    if length(svg.cuts) > most_cuts
+      fail "this .svg file cuts too many shapes"
+    # What is in there is drawn on its own, and looks as it does without the tag that is cut.
+    let inner = Paint(w=paint.w, h=paint.h, cutting=i == 0, color=paint.color, color_solid=paint.color_solid)
+    inner.place = copy(paint.place)
+    let before = take svg.parts
+    svg.parts = []
+    try walk(svg, at, inner, deep + 1)
+    let own = take svg.parts
+    svg.parts = before
+    look_at_tag(svg, about, inner)
+    push(svg.cuts, Cut(parts=own, light=i == 1 and not inner.by_alpha, above=paint.cut))
+    paint.cut = length(svg.cuts) - 1
+    svg.cut_at[key] = paint.cut
+
+# Nothing outside of this box shows.
+fn box_that_cuts(svg: SvgFile, paint: Paint, x: number, y: number, w: number, h: number) or mistake
+  if length(svg.cuts) > most_cuts
+    fail "this .svg file cuts too many shapes"
+  let lines: [number] = []
+  add_around(lines, [x, y, x + w, y, x + w, y + h, x, y + h], paint.place)
+  let m = paint.place
+  let room: [number] = []
+  if m[1] == 0.0 and m[2] == 0.0
+    let ends_x = [m[0] * x + m[4], m[0] * (x + w) + m[4]]
+    let ends_y = [m[3] * y + m[5], m[3] * (y + h) + m[5]]
+    room = [min(ends_x[0], ends_x[1]), min(ends_y[0], ends_y[1]), max(ends_x[0], ends_x[1]), max(ends_y[0], ends_y[1])]
+  push(svg.cuts, Cut(parts=[Area(lines=lines)], above=paint.cut, room=room))
+  paint.cut = length(svg.cuts) - 1
+
 # <use> draws another tag once more.
 fn walk_use(svg: SvgFile, about: {text: text}, paint: Paint, deep: int) or mistake
   let at = tag_called(svg, get(about, "href", ""))
@@ -313,7 +392,7 @@ fn walk_use(svg: SvgFile, about: {text: text}, paint: Paint, deep: int) or mista
   try walk(svg, at, paint, deep + 1)
 
 # A <symbol>, or an <svg> in another one, has a room of its own, and its `viewBox` is fitted into that.
-fn open_box(about: {text: text}, paint: Paint, moves: bool)
+fn open_box(svg: SvgFile, about: {text: text}, paint: Paint, moves: bool) or mistake
   let sizes = [paint.w, paint.h]
   for i, name in ["width", "height"]
     let said = get(about, name, "")
@@ -334,6 +413,9 @@ fn open_box(about: {text: text}, paint: Paint, moves: bool)
   if not (w > 0.0 and h > 0.0 and w < far_out and h < far_out)
     paint.off = true
     return
+  if not paint.sticks_out
+    try box_that_cuts(svg, paint, across, down, w, h)
+  paint.sticks_out = false
   let box = all_numbers(get(about, "viewBox", ""))
   if length(box) != 4
     paint.w = w
@@ -394,6 +476,10 @@ fn find_ids(svg: SvgFile)
       svg.ids[name] = tag
 
 fn look_at_tag(svg: SvgFile, about: {text: text}, paint: Paint)
+  paint.sticks_out = false
+  # Others of its attributes can ask for this one.
+  if contains(about, "color")
+    set_look(svg, paint, "color", about["color"])
   for name, value in about
     set_look(svg, paint, name, value)
   if length(svg.classes) > 0
@@ -428,15 +514,14 @@ fn set_look(svg: SvgFile, paint: Paint, name: text, value: text)
   if name == "fill"
     paint.fill = paint_in(svg, value, paint.fill, paint.color)
     paint.fill_name = named_in(value)
-    if starts_with(value, "rgba") or starts_with(value, "hsla") or starts_with(value, "#")
-      paint.fill_much = alpha_in(value)
+    paint.fill_solid = solid_in(value, paint.color_solid)
   else if name == "stroke"
     paint.line = paint_in(svg, value, paint.line, paint.color)
     paint.line_name = named_in(value)
-    if starts_with(value, "rgba") or starts_with(value, "hsla") or starts_with(value, "#")
-      paint.line_much = alpha_in(value)
+    paint.line_solid = solid_in(value, paint.color_solid)
   else if name == "color"
     paint.color = paint_in(svg, value, paint.color, paint.color)
+    paint.color_solid = solid_in(value, paint.color_solid)
   else if name == "stroke-width"
     paint.thick = length_in(value, paint.thick)
   else if name == "stroke-linecap"
@@ -453,6 +538,16 @@ fn set_look(svg: SvgFile, paint: Paint, name: text, value: text)
     paint.line_much = share_in(value)
   else if name == "fill-rule"
     paint.even = value == "evenodd"
+  else if name == "clip-rule"
+    paint.cut_even = value == "evenodd"
+  else if name == "clip-path"
+    paint.clip_name = named_in(value)
+  else if name == "mask"
+    paint.mask_name = named_in(value)
+  else if name == "mask-type"
+    paint.by_alpha = value == "alpha"
+  else if name == "overflow"
+    paint.sticks_out = value == "visible" or value == "auto"
   else if name == "display" and value == "none" or name == "visibility" and value == "hidden"
     paint.off = true
 
@@ -568,6 +663,15 @@ fn alpha_in(value: text) -> number
   if length(parts) < 4
     return 1.0
   return clamp(parts[3], 0.0, 1.0)
+
+# The same for a color that can also ask for the one of the text.
+fn solid_in(value: text, current: number) -> number
+  let what = lower(trim(value))
+  if what == "currentcolor" or starts_with(what, "var(") or starts_with(what, "context-")
+    return current
+  if starts_with(what, "rgb") or starts_with(what, "hsl") or starts_with(what, "#")
+    return alpha_in(value)
+  return 1.0
 
 fn hex_number(digits: text) -> int
   let out = 0
@@ -733,7 +837,7 @@ fn add_tag(svg: SvgFile, name: text, about: {text: text}, paint: Paint) or mista
         trace_to(trace, n[i * 2], n[i * 2 + 1])
     if name == "polygon"
       close_line(trace)
-  else if name == "image"
+  else if name == "image" and not paint.cutting
     try add_picture_area(svg, about, paint)
     return
   else
@@ -741,7 +845,16 @@ fn add_tag(svg: SvgFile, name: text, about: {text: text}, paint: Paint) or mista
   if length(trace.points) > most_lines * 2
     fail "this .svg file has too many lines"
   svg.work += length(trace.points) * 8
-  if paint.fill != no_paint and paint.fill_much * paint.much > 0.0
+  if paint.cutting
+    let lines: [number] = []
+    for i, start in trace.starts
+      let end = length(trace.points)
+      if i + 1 < length(trace.starts)
+        end = trace.starts[i + 1]
+      add_around(lines, slice(trace.points, start, end), paint.place)
+    try add_area(svg, lines, 0, 1.0, paint.cut_even, 0)
+    return
+  if paint.fill != no_paint and paint.fill_much * paint.fill_solid * paint.much > 0.0
     let lines: [number] = []
     for i, start in trace.starts
       let end = length(trace.points)
@@ -751,8 +864,8 @@ fn add_tag(svg: SvgFile, name: text, about: {text: text}, paint: Paint) or mista
     let blend = 0
     if paint.fill_name != ""
       blend = blend_for(svg, paint.fill_name, trace.points, paint.place)
-    try add_area(svg, lines, paint.fill, paint.fill_much * paint.much, paint.even, blend)
-  if paint.line != no_paint and paint.line_much * paint.much > 0.0 and paint.thick > 0.0 and paint.thick < far_out
+    try add_area(svg, lines, paint.fill, paint.fill_much * paint.fill_solid * paint.much, paint.even, blend)
+  if paint.line != no_paint and paint.line_much * paint.line_solid * paint.much > 0.0 and paint.thick > 0.0 and paint.thick < far_out
     let lines: [number] = []
     for i, start in trace.starts
       let end = length(trace.points)
@@ -762,7 +875,7 @@ fn add_tag(svg: SvgFile, name: text, about: {text: text}, paint: Paint) or mista
     let blend = 0
     if paint.line_name != ""
       blend = blend_for(svg, paint.line_name, trace.points, paint.place)
-    try add_area(svg, lines, paint.line, paint.line_much * paint.much, false, blend)
+    try add_area(svg, lines, paint.line, paint.line_much * paint.line_solid * paint.much, false, blend)
 
 fn part_or_length(value: text, whole: number) -> number
   if contains(value, "%")
@@ -775,7 +888,22 @@ fn add_area(svg: SvgFile, lines: [number], color: int, much: number, even: bool,
   svg.count += length(lines) // 4
   if svg.count > most_lines
     fail "this .svg file has too many lines"
-  push(svg.parts, Area(lines=copy(lines), color=color, solid=much * 255.0, even=even, blend=blend))
+  # Most drawings stay inside of their box, and then it cuts nothing.
+  let cut = svg.cut
+  if cut > 0 and length(svg.cuts[cut].room) == 4
+    let ends = [far_out, far_out, -far_out, -far_out]
+    for i in 0..length(lines) // 2
+      ends[0] = min(ends[0], lines[i * 2])
+      ends[1] = min(ends[1], lines[i * 2 + 1])
+      ends[2] = max(ends[2], lines[i * 2])
+      ends[3] = max(ends[3], lines[i * 2 + 1])
+    while cut > 0 and length(svg.cuts[cut].room) == 4
+      let room = svg.cuts[cut].room
+      let near = (room[2] - room[0] + room[3] - room[1]) * 0.00001
+      if ends[0] < room[0] - near or ends[1] < room[1] - near or ends[2] > room[2] + near or ends[3] > room[3] + near
+        break
+      cut = svg.cuts[cut].above
+  push(svg.parts, Area(lines=copy(lines), color=color, solid=much * 255.0, even=even, blend=blend, cut=cut))
 
 # The lines around these points, each moved to where it belongs in the picture.
 fn add_around(lines: [number], points: [number], place: [number])
@@ -1116,35 +1244,122 @@ fn dots_of_drawing(from: Drawing, w: int, h: int) -> bytes
   put_int32(out, w * h * 4 + 4, h)
   return out
 
+# Where a drawing is among the dots, and what was done for it so far.
+record Filling
+  scale=1.0
+  left=0.0
+  top=0.0
+  text_color=0
+  filled=0
+  # What the last cut lets through, from 0 to 255 for each dot.
+  cut=0
+  lets:bytes
+
+fn draw_cut_parts(dots: bytes, w: int, h: int, from: Drawing, parts: [Area], how: Filling, deep: int)
+  let scale = how.scale
+  # What the dots were before the areas that share a cut.
+  let before = bytes(0)
+  let cut = 0
+  for k, part in parts
+    if part.cut != cut
+      if cut > 0
+        keep_inside(dots, before, w, h, from, cut, how, deep)
+      cut = part.cut
+      if cut > 0
+        how.filled += w * h * 2
+        if how.filled <= most_filled
+          before = copy(dots)
+    # It has to be cut, and there is no time left for that.
+    if cut > 0 and how.filled > most_filled
+      continue
+    let lines = filled(length(part.lines), 0.0)
+    for i in 0..length(lines) // 2
+      let x = part.lines[i * 2] * scale + how.left
+      let y = part.lines[i * 2 + 1] * scale + how.top
+      if abs(x) < far_out and abs(y) < far_out
+        lines[i * 2] = x
+        lines[i * 2 + 1] = y
+    let color = part.color
+    if color == as_text or from.plain and how.text_color != 0 and deep == 0
+      color = how.text_color
+    if part.blend > 0 and not from.plain
+      # Many large ones on top of each other get one color, so that no file takes forever.
+      how.filled += w * h
+      let which = from.blends[part.blend].image
+      if which > 0
+        # It is made smaller each time.
+        how.filled += from.images[which - 1].w * from.images[which - 1].h
+      if how.filled <= most_filled
+        fill_with(dots, w, h, lines, from, part.blend, part.solid, part.even, scale, how.left, how.top)
+        continue
+    fill_shape(dots, w, h, lines, 0, 0, color % 16777216 + int(part.solid + 0.5) * 16777216, k == 0, part.even)
+  if cut > 0
+    keep_inside(dots, before, w, h, from, cut, how, deep)
+
+# Puts back what was there `before`, as far as the cut lets nothing through.
+fn keep_inside(dots: bytes, before: bytes, w: int, h: int, from: Drawing, cut: int, how: Filling, deep: int)
+  if length(before) != length(dots)
+    return
+  if how.cut != cut or length(how.lets) != w * h
+    how.lets = let_through(w, h, from, cut, how, deep)
+    how.cut = cut
+  for i in 0..w * h
+    let much = get_byte(how.lets, i)
+    if much == 255
+      continue
+    let old = bit_and(get_int32(before, i * 4), 4294967295)
+    let new = bit_and(get_int32(dots, i * 4), 4294967295)
+    if old == new
+      continue
+    if much == 0
+      put_int32(dots, i * 4, old)
+      continue
+    # Clear dots have a color that doesn't count.
+    let a = (new // 16777216) * much
+    let b = (old // 16777216) * (255 - much)
+    let all = a + b
+    let out = 16777215
+    if all > 0
+      out = (all + 127) // 255 * 16777216
+      for step in [1, 256, 65536]
+        out += (new // step % 256 * a + old // step % 256 * b + all // 2) // all * step
+    put_int32(dots, i * 4, out)
+
+fn let_through(w: int, h: int, from: Drawing, cut: int, how: Filling, deep: int) -> bytes
+  let out = bytes(w * h)
+  for i in 0..w * h
+    put_byte(out, i, 255)
+  let which = cut
+  while which > 0
+    how.filled += w * h * 2
+    # Without time for all of it, nothing shows.
+    if how.filled > most_filled or deep > 8
+      return bytes(w * h)
+    let one = from.cuts[which]
+    let own = bytes(w * h * 4)
+    for i in 0..w * h
+      put_int32(own, i * 4, 16777215)
+    let inner = Filling(scale=how.scale, left=how.left, top=how.top, text_color=how.text_color, filled=how.filled)
+    draw_cut_parts(own, w, h, from, one.parts, inner, deep + 1)
+    how.filled = inner.filled
+    for i in 0..w * h
+      let dot = bit_and(get_int32(own, i * 4), 4294967295)
+      let much = dot // 16777216
+      if one.light
+        # The first byte is red.
+        much = (much * (dot % 256 * 54 + dot // 256 % 256 * 183 + dot // 65536 % 256 * 19) + 32640) // 65280
+      put_byte(out, i, (get_byte(out, i) * much + 127) // 255)
+    which = one.above
+  return out
+
 # As large as fits, in the middle and with `edge` empty dots on each side. `text_color` is for areas that take the color of the
 # text, and for all of a plain drawing if it isn't black.
 fn draw_areas(dots: bytes, w: int, h: int, from: Drawing, edge: int, text_color: int)
   let scale = min(number(w - edge * 2) / from.w, number(h - edge * 2) / from.h)
   let left = (number(w) - from.w * scale) / 2.0
   let top = (number(h) - from.h * scale) / 2.0
-  let filled_dots = 0
-  for k, part in from.parts
-    let lines = filled(length(part.lines), 0.0)
-    for i in 0..length(lines) // 2
-      let x = part.lines[i * 2] * scale + left
-      let y = part.lines[i * 2 + 1] * scale + top
-      if abs(x) < far_out and abs(y) < far_out
-        lines[i * 2] = x
-        lines[i * 2 + 1] = y
-    let color = part.color
-    if color == as_text or from.plain and text_color != 0
-      color = text_color
-    if part.blend > 0 and not from.plain
-      # Many large ones on top of each other get one color, so that no file takes forever.
-      filled_dots += w * h
-      let which = from.blends[part.blend].image
-      if which > 0
-        # It is made smaller each time.
-        filled_dots += from.images[which - 1].w * from.images[which - 1].h
-      if filled_dots <= most_filled
-        fill_with(dots, w, h, lines, from, part.blend, part.solid, part.even, scale, left, top)
-        continue
-    fill_shape(dots, w, h, lines, 0, 0, color % 16777216 + int(part.solid + 0.5) * 16777216, k == 0, part.even)
+  let how = Filling(scale=scale, left=left, top=top, text_color=text_color)
+  draw_cut_parts(dots, w, h, from, from.parts, how, 0)
   # What is outside of the picture isn't a part of it. The `viewBox` can have another shape than the picture, and what lies beside it still
   # shows.
   let whole = min(number(w - edge * 2) / from.wide, number(h - edge * 2) / from.high)

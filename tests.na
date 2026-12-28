@@ -7479,6 +7479,30 @@ fn test_svg_fillings()
   expect(noice.dot_at(art, 90, 10) == noice.rgb(0, 128, 0))
   expect(noice.dot_at(art, 1, 30) == noice.rgb(255, 0, 0) and noice.dot_at(art, 18, 30) == noice.rgb(0, 0, 255) and noice.dot_at(art, 30, 30) // 16777216 == 255)
 
+# Parts of .svg files that are cut to a shape, or let through by a mask.
+fn test_svg_cuts()
+  let red = noice.rgb(255, 0, 0)
+  # A drawing in another one ends at its box, also when a <use> asks for it, unless it says otherwise.
+  let boxes = try noice.read_painting("<svg width='60' height='20'><symbol id='a'><rect width='30' height='30' fill='red'/></symbol><svg x='5' width='10' height='10'><rect width='30' height='30' fill='red'/></svg><use href='#a' x='20' width='10' height='10'/><svg x='40' width='5' height='5' overflow='visible'><rect width='15' height='15' fill='red'/></svg></svg>", 1000000)
+  expect(noice.dot_at(boxes, 14, 9) == red and noice.dot_at(boxes, 16, 5) // 16777216 == 255 and noice.dot_at(boxes, 10, 11) // 16777216 == 255)
+  expect(noice.dot_at(boxes, 29, 9) == red and noice.dot_at(boxes, 31, 5) // 16777216 == 255 and noice.dot_at(boxes, 54, 14) == red)
+  # The colors in a <clipPath> don't count, its own rule for holes does, and cuts in cuts all count. What was there before stays.
+  let cut = try noice.read_painting("<svg width='60' height='20'><clipPath id='a'><path clip-rule='evenodd' fill='none' d='M0 0h20v20h-20zM5 5h10v10h-10z'/></clipPath><clipPath id='b' clip-path='url(#a)'><rect width='20' height='10'/></clipPath><clipPath id='c'/><rect width='20' height='20' fill='blue'/><g clip-path='url(#a)'><rect width='60' height='20' fill='red'/></g><g transform='translate(30)' style='clip-path:url(#b)'><rect width='30' height='20' fill='red'/></g><rect x='55' width='5' height='20' clip-path='url(#c)'/><rect x='56' y='15' width='4' height='5' fill='red' clip-path='url(#none)'/></svg>", 1000000)
+  expect(noice.dot_at(cut, 2, 2) == red and noice.dot_at(cut, 10, 10) == noice.rgb(0, 0, 255) and noice.dot_at(cut, 25, 10) // 16777216 == 255)
+  expect(noice.dot_at(cut, 32, 2) == red and noice.dot_at(cut, 40, 7) // 16777216 == 255 and noice.dot_at(cut, 32, 12) // 16777216 == 255 and noice.dot_at(cut, 52, 2) // 16777216 == 255)
+  expect(noice.dot_at(cut, 57, 5) // 16777216 == 255 and noice.dot_at(cut, 58, 17) == red)
+  # White lets all through, black nothing and gray a part. With `mask-type`, only how solid it is counts.
+  let mask = try noice.read_painting("<svg width='40' height='20'><mask id='a'><rect width='10' height='20' fill='white'/><rect x='10' width='10' height='20' fill='gray'/></mask><mask id='b' style='mask-type:alpha'><rect x='20' width='10' height='20'/></mask><rect width='40' height='20' fill='red' mask='url(#a)'/><rect width='40' height='20' fill='red' mask='url(#b)'/></svg>", 1000000)
+  expect(noice.dot_at(mask, 5, 5) == red and noice.dot_at(mask, 15, 5) == noice.rgb(255, 0, 0) + 127 * 16777216)
+  expect(noice.dot_at(mask, 25, 5) == red and noice.dot_at(mask, 35, 5) // 16777216 == 255)
+  # `currentColor` is as solid as the color of the text.
+  let weak = try noice.read_painting("<svg width='9' height='9' fill='currentColor' color='rgba(255,0,0,.4)'><path d='M0 0h9v9h-9z'/></svg>", 1000000)
+  expect(noice.dot_at(weak, 4, 4) // 16777216 == 153)
+  # One that asks for itself, and many large ones, come to an end.
+  let begun = clock()
+  try noice.read_painting("<svg width='900' height='900'><clipPath id='a' clip-path='url(#a)'><rect width='900' height='900' clip-path='url(#a)'/></clipPath><clipPath id='b'><path d='M0 0h800v900z'/></clipPath>" + join(filled(2000, "<path clip-path='url(#b)' d='M0 0h900v900'/><path clip-path='url(#a)' d='M0 0h900v900'/>"), "") + "</svg>", 1000000)
+  expect(clock() - begun < 20000000)
+
 # Small files that ask for the same part again and again end with a message, and soon.
 fn test_svg_that_never_ends()
   let start = clock()
