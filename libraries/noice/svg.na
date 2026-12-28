@@ -1072,6 +1072,10 @@ fn draw_areas(dots: bytes, w: int, h: int, from: Drawing, edge: int, text_color:
     if part.blend > 0 and not from.plain
       # Many large ones on top of each other get one color, so that no file takes forever.
       filled_dots += w * h
+      let which = from.blends[part.blend].image
+      if which > 0
+        # It is made smaller each time.
+        filled_dots += from.images[which - 1].w * from.images[which - 1].h
       if filled_dots <= most_filled
         fill_with(dots, w, h, lines, from, part.blend, part.solid, part.even, scale, left, top)
         continue

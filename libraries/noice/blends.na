@@ -16,6 +16,9 @@ record Stops about:{text: text} colors:[int] places:[number]
 const again_mirrored = 1
 const again_repeated = 2
 
+# The most colors of one change of color.
+const most_stops = 256
+
 # How many dots the pictures inside of a file can have, and how many dots all these fillings can take in one drawing.
 const most_inner = 16777216
 const most_filled = 400000000
@@ -35,7 +38,7 @@ fn stops_of(svg: SvgFile, name: text, deep: int) -> Stops
       let end = find_from(svg.source, "</" + kind, i)
       let stop = find_from(svg.source, "<stop", i)
       svg.work += max(end, stop) - i
-      while stop < end and svg.work <= most_work
+      while stop < end and svg.work <= most_work and length(out.colors) < most_stops
         # A quote that never ends makes a tag as long as the rest of the file.
         svg.work += tag_end(svg.source, stop) - stop + tag_work
         let paint = Paint(fill=0)
@@ -77,7 +80,7 @@ fn stop_color(svg: SvgFile, paint: Paint, rules: text)
       continue
     let name = trim(slice(each, 0, colon))
     let value = trim(slice(each, colon + 1, length(each)))
-    if name == "stop-color"
+    if name == "stop-color" and not starts_with(lower(value), "url(")
       paint.fill = paint_in(svg, value, 0, as_text)
       if alpha_in(value) < 1.0
         paint.fill_much = alpha_in(value)

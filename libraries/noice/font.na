@@ -74,6 +74,8 @@ record Font
   rounds:{int: Quarter}
   known:{int: int}
   steps:Outlines
+  # How many points the outline had so far that is being made.
+  points=0
   colors=0
   palette=0
   strikes=0
@@ -349,9 +351,14 @@ fn outline_at(font: Font, which: int) -> [int]
     to = long_at(font.data, at + 4)
   return [font.outlines + from, font.outlines + max(to, from)]
 
+# The most points of a letter with all of its parts.
+const most_points = 60000
+
 # Adds the lines of an outline to `lines`, with 4 numbers each: where it starts and where it ends, in units of the file and
 # with y going up. `m` turns, scales and moves it: x is m[0] * x + m[2] * y + m[4].
 fn add_outline(font: Font, which: int, m: [number], lines: [number], deep: int)
+  if deep == 0
+    font.points = 0
   if font.steps
     draw_steps(font, font.steps, which, m, lines)
     return
@@ -369,7 +376,9 @@ fn add_outline(font: Font, which: int, m: [number], lines: [number], deep: int)
     return
   let ends = at + 10
   let points = short_at(data, ends + count * 2 - 2) + 1
-  if count == 0 or points > 20000
+  # The parts of a letter can have parts too, so a small file could ask for billions of points.
+  font.points += points
+  if count == 0 or points > 20000 or font.points > most_points
     return
   let i = ends + count * 2
   i += 2 + short_at(data, i)

@@ -7451,6 +7451,17 @@ fn test_svg_fillings()
   # A color that asks for itself is none.
   noice.read_painting("<svg><linearGradient id='a'><stop stop-color='url(#a)'/></linearGradient><path d='M0 0h9v9' fill='url(#a)'/></svg>", 1000000) else problem
     expect(contains(problem.message, "no shapes"))
+  # A long row of them, each asking for the next, isn't followed.
+  let row = "<svg width='9' height='9'>"
+  for i in 0..20000
+    row += f"<linearGradient id='g{i}'><stop stop-color='url(#g{i + 1})'/></linearGradient>"
+  noice.read_painting(row + "<path d='M0 0h9v9' fill='url(#g0)'/></svg>", 1000000) else problem
+    expect(contains(problem.message, "no shapes"))
+  # So many colors would take minutes.
+  let many = "<svg width='300' height='300'><linearGradient id='a'>" + join(filled(200000, "<stop/>"), "") + "</linearGradient>"
+  let begun = clock()
+  try noice.read_painting(many + join(filled(200, "<rect width='300' height='300' fill='url(#a)'/>"), "") + "</svg>", 1000000)
+  expect(clock() - begun < 20000000)
   expect(noice.dot_at(art, 0, 5) == noice.rgb(249, 0, 6) and noice.dot_at(art, 19, 5) == noice.rgb(6, 0, 249) and noice.dot_at(art, 10, 5) == noice.rgb(121, 0, 134))
   expect(noice.dot_at(art, 25, 0) == noice.rgb(249, 0, 6) and noice.dot_at(art, 35, 19) == noice.rgb(6, 0, 249))
   # In the corners there is nothing, and in the middle nearly all of it.
