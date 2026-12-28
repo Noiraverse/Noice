@@ -362,6 +362,7 @@ In a program, all names start with `noice.`. Here, what has no type is a `number
 - `save_text(file: text, what: text) or mistake`: writes a file. The old one stays whole when something goes wrong
 - `read_from(file: text, place: int) -> Grown or mistake`: what came to a file after `place`, such as in a log
 - `file_time(file: text) -> int`: when it was changed, or 0
+- `file_size(file: text) -> int`: how many bytes it has, or 0 when it isn't there
 - `read_folder(folder: text) -> [FolderEntry] or mistake`: everything in a folder, with sizes and times
 - `is_link(path: text) -> bool`: whether a path only leads to a file or folder somewhere else
 - `to_trash(path: text) or mistake`: puts a file or a folder into the system's trash
