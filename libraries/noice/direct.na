@@ -1698,8 +1698,11 @@ fn direct_window_place(window: Window, d: Direct) -> [int]
     return place_wayland(window)
   if window.scale <= 0.0 or d.small or w_is_large(window.handle) != 0 or length(d.before_full) > 0
     return []
-  let spot = client_spot(window.handle)
-  return [spot[0], spot[1], window.w, window.h]
+  let spot = bytes(8)
+  # It fails for a window that is already closed, and would give 0 0.
+  if w_to_screen(window.handle, spot) == 0
+    return []
+  return [get_int32(spot, 0), get_int32(spot, 4), window.w, window.h]
 
 fn is_direct_large(window: Window) -> bool
   if platform() != "windows"
@@ -1724,11 +1727,19 @@ fn put_back_direct(window: Window, d: Direct) -> bool
   resize_client(window.handle, min(int(number(max(place[2], window.least_w)) * scale + 0.5), most[2]), min(int(number(max(place[3], window.least_h)) * scale + 0.5), most[3]))
   if not there
     put_in_middle(window.handle)
+  let outer = outer_area(window.handle)
+  let top = top_on_screen(outer[1], most)
+  if top != outer[1]
+    w_move(window.handle, 0, outer[0], top, 0, 0, 21)
   if place[4] == 1 and not d.stays_hidden
     # It is shown for the first time with this.
     d.shown = true
     w_show(window.handle, 3)
   return true
+
+# Where the top of a window goes, so that people can reach its title bar. `area` is the left, top, width and height of the screen.
+fn top_on_screen(top: int, area: [int]) -> int
+  return max(min(top, area[1] + area[3] - 60), area[1])
 
 fn close_direct(window: Window, d: Direct)
   if platform() != "windows"
@@ -2501,3 +2512,10 @@ fn read_image(v: Vulkan, commands: int, image: int, room: Memory, w: int, h: int
   let dots = bytes(w * h * 4)
   vk_copy_out(dots, room.place, w * h * 4)
   return red_first(Image(w=w, h=h, dots=dots), blue_first, solid)
+
+fn test_top_on_screen()
+  let area = [0, 0, 2560, 1392]
+  expect(top_on_screen(-45, area) == 0 and top_on_screen(0, area) == 0 and top_on_screen(467, area) == 467 and top_on_screen(1500, area) == 1332)
+  # A screen above the main one.
+  let above = [0, -1440, 2560, 1400]
+  expect(top_on_screen(-1000, above) == -1000 and top_on_screen(-1485, above) == -1440)
