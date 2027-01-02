@@ -28,13 +28,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      # Noira is private, so this needs the secret NOIRA_TOKEN. Only this step gets it, and nothing keeps it.
       - name: Get Noira
         env:
-          GH_TOKEN: ${{ secrets.NOIRA_TOKEN }}
+          # gh wants a token, also for what anyone can read.
+          GH_TOKEN: ${{ github.token }}
         run: |
           gh release download compiler-v0.3.59 --repo Nolygon/Noira --pattern noira.exe --output build/old.exe
-          git -c credential.helper= -c credential.helper='!gh auth git-credential' clone -q https://github.com/Nolygon/Noira build/source
+          git clone -q https://github.com/Nolygon/Noira build/source
       - name: Build Noira 0.3.163
         run: |
           git -C build/source checkout -q "$NOIRA_COMMIT"
@@ -90,13 +90,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      # Noira is private, so this needs the secret NOIRA_TOKEN. Only this step gets it, and nothing keeps it.
       - name: Get Noira
         env:
-          GH_TOKEN: ${{ secrets.NOIRA_TOKEN }}
+          # gh wants a token, also for what anyone can read.
+          GH_TOKEN: ${{ github.token }}
         run: |
           gh release download compiler-v0.3.59 --repo Nolygon/Noira --pattern noira --output build/old
-          git -c credential.helper= -c credential.helper='!gh auth git-credential' clone -q https://github.com/Nolygon/Noira build/source
+          git clone -q https://github.com/Nolygon/Noira build/source
       - name: Build Noira 0.3.163
         run: |
           git -C build/source checkout -q "$NOIRA_COMMIT"
@@ -172,13 +172,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      # Noira is private, so this needs the secret NOIRA_TOKEN. Only this step gets it, and nothing keeps it.
       - name: Get Noira
         env:
-          GH_TOKEN: ${{ secrets.NOIRA_TOKEN }}
+          # gh wants a token, also for what anyone can read.
+          GH_TOKEN: ${{ github.token }}
         run: |
           gh release download compiler-v0.3.59 --repo Nolygon/Noira --pattern noira-mac --output build/old
-          git -c credential.helper= -c credential.helper='!gh auth git-credential' clone -q https://github.com/Nolygon/Noira build/source
+          git clone -q https://github.com/Nolygon/Noira build/source
       - name: Build Noira 0.3.163
         run: |
           git -C build/source checkout -q "$NOIRA_COMMIT"
