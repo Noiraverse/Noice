@@ -1525,6 +1525,27 @@ fn settings_stay(t: Test) or mistake
   noice.next_frame(window, ui, [])
   same(t, "damaged settings", f"{window.w} {window.h} {noice.setting(settings, "late", "")}", "300 200 \\")
   noice.close_window(window)
+  # Only a title bar of Windows needs room above the picture.
+  for own in [false, true]
+    for top in [0, 20]
+      write_file(file, f"(window) = 100 {top} 300 200 false\n") else problem
+        same(t, "a window at the top", problem.message, "")
+      let high = noice.open_quick("Settings", 300, 200)
+      noice.open_settings_in(high, file)
+      let high_ui = noice.Ui()
+      for i in 0..2
+        noice.next_frame(high, high_ui, [])
+        if own
+          noice.own_bar(high, high_ui, 40.0)
+      let spot = bytes(8)
+      corner_there(high.handle, spot)
+      let area = bytes(16)
+      whole_part(high.handle, area)
+      let good = get_int32(area, 4) >= 0
+      if own
+        good = get_int32(spot, 4) == top
+      same(t, "a window at the top", f"{own} {top} {good} {get_int32(spot, 4)}", f"{own} {top} true {get_int32(spot, 4)}")
+      noice.close_window(high)
   try delete_file(file)
 
 # Words that an input method for Vietnamese writes into a chosen cell, with Enter after each. They take the place of the old text.

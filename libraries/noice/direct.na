@@ -1727,15 +1727,18 @@ fn put_back_direct(window: Window, d: Direct) -> bool
   resize_client(window.handle, min(int(number(max(place[2], window.least_w)) * scale + 0.5), most[2]), min(int(number(max(place[3], window.least_h)) * scale + 0.5), most[3]))
   if not there
     put_in_middle(window.handle)
-  let outer = outer_area(window.handle)
-  let top = top_on_screen(outer[1], most)
-  if top != outer[1]
-    w_move(window.handle, 0, outer[0], top, 0, 0, 21)
   if place[4] == 1 and not d.stays_hidden
+    keep_top_on_screen(window.handle)
     # It is shown for the first time with this.
     d.shown = true
     w_show(window.handle, 3)
   return true
+
+fn keep_top_on_screen(handle: int)
+  let outer = outer_area(handle)
+  let top = top_on_screen(outer[1], work_area(w_screen(handle, 2)))
+  if top != outer[1]
+    w_move(handle, 0, outer[0], top, 0, 0, 21)
 
 # Where the top of a window goes, so that people can reach its title bar. `area` is the left, top, width and height of the screen.
 fn top_on_screen(top: int, area: [int]) -> int
@@ -2371,6 +2374,8 @@ fn show_first(window: Window, d: Direct)
   if d.over
     show_first_over(window.handle, d.over)
     return
+  # Only now it's known whether the program has a title bar of its own in place of that of Windows.
+  keep_top_on_screen(window.handle)
   w_show(window.handle, 5)
   w_front(window.handle)
   if is_painted(window)
