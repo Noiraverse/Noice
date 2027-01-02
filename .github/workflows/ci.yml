@@ -14,7 +14,6 @@ permissions:
 env:
   # Otherwise a mistake waits for somebody to click it away.
   NOICE_QUIET: 1
-  NOIRA: https://github.com/kynthesis/Noira/releases/download/compiler-v0.3.59
   # Noira 0.3.163, which has no release yet, so the last release builds it first.
   NOIRA_COMMIT: 57c684c4feea6487014dd7b58e4ad28b351a4197b6a5c72aa1cea73143781961
 
@@ -29,13 +28,20 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      # Noira is private, so this needs the secret NOIRA_TOKEN: a token that can only read Noira.
+      - uses: actions/checkout@v7
+        with:
+          repository: Nolygon/Noira
+          ref: ${{ env.NOIRA_COMMIT }}
+          token: ${{ secrets.NOIRA_TOKEN }}
+          persist-credentials: false
+          path: build/source
       - name: Build Noira 0.3.163
+        env:
+          GH_TOKEN: ${{ secrets.NOIRA_TOKEN }}
         run: |
-          mkdir -p build
-          curl -fsSL -o build/old.exe "$NOIRA/noira.exe"
+          gh release download compiler-v0.3.59 --repo Nolygon/Noira --pattern noira.exe --output build/old.exe
           echo "c10fc4b219317530760e13d690c1f08b929f38f2d980ce398274ca44cbc1ed13  build/old.exe" | sha256sum -c -
-          git clone -q https://github.com/kynthesis/Noira build/source
-          git -C build/source checkout -q "$NOIRA_COMMIT"
           (cd build/source && ../old.exe build compiler/main.na --out ../noira.exe)
       # The computers of GitHub have no graphics card. Mesa has a Vulkan that draws with the processor, and the other file is what
       # programs ask for it, which comes with the driver of a card otherwise. Only the tests with NOICE_DIRECT_PROCESSOR use it.
@@ -87,14 +93,21 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      # Noira is private, so this needs the secret NOIRA_TOKEN: a token that can only read Noira.
+      - uses: actions/checkout@v7
+        with:
+          repository: Nolygon/Noira
+          ref: ${{ env.NOIRA_COMMIT }}
+          token: ${{ secrets.NOIRA_TOKEN }}
+          persist-credentials: false
+          path: build/source
       - name: Build Noira 0.3.163
+        env:
+          GH_TOKEN: ${{ secrets.NOIRA_TOKEN }}
         run: |
-          mkdir -p build
-          curl -fsSL -o build/old "$NOIRA/noira"
+          gh release download compiler-v0.3.59 --repo Nolygon/Noira --pattern noira --output build/old
           echo "4e0c61e9bb57ca4bacdbac9c8c99243171f86ccc863938be114f39517ddcc2ce  build/old" | sha256sum -c -
           chmod +x build/old
-          git clone -q https://github.com/kynthesis/Noira build/source
-          git -C build/source checkout -q "$NOIRA_COMMIT"
           (cd build/source && ../old build compiler/main.na --out ../noira)
       - run: build/noira build tests.na --out build/tests
       - run: build/tests
@@ -165,14 +178,21 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      # Noira is private, so this needs the secret NOIRA_TOKEN: a token that can only read Noira.
+      - uses: actions/checkout@v7
+        with:
+          repository: Nolygon/Noira
+          ref: ${{ env.NOIRA_COMMIT }}
+          token: ${{ secrets.NOIRA_TOKEN }}
+          persist-credentials: false
+          path: build/source
       - name: Build Noira 0.3.163
+        env:
+          GH_TOKEN: ${{ secrets.NOIRA_TOKEN }}
         run: |
-          mkdir -p build
-          curl -fsSL -o build/old "$NOIRA/noira-mac"
+          gh release download compiler-v0.3.59 --repo Nolygon/Noira --pattern noira-mac --output build/old
           echo "567e562e8ed608d76bf9b3b22b09297afba82330eed1bcb13fe456d1d7c547ea  build/old" | shasum -a 256 -c -
           chmod +x build/old
-          git clone -q https://github.com/kynthesis/Noira build/source
-          git -C build/source checkout -q "$NOIRA_COMMIT"
           (cd build/source && ../old build compiler/main.na --out ../noira)
       - run: build/noira build tests.na --out build/tests
       - run: build/tests
